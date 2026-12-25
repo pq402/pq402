@@ -1,0 +1,286 @@
+<p align="center">
+  <a href="https://pq402.com">
+    <picture>
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/pq402-github-banner-light.svg">
+      <img src="docs/assets/pq402-github-banner.svg" width="100%" alt="PQ402. Post-quantum payment rails for Solana. ML-DSA (FIPS 204).">
+    </picture>
+  </a>
+</p>
+
+<p align="center">
+  <a href="https://www.npmjs.com/package/@pq402xyz/sdk"><img src="https://img.shields.io/npm/v/@pq402xyz/sdk?label=%40pq402xyz%2Fsdk&color=594ce9" alt="@pq402xyz/sdk on npm"></a>
+  <a href="https://crates.io/crates/pq402-wire"><img src="https://img.shields.io/crates/v/pq402-wire?label=pq402-wire&color=594ce9" alt="pq402-wire on crates.io"></a>
+  <a href="https://github.com/pq402/pq402/actions/workflows/ci.yml"><img src="https://github.com/pq402/pq402/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-594ce9" alt="MIT license"></a>
+</p>
+
+Quantum-safe Solana transactions. PQ402 is an SDK and a hosted facilitator that settle Solana transactions with two ML-DSA-44 signatures and no Ed25519 signer.
+
+> **Beta, with no independent security audit.** Quantum-safe settlement runs on Solana Edgenet, which is temporary and whose SOL has no value. Bridge Mode takes real payments on Mainnet, but isn't quantum-safe end to end: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+[Website](https://pq402.com) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Examples](examples) · [Changelog](CHANGELOG.md)
+
+## Try it from the command line
+
+With Node.js 20.19 or later:
+
+```bash
+npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
+```
+
+This makes a temporary wallet, funds it with Edgenet test SOL, pays for the page and checks the receipt. `npm install -g @pq402xyz/sdk` installs the command as `pq402`:
+
+| Command | What it does |
+|---|---|
+| `pq402 keygen [--out file]` | Saves a new ML-DSA-44 wallet to a private file and prints its address |
+| `pq402 pay <url> [--max-lamports n] [--key file] [--receipt file]` | Requests a URL and pays if it answers 402. Without `--key` it uses a temporary wallet |
+| `pq402 verify <receipt>` | Checks a receipt file or JSON offline. Exits with 0 if it is valid and the signer is trusted, 1 if it is invalid, 2 for wrong usage, 3 if the signer is unknown |
+| `pq402 check <address> [--json]` | Reports whether a Mainnet address exposes its Ed25519 public key |
+| `pq402 status [--json]` | Shows the health of the hosted facilitator |
+| `pq402 dev [--port n]` | Runs a local simulator, so you can build and test offline |
+
+## Build offline
+
+`pq402 dev` runs a facilitator and a simulated ledger on your computer. Nothing leaves it, so it keeps working if Edgenet is paused.
+
+```bash
+npx @pq402xyz/sdk dev
+```
+
+In another terminal:
+
+```bash
+npx @pq402xyz/sdk pay http://localhost:4020/protected
+```
+
+The signatures, size limit, transaction IDs, replay protection and receipts are real. The ledger and its money are simulated, and every payment and receipt is labeled `local-sim`. The [SDK guide](packages/sdk/README.md) covers testing your own paywall and what the simulator leaves out.
+
+## Use it from Claude or Cursor
+
+[`@pq402xyz/mcp`](packages/mcp) is a Model Context Protocol server with five tools: check a wallet, show the facilitator's status, make a wallet, verify a receipt and pay a URL.
+
+Add this to `claude_desktop_config.json` for Claude Desktop, or `~/.cursor/mcp.json` for Cursor:
+
+```json
+{
+  "mcpServers": {
+    "pq402": {
+      "command": "npx",
+      "args": ["-y", "@pq402xyz/mcp"]
+    }
+  }
+}
+```
+
+It pays with Edgenet test SOL only, and at most 0.01 SOL for each payment. The model can lower that cap but not raise it.
+
+## Use the SDK
+
+```bash
+npm install @pq402xyz/sdk
+```
+
+Save this as `pay.mjs`:
+
+```js
+import {
+  agentFromKeypair, base58Encode, createPq402Client,
+  deriveMlDsa44Keypair, PQ402_API_BASE, randomWalletSeed,
+} from "@pq402xyz/sdk";
+
+// A new ML-DSA-44 wallet, funded with Edgenet test SOL.
+const agent = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
+await fetch(`${PQ402_API_BASE}/demo/faucet`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ address: base58Encode(agent.address) }),
+});
+
+// Works like fetch. A 402 is paid on Solana Edgenet and the request is retried.
+const client = createPq402Client({ keys: { agent } });
+const response = await client.fetch(`${PQ402_API_BASE}/demo/protected`);
+console.log(response.status, (await response.json()).transaction);
+```
+
+```bash
+node pay.mjs
+```
+
+It prints `200` and a transaction ID. Paste the ID into the [verifier](https://pq402.com/verify) to check it.
+
+## How it works
+
+```mermaid
+flowchart LR
+    P["<b>Payer</b><br/>signs with ML-DSA-44"]
+    S["<b>Your server</b><br/>SDK paywall"]
+    F["<b>Facilitator</b><br/>pq402.com/api/v1 or your own"]
+    E["<b>Solana Edgenet</b><br/>TransactionV2, 0x82"]
+    R[("Replay store")]
+    P -- "1. request" --> S
+    S -- "2. HTTP 402 and price" --> P
+    P -- "3. signed payment" --> S
+    S -- "4. verify and settle" --> F
+    F -- "5. reserve the ID" --> R
+    F -- "6. co-sign with ML-DSA-44, send" --> E
+    F -- "7. ML-DSA-65 receipt" --> S
+    S -- "8. resource and receipt" --> P
+```
+
+- **The payer** signs one exact transfer. Nobody else can change it.
+- **The facilitator** pays the network fee. It signs only that transfer, and each payment is used once.
+- **The seller** is paid directly on-chain. The facilitator never holds the money.
+
+HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functions also work on their own.
+
+| Works today | Doesn't yet |
+|---|---|
+| Dual ML-DSA-44 payments on Edgenet | Quantum-safe transfers on Mainnet, which doesn't accept TransactionV2 |
+| ML-DSA-65 receipts | Tokens other than SOL on Edgenet |
+| Paywalls for Next.js, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
+| [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |
+
+## Mainnet Bridge Mode
+
+**Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Bridge Mode does not make a Mainnet wallet or transfer quantum-safe.
+
+It wraps a real SOL or USDC payment in post-quantum proof, so an app can adopt this HTTP 402 flow now and move to native ML-DSA-44 transactions when Mainnet accepts them. The buyer signs what the payment is for before it is sent. The facilitator signs a receipt after Mainnet finalizes it. One transaction unlocks one request, for one exact URL.
+
+It is off unless you name it: `networks: ["solana-mainnet-bridge"]` for a seller, and `bridgeFetch` with a limit for a buyer. See the [SDK guide](packages/sdk/README.md#mainnet-bridge-mode), the [protocol](docs/PROTOCOL.md#mainnet-bridge-mode) and [what can go wrong](docs/THREAT-MODEL.md#bridge-mode-on-mainnet).
+
+Before the wallet signs, a buyer can add a check of their own, or an [optional review](packages/sdk/README.md#optional-a-review-by-qavvi) by `@qavvi/capsules`, a separate open-source package.
+
+## For coding agents
+
+[llms.txt](llms.txt), also at [pq402.com/llms.txt](https://pq402.com/llms.txt), is a short guide for an AI agent adding PQ402 to a project. [AGENTS.md](AGENTS.md) is for one working on this repository.
+
+## Hosted API
+
+No key needed:
+
+```bash
+curl -s https://pq402.com/api/v1/status
+curl -s https://pq402.com/api/v1/supported
+curl -i https://pq402.com/api/v1/demo/protected
+```
+
+The last one returns `402 Payment Required` and its price. The [OpenAPI spec](spec/openapi.yaml) describes the API, and the [protocol](docs/PROTOCOL.md#hosted-api) lists its limits.
+
+## Examples
+
+Starter templates that each work on their own. [How to copy one](examples/README.md)
+
+| Template | What it shows |
+|---|---|
+| [express-paywall](examples/express-paywall) | Charge for an Express route |
+| [hono-paywall](examples/hono-paywall) | Charge for a Hono route, or any `Request`/`Response` server |
+| [nextjs-402-route](examples/nextjs-402-route) | Charge for a Next.js App Router endpoint |
+| [agent-client](examples/agent-client) | An agent that pays with ML-DSA-44 and checks the receipt. Also pays on Mainnet with Bridge Mode |
+| [qavvi-capsule-bridge](examples/qavvi-capsule-bridge) | A Bridge Mode payment that is signed only after the separate `@qavvi/capsules` package has reviewed its terms |
+
+If you run your own facilitator on more than one server, give them a shared store such as `RedisRestPaymentStore`. If the store is down, payments are refused.
+
+## Cross-verification
+
+The TypeScript SDK and a separate Rust crate, [`pq402-wire`](https://crates.io/crates/pq402-wire), run against the same [test vectors](spec). CI runs both.
+
+| What is checked | TypeScript SDK | Rust crate |
+|---|:---:|:---:|
+| TransactionV2 (`0x82`) parsing | Yes | Yes |
+| 8,192-byte limit | Yes | Yes |
+| No Ed25519 signers | Yes | Yes |
+| BLAKE3 transaction ID | Yes | Yes |
+| Signer addresses match their ML-DSA-44 keys | Yes | Yes |
+| ML-DSA-44 signatures | Yes | Yes |
+| ML-DSA-65 receipts | Yes | Yes |
+| Amount and recipient | Yes | No |
+| Replay | Yes | No |
+
+The Rust crate reads and verifies. It doesn't sign, pay or settle, so a transaction it accepts isn't proof of the right payment. Neither implementation has been audited.
+
+## Benchmarks
+
+The post-quantum cryptography is pure JavaScript, from `@noble/post-quantum` 0.8.1.
+
+<!-- bench:times -->
+| Operation | Median (ms) | Mean (ms) | 95th percentile (ms) | Per second |
+|---|---:|---:|---:|---:|
+| ML-DSA-44 keygen | 0.10 | 0.10 | 0.11 | 10,112 |
+| ML-DSA-44 sign | 0.23 | 0.29 | 0.60 | 3,498 |
+| ML-DSA-44 verify | 0.10 | 0.10 | 0.10 | 10,162 |
+| ML-DSA-65 keygen | 0.18 | 0.19 | 0.19 | 5,386 |
+| ML-DSA-65 sign | 0.38 | 0.45 | 0.98 | 2,218 |
+| ML-DSA-65 verify | 0.16 | 0.16 | 0.16 | 6,281 |
+| TransactionV2: parse and verify both signatures | 0.37 | 0.38 | 0.39 | 2,646 |
+
+Measured on Apple M4 Max, darwin arm64, Node.js v24.10.0, one thread, 2,000 samples each after 300 warm-up runs, 2026-12-25.
+<!-- /bench:times -->
+
+Signing time varies because ML-DSA retries until a signature fits its limits. Expect other numbers on other hardware. These times don't include the network.
+
+<!-- bench:sizes -->
+| Object | Bytes |
+|---|---:|
+| ML-DSA-44 typed signature (scheme, bump, key, signature) | 3,734 |
+| Two typed signatures | 7,468 |
+| Payment message, facilitator is the recipient | 164 |
+| Payment message, separate recipient | 196 |
+| **Whole transaction, facilitator is the recipient** | 7,632 |
+| **Whole transaction, separate recipient** | 7,664 |
+| The same transaction in base64 | 10,220 |
+| Example payment request body (JSON) | 12,566 |
+| The same payment as a base64 header | 16,732 |
+| Example receipt header (base64) | 9,984 |
+<!-- /bench:sizes -->
+
+Edgenet's limit is 8,192 bytes for a transaction. Reproduce the tables with `pnpm bench`. [`benchmarks`](benchmarks) has a smaller script and the full byte budget.
+
+## Development
+
+You need Node.js 22.18 or later, or 24, and pnpm 10.
+
+```bash
+pnpm install
+pnpm build
+pnpm test
+```
+
+`pnpm test:live` sends a real payment on Edgenet. [Contributing](CONTRIBUTING.md) covers the Rust setup and every check.
+
+| Path | What it is |
+|---|---|
+| [`packages/sdk`](packages/sdk) | `@pq402xyz/sdk`: the library, for Node.js and the browser, and the `pq402` command |
+| [`packages/mcp`](packages/mcp) | `@pq402xyz/mcp`: the MCP server for AI apps |
+| [`crates/pq402-wire`](crates/pq402-wire) | Rust parser and verifier for transactions and receipts |
+| [`spec`](spec) | Test vectors and the OpenAPI spec |
+| [`tests`](tests) | Conformance, fuzz and OpenAPI tests |
+| [`apps/web`](apps/web) | pq402.com and the hosted facilitator |
+| [`examples`](examples) | Four standalone programs |
+| [`benchmarks`](benchmarks) | ML-DSA-44 timings and the byte budget of a payment |
+| [`docs`](docs) | Protocol, wire format and threat model |
+
+The SDK holds all the payment logic. The command, the MCP server, the site and the examples are built on it. The Rust crate shares no code with it, only the vectors.
+
+### Run the site and facilitator
+
+```bash
+cp .env.example apps/web/.env.local
+pnpm --filter @pq402xyz/sdk build
+pnpm dev
+```
+
+Without `PQ402_MLDSA44_SEED` and `PQ402_MLDSA65_SEED`, the facilitator makes temporary keys and logs a warning. [`.env.example`](.env.example) lists every setting.
+
+To deploy on Vercel, set the root directory to `apps/web` and use:
+
+- **Install:** `cd ../.. && pnpm install`
+- **Build:** `cd ../.. && pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402/web build`
+- **Store:** connect an Upstash-compatible Redis. The app reads `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+
+## Security
+
+Please report vulnerabilities to [dev@pq402.com](mailto:dev@pq402.com), not in a public issue. See the [security policy](SECURITY.md).
+
+## License
+
+[MIT](LICENSE)

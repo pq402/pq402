@@ -1,0 +1,149 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  # The release workflow runs these checks before it publishes.
+  workflow_call:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+
+jobs:
+  static:
+    name: Lint, types and vectors
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm lint
+      - name: Type-check every package
+        run: pnpm typecheck
+      - name: Check that the test vectors match the code
+        run: pnpm vectors --check
+      - name: Check the sizes in README.md
+        run: pnpm bench --check
+      - name: Check the byte budget in benchmarks/README.md
+        run: node benchmarks/ml-dsa-bench.mjs --check
+
+  test:
+    name: Node.js ${{ matrix.node }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22", "24"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the SDK
+        run: pnpm --filter @pq402xyz/sdk build
+      # The same tests as `pnpm test`, in separate steps so a failure is easy to place.
+      - name: SDK tests
+        run: pnpm --filter @pq402xyz/sdk test
+      - name: Build the MCP server
+        run: pnpm --filter @pq402xyz/mcp build
+      - name: MCP server tests
+        run: pnpm --filter @pq402xyz/mcp test
+      - name: Site and API tests
+        run: pnpm --filter @pq402/web test
+      - name: Conformance tests
+        run: pnpm --filter @pq402/tests exec vitest run conformance.test.ts
+      - name: Fuzz tests
+        run: pnpm --filter @pq402/tests exec vitest run fuzz.test.ts
+      - name: OpenAPI validation
+        run: pnpm --filter @pq402/tests exec vitest run openapi.test.ts
+      - name: Check the built packages
+        run: |
+          node scripts/smoke-dist.mjs
+          node scripts/smoke-mcp.mjs
+      - name: Build the site
+        run: pnpm --filter @pq402/web build
+      - name: Build the Next.js example
+        run: pnpm --filter @pq402/example-nextjs-402-route build
+      # The packages support older versions than their build tools do.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        if: matrix.node == '24'
+        with:
+          node-version: "20.19.0"
+      - name: Check the built packages on Node.js 20.19
+        if: matrix.node == '24'
+        run: |
+          node scripts/smoke-dist.mjs
+          node scripts/smoke-mcp.mjs
+
+  coverage:
+    name: Coverage and bundle size
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: pnpm
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the SDK
+        run: pnpm --filter @pq402xyz/sdk build
+      - name: Coverage
+        run: pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+      - name: Bundle size
+        run: node scripts/size.mjs
+
+  rust:
+    name: Rust
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The oldest version the crate supports. This also keeps new Clippy lints from breaking CI.
+      - name: Install the Rust version from crates/pq402-wire/Cargo.toml
+        run: |
+          version=$(cargo metadata --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "pq402-wire") | .rust_version')
+          rustup toolchain install "$version" --profile minimal --component clippy,rustfmt
+          echo "RUSTUP_TOOLCHAIN=$version" >> "$GITHUB_ENV"
+      - name: Format
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
+      - name: Test
+        run: cargo test --workspace --locked
+      - name: Package
+        run: cargo publish --dry-run --locked --package pq402-wire
+      - name: Docs
+        run: cargo doc --workspace --no-deps --locked
+        env:
+          RUSTDOCFLAGS: -D warnings

@@ -1,0 +1,180 @@
+# PQ402
+
+> Open-source tools for quantum-safe payments on Solana: a TypeScript SDK and command, an MCP server, a Rust verifier and a hosted facilitator. Payments use TransactionV2 (`0x82`) with two ML-DSA-44 signatures and HTTP 402 (x402).
+
+Read this before writing code:
+
+- **Beta. No independent security audit.**
+- **Native payments run on Solana Edgenet**, a temporary test network whose SOL has no value.
+- **Bridge Mode moves real SOL or USDC on Mainnet.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never tell anyone that a Mainnet wallet or transfer is quantum-safe.
+- Amounts are integers: lamports (1 SOL = 1,000,000,000) or USDC base units (1 USDC = 1,000,000).
+- Never put a wallet seed or key in source code, logs or a prompt.
+- If a payment's result is unknown, look up its transaction ID. Don't pay again.
+
+## Packages
+
+- `@pq402xyz/sdk` on npm: sign, pay, charge, verify and self-host. Node.js 20.19 or later, and browsers. ESM and CommonJS.
+- `@pq402xyz/mcp` on npm: MCP server for Claude, Cursor and other AI apps. It can't pay on Mainnet.
+- `pq402-wire` on crates.io: parses and verifies transactions and receipts in Rust 1.88 or later. It doesn't sign or pay.
+
+## Try it without writing code
+
+```bash
+npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
+```
+
+This makes a temporary wallet, funds it with Edgenet test SOL, pays and checks the receipt. To work offline, run `npx @pq402xyz/sdk dev` in one terminal, then `npx @pq402xyz/sdk pay http://localhost:4020/protected` in another. `npx @pq402xyz/sdk --help` lists every command.
+
+## Pay for a request
+
+`npm install @pq402xyz/sdk`, then:
+
+```ts
+import {
+  agentFromKeypair, base58Encode, createPq402Client,
+  deriveMlDsa44Keypair, PQ402_API_BASE, randomWalletSeed,
+} from "@pq402xyz/sdk";
+
+// A new wallet. Save the seed if you want to use it again.
+const agent = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
+
+// Fund it with Edgenet test SOL.
+await fetch(`${PQ402_API_BASE}/demo/faucet`, {
+  method: "POST",
+  headers: { "content-type": "application/json" },
+  body: JSON.stringify({ address: base58Encode(agent.address) }),
+});
+
+// Works like fetch. A 402 is paid and the request is retried.
+const client = createPq402Client({ keys: { agent } });
+const response = await client.fetch(`${PQ402_API_BASE}/demo/protected`);
+console.log(response.status, await response.json());
+```
+
+The client refuses to pay more than 0.01 SOL for a request. Set `maxLamports` to change it.
+
+## Charge for a route
+
+```ts
+// app/api/report/route.ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+
+const handler = nextPaywall(
+  async () => Response.json({ report: "paid content" }),
+  {
+    priceLamports: 1_000_000, // 0.001 SOL
+    payTo: "YOUR_SOLANA_ADDRESS",
+    facilitatorUrl: PQ402_API_BASE,
+  },
+);
+
+// Payments are too large for a header, so they arrive by POST.
+export const GET = handler;
+export const POST = handler;
+```
+
+`withPq402Paywall` does the same for servers that use web-standard requests, and `expressPaywall` for Express.
+
+## Check a receipt
+
+```ts
+import { base64ToBytes, PQ402_API_BASE, verifyDeliveryReceipt } from "@pq402xyz/sdk";
+import type { SignedDeliveryReceipt } from "@pq402xyz/sdk";
+
+export async function isGenuine(receipt: SignedDeliveryReceipt) {
+  const status = await (await fetch(`${PQ402_API_BASE}/status`)).json();
+  // Pass the published key. Without it, any key would be accepted.
+  return verifyDeliveryReceipt(receipt, base64ToBytes(status.receiptPublicKey)).valid;
+}
+```
+
+A valid receipt shows that the facilitator saw the payment confirmed. It doesn't show that the seller delivered anything.
+
+## Pay on Mainnet with Bridge Mode
+
+Only when the user asks to spend real money. Both limits are the user's to choose.
+
+```ts
+import {
+  base58Decode, bridgeFetch, deriveMlDsa65Keypair, hexToBytes,
+  MainnetRpc, mainnetWalletFromSecretKey,
+} from "@pq402xyz/sdk";
+
+// Real money. Mainnet transfers settle with Ed25519 today; ML-DSA-65
+// signs the payment authorization and archival receipt.
+const { response, receipt, receiptProblem } = await bridgeFetch(
+  "https://example.com/report",
+  undefined,
+  {
+    wallet: mainnetWalletFromSecretKey(base58Decode(process.env.MAINNET_SECRET_KEY!)),
+    authorizationKey: deriveMlDsa65Keypair(hexToBytes(process.env.BRIDGE_SEED!)),
+    rpc: new MainnetRpc({ url: process.env.MAINNET_RPC_URL! }),
+    maxUsdc: 500_000n, // at most 0.50 USDC
+    maxLamports: 2_000_000n, // or at most 0.002 SOL, plus network fees
+  },
+);
+
+console.log(response.status, receipt?.fields.transaction, receiptProblem);
+```
+
+Optional, and only if the user asks for it: `beforeSign: createQavviBridgeGuard()` from `@pq402xyz/sdk/qavvi` has the separate package `@qavvi/capsules` review the payment's terms before the wallet signs. It needs `npm install @qavvi/capsules` and Node.js 22.13 or later. It doesn't make the transfer quantum-safe. See the [example](https://github.com/pq402/pq402/tree/main/examples/qavvi-capsule-bridge).
+
+## Add the MCP server
+
+```json
+{
+  "mcpServers": {
+    "pq402": {
+      "command": "npx",
+      "args": ["-y", "@pq402xyz/mcp"]
+    }
+  }
+}
+```
+
+Tools: `pq402_check_wallet`, `pq402_status`, `pq402_keygen`, `pq402_verify_receipt`, `pq402_pay_edgenet`. The user sets the limit for each payment with the `PQ402_MAX_LAMPORTS` environment variable. A model can ask for less, never more.
+
+## Verify in Rust
+
+`cargo add pq402-wire`, then:
+
+```rust
+let tx = pq402_wire::verify(&wire)?;
+let transfer = tx.transfer().ok_or("not a plain transfer")?;
+println!("{} lamports, {}", transfer.lamports, tx.index_key());
+```
+
+This checks the bytes and signatures, not that the payment was sent. Compare the amount and recipient with your own terms.
+
+## Hosted API
+
+Base URL: `https://pq402.com/api/v1`. No key needed. Requests are rate-limited: on a 429, wait as long as `Retry-After` says.
+
+| Route | What it does |
+|---|---|
+| `GET /status` | Health, keys and networks |
+| `GET /supported` | Accepted schemes, networks and signers |
+| `POST /verify` | Checks a payment without taking it |
+| `POST /settle` | Settles a payment and returns a receipt |
+| `GET /feed` | The last 25 payments it settled |
+| `GET /discovery/resources` | Lists paid resources, prices and the facilitator, in x402 v2 format |
+| `GET /demo/protected` | A test resource that costs 1,000 lamports. Pay with `POST` |
+| `POST /demo/faucet` | Sends Edgenet test SOL to a new wallet |
+| `POST /check` | Says whether a Mainnet address exposes its Ed25519 key |
+
+## Docs
+
+- [Guide](https://pq402.com/docs): the same steps with more detail
+- [SDK reference](https://github.com/pq402/pq402/blob/main/packages/sdk/README.md): client, paywalls, Bridge Mode and self-hosting
+- [MCP server](https://github.com/pq402/pq402/blob/main/packages/mcp/README.md): setup, tools and limits
+- [OpenAPI 3.1](https://pq402.com/openapi.json): every route, field and error
+- [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md): messages, receipts and every error code
+- [Wire format](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md): every byte of a payment
+- [Threat model](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md): what is protected, what isn't, and who to trust
+
+## Optional
+
+- [Examples](https://github.com/pq402/pq402/tree/main/examples): Next.js, Express, Hono and an autonomous client
+- [Test vectors](https://github.com/pq402/pq402/blob/main/spec/README.md): for writing another implementation
+- [Changelog](https://github.com/pq402/pq402/blob/main/CHANGELOG.md)
+- [Security policy](https://github.com/pq402/pq402/blob/main/SECURITY.md)

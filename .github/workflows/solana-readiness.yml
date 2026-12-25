@@ -1,0 +1,40 @@
+name: Solana readiness
+
+# Has another project's code check a signed PQ402 transaction: both ML-DSA-44 signatures, and the room left
+# under 8,192 bytes. The action works offline and gets no secrets. It is a workflow of its own so that a
+# problem with it can't hold up a release.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readiness-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  readiness:
+    name: Qavvi readiness check
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      # The largest payment in the test vectors: two signers, and a recipient that is neither of them.
+      - name: Take a signed transaction from spec/vectors
+        run: |
+          node -e '
+            const { readFileSync, writeFileSync } = require("node:fs");
+            const { valid } = JSON.parse(readFileSync("spec/vectors/transaction-v2.json", "utf8"));
+            const { wireHex } = valid.find((item) => item.name === "separate-recipient");
+            writeFileSync("payment.bin", Buffer.from(wireHex, "hex"));
+          '
+      - uses: qavvi/solana-readiness-action@1222484555eda8fbe7439308069ab9af601abd1b # v1.0.0
+        with:
+          transaction: payment.bin
+          require-ml: "true"
+          min-free: "512"

@@ -1,0 +1,126 @@
+# Changelog
+
+Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [semantic versioning](https://semver.org). Below 1.0, a minor version can break existing code.
+
+## [Unreleased]
+
+## [0.6.0] - 2026-12-25
+
+An optional check before a Mainnet payment is signed. The MCP server and the Rust crate have no changes of their own. Nothing changes for code that doesn't use the new options.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Added
+
+- `beforeSign` for `bridgeFetch` and `prepareBridgePayment`. It gets the terms, the authorization and the unsigned transaction. If it throws, nothing is signed.
+- **`@pq402xyz/sdk/qavvi`**, for use with [`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules), a separate open-source package and an optional peer dependency. `createQavviBridgeGuard` is a `beforeSign` that has Qavvi's Intel TDX worker review the payment's terms. `reviewBridgeSolPaymentWithQavvi` and `reviewBridgeUsdcPaymentWithQavvi` do one review. It covers a stand-in with the same terms, not the signed transaction.
+- An example, [`qavvi-capsule-bridge`](examples/qavvi-capsule-bridge).
+- A CI job that has [Qavvi's readiness action](https://github.com/qavvi/solana-readiness-action) check a signed PQ402 transaction.
+- **Live settlements** on [pq402.com](https://pq402.com/#feed), and `GET /api/v1/feed`: the last 25 payments the hosted facilitator settled. Real ones only.
+- [`pq402-wire`](https://crates.io/crates/pq402-wire) is on crates.io since 0.5.0, and shares the packages' version.
+- **Shareable wallet checks**: `/check?wallet=…` opens a report, and its link has its own picture on X. An address is only put in a link when you share it.
+- A Bridge Mode script in [`examples/agent-client`](examples/agent-client). Two examples have new names: `nextjs-api-paywall` is `nextjs-402-route`, and `autonomous-agent-client` is `agent-client`.
+- A [roadmap](https://pq402.com/#roadmap) on the homepage, which separates what works from what is planned, and the benchmark figures.
+- [`openapi.json`](https://pq402.com/openapi.json): the OpenAPI 3.1 description as JSON. `pnpm openapi` writes it from `spec/openapi.yaml`.
+- `GET /api/v1/discovery/resources`: the paid resources on pq402.com, in the format of x402 v2's discovery API.
+- A [comparison of signature schemes](https://pq402.com/quantum#schemes).
+- A [comparison with standard x402](https://pq402.com/#compare), and a table of [who holds keys and who sees what](https://pq402.com/quantum#trust).
+- `AGENTS.md` and [`llms.txt`](https://pq402.com/llms.txt) for AI coding agents, and a [benchmark](benchmarks) of ML-DSA-44.
+
+## [0.5.0] - 2026-12-24
+
+The MCP server has no new features. It uses this version of the SDK, and still can't pay on Mainnet.
+
+### Added
+
+- **Mainnet Bridge Mode**, for payments in real SOL or USDC. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. It doesn't make a Mainnet wallet or transfer quantum-safe.
+- `bridgeFetch`, `prepareBridgePayment` and `broadcastBridgePayment` pay on Mainnet, with separate `maxLamports` and `maxUsdc` limits that have no default. `BridgePaymentError` says whether the money moved.
+- `mainnetRpc` in the facilitator's options. It checks the finalized transaction, and claims its signature so that it unlocks one request only. It needs a `store`.
+- `networks: ["solana-mainnet-bridge"]` for a paywall, with `priceUsdc`, and `origin` for servers behind a proxy.
+- `MainnetRpc`, `mainnetWalletFromSecretKey`, `isMainnetWallet`, `usdcAccount`, `bridgeMemo` and `BRIDGE_NOTICE`.
+- `pq402 verify` shows Bridge Mode receipts with their asset and the notice above.
+
+### Changed
+
+- **Breaking:** `createPq402Client` and `createPaymentPayload` no longer sign Bridge Mode authorizations, and `ClientKeys` has no `bridge` key. They throw instead, so a client made for test money can't promise real money.
+
+## [0.4.0] - 2026-12-24
+
+### Added
+
+- `pq402 dev`: a simulator that runs a facilitator and an in-memory chain on localhost, with no internet connection. Signatures, limits, fees, transaction IDs, replay protection and receipts are real code. The money isn't real, and every payment and receipt says `local-sim`.
+- [`@pq402xyz/mcp`](packages/mcp): a Model Context Protocol server, so Claude Desktop, Cursor and other AI apps can check wallets, make test payments and verify receipts.
+- `networks: ["local-sim"]` for a paywall, so you can test your own server offline. It throws unless the facilitator is a simulator on localhost.
+- `preparePayment` and `sendPayment`: the steps `pq402 pay` uses, for programs that need to know whether a payment was sent.
+- `HOSTED_RECEIPT_KEY`, `receiptKeyFingerprint` and `decodeReceiptKey`, for checking who signed a receipt.
+- `network` and `apiBase` in the facilitator's options, for a simulator and for a facilitator you host yourself.
+
+### Changed
+
+- Clients refuse `local-sim` payment terms from anywhere but localhost, and an Edgenet facilitator refuses `local-sim` payments.
+- Clients read at most 64 KB of payment terms from a 402 answer's body, and RPC calls stop after 20 seconds.
+
+## [0.3.1] - 2026-12-24
+
+No code changes.
+
+### Added
+
+- npm provenance. GitHub Actions now builds and publishes each version, with a signed record that links it to its commit. `npm audit signatures` checks it.
+- Each GitHub release has the package file and its SHA-256 checksum.
+
+## [0.3.0] - 2026-12-24
+
+### Added
+
+- The `pq402` command: `keygen`, `check`, `pay`, `verify` and `status`. Run it with `npx @pq402xyz/sdk`.
+- [Test vectors](spec) for transactions, IDs, receipts and refusals, with conformance and fuzz tests.
+- An [OpenAPI description](spec/openapi.yaml) of the hosted API, tested against the real routes.
+- [`pq402-wire`](crates/pq402-wire), a second implementation of the wire format in Rust, tested against the same vectors. It isn't on crates.io.
+
+### Changed
+
+- **Breaking:** The client won't pay over plain HTTP, except on localhost. Anyone who can read a payment in transit could claim what it buys.
+- **Breaking:** The client won't pay after a redirect. It throws with the new address, so you can decide whether to trust it.
+
+### Fixed
+
+- `parseTransactionV2` now applies all of SIMD-0385's limits. Before this, it accepted some messages that Solana would refuse, such as one with an account index out of range. The facilitator already refused them, because it checks payments byte for byte. The Rust implementation found this.
+- A receipt with an added field named `__proto__` no longer passes as valid. Every other change was already caught.
+- Malformed receipts and bridge authorizations return `invalid_receipt` and `invalid_authorization` instead of internal error text.
+- When a payment isn't confirmed in time, the paywall's 402 response now has the transaction ID in `X-PQ402-TRANSACTION`. The documents already said so.
+
+## [0.2.0] - 2026-12-24
+
+### Added
+
+- `PaymentLimitError`, `assertWithinLimit` and `DEFAULT_MAX_LAMPORTS`.
+- Four runnable examples, a benchmark, a protocol specification, a wire format with a test vector, and a threat model.
+
+### Changed
+
+- **Breaking:** The client has a spending limit. `createPq402Client` and `pq402Fetch` refuse to pay more than 0.01 SOL for a request, and throw `PaymentLimitError` before signing anything. Set `maxLamports` to change it. Before this, the client signed whatever price a server asked for.
+- **Breaking:** `payTo` is required with `facilitatorUrl`, as an option or as `PQ402_PAY_TO`. Before this, a seller who left it out would have sent their income to the facilitator.
+- **Breaking:** Paywalls check `priceLamports` when they are created. It must be a positive whole number that fits in 64 bits.
+
+### Fixed
+
+- A receipt's `resource` is now the URL the paywall served. Before this, it was whatever the payer wrote.
+- Amounts above the 64-bit limit are refused. Before this, they wrapped around to a smaller number.
+
+## [0.1.0] - 2026-12-24
+
+First release.
+
+- ML-DSA-44 wallets and dual-signer TransactionV2 payments on Solana Edgenet.
+- ML-DSA-65 receipts, and Bridge Mode authorizations.
+- HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
+
+[Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.6.0]: https://github.com/pq402/pq402/compare/v0.5.0...v0.6.0
+[0.5.0]: https://github.com/pq402/pq402/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/pq402/pq402/compare/v0.3.1...v0.4.0
+[0.3.1]: https://github.com/pq402/pq402/compare/v0.3.0...v0.3.1
+[0.3.0]: https://github.com/pq402/pq402/releases/tag/v0.3.0
+[0.2.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.2.0
+[0.1.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.1.0

@@ -1,0 +1,190 @@
+name: Release
+
+# A version tag publishes both packages to npm and GitHub, and the Rust crate to crates.io. Running it by
+# hand on a branch does everything up to publishing, so a release can be rehearsed. Ticking "crate" on main
+# also publishes the crate. npm and crates.io trust this file by name: renaming it breaks publishing.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      crate:
+        description: Publish the Rust crate to crates.io (main only)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  package:
+    name: Build the packages
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      # No dependency cache here, so nothing an earlier run stored can reach the packages.
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - name: Check the tag, the versions and the changelog
+        run: node scripts/release-notes.mjs > "$RUNNER_TEMP/notes.md"
+      - name: Check that the tag is on main
+        if: github.ref_type == 'tag'
+        run: git merge-base --is-ancestor HEAD origin/main
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Build the SDK
+        run: pnpm --filter @pq402xyz/sdk build
+      - name: Build the MCP server
+        run: pnpm --filter @pq402xyz/mcp build
+      - name: Pack
+        run: |
+          mkdir release
+          for name in sdk mcp; do
+            (cd "packages/$name" && npm pack --ignore-scripts --pack-destination ../../release)
+          done
+          cd release
+          sha256sum -- *.tgz | tee SHA256SUMS.txt
+          mv "$RUNNER_TEMP/notes.md" .
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: release
+          if-no-files-found: error
+
+  # The only job that can publish to npm. It runs no code from this repository or its dependencies.
+  npm:
+    name: Publish to npm
+    if: github.ref_type == 'tag'
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      # The MCP server depends on the SDK, so the SDK goes first. A repeated run skips what is
+      # already on npm, but only if it is the same file.
+      - name: Publish with provenance
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          sha256sum --check SHA256SUMS.txt
+          for name in sdk mcp; do
+            file="./pq402xyz-$name-${TAG#v}.tgz"
+            integrity="sha512-$(openssl dgst -sha512 -binary "$file" | base64 --wrap=0)"
+            status=$(curl --silent --show-error --retry 3 --output published.json --write-out '%{http_code}' "https://registry.npmjs.org/@pq402xyz/$name/${TAG#v}")
+            if [ "$status" = 404 ]; then
+              npm publish "$file" --provenance --access public
+            elif [ "$status" = 200 ] && [ "$(jq -r .dist.integrity published.json)" = "$integrity" ]; then
+              echo "@pq402xyz/$name ${TAG#v} is already on npm, with the same contents."
+            else
+              echo "::error::npm answered HTTP $status for @pq402xyz/$name ${TAG#v}, without the file built here."
+              exit 1
+            fi
+          done
+
+  # The crate has its own jobs, so a problem at crates.io can't hold up a release. Building runs code from
+  # dependencies, so it happens here, in a job that can't sign in to crates.io.
+  crate-build:
+    name: Build the crate
+    if: github.ref_type == 'tag' || (inputs.crate && github.ref == 'refs/heads/main')
+    needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust, and build what will be published
+        run: |
+          rust=$(cargo metadata --no-deps --format-version 1 | jq -er '.packages[] | select(.name == "pq402-wire") | .rust_version')
+          rustup toolchain install "$rust" --profile minimal
+          cargo "+$rust" package --locked --package pq402-wire
+
+  # The only job that can publish to crates.io. It builds nothing.
+  crate:
+    name: Publish to crates.io
+    needs: crate-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install Rust, and look for this version on crates.io
+        id: crate
+        run: |
+          crate=$(cargo metadata --no-deps --format-version 1 | jq -ec '.packages[] | select(.name == "pq402-wire")')
+          rust=$(jq -er .rust_version <<< "$crate")
+          rustup toolchain install "$rust" --profile minimal
+          echo "RUSTUP_TOOLCHAIN=$rust" >> "$GITHUB_ENV"
+          version=$(jq -er .version <<< "$crate")
+          status=$(curl --silent --show-error --retry 3 --output index.json --write-out '%{http_code}' https://index.crates.io/pq/40/pq402-wire)
+          if [ "$status" = 200 ] && jq -se --arg v "$version" 'any(.vers == $v)' index.json > /dev/null; then
+            echo "::notice::pq402-wire $version is already on crates.io, so there is nothing to publish."
+          elif [ "$status" = 200 ]; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::crates.io answered HTTP $status."
+            exit 1
+          fi
+          rm -f index.json
+      # Gets a token that lasts 30 minutes, and revokes it when the job ends. It runs even with nothing to
+      # publish, so running this by hand shows whether crates.io still trusts the workflow.
+      - name: Sign in to crates.io
+        id: auth
+        uses: rust-lang/crates-io-auth-action@3268eb413133e2960fa4ae0e963ca76380c54cd9 # v1.0.6
+      - name: Publish
+        if: steps.crate.outputs.publish
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
+        run: cargo publish --no-verify --locked --package pq402-wire
+
+  github:
+    name: Create the GitHub release
+    needs: npm
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: ${{ github.ref_name }}
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release
+      - name: Create or update the release
+        run: |
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
+          else
+            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
+          fi
+          gh release upload "$TAG" ./*.tgz SHA256SUMS.txt --clobber

@@ -1,0 +1,60 @@
+name: Bug report
+description: Something doesn't work as documented
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Never paste a seed, private key or token here, not even one for a test wallet.** Issues are public.
+
+        For a security problem, email [dev@pq402.com](mailto:dev@pq402.com) instead. See the [security policy](https://github.com/pq402/pq402/blob/main/SECURITY.md).
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the bug?
+      options:
+        - SDK (@pq402xyz/sdk)
+        - CLI (pq402)
+        - MCP server (@pq402xyz/mcp)
+        - Rust crate (pq402-wire)
+        - Hosted API or website (pq402.com)
+        - Specification, docs or examples
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Version or commit
+      description: For the hosted API, give the time of the request instead.
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: Operating system, and the version of Node.js, Rust or your browser.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The shortest code or commands that show the bug. Remove seeds and keys first.
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+      description: Include the full error message. A transaction ID or an error code such as `settlement_failed` helps.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before you submit
+      options:
+        - label: I removed all seeds, private keys and tokens.
+          required: true
+        - label: This isn't a security problem.
+          required: true
