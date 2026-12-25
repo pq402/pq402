@@ -1,0 +1,58 @@
+{
+  "name": "@pq402xyz/mcp",
+  "version": "0.6.0",
+  "description": "Model Context Protocol server for PQ402: post-quantum Solana payments over HTTP 402. Runs on Solana Edgenet.",
+  "homepage": "https://pq402.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pq402/pq402.git",
+    "directory": "packages/mcp"
+  },
+  "bugs": {
+    "url": "https://github.com/pq402/pq402/issues"
+  },
+  "author": "PQ402",
+  "license": "MIT",
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "x402",
+    "post-quantum",
+    "ml-dsa",
+    "solana",
+    "ai-agents"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "bin": {
+    "pq402-mcp": "dist/bin.js"
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "tsup && tsc -p tsconfig.json --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "1.32.3",
+    "@pq402xyz/sdk": "^0.6.0",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tsup": "9.0.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}
