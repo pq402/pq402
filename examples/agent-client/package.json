@@ -1,0 +1,24 @@
+{
+  "name": "@pq402/example-agent-client",
+  "version": "0.0.0",
+  "private": true,
+  "description": "An agent that pays HTTP 402 endpoints with ML-DSA-44 and verifies the receipt.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "start": "tsx src/agent.ts",
+    "bridge": "tsx src/bridge.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pq402xyz/sdk": "^0.6.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

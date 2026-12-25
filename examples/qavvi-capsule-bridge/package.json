@@ -1,0 +1,24 @@
+{
+  "name": "@pq402/example-qavvi-capsule-bridge",
+  "version": "0.0.0",
+  "private": true,
+  "description": "A Mainnet Bridge Mode payment that is signed only after @qavvi/capsules has reviewed its terms.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "tsx index.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pq402xyz/sdk": "^0.6.0",
+    "@qavvi/capsules": "^0.32.0"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

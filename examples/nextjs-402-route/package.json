@@ -1,0 +1,28 @@
+{
+  "name": "@pq402/example-nextjs-402-route",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Charge for a Next.js route handler with quantum-safe Solana payments.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "dev": "next dev --port 3003",
+    "build": "next build",
+    "start": "next start --port 3003",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pq402xyz/sdk": "^0.6.0",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "typescript": "5.9.3"
+  }
+}

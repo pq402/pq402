@@ -1,0 +1,25 @@
+{
+  "name": "@pq402/example-express-paywall",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Charge for an Express route with quantum-safe Solana payments.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "scripts": {
+    "start": "tsx src/server.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@pq402xyz/sdk": "^0.6.0",
+    "express": "5.3.0"
+  },
+  "devDependencies": {
+    "@types/express": "5.0.6",
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}
