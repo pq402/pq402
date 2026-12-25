@@ -1,0 +1,10 @@
+.line { position: absolute; display: block; background: var(--path-idle); pointer-events: none; }
+.line i { position: absolute; inset: 0; background: var(--path-active); }
+.x { height: var(--path-width); }
+.y { width: var(--path-width); }
+.box { position: absolute; display: block; pointer-events: none; }
+.svg { display: block; overflow: visible; pointer-events: none; }
+.fill { position: absolute; inset: 0; width: 100%; height: 100%; }
+.svg path { stroke-width: var(--path-width); vector-effect: non-scaling-stroke; }
+.idle { stroke: var(--path-idle); }
+.live { stroke: var(--path-active); }

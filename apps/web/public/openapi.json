@@ -1,0 +1,2609 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "PQ402 hosted API",
+    "version": "1",
+    "summary": "Settle ML-DSA-44 payments on Solana Edgenet, and check Bridge Mode payments on Mainnet.",
+    "description": "The facilitator that PQ402 hosts at pq402.com. It checks a payment, co-signs it as fee payer, sends it to Solana\nEdgenet and returns a signed receipt.\n\n**Status:** beta. Edgenet is a temporary test network whose SOL has no value. The code has had no independent\nsecurity audit.\n\n**Mainnet Bridge Mode** checks real SOL and USDC payments, and signs receipts for them.\nMainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.\nIt does not make a Mainnet wallet or transfer quantum-safe. The facilitator never sends or holds this money.\n\nNo key or account is needed.\n\n**Rate limits.** `x-rate-limit` gives the number of requests allowed in a sliding window, for each IP address on\neach server. Over the limit, the answer is 429 with `Retry-After` in seconds.\n\n**Browsers.** Any origin may call the API. `Access-Control-Allow-Origin` is `*`, except that pq402.com,\nwww.pq402.com, localhost and 127.0.0.1 get their own origin back. Every answer carries the CORS headers listed\nunder the `Preflight` response, so scripts can read the payment headers.\n\nThe messages are explained in\n[PROTOCOL.md](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md), and the transaction bytes in\n[WIRE-FORMAT.md](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md).\n",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "https://pq402.com/api/v1"
+    }
+  ],
+  "security": [],
+  "tags": [
+    {
+      "name": "Facilitator",
+      "description": "Check and settle payments."
+    },
+    {
+      "name": "Demo",
+      "description": "Try a payment on Edgenet."
+    },
+    {
+      "name": "Mainnet reads",
+      "description": "Read-only lookups on Solana Mainnet. They move no money."
+    }
+  ],
+  "paths": {
+    "/status": {
+      "get": {
+        "operationId": "getStatus",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "Health, keys, balance and replay protection",
+        "description": "Read `receiptPublicKey` here before trusting a receipt. No rate limit is set.",
+        "responses": {
+          "200": {
+            "description": "Edgenet answered and is healthy.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                },
+                "examples": {
+                  "hosted": {
+                    "summary": "Recorded from pq402.com on 2026-12-25",
+                    "value": {
+                      "ok": true,
+                      "origin": "https://pq402.com",
+                      "apiBase": "https://pq402.com/api/v1",
+                      "cluster": "edgenet",
+                      "rpcUrl": "https://edgenet.solana.com",
+                      "health": "ok",
+                      "solanaCore": "5.0.0-alpha.2",
+                      "featureSet": 1495167912,
+                      "slot": 677769,
+                      "facilitator": {
+                        "address": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                        "publicKey": "oe1Y7SjVccz1hLojWpUlSXYhfQu9TvDCxIRX7UQiMc2Rk2nk6LKVut+Uj/F9foN5qnGoeO/Z858Sxl5r66Yk/BrUJlh/vuvybSP+xJHB2hsBd/aV3LeXIPoHuHdHn+GYlQHjucd97Eu+o58ANnJVESmo64PL97MHnTMPKf2TNAETBo1y2QMburjh6kx6SDI+Vctg42buKP5FNv8PCZpXG/x85pWMaidCPSdLEVHFsf7wOByp9yvJ7ahSrSGAqYKUEpoDWp5qzdViGLJj7XXbjkFWbAiZu6Zhywy9KxWiF3vUt4vBnhRp+hQWQ2TbE9hpNQNYJWmUYXNLpRfq0Ow5/q+EBQAaxJqKwhdSzqKde/RyvfUsywLtoMI+zpgo3W3EUSK5qwvZ/YbjhhqPH0HzaAbCDOWJZxSp0Ui4JGZpnDPO5Si+Px3POP4PhI+IUBaQv4lo7FoqlKBfgrY+kOBJY4/qy+sumJ8CiAuOL+Jm2U74UpqP9bWaeO+fxQwyhC19Q2rBWNkszU5xepSIcXehdSNzjcOjWI/oysIM3Y+MhqDUHWCxkK4B8mkBtLlVVlyRpoP97Lls7cMbvjVxBiwd5AEa+vj56N55fkwiAZrArpvlZOVXC5a4BkfyZVgzRgICrVbDuaFXFAO7If08VNwSI/+AOzP+jUqLATWS00pSCO6OyMZ66khjgjcIbiCcDZxYkzEOUERt6BpTf4TkyFg6M/TTW2rMHtx5MWYXjRSJJGzxw1V/4M5vJDGi88Gdo+Br4Yl9H1GFMrhtvnuFaqKL2eXr5/UZJ+SDk6J7fl6Sngk4RrSkhpw4DFrKVb5ewRNi7tESyD64PIQAku1VdvHIcXrbdD03LlQSfBJ/sqgizuOlB+L+YDbO3vK42PqIiugWNsNoFymUqRrOqBU0DpAXNyBvxmXalrf+gT7FMR4P4h68PLLf7WS1hOtkwStYD195RgzilDN6pca4meha6bHUPrBK0x1kA2lJ71yHjyd+b0pltE52V/AdH8m2c6Dlxtb2d32Ws2sS5o/K6GvGXyzkcMCJ2db5dZmbyMb+Vh3+ir1zOQpngZDf9wjMMmQL7Wn414o3ZLolbvXhliHYXSsDCO2bLd2/xVjkBYZy9Axj/nK3qb9Js2d67nmqDVQ2IJshZNi+m9XHRb1IRzORn4U/A6D/RvDOCQ5tFFbmJMk37z/8nbq93hQwQrFo80kLgRNLCpnrLSx0pIztNb5O+KOhTrBkQiPGywH7iklb92hD6LrJlBOB22eFFF3TnfR4QSPg5TMgNS+z7sMuKcyRQK/PONnyw8FIFazUSkTf3Wc93fWa0gAHGWiKjCQY1Mv1oU+UvOJI6xt+DOsbHPB6UI3zxy5bPV4Ts2fPvvjZHP4iNM1caGy1ApSlOOg84awp02Mx51gToraHjAPJjyst+DBvF6FrEbP/33ZUgoeiMN1C+m5gx9XLsdt+vK6EakJtXI5cP1c7qIxe4GAeFl2IB0uL1e4w4oYRroVFfMG0uaUhHz82mOkO8nHUw+Ff/hYkxWxUa+BC+Oh8kFSV1IUBG/rb8/+O0ou08TLjeH1xaG2KcbN2NEaW+zm7vTafyEM7M5nbzTU3g5nvBDDIpMrhd2Yajs2vZP2ClL++BnKaccvvnBPsgtKrY8qxyLPxJhuGEJokEY5dLygV9vga7Di17M/4koGKNkNBjTu+0a7V3/l3/Chf0DNu9ukB8SXbmFJrbf1uVOoKlhnGP1msfvEytnuNVw==",
+                        "bump": 255,
+                        "balanceLamports": "999258000",
+                        "ephemeralKeys": false
+                      },
+                      "receiptPublicKey": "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",
+                      "payTo": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                      "modes": [
+                        "solana-edgenet-pq"
+                      ],
+                      "uptimeSeconds": 557,
+                      "startedAt": "2026-12-25T03:23:47.643Z",
+                      "replayProtection": {
+                        "store": "redis",
+                        "ready": true
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Edgenet is unhealthy or can't be reached. The values it would have given can be null.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Status"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/supported": {
+      "get": {
+        "operationId": "getSupported",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "Accepted schemes, networks and signers",
+        "description": "No rate limit is set.",
+        "responses": {
+          "200": {
+            "description": "What this facilitator accepts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Supported"
+                },
+                "examples": {
+                  "hosted": {
+                    "summary": "Recorded from pq402.com on 2026-12-25",
+                    "value": {
+                      "x402Version": 2,
+                      "origin": "https://pq402.com",
+                      "apiBase": "https://pq402.com/api/v1",
+                      "kinds": [
+                        {
+                          "scheme": "exact",
+                          "network": "solana-edgenet-pq",
+                          "extra": {
+                            "asset": "SOL",
+                            "transactionVersion": 2,
+                            "signatureScheme": "ml-dsa-44",
+                            "feePayer": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                            "payTo": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                            "maxTransactionBytes": 8192
+                          }
+                        }
+                      ],
+                      "signers": {
+                        "solana-edgenet-pq": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/verify": {
+      "post": {
+        "operationId": "verifyPayment",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "Check a payment without taking it",
+        "description": "Takes no payment and doesn't detect reuse. Serve a resource only after `/settle` succeeds. A Bridge Mode payment\nthat isn't finalized yet can take about 20 seconds to answer.\n",
+        "x-rate-limit": {
+          "requests": 60,
+          "windowSeconds": 60
+        },
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Payment"
+        },
+        "responses": {
+          "200": {
+            "description": "The payment is valid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ValidPayment"
+                },
+                "examples": {
+                  "exact-price": {
+                    "value": {
+                      "isValid": true,
+                      "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                      "extra": {
+                        "transactionId": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                        "feeLamports": "10000"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The payment is not valid, or the body can't be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidPayment"
+                },
+                "examples": {
+                  "too-little": {
+                    "value": {
+                      "isValid": false,
+                      "invalidReason": "insufficient_amount",
+                      "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E"
+                    }
+                  },
+                  "not-json": {
+                    "value": {
+                      "isValid": false,
+                      "invalidReason": "invalid_json"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/settle": {
+      "post": {
+        "operationId": "settlePayment",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "Settle a payment and get a receipt",
+        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n",
+        "x-rate-limit": {
+          "requests": 30,
+          "windowSeconds": 60
+        },
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Payment"
+        },
+        "responses": {
+          "200": {
+            "description": "The payment is confirmed on Edgenet, or finalized on Mainnet in Bridge Mode.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Settled"
+                },
+                "examples": {
+                  "exact-price": {
+                    "value": {
+                      "success": true,
+                      "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                      "transaction": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                      "network": "solana-edgenet-pq",
+                      "amount": "1000",
+                      "receipt": {
+                        "fields": {
+                          "mode": "solana-edgenet-pq",
+                          "network": "solana-edgenet-pq",
+                          "transaction": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                          "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                          "payTo": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+                          "amount": "1000",
+                          "asset": "SOL",
+                          "resource": "https://shop.example/report",
+                          "settledAt": "2026-12-23T21:40:00.000Z"
+                        },
+                        "signature": "AoaHFv+Ov4bvb9k8Txtc1G+157O4aDg99XKgf5iAvnUKaquBQYkY44L9qIJvXuO9ocIRfs1PX6ZofJAvzGMn9i++jk9y24YE4w1zuETlRC/r5AxjYlBrqyIHBu8BdMxM5DulwGifyF+0NN7Ebp/WEBxhzPt7UPVTkPAMLmRgQD6Retsk4EPgq0HyFUvylJDIQi9CY4Hh2GG/VPHCSHZqUl4mnh6FloPddTJYCE8BVyzgkPjaJA3hifurNHya0ZYrvOybwKZ/R3uV7mnF739uTTb88vW0Uwv5minGPmoitvQDxDxVgnnRObSE+J9Cm4fPsCnuPM2Sudh/qKiZxUGUnFz8LhmBqTRiNju64I54wjPs7TDhUcwcBbGARUNYaNkr2gq9TmnOBcePMl2vBqO81pXHuDYowpJBRjAicVr1L97+Gu9zNf+BuziT/2RDVTo0F4exZMrTUz1fCxenb9AQmDBDW5/t/sZzPhmcacqEoojtFhRS+1mYIYCDdM6nZ4h2xJyTk1mDs9MS56xgkZ9++pCRZdFLgSzeQwP77ftJMDD+1HkfMMI9lyzN4RxkNwPgzqx1GtI9CZNOH1izYGIkCuwau+HNuBf7yDnzCviAFKdaSygOlxZxU2V6METiEfVbE/s9BZlaINZn3YCgbY7QgG+KiX1qULDe8Rohq1VAbAZzbZHRXQD5XaHtLQaYgaegl0GOYfQtsNXuVjdHgPfErvJUcOFwRF5bQnGbjRlz0psntBUwdhroQWTy3vx2ob023gvEYGUCgO7m1Ayg1yf6qnJmxy9/rSZQgOfKqBIt0PDU69wdXXoZSRw071d40+5ATxbmYikdwBY9WZFkRuqURY8us8pAaegVqhs93jxSzsl76gyuC+vxwB5VYQmBO2bGNQdnJU/mAxpuk8x5QUSyMv02PinXmshRoV/feAPGC4q0VEriYx007dZuJ0KO6lMWW21AZH1pCCf+nr4QTXPxbz/ywzZUatuIJlS8qvYqkiwbPzLVPcY2biwd7C0delsqJsUaEyHkFIFy5EwbCTvVsjb7YdzTBOxfzKW0zq/iqdehLR7ALetzGlBCAcji49l7HMSoAsuGTmhxZBwiZI3RXndRwp3BvuOrGMPKtDgIMFYxP5mRLpv6qL1LaSmQ+Ds5reQbBBsWw/JiN1+Sz73/VO6WOjF1lXpYKN18WidDNJkpuUFzxrhFDa1C2G6iD+FxqHgW8SWzwPBfxQNuZGMRTcXIh8TuVqnMKnbOGB+u0W4wgC1btyukpEU85s06Q2VXCALtK9m2rCPzwBNrbSx2Y5kbA4kUw1VjnI2mwBrveY5QQpRrIOkYYb4yCJrV/0JOsdlRRo5i1CvmHh86W2WUjRhC48V6WE9z6yOFTOLVYBUlWW5OE0KVIBLxwE4AhQ+Yd+rHtyfEG05BcloP8dy1JQKr7Xntj57pmRWaqMATZtQAzwGwcyxiaYSGBpCfPXw8AEQzCQU1LzUc5At6YIbb01h+xnvCkc9goBDscvi+EDi52Y4kH+/XDuIX4I3fO/YzKtqmPoB8HsARTrSEvSvz0OcxBCqim05dTkMey8CqsUDgdlMIhcwE/x0lwLBhV2uBqR7r95dS/xKdOIx6uie0Kfqm4eEw+hQ4HBv0g41inTsGC5czVHytrY428r0SN4T5f7O5tACDP2qqPbxAcYZvAz3J8RQRddINMyYAMY7kLT2dOAqjtpqKuDoRyPURh3hntcwcmTPjUM+SNycrkJeuWitQtA0ZLnPV5yuuyGG6qFxJeoieCkXIJwFdZnpI9gPoe9mm4d3d8HKOZ3VKUdeajkN1g6jUKPmQ+HBNWez8+55KpZzffnjNsrSnE2BF5F6lilvXEzutb+pko/V2BhcArlOZ4B2WDTIRnN0x2efdrSAkse6Rz/aVjUgMz8vT5ykYHslqa7Yzvqg7b62Esfwwc3b6oiHxXPSECEyZQP/HD03oQdnthaxGNXbVGfH9BFzd+mY5TGjg+UBslckvbMnGPfyM7KSw5I8RpBZGs0lsFyXApXXfWxQJynYu+OWBKzbNg5vXc3drsQR+QUrZjdwahGaFO5nZNWikYR/n2C2SiLrebu07Be+fOX2WL0XcqP4K6jvRrxHvB9NGuqQL37TXOt/Hk/q5jgPbuhf/GKQRCNPAu3VEscq7KGU1HUvufb2VmG/n/w+b7671Bn6pKbq2x2Bb/kexZqkX/CIqo5wEiGXnLx+G2yZqjColigP1JA/HqE7r8mMoxi6IsYBI9SgUnPuR1USw+0T55jT2Dr1HCqQFtiNBIVNfgC2IwDL/jR0VNBJ1B9yQMUE84wtoLxPQhhCWA1iA61DLDR8H8bOeu2q3erwgGw0iMDhKahW8JUkjRN545QW9bxmx6oC1joQGnTDoJEezC5fF/8RpWs/8Hgvs0VDEZitm91nEHbWn0Qb2rS920Mn1YLRCvIfxY4l9W+MOqTj5ipaxT7qP6M6+dZHpjqNDzn9P2mQMhB/GmhFM1gXb4lyf6Oy4Tz/TQdWmSy2B5lSRptb9mnqPnFPlmbTkqVqKfR3EmvTkpxncQQUnwrgu2bI1sG4d9yWTxKXUeFdUHw2fGd7M87WbYElMHIxc6GEAWL0ml74i0DIHcIxQzCRji/5Rokz0VNTaG0pWpP6PlcMhXQYvwN/b/Q43dElLmYkNl5R1mutif3rDq8/nTLVP8TfjqIje63b7eo1rMAmgKJM1D6tK8plOHHVKbqkiPDddasAW7JA2kN9eJRJEHvTVnMBcoEC2tdVB18grtumcF+YvrPgDGCliFYatLIGytiL2DaKPB+vRE9uJ4ZflFULLJ30Y/eSDaa8xPlwG2IgWdUOuPJ53fupJdGyZrvT6a0EncgKXrUysptE1Dg2RxhD0xGxRv4Sz5Lq+KyXdaq6ihzgx8V1WWeG2O1kKb58FUtjfPHEd/cyNKkbeqyy0r2c/KB3Ikzj+RIxATfVOKJf9NqfwqAGbu7fOHW9Jgf4gg2HGU6gXcg/53qAY+3adRmeFSa3qI1fLgKB04n/jZqa+YxFJZmeY3SYCvfe8mRsSXTb1Cc4CqXMNicGLIiHRSnklHvfUAbSc7dMbbg8Z8YP7Qku0/C6hBG3e31oJWLTGAUqW88xYzjhAR9VJmTuEk9x9klJecVfHLUCC2lr9Q+uOvQAqJoD8SduXCjBuYVAsgj8JVn0e2iGCc2JGFXJuiLRUXOwGAgQtNOrG888fdJSWOAVe/2t657qi/pQCmzyJwUFrGkxkc2wYrlrWqEmk+edm7y4c2v26au+u2u/DL/WqDSpXlX/Z++X63m8l0yXBthzHgib1F+VLpx+FHc7bmxupUjO/h76na3Da3DhCiT85wXPVdtlxelFR2FZvh1l0COwL++xNodrg2vtCyDWUzt6mh4RTD4Fq6PPuUJmUNPJI57/vhWz5TQwTv5x4E7aspL9DuLVKcTRGIgIrcP0pT59264HFRAs05X2Qo6SzXgqbK/RNbU2evw6taHjmQTu9yPJdSWzV0+AMBl3Z3VQ0peZjS8OpTdCGJaX23Pz8xAbe4Lp8TwLVuj7uj3KOwg8FC0MMVHJjlGMpBUL8AyhDl1BRGr2kmfquLMW1+eEGghxrrsPV6LEiRP7XGYYvvqbQwSOtpsQfVHLuioI+8oO/6KyU8ii/shj7oeafs2l9APhVfGqlfggj6p3rodXF7FLX2VV1qHChrvfNrwdMNJ4HXT3xuVkWPmN10V2vpTX/w6Ok4dN+DYY8iWwffVi/dXZ9FH+pkyYU7ws0sqHpRT34bJnCxsRJo/vv69Rov+oruekEtK1JpfTxcUgwrbCgiiuicA5p/v5NNoZigYoMk0HUAjP23lNji+uGBk9Z1cI5nM4iGb/q+YOd7EF6XsGoaiO/n6gjj4bm30ax7ajtbjxH9zPegEIyREnPtmgGFHbDYKr7B+S+OOH6t/4oz4E/cMsg5wrN/iNVAdmF2/VQaTRit5jneOBItY6YiiEe176K3iTCrfxcuS3Uqi1MOiXzIv2rmtdaPIQwBH5Ol5NwbA2KJyMzwk5tGEP3ezSMEwQ13vDzt+B56UMhkmdKe99nGujj5M8V/QFklBB0jVhYc0F7PXmuchdZkyCyTPuqr3fFnJiA7YAB54lx5S1n6Pp9pZQOHcfTvryy36zoeGI6jrTzFr9w0fKC/nyvZxT5OszznwK6tAcMiYrPTVSD+KDwSi+1qb4EgOnlwuOPmyeTLg0YqlLPyFycjdB9/+McKN429wrKo/RgexRzjcx4V/0vc9gp226JGf+qAXI43H9N0vzr/9jw9WaEv5BVv3WBQhMNWmBllKB4Xs+fcyB1gj2Vhm0BDhlawU5tERykqLHW6u4ICxMjLC2Fo73B1dsAAlZidNPUDB0nKDlZWugAAAAAAAAAAAAAAAAABQcPGyIq",
+                        "publicKey": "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",
+                        "hash": "0fb9c5d48001a928c050ff840312df1cb010de3dd1d20ab4bc031c5991bd19f7"
+                      },
+                      "indexKey": "55cg6zao6snjmvU5y5jQu43DFPAZe2dsLFZjCaHwFNPfdWE3tvBS4Bo4SBFZvEYY3jbSmbNeWesYd7UXLanNXnW"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The payment was refused or not confirmed, or the body can't be read.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSettled"
+                },
+                "examples": {
+                  "replayed": {
+                    "value": {
+                      "success": false,
+                      "errorReason": "transaction_replayed",
+                      "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                      "transaction": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                      "network": "solana-edgenet-pq"
+                    }
+                  },
+                  "not-json": {
+                    "value": {
+                      "success": false,
+                      "errorReason": "invalid_json",
+                      "transaction": "",
+                      "network": ""
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/feed": {
+      "get": {
+        "operationId": "getFeed",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "The last 25 settlements",
+        "description": "Real settlements only, newest first. Every payment settled through this API is listed, with its public transaction ID and no payer, recipient, amount or resource. Answers are cached for about 3 seconds.",
+        "x-rate-limit": {
+          "requests": 60,
+          "windowSeconds": 60
+        },
+        "responses": {
+          "200": {
+            "description": "The settlements. `available` is false, and the list empty, while the store can't be read.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "description": "The host keeps an answer for 3 seconds, and removes its own cache settings from this header. `no-store` when the list can't be read.",
+                "schema": {
+                  "type": "string",
+                  "pattern": "^(public, max-age=0(,|$)|no-store$)"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feed"
+                },
+                "examples": {
+                  "empty": {
+                    "summary": "Before anything has settled",
+                    "value": {
+                      "ok": true,
+                      "available": true,
+                      "count": 0,
+                      "items": []
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/discovery/resources": {
+      "get": {
+        "operationId": "listResources",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "Paid resources on pq402.com",
+        "description": "For x402 clients and agents that look for something to pay for. The answer follows\n[x402 version 2, section 8](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md),\nand adds `facilitator`. The only resource is the Edgenet demo. Bridge Mode has none, because it takes real money.\n\n`accepts` gives the price and the signature scheme. The resource's own 402 answer adds the keys and the recent\nblockhash that a client needs to pay. No rate limit is set.\n",
+        "parameters": [
+          {
+            "name": "type",
+            "in": "query",
+            "description": "Such as `http`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "payTo",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "scheme",
+            "in": "query",
+            "description": "Such as `exact`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "network",
+            "in": "query",
+            "description": "Such as `solana-edgenet-pq`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "extensions",
+            "in": "query",
+            "description": "An extension that each resource must have, such as `pq402`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "A value out of range is moved into it.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          },
+          {
+            "name": "offset",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "default": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "The resources that match every filter.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Discovery"
+                },
+                "examples": {
+                  "hosted": {
+                    "value": {
+                      "x402Version": 2,
+                      "items": [
+                        {
+                          "resource": "https://pq402.com/api/v1/demo/protected",
+                          "type": "http",
+                          "x402Version": 2,
+                          "accepts": [
+                            {
+                              "scheme": "exact",
+                              "network": "solana-edgenet-pq",
+                              "amount": "1000",
+                              "asset": "SOL",
+                              "payTo": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                              "maxTimeoutSeconds": 60,
+                              "extra": {
+                                "asset": "SOL",
+                                "feePayer": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                                "transactionVersion": 2,
+                                "signatureScheme": "ml-dsa-44"
+                              }
+                            }
+                          ],
+                          "lastUpdated": "2026-12-25T00:00:00.000Z",
+                          "extensions": {
+                            "pq402": {
+                              "description": "PQ402 Edgenet demo resource",
+                              "facilitatorUrl": "https://pq402.com/api/v1",
+                              "methods": {
+                                "price": "GET",
+                                "pay": "POST"
+                              },
+                              "testnet": true,
+                              "receiptScheme": "ml-dsa-65",
+                              "docs": "https://pq402.com/docs#agents"
+                            }
+                          }
+                        }
+                      ],
+                      "pagination": {
+                        "limit": 20,
+                        "offset": 0,
+                        "total": 1
+                      },
+                      "facilitator": {
+                        "url": "https://pq402.com/api/v1",
+                        "kinds": [
+                          {
+                            "scheme": "exact",
+                            "network": "solana-edgenet-pq",
+                            "extra": {
+                              "asset": "SOL",
+                              "transactionVersion": 2,
+                              "signatureScheme": "ml-dsa-44",
+                              "feePayer": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                              "payTo": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV",
+                              "maxTransactionBytes": 8192
+                            }
+                          }
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/demo/protected": {
+      "get": {
+        "operationId": "getDemo",
+        "tags": [
+          "Demo"
+        ],
+        "summary": "A resource that costs 1,000 lamports",
+        "description": "Without a payment, the answer is 402 with the terms. Pay by sending a `POST`: a payment in a header is about\n16.7 KB, more than many servers and proxies accept. `GET` and `POST` share one rate limit.\n",
+        "x-rate-limit": {
+          "requests": 60,
+          "windowSeconds": 60
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PaymentSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XPayment"
+          }
+        ],
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/DemoPaid"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "post": {
+        "operationId": "payDemo",
+        "tags": [
+          "Demo"
+        ],
+        "summary": "Pay for the demo resource",
+        "description": "Send `PAYMENT-SIGNATURE: body` and put the payment in the JSON body.",
+        "x-rate-limit": {
+          "requests": 60,
+          "windowSeconds": 60
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/PaymentSignature"
+          },
+          {
+            "$ref": "#/components/parameters/XPayment"
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "object",
+                    "required": [
+                      "paymentPayload"
+                    ],
+                    "properties": {
+                      "paymentPayload": {
+                        "$ref": "#/components/schemas/PaymentPayload"
+                      }
+                    }
+                  },
+                  {
+                    "$ref": "#/components/schemas/PaymentPayload"
+                  }
+                ]
+              },
+              "examples": {
+                "payment": {
+                  "value": {
+                    "paymentPayload": {
+                      "x402Version": 2,
+                      "resource": {
+                        "url": "https://pq402.com/api/v1/demo/protected"
+                      },
+                      "accepted": {
+                        "scheme": "exact",
+                        "network": "solana-edgenet-pq",
+                        "amount": "1000",
+                        "asset": "SOL",
+                        "payTo": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
+                        "maxTimeoutSeconds": 60,
+                        "extra": {
+                          "asset": "SOL",
+                          "feePayer": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
+                          "feePayerPublicKey": "HjhlMOm46fD3nmAE9ntPbxHb3Sq2shlTP2OyZdddU+l9sVUUUdo5zamAFqPC3R5i0qgUlzqA4r6NgZjtKBGiEfZ7wyqTp9ci2h5vXKXr9AzdjN5dzd5bBm59QcXzXzyXkUMT1ctvfnDwyrW94WMK6PDOZQ/niywEfY3mWixUwh5lxP/JJmTFf8Nl/qR4Gsa6ZFdTNMYIbomTc1nC48JCKHi4nkpa4C1VAkwKdFdALW7PlXUbU9BDmtEE41HHJLgYYKXo2VK09DUe2oot7JbGUdh9TgkdaZuhef4/8Rlv7oE+llvpV6WBN9tc8CTyU8Vm79BiZ/enVE5fHJWHhMAMsZgE1g8Zr6B7I/PgiOWoul7vnHyEIMWPfRgVEktFYGmnWoK7Px3lPYw4edu7+z5N3dTAuVJOSaBZT860AtlnERgrI4nLyXzxsOAPdCAFPC2aaRFZH/BxljS0ROgPUY9n6ClpIwxgQmBT4m4Bt/9zJ9FY5arNZ7+R9pB/AUHZ+YQgtLvMLRS1OmkSRwNEtxPCkEDX68EK7dMrJw1Pw3CBdK8PWZb6DIBURjrUOGPs+JgbTPj0LUhM9NnNmhwjypwtzE3X0B3ehwtnzQDFTtSmUTueGgtwwqq86sedvgnmJ4RfTYUc5vomjuVln1z7Rh6fwo88VBKEBKSbgq0hVy564D1hw3NJBdVH4YHAzZ4CQWeQYKf8muevcHABBGkNNuqZy6ka+AlHm3FC1JWltfjitZVPo4EqLwpiP/rs5u97fOurGe0FDjem6xq0j55h7gSHzeXS0HC31WZ6bKrWoxIhNFoxwnyb7OUEw1LW9sL0HnqMSn4TOUvBLTolQ19rFKPxEGYusrnc2m8z4dngbnqW1L6PW/S2SpeH2xsGBRp0eD8Q4R4r9SAEGGPFzq7kIAT2kFnW6OOBGH4KtZtJek8M25KTyyGnqhbWkrl3OE+zkxZCtDrLe4vFyrJ80/AWyFvCUI1+jQRrZWXpchLAa93F2IaJZpQwx6prCL/LCVSZcUaHByJd1A/yXqtm8e7GsRHuyoZcrleexCw+a7phgQqggvTA8kXkt7tF3oTWqjWA7WUpaymxVK3ogEXkSkTaxt0MjB/scUZ6qeDUilMoRf9YAnk2YUK/NiOsVmcTdFDmH/1vV0L93NBYL0RjoJ0Rs9zivnclUL50xUiPiz7YGX9keFMF0Il+Lons+m2m+k1OMSUZB6tSj9G/lU33StVxuaM3LVluDG5tnqzjtEP1QOxZoQNuQSVn2w1ShOTE6OO9p78M+DTkZWpJ+xINAM1S10ghBzaCuIze/CeIjDfynX+OaPQAJ8qenF3aDB7u+Sh4YQZeEuU8obV8LbuTSfjgg+iqCVVc/lSL+N6OgOLb+uk6dWZSqeTvl872qQd7YQArUevCJEF6utnkhicAFgzv8jT4yHlCYupgupEaZXfxAh+OE0E4ICeJBW5VuV4M5kNcSVTanzl9bIXuX67M4wM6NKSthnT3ufmJ0c/DkRMVe8F9O5r+9D1kP084RN+ueQOEYx9Otwqf7mg7uoT5a04VnUrgvCmGcRBsmldqUDDVD93yEVf5c2HShrMy7DhG3HJWKSV+9NYms833VS9LvwgtowcVyl9wnUz9pyDIHss5ntgmDmTWEq/tZi3mvz0mKSbjZ24dWKeUIEU7LTWpnW5dcvlLc/o6GJs5dExbMpGQZLn3mSAfKsNXmqPq2j6wuPuXPkg7MWBvCHeX2hEfc6ZU4W6dCA==",
+                          "feePayerBump": 255,
+                          "recentBlockhash": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+                          "transactionVersion": 2,
+                          "signatureScheme": "ml-dsa-44",
+                          "receiptPublicKey": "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"
+                        }
+                      },
+                      "payload": {
+                        "mode": "solana-edgenet-pq",
+                        "transaction": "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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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",
+                        "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                        "feePayer": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "$ref": "#/components/responses/DemoPaid"
+          },
+          "402": {
+            "$ref": "#/components/responses/PaymentRequired"
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/demo/faucet": {
+      "post": {
+        "operationId": "requestTestSol",
+        "tags": [
+          "Demo"
+        ],
+        "summary": "Get Edgenet test SOL",
+        "description": "Test SOL has no value.",
+        "x-rate-limit": {
+          "requests": 10,
+          "windowSeconds": 60
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "address"
+                ],
+                "properties": {
+                  "address": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "lamports": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1000000000000,
+                    "default": 1000000000
+                  }
+                }
+              },
+              "examples": {
+                "one-sol": {
+                  "value": {
+                    "address": "AbTTdKwHfXn6qmxVcesUk3g8pyeo3TZsu7zP4wVKyQ9h",
+                    "lamports": 1000000000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The airdrop is confirmed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "signature",
+                    "address",
+                    "lamports"
+                  ],
+                  "properties": {
+                    "signature": {
+                      "type": "string",
+                      "description": "The airdrop's transaction signature in base58."
+                    },
+                    "address": {
+                      "$ref": "#/components/schemas/Address"
+                    },
+                    "lamports": {
+                      "type": "integer"
+                    }
+                  }
+                },
+                "examples": {
+                  "one-sol": {
+                    "summary": "Recorded on Edgenet on 2026-12-23",
+                    "value": {
+                      "signature": "5E6wAgNDQTahhmcKc7ECjAwwPBSU8f8fN2APQSbYpYUWUF9hmjNjGcobxmpB5Eje9a4A1dyqo2SmMTCheE8MC1ga",
+                      "address": "AbTTdKwHfXn6qmxVcesUk3g8pyeo3TZsu7zP4wVKyQ9h",
+                      "lamports": 1000000000
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request is wrong, or Edgenet refused the airdrop. `error` is then a message, not a fixed code.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "not-json": {
+                    "value": {
+                      "error": "invalid_json"
+                    }
+                  },
+                  "no-address": {
+                    "value": {
+                      "error": "address is required"
+                    }
+                  },
+                  "bad-amount": {
+                    "value": {
+                      "error": "lamports must be an integer between 1 and 1000000000000"
+                    }
+                  },
+                  "bad-address": {
+                    "value": {
+                      "error": "Address must decode to 32 bytes"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/check": {
+      "post": {
+        "operationId": "checkExposure",
+        "tags": [
+          "Mainnet reads"
+        ],
+        "summary": "Does a Mainnet address expose its Ed25519 key?",
+        "description": "The address goes in the body, so it stays out of URLs and access logs. All visitors together also share a limit\nof 120 lookups a minute on each server, with the same 429 answer. Results with history are kept for five\nminutes, so an answer can include history that wasn't asked for.\n",
+        "x-rate-limit": {
+          "requests": 20,
+          "windowSeconds": 60
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "address"
+                ],
+                "properties": {
+                  "address": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "history": {
+                    "type": "boolean",
+                    "default": true,
+                    "description": "Set to false for one fast lookup without the transaction history."
+                  }
+                }
+              },
+              "examples": {
+                "address": {
+                  "value": {
+                    "address": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result. If Mainnet can't be read, `chain` is null and the verdict rests on the address alone.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Exposure"
+                },
+                "examples": {
+                  "derived-address": {
+                    "summary": "An ML-DSA-44 address, with Mainnet out of reach",
+                    "value": {
+                      "address": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
+                      "verdict": "no_key",
+                      "chain": null,
+                      "checkedAt": "2026-12-23T21:40:00.000Z"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The body can't be read, or the address isn't 32 bytes of base58.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "error"
+                  ],
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "invalid_json",
+                        "invalid_address"
+                      ]
+                    }
+                  }
+                },
+                "examples": {
+                  "bad-address": {
+                    "value": {
+                      "error": "invalid_address"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "PaymentSignature": {
+        "name": "PAYMENT-SIGNATURE",
+        "in": "header",
+        "description": "`body` when the payment is in the JSON body, or else base64 of the JSON `PaymentPayload`.",
+        "schema": {
+          "type": "string"
+        },
+        "example": "body"
+      },
+      "XPayment": {
+        "name": "X-PAYMENT",
+        "in": "header",
+        "description": "Another name for `PAYMENT-SIGNATURE`, used when that one is absent.",
+        "schema": {
+          "type": "string"
+        }
+      }
+    },
+    "headers": {
+      "RetryAfter": {
+        "required": true,
+        "description": "Seconds to wait.",
+        "schema": {
+          "type": "integer",
+          "minimum": 1
+        }
+      }
+    },
+    "requestBodies": {
+      "Payment": {
+        "required": true,
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PaymentRequest"
+            },
+            "examples": {
+              "exact-price": {
+                "summary": "`exact-price` in spec/vectors/facilitator.json, made for the facilitator with that file's keys",
+                "value": {
+                  "x402Version": 2,
+                  "paymentPayload": {
+                    "x402Version": 2,
+                    "resource": {
+                      "url": "https://shop.example/report"
+                    },
+                    "accepted": {
+                      "scheme": "exact",
+                      "network": "solana-edgenet-pq",
+                      "amount": "1000",
+                      "asset": "SOL",
+                      "payTo": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+                      "maxTimeoutSeconds": 60
+                    },
+                    "payload": {
+                      "mode": "solana-edgenet-pq",
+                      "transaction": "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AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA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",
+                      "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                      "feePayer": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv"
+                    }
+                  },
+                  "paymentRequirements": {
+                    "scheme": "exact",
+                    "network": "solana-edgenet-pq",
+                    "amount": "1000",
+                    "asset": "SOL",
+                    "payTo": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+                    "maxTimeoutSeconds": 60
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "responses": {
+      "Preflight": {
+        "description": "Any origin may call the API. The answer is good for a day.",
+        "headers": {
+          "Access-Control-Allow-Origin": {
+            "required": true,
+            "schema": {
+              "type": "string"
+            },
+            "description": "`*`, or the caller's own origin for pq402.com and localhost."
+          },
+          "Access-Control-Allow-Methods": {
+            "required": true,
+            "schema": {
+              "const": "GET,POST,OPTIONS"
+            }
+          },
+          "Access-Control-Allow-Headers": {
+            "required": true,
+            "schema": {
+              "const": "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED"
+            }
+          },
+          "Access-Control-Expose-Headers": {
+            "required": true,
+            "schema": {
+              "const": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, PAYMENT-SIGNATURE, X-PQ402-RECEIPT, X-PQ402-TRANSACTION, Retry-After"
+            }
+          },
+          "Access-Control-Max-Age": {
+            "required": true,
+            "schema": {
+              "const": "86400"
+            }
+          },
+          "Vary": {
+            "required": true,
+            "schema": {
+              "const": "Origin"
+            }
+          }
+        }
+      },
+      "RateLimited": {
+        "description": "Too many requests.",
+        "headers": {
+          "Retry-After": {
+            "$ref": "#/components/headers/RetryAfter"
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "ok",
+                "error",
+                "retryAfterSeconds"
+              ],
+              "properties": {
+                "ok": {
+                  "const": false
+                },
+                "error": {
+                  "const": "rate_limited"
+                },
+                "retryAfterSeconds": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "description": "Same as `Retry-After`."
+                },
+                "isValid": {
+                  "const": false,
+                  "description": "Only from `/verify`, like `invalidReason`."
+                },
+                "invalidReason": {
+                  "const": "rate_limited"
+                },
+                "success": {
+                  "const": false,
+                  "description": "Only from `/settle`, like the next three."
+                },
+                "errorReason": {
+                  "const": "rate_limited"
+                },
+                "transaction": {
+                  "const": ""
+                },
+                "network": {
+                  "const": ""
+                }
+              }
+            },
+            "examples": {
+              "limited": {
+                "value": {
+                  "ok": false,
+                  "error": "rate_limited",
+                  "retryAfterSeconds": 60
+                }
+              }
+            }
+          }
+        }
+      },
+      "PaymentRequired": {
+        "description": "Payment is needed, or the payment was refused. `error` says which.",
+        "headers": {
+          "PAYMENT-REQUIRED": {
+            "required": true,
+            "description": "Base64 of the same JSON as the body.",
+            "schema": {
+              "type": "string",
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "contentSchema": {
+                "$ref": "#/components/schemas/PaymentRequired"
+              }
+            }
+          },
+          "X-PQ402-TRANSACTION": {
+            "description": "Sent when `error` is a settle reason. After `settlement_failed` the payment may still land, so look this ID up before paying again.",
+            "schema": {
+              "$ref": "#/components/schemas/TransactionId"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/PaymentRequired"
+            },
+            "examples": {
+              "unpaid": {
+                "summary": "From a facilitator that uses the keys in spec/vectors/facilitator.json",
+                "value": {
+                  "x402Version": 2,
+                  "error": "PAYMENT-SIGNATURE header is required",
+                  "resource": {
+                    "url": "https://pq402.com/api/v1/demo/protected",
+                    "description": "PQ402 Edgenet demo resource",
+                    "mimeType": "application/json"
+                  },
+                  "accepts": [
+                    {
+                      "scheme": "exact",
+                      "network": "solana-edgenet-pq",
+                      "amount": "1000",
+                      "asset": "SOL",
+                      "payTo": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
+                      "maxTimeoutSeconds": 60,
+                      "extra": {
+                        "asset": "SOL",
+                        "feePayer": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
+                        "feePayerPublicKey": "HjhlMOm46fD3nmAE9ntPbxHb3Sq2shlTP2OyZdddU+l9sVUUUdo5zamAFqPC3R5i0qgUlzqA4r6NgZjtKBGiEfZ7wyqTp9ci2h5vXKXr9AzdjN5dzd5bBm59QcXzXzyXkUMT1ctvfnDwyrW94WMK6PDOZQ/niywEfY3mWixUwh5lxP/JJmTFf8Nl/qR4Gsa6ZFdTNMYIbomTc1nC48JCKHi4nkpa4C1VAkwKdFdALW7PlXUbU9BDmtEE41HHJLgYYKXo2VK09DUe2oot7JbGUdh9TgkdaZuhef4/8Rlv7oE+llvpV6WBN9tc8CTyU8Vm79BiZ/enVE5fHJWHhMAMsZgE1g8Zr6B7I/PgiOWoul7vnHyEIMWPfRgVEktFYGmnWoK7Px3lPYw4edu7+z5N3dTAuVJOSaBZT860AtlnERgrI4nLyXzxsOAPdCAFPC2aaRFZH/BxljS0ROgPUY9n6ClpIwxgQmBT4m4Bt/9zJ9FY5arNZ7+R9pB/AUHZ+YQgtLvMLRS1OmkSRwNEtxPCkEDX68EK7dMrJw1Pw3CBdK8PWZb6DIBURjrUOGPs+JgbTPj0LUhM9NnNmhwjypwtzE3X0B3ehwtnzQDFTtSmUTueGgtwwqq86sedvgnmJ4RfTYUc5vomjuVln1z7Rh6fwo88VBKEBKSbgq0hVy564D1hw3NJBdVH4YHAzZ4CQWeQYKf8muevcHABBGkNNuqZy6ka+AlHm3FC1JWltfjitZVPo4EqLwpiP/rs5u97fOurGe0FDjem6xq0j55h7gSHzeXS0HC31WZ6bKrWoxIhNFoxwnyb7OUEw1LW9sL0HnqMSn4TOUvBLTolQ19rFKPxEGYusrnc2m8z4dngbnqW1L6PW/S2SpeH2xsGBRp0eD8Q4R4r9SAEGGPFzq7kIAT2kFnW6OOBGH4KtZtJek8M25KTyyGnqhbWkrl3OE+zkxZCtDrLe4vFyrJ80/AWyFvCUI1+jQRrZWXpchLAa93F2IaJZpQwx6prCL/LCVSZcUaHByJd1A/yXqtm8e7GsRHuyoZcrleexCw+a7phgQqggvTA8kXkt7tF3oTWqjWA7WUpaymxVK3ogEXkSkTaxt0MjB/scUZ6qeDUilMoRf9YAnk2YUK/NiOsVmcTdFDmH/1vV0L93NBYL0RjoJ0Rs9zivnclUL50xUiPiz7YGX9keFMF0Il+Lons+m2m+k1OMSUZB6tSj9G/lU33StVxuaM3LVluDG5tnqzjtEP1QOxZoQNuQSVn2w1ShOTE6OO9p78M+DTkZWpJ+xINAM1S10ghBzaCuIze/CeIjDfynX+OaPQAJ8qenF3aDB7u+Sh4YQZeEuU8obV8LbuTSfjgg+iqCVVc/lSL+N6OgOLb+uk6dWZSqeTvl872qQd7YQArUevCJEF6utnkhicAFgzv8jT4yHlCYupgupEaZXfxAh+OE0E4ICeJBW5VuV4M5kNcSVTanzl9bIXuX67M4wM6NKSthnT3ufmJ0c/DkRMVe8F9O5r+9D1kP084RN+ueQOEYx9Otwqf7mg7uoT5a04VnUrgvCmGcRBsmldqUDDVD93yEVf5c2HShrMy7DhG3HJWKSV+9NYms833VS9LvwgtowcVyl9wnUz9pyDIHss5ntgmDmTWEq/tZi3mvz0mKSbjZ24dWKeUIEU7LTWpnW5dcvlLc/o6GJs5dExbMpGQZLn3mSAfKsNXmqPq2j6wuPuXPkg7MWBvCHeX2hEfc6ZU4W6dCA==",
+                        "feePayerBump": 255,
+                        "recentBlockhash": "LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY",
+                        "transactionVersion": 2,
+                        "signatureScheme": "ml-dsa-44",
+                        "receiptPublicKey": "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"
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "DemoPaid": {
+        "description": "Paid. The receipt is in the body and in a header.",
+        "headers": {
+          "PAYMENT-RESPONSE": {
+            "required": true,
+            "description": "Base64 of a JSON summary of the settlement.",
+            "schema": {
+              "type": "string",
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "contentSchema": {
+                "$ref": "#/components/schemas/SettlementSummary"
+              }
+            }
+          },
+          "X-PQ402-RECEIPT": {
+            "required": true,
+            "description": "Base64 of the JSON receipt.",
+            "schema": {
+              "type": "string",
+              "contentEncoding": "base64",
+              "contentMediaType": "application/json",
+              "contentSchema": {
+                "$ref": "#/components/schemas/Receipt"
+              }
+            }
+          },
+          "X-PQ402-TRANSACTION": {
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/TransactionId"
+            }
+          }
+        },
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "ok",
+                "resource",
+                "message",
+                "transaction",
+                "network",
+                "receipt"
+              ],
+              "properties": {
+                "ok": {
+                  "const": true
+                },
+                "resource": {
+                  "const": "pq402-demo"
+                },
+                "message": {
+                  "type": "string"
+                },
+                "transaction": {
+                  "$ref": "#/components/schemas/TransactionId"
+                },
+                "network": {
+                  "const": "solana-edgenet-pq"
+                },
+                "receipt": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            },
+            "examples": {
+              "paid": {
+                "summary": "From a facilitator that uses the keys in spec/vectors/facilitator.json",
+                "value": {
+                  "ok": true,
+                  "resource": "pq402-demo",
+                  "message": "Payment accepted. This is the PQ402 Edgenet demo resource.",
+                  "transaction": "0394e583e821b82502eed80d47d37d49e793c8688455239ac29f1ef760b3a061",
+                  "network": "solana-edgenet-pq",
+                  "receipt": {
+                    "fields": {
+                      "mode": "solana-edgenet-pq",
+                      "network": "solana-edgenet-pq",
+                      "transaction": "0394e583e821b82502eed80d47d37d49e793c8688455239ac29f1ef760b3a061",
+                      "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                      "payTo": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
+                      "amount": "1000",
+                      "asset": "SOL",
+                      "resource": "https://pq402.com/api/v1/demo/protected",
+                      "settledAt": "2026-12-23T21:40:00.000Z"
+                    },
+                    "signature": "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",
+                    "publicKey": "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",
+                    "hash": "d718324777cca1e32279c5ef89e41e135380e75c7e2f68ac3ff82fd4920fc2bc"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "schemas": {
+      "Feed": {
+        "type": "object",
+        "required": [
+          "ok",
+          "available",
+          "count",
+          "items"
+        ],
+        "properties": {
+          "ok": {
+            "const": true
+          },
+          "available": {
+            "type": "boolean",
+            "description": "False while the store can't be read, so an outage doesn't look like an empty list."
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 25
+          },
+          "items": {
+            "type": "array",
+            "maxItems": 25,
+            "items": {
+              "$ref": "#/components/schemas/FeedItem"
+            }
+          }
+        }
+      },
+      "FeedItem": {
+        "type": "object",
+        "required": [
+          "id",
+          "mode",
+          "scheme",
+          "bytes",
+          "asset",
+          "link",
+          "settledAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The BLAKE3 transaction ID on Edgenet, or the Mainnet signature."
+          },
+          "mode": {
+            "enum": [
+              "solana-edgenet-pq",
+              "solana-mainnet-bridge"
+            ]
+          },
+          "scheme": {
+            "enum": [
+              "ML-DSA-44 · TxV2 0x82",
+              "ML-DSA-65 Bridge"
+            ],
+            "description": "Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt."
+          },
+          "bytes": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "minimum": 1,
+            "description": "Size of the serialized transaction. Null in Bridge Mode."
+          },
+          "asset": {
+            "enum": [
+              "SOL",
+              "USDC"
+            ]
+          },
+          "link": {
+            "type": "string",
+            "description": "Where to check it: a path on pq402.com, or a Solana Explorer address."
+          },
+          "settledAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Address": {
+        "type": "string",
+        "pattern": "^[1-9A-HJ-NP-Za-km-z]{32,44}$",
+        "description": "32 bytes in base58."
+      },
+      "TransactionId": {
+        "type": "string",
+        "pattern": "^[0-9a-f]{64}$",
+        "description": "BLAKE3 of the prefixed message."
+      },
+      "MainnetSignature": {
+        "type": "string",
+        "pattern": "^[1-9A-HJ-NP-Za-km-z]{64,88}$",
+        "description": "The Ed25519 signature that names a Mainnet transaction, 64 bytes in base58."
+      },
+      "BridgeNotice": {
+        "const": "Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt."
+      },
+      "UsdcMint": {
+        "const": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v"
+      },
+      "IndexKey": {
+        "type": "string",
+        "pattern": "^[1-9A-HJ-NP-Za-km-z]+$",
+        "description": "The transaction ID and 32 bytes of 0xff in base58. Edgenet lists transactions in blocks this way."
+      },
+      "Lamports": {
+        "type": "string",
+        "pattern": "^[0-9]{1,20}$",
+        "description": "A whole number of lamports. A string, because it can exceed what a JSON number holds exactly."
+      },
+      "MlDsa44PublicKey": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]{1750}==$",
+        "description": "1,312 bytes in base64."
+      },
+      "MlDsa65PublicKey": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]{2603}=$",
+        "description": "1,952 bytes in base64."
+      },
+      "MlDsa65Signature": {
+        "type": "string",
+        "pattern": "^[A-Za-z0-9+/]{4412}$",
+        "description": "3,309 bytes in base64."
+      },
+      "Error": {
+        "type": "object",
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string"
+          }
+        }
+      },
+      "Status": {
+        "type": "object",
+        "required": [
+          "ok",
+          "origin",
+          "apiBase",
+          "cluster",
+          "rpcUrl",
+          "health",
+          "solanaCore",
+          "featureSet",
+          "slot",
+          "facilitator",
+          "receiptPublicKey",
+          "payTo",
+          "modes",
+          "uptimeSeconds",
+          "startedAt",
+          "replayProtection"
+        ],
+        "properties": {
+          "ok": {
+            "type": "boolean"
+          },
+          "origin": {
+            "const": "https://pq402.com"
+          },
+          "apiBase": {
+            "const": "https://pq402.com/api/v1"
+          },
+          "cluster": {
+            "const": "edgenet"
+          },
+          "rpcUrl": {
+            "type": "string",
+            "format": "uri"
+          },
+          "health": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "solanaCore": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "featureSet": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "slot": {
+            "type": [
+              "integer",
+              "null"
+            ]
+          },
+          "facilitator": {
+            "type": "object",
+            "required": [
+              "address",
+              "publicKey",
+              "bump",
+              "balanceLamports",
+              "ephemeralKeys"
+            ],
+            "properties": {
+              "address": {
+                "$ref": "#/components/schemas/Address"
+              },
+              "publicKey": {
+                "$ref": "#/components/schemas/MlDsa44PublicKey"
+              },
+              "bump": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "balanceLamports": {
+                "oneOf": [
+                  {
+                    "$ref": "#/components/schemas/Lamports"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "ephemeralKeys": {
+                "type": "boolean",
+                "description": "True when the keys were made at start-up and will change on restart."
+              }
+            }
+          },
+          "receiptPublicKey": {
+            "$ref": "#/components/schemas/MlDsa65PublicKey"
+          },
+          "payTo": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "modes": {
+            "type": "array",
+            "description": "Includes `solana-mainnet-bridge` only while Mainnet payments can be checked.",
+            "items": {
+              "enum": [
+                "solana-edgenet-pq",
+                "solana-mainnet-bridge"
+              ]
+            }
+          },
+          "uptimeSeconds": {
+            "type": "integer",
+            "minimum": 0,
+            "description": "For the server that answered."
+          },
+          "startedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "replayProtection": {
+            "type": "object",
+            "required": [
+              "store",
+              "ready"
+            ],
+            "properties": {
+              "store": {
+                "enum": [
+                  "redis",
+                  "memory"
+                ],
+                "description": "`redis` when servers share a store, `memory` when used payments are tracked on one server only."
+              },
+              "ready": {
+                "type": "boolean"
+              }
+            }
+          }
+        }
+      },
+      "Supported": {
+        "type": "object",
+        "required": [
+          "x402Version",
+          "origin",
+          "apiBase",
+          "kinds",
+          "signers"
+        ],
+        "properties": {
+          "x402Version": {
+            "const": 2
+          },
+          "origin": {
+            "const": "https://pq402.com"
+          },
+          "apiBase": {
+            "const": "https://pq402.com/api/v1"
+          },
+          "kinds": {
+            "$ref": "#/components/schemas/SupportedKinds"
+          },
+          "signers": {
+            "type": "object",
+            "description": "The facilitator's address for each network.",
+            "required": [
+              "solana-edgenet-pq"
+            ],
+            "properties": {
+              "solana-edgenet-pq": {
+                "$ref": "#/components/schemas/Address"
+              }
+            }
+          }
+        }
+      },
+      "SupportedKinds": {
+        "type": "array",
+        "items": {
+          "oneOf": [
+            {
+              "type": "object",
+              "required": [
+                "scheme",
+                "network",
+                "extra"
+              ],
+              "properties": {
+                "scheme": {
+                  "const": "exact"
+                },
+                "network": {
+                  "const": "solana-edgenet-pq"
+                },
+                "extra": {
+                  "type": "object",
+                  "required": [
+                    "asset",
+                    "transactionVersion",
+                    "signatureScheme",
+                    "feePayer",
+                    "payTo",
+                    "maxTransactionBytes"
+                  ],
+                  "properties": {
+                    "asset": {
+                      "const": "SOL"
+                    },
+                    "transactionVersion": {
+                      "const": 2
+                    },
+                    "signatureScheme": {
+                      "const": "ml-dsa-44"
+                    },
+                    "feePayer": {
+                      "$ref": "#/components/schemas/Address"
+                    },
+                    "payTo": {
+                      "$ref": "#/components/schemas/Address"
+                    },
+                    "maxTransactionBytes": {
+                      "const": 8192
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "description": "Mainnet Bridge Mode. Present when this server is set up for it.",
+              "required": [
+                "scheme",
+                "network",
+                "extra"
+              ],
+              "properties": {
+                "scheme": {
+                  "const": "exact"
+                },
+                "network": {
+                  "const": "solana-mainnet-bridge"
+                },
+                "extra": {
+                  "type": "object",
+                  "required": [
+                    "notice",
+                    "assets",
+                    "usdcMint",
+                    "authorizationScheme",
+                    "transferScheme",
+                    "commitment"
+                  ],
+                  "properties": {
+                    "notice": {
+                      "$ref": "#/components/schemas/BridgeNotice"
+                    },
+                    "assets": {
+                      "const": [
+                        "SOL",
+                        "USDC"
+                      ]
+                    },
+                    "usdcMint": {
+                      "$ref": "#/components/schemas/UsdcMint"
+                    },
+                    "authorizationScheme": {
+                      "const": "ml-dsa-65"
+                    },
+                    "transferScheme": {
+                      "const": "ed25519"
+                    },
+                    "commitment": {
+                      "const": "finalized"
+                    }
+                  }
+                }
+              }
+            }
+          ]
+        }
+      },
+      "Discovery": {
+        "type": "object",
+        "required": [
+          "x402Version",
+          "items",
+          "pagination",
+          "facilitator"
+        ],
+        "properties": {
+          "x402Version": {
+            "const": 2
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiscoveredResource"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "required": [
+              "limit",
+              "offset",
+              "total"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 100
+              },
+              "offset": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "total": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "How many resources match the filters."
+              }
+            }
+          },
+          "facilitator": {
+            "type": "object",
+            "description": "A PQ402 addition. The facilitator that settles these payments, and everything it accepts.",
+            "required": [
+              "url",
+              "kinds"
+            ],
+            "properties": {
+              "url": {
+                "const": "https://pq402.com/api/v1"
+              },
+              "kinds": {
+                "$ref": "#/components/schemas/SupportedKinds"
+              }
+            }
+          }
+        }
+      },
+      "DiscoveredResource": {
+        "type": "object",
+        "required": [
+          "resource",
+          "type",
+          "x402Version",
+          "accepts",
+          "lastUpdated"
+        ],
+        "properties": {
+          "resource": {
+            "type": "string",
+            "format": "uri"
+          },
+          "type": {
+            "const": "http"
+          },
+          "x402Version": {
+            "const": 2
+          },
+          "accepts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PaymentRequirements"
+            }
+          },
+          "lastUpdated": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "extensions": {
+            "type": "object",
+            "required": [
+              "pq402"
+            ],
+            "properties": {
+              "pq402": {
+                "type": "object",
+                "required": [
+                  "description",
+                  "facilitatorUrl",
+                  "methods",
+                  "testnet",
+                  "receiptScheme",
+                  "docs"
+                ],
+                "properties": {
+                  "description": {
+                    "type": "string"
+                  },
+                  "facilitatorUrl": {
+                    "const": "https://pq402.com/api/v1"
+                  },
+                  "methods": {
+                    "type": "object",
+                    "description": "A payment is too large for a header, so it goes in the body of a POST.",
+                    "required": [
+                      "price",
+                      "pay"
+                    ],
+                    "properties": {
+                      "price": {
+                        "const": "GET"
+                      },
+                      "pay": {
+                        "const": "POST"
+                      }
+                    }
+                  },
+                  "testnet": {
+                    "type": "boolean",
+                    "description": "True when the payment uses test SOL."
+                  },
+                  "receiptScheme": {
+                    "const": "ml-dsa-65"
+                  },
+                  "docs": {
+                    "type": "string",
+                    "format": "uri"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Resource": {
+        "type": "object",
+        "required": [
+          "url"
+        ],
+        "properties": {
+          "url": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "mimeType": {
+            "type": "string"
+          }
+        }
+      },
+      "PaymentRequirements": {
+        "type": "object",
+        "required": [
+          "scheme",
+          "network",
+          "amount",
+          "asset",
+          "payTo",
+          "maxTimeoutSeconds"
+        ],
+        "properties": {
+          "scheme": {
+            "type": "string",
+            "examples": [
+              "exact"
+            ]
+          },
+          "network": {
+            "type": "string",
+            "description": "`solana-edgenet-pq`, or `solana-mainnet-bridge` for real money."
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Lamports"
+          },
+          "asset": {
+            "type": "string",
+            "examples": [
+              "SOL"
+            ],
+            "description": "`SOL`, with `amount` in lamports. In Bridge Mode also `USDC`, with `amount` in millionths."
+          },
+          "payTo": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "maxTimeoutSeconds": {
+            "type": "integer",
+            "description": "Advisory on Edgenet. The blockhash limits a payment's life."
+          },
+          "extra": {
+            "type": "object",
+            "description": "What a client needs to build the payment. `/verify` and `/settle` don't read it.",
+            "properties": {
+              "asset": {
+                "const": "SOL"
+              },
+              "feePayer": {
+                "$ref": "#/components/schemas/Address"
+              },
+              "feePayerPublicKey": {
+                "$ref": "#/components/schemas/MlDsa44PublicKey"
+              },
+              "feePayerBump": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "recentBlockhash": {
+                "type": "string",
+                "description": "32 bytes in base58. Absent when Edgenet can't be read; the client then asks an RPC server."
+              },
+              "transactionVersion": {
+                "const": 2
+              },
+              "signatureScheme": {
+                "const": "ml-dsa-44"
+              },
+              "receiptPublicKey": {
+                "$ref": "#/components/schemas/MlDsa65PublicKey"
+              },
+              "notice": {
+                "$ref": "#/components/schemas/BridgeNotice"
+              },
+              "mint": {
+                "$ref": "#/components/schemas/UsdcMint"
+              },
+              "decimals": {
+                "const": 6
+              },
+              "authorizationScheme": {
+                "const": "ml-dsa-65"
+              },
+              "transferScheme": {
+                "const": "ed25519"
+              },
+              "commitment": {
+                "const": "finalized"
+              }
+            }
+          }
+        }
+      },
+      "PaymentRequired": {
+        "type": "object",
+        "required": [
+          "x402Version",
+          "error",
+          "resource",
+          "accepts"
+        ],
+        "properties": {
+          "x402Version": {
+            "const": 2
+          },
+          "error": {
+            "description": "Why the resource wasn't served.",
+            "oneOf": [
+              {
+                "const": "PAYMENT-SIGNATURE header is required"
+              },
+              {
+                "$ref": "#/components/schemas/VerifyReason"
+              },
+              {
+                "$ref": "#/components/schemas/SettleReason"
+              }
+            ]
+          },
+          "resource": {
+            "$ref": "#/components/schemas/Resource"
+          },
+          "accepts": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "$ref": "#/components/schemas/PaymentRequirements"
+            }
+          }
+        }
+      },
+      "PaymentPayload": {
+        "type": "object",
+        "required": [
+          "x402Version",
+          "accepted",
+          "payload"
+        ],
+        "properties": {
+          "x402Version": {
+            "const": 2
+          },
+          "resource": {
+            "$ref": "#/components/schemas/Resource"
+          },
+          "accepted": {
+            "$ref": "#/components/schemas/PaymentRequirements"
+          },
+          "payload": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/EdgenetPayment"
+              },
+              {
+                "$ref": "#/components/schemas/BridgePayment"
+              }
+            ]
+          }
+        }
+      },
+      "EdgenetPayment": {
+        "type": "object",
+        "required": [
+          "mode",
+          "transaction",
+          "payer",
+          "feePayer"
+        ],
+        "properties": {
+          "mode": {
+            "const": "solana-edgenet-pq"
+          },
+          "transaction": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "A TransactionV2 of at most 8,192 bytes. The payer has signed slot 1. Slot 0 holds the facilitator's key and an empty signature."
+          },
+          "payer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "feePayer": {
+            "$ref": "#/components/schemas/Address"
+          }
+        }
+      },
+      "BridgePayment": {
+        "type": "object",
+        "description": "An ML-DSA-65 authorization, and the finalized Mainnet transaction that paid for it. The transaction's memo has\nto be `pq402:` and the authorization's `hash`. Without `transaction` it is only a promise, and is answered with\n`bridge_transfer_unconfirmed`.\n",
+        "required": [
+          "mode",
+          "authorization"
+        ],
+        "properties": {
+          "mode": {
+            "const": "solana-mainnet-bridge"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/MainnetSignature"
+          },
+          "authorization": {
+            "type": "object",
+            "required": [
+              "fields",
+              "signature",
+              "publicKey",
+              "hash"
+            ],
+            "properties": {
+              "fields": {
+                "type": "object",
+                "required": [
+                  "network",
+                  "payerPublicKey",
+                  "payTo",
+                  "amount",
+                  "asset",
+                  "resource",
+                  "nonce",
+                  "expiresAt"
+                ],
+                "properties": {
+                  "network": {
+                    "const": "solana-mainnet-bridge"
+                  },
+                  "payerPublicKey": {
+                    "$ref": "#/components/schemas/MlDsa65PublicKey"
+                  },
+                  "payTo": {
+                    "$ref": "#/components/schemas/Address"
+                  },
+                  "amount": {
+                    "$ref": "#/components/schemas/Lamports"
+                  },
+                  "asset": {
+                    "type": "string"
+                  },
+                  "resource": {
+                    "type": "string"
+                  },
+                  "nonce": {
+                    "type": "string"
+                  },
+                  "expiresAt": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              },
+              "signature": {
+                "$ref": "#/components/schemas/MlDsa65Signature"
+              },
+              "publicKey": {
+                "$ref": "#/components/schemas/MlDsa65PublicKey"
+              },
+              "hash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      },
+      "PaymentRequest": {
+        "type": "object",
+        "required": [
+          "x402Version",
+          "paymentPayload",
+          "paymentRequirements"
+        ],
+        "properties": {
+          "x402Version": {
+            "const": 2
+          },
+          "paymentPayload": {
+            "$ref": "#/components/schemas/PaymentPayload"
+          },
+          "paymentRequirements": {
+            "$ref": "#/components/schemas/PaymentRequirements",
+            "description": "The seller's own terms. Never take them from the payer."
+          }
+        }
+      },
+      "ValidPayment": {
+        "type": "object",
+        "required": [
+          "isValid",
+          "payer",
+          "extra"
+        ],
+        "properties": {
+          "isValid": {
+            "const": true
+          },
+          "payer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "extra": {
+            "oneOf": [
+              {
+                "type": "object",
+                "required": [
+                  "transactionId",
+                  "feeLamports"
+                ],
+                "properties": {
+                  "transactionId": {
+                    "$ref": "#/components/schemas/TransactionId"
+                  },
+                  "feeLamports": {
+                    "const": "10000",
+                    "description": "The network fee. The facilitator pays it."
+                  }
+                }
+              },
+              {
+                "type": "object",
+                "description": "For Bridge Mode.",
+                "required": [
+                  "transactionId",
+                  "authorizationHash",
+                  "amount"
+                ],
+                "properties": {
+                  "transactionId": {
+                    "$ref": "#/components/schemas/MainnetSignature"
+                  },
+                  "authorizationHash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
+                  },
+                  "amount": {
+                    "$ref": "#/components/schemas/Lamports",
+                    "description": "What the transfer sent, in the asset's smallest unit."
+                  }
+                }
+              }
+            ]
+          }
+        }
+      },
+      "InvalidPayment": {
+        "type": "object",
+        "required": [
+          "isValid",
+          "invalidReason"
+        ],
+        "properties": {
+          "isValid": {
+            "const": false
+          },
+          "invalidReason": {
+            "$ref": "#/components/schemas/VerifyReason"
+          },
+          "invalidMessage": {
+            "type": "string",
+            "description": "More about `invalid_payload` and `bridge_transfer_unconfirmed`."
+          },
+          "payer": {
+            "type": "string",
+            "description": "The payer as claimed, not proven. For Bridge Mode, the payer's public key."
+          },
+          "extra": {
+            "type": "object",
+            "description": "Only with `bridge_transfer_unconfirmed`.",
+            "required": [
+              "authorizationValid",
+              "authorizationHash"
+            ],
+            "properties": {
+              "authorizationValid": {
+                "const": true
+              },
+              "authorizationHash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$"
+              }
+            }
+          }
+        }
+      },
+      "VerifyReason": {
+        "description": "Each code is explained in PROTOCOL.md under \"From verify\".",
+        "enum": [
+          "invalid_payload",
+          "invalid_json",
+          "unsupported_network",
+          "unsupported_asset",
+          "mode_mismatch",
+          "transaction_too_large",
+          "expected_dual_mldsa44_signers",
+          "ed25519_signer_not_allowed",
+          "fee_payer_mismatch",
+          "fee_payer_key_mismatch",
+          "invalid_agent_signature",
+          "payer_mismatch",
+          "missing_sol_transfer",
+          "transfer_source_mismatch",
+          "transfer_recipient_mismatch",
+          "insufficient_amount",
+          "unexpected_transaction_contents",
+          "bridge_transfer_unconfirmed",
+          "resource_mismatch",
+          "transaction_not_finalized",
+          "transaction_failed",
+          "authorization_not_in_transaction",
+          "missing_mainnet_transfer",
+          "transaction_too_old",
+          "mainnet_unavailable",
+          "rate_limited",
+          "pay_to_mismatch",
+          "asset_mismatch",
+          "network_mismatch",
+          "payer_key_mismatch",
+          "authorization_expired",
+          "invalid_signature",
+          "hash_mismatch",
+          "invalid_authorization"
+        ]
+      },
+      "SettleReason": {
+        "description": "Each code is explained in PROTOCOL.md under \"From settle\".",
+        "enum": [
+          "transaction_replayed",
+          "payment_store_unavailable",
+          "settlement_failed"
+        ]
+      },
+      "Settled": {
+        "type": "object",
+        "required": [
+          "success",
+          "payer",
+          "transaction",
+          "network",
+          "amount",
+          "receipt"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "payer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/AnyTransaction"
+          },
+          "network": {
+            "enum": [
+              "solana-edgenet-pq",
+              "solana-mainnet-bridge"
+            ]
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Lamports",
+            "description": "In the asset's smallest unit."
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "indexKey": {
+            "$ref": "#/components/schemas/IndexKey",
+            "description": "Edgenet only."
+          }
+        }
+      },
+      "AnyTransaction": {
+        "description": "An Edgenet transaction ID, or a Mainnet signature in Bridge Mode.",
+        "anyOf": [
+          {
+            "$ref": "#/components/schemas/TransactionId"
+          },
+          {
+            "$ref": "#/components/schemas/MainnetSignature"
+          }
+        ]
+      },
+      "NotSettled": {
+        "type": "object",
+        "required": [
+          "success",
+          "errorReason",
+          "transaction",
+          "network"
+        ],
+        "properties": {
+          "success": {
+            "const": false
+          },
+          "errorReason": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/VerifyReason"
+              },
+              {
+                "$ref": "#/components/schemas/SettleReason"
+              }
+            ]
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "payer": {
+            "type": "string"
+          },
+          "transaction": {
+            "description": "Empty when the payment was refused before it was co-signed or claimed.",
+            "anyOf": [
+              {
+                "const": ""
+              },
+              {
+                "$ref": "#/components/schemas/AnyTransaction"
+              }
+            ]
+          },
+          "network": {
+            "type": "string",
+            "description": "The network in the request, or empty."
+          }
+        }
+      },
+      "SettlementSummary": {
+        "type": "object",
+        "required": [
+          "success",
+          "payer",
+          "transaction",
+          "network",
+          "amount",
+          "indexKey",
+          "receiptHash"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "payer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/TransactionId"
+          },
+          "network": {
+            "const": "solana-edgenet-pq"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Lamports"
+          },
+          "indexKey": {
+            "$ref": "#/components/schemas/IndexKey"
+          },
+          "receiptHash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "description": "Signed with ML-DSA-65. Check it against `receiptPublicKey` from `/status`, not against the key inside it.",
+        "required": [
+          "fields",
+          "signature",
+          "publicKey",
+          "hash"
+        ],
+        "properties": {
+          "fields": {
+            "type": "object",
+            "required": [
+              "mode",
+              "network",
+              "transaction",
+              "payer",
+              "payTo",
+              "amount",
+              "asset",
+              "resource",
+              "settledAt"
+            ],
+            "properties": {
+              "mode": {
+                "enum": [
+                  "solana-edgenet-pq",
+                  "solana-mainnet-bridge"
+                ]
+              },
+              "network": {
+                "enum": [
+                  "solana-edgenet-pq",
+                  "solana-mainnet-bridge"
+                ],
+                "description": "In Bridge Mode the transfer was signed with Ed25519. Only this receipt and the authorization are post-quantum."
+              },
+              "transaction": {
+                "$ref": "#/components/schemas/AnyTransaction"
+              },
+              "payer": {
+                "$ref": "#/components/schemas/Address"
+              },
+              "payTo": {
+                "$ref": "#/components/schemas/Address"
+              },
+              "amount": {
+                "$ref": "#/components/schemas/Lamports",
+                "description": "The price. The payer may have sent more."
+              },
+              "asset": {
+                "enum": [
+                  "SOL",
+                  "lamports",
+                  "USDC"
+                ]
+              },
+              "resource": {
+                "type": "string",
+                "description": "What the caller of `/settle` named. Empty if it named nothing."
+              },
+              "settledAt": {
+                "type": "string",
+                "format": "date-time"
+              },
+              "authorizationHash": {
+                "type": "string",
+                "pattern": "^[0-9a-f]{64}$",
+                "description": "Bridge Mode only."
+              }
+            }
+          },
+          "signature": {
+            "$ref": "#/components/schemas/MlDsa65Signature"
+          },
+          "publicKey": {
+            "$ref": "#/components/schemas/MlDsa65PublicKey"
+          },
+          "hash": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "BLAKE3 of the signed bytes."
+          }
+        }
+      },
+      "Exposure": {
+        "type": "object",
+        "required": [
+          "address",
+          "verdict",
+          "chain",
+          "checkedAt"
+        ],
+        "properties": {
+          "address": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "verdict": {
+            "enum": [
+              "exposed",
+              "unused",
+              "no_key",
+              "not_wallet",
+              "unconfirmed"
+            ],
+            "description": "`exposed`: a wallet, whose address is its Ed25519 public key.\n`unused`: an Ed25519 key with no account and no history.\n`no_key`: not an Ed25519 public key.\n`not_wallet`: a program, token or stake account.\n`unconfirmed`: an Ed25519 key, but not enough could be read to say more.\n"
+          },
+          "chain": {
+            "description": "Null when Mainnet can't be read.",
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "lamports",
+                  "kind",
+                  "history"
+                ],
+                "properties": {
+                  "lamports": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "kind": {
+                    "enum": [
+                      "wallet",
+                      "program",
+                      "token account",
+                      "token mint",
+                      "stake account",
+                      "program account",
+                      "none"
+                    ]
+                  },
+                  "history": {
+                    "description": "Null when it wasn't requested or couldn't be read.",
+                    "oneOf": [
+                      {
+                        "type": "null"
+                      },
+                      {
+                        "type": "object",
+                        "required": [
+                          "transactions",
+                          "capped",
+                          "signed",
+                          "read"
+                        ],
+                        "properties": {
+                          "transactions": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 1000
+                          },
+                          "capped": {
+                            "type": "boolean",
+                            "description": "True at 1,000 transactions, where counting stops."
+                          },
+                          "signed": {
+                            "type": [
+                              "boolean",
+                              "null"
+                            ],
+                            "description": "True if a transaction signed by the address was found, false if all were read and none was, null if only some were read."
+                          },
+                          "read": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 5
+                          }
+                        }
+                      }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "checkedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,26 @@
+.section { margin-inline: var(--space-margin); }
+.panels { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-gap); margin-top: 6.4rem; }
+.panel { --rule: var(--color-line); --quiet: var(--color-text-quiet); display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 2.4rem 3.2rem 3.2rem; border: var(--card-border); border-radius: var(--card-radius); }
+.panel[data-dark] { --rule: rgba(255, 255, 255, .16); --quiet: #c4c2c2; background: var(--color-text); border-color: var(--color-text); color: var(--color-surface); }
+.panel header { display: flex; align-items: baseline; justify-content: space-between; gap: 1.6rem; width: 100%; }
+.panel header span { color: var(--quiet); font-size: var(--type-caption-size); text-align: right; }
+.panel figure { width: 100%; max-width: 56rem; margin: 3.2rem auto; }
+.panel dl { width: 100%; margin: 2.4rem 0 3.2rem; border-top: 1px solid var(--rule); }
+.panel dl > div { position: relative; display: grid; grid-template-columns: 2fr 3fr; gap: 1.6rem; padding-block: 1.5rem; border-bottom: 1px solid var(--rule); }
+.panel dl > div::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--color-accent); transform: scaleX(0); transform-origin: left; transition: transform .4s var(--ease-out-quad); }
+.panel[data-dark] dl > div::after { background: #a49cff; }
+.panel dl > div[data-hot]::after { transform: none; }
+.panel dt { color: var(--quiet); }
+.panel [data-last] dd { display: flex; align-items: center; gap: .9rem; }
+.panel [data-last] dd::before { content: ''; width: .9rem; height: .9rem; border: 1px solid currentColor; }
+.panel[data-dark] [data-last] dd::before { background: var(--color-accent); border-color: #fff; }
+.panel > a { margin-top: auto; }
+.note { margin-top: 2.4rem; max-width: 72rem; text-wrap: pretty; font-size: var(--type-caption-size); line-height: 1.45; color: var(--color-text-quiet); }
+.note a { white-space: nowrap; color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; }
+@media (max-width: 799px) {
+  .panels { grid-template-columns: minmax(0, 1fr); margin-top: 4rem; }
+  .panel { padding: 2rem 2rem 2.4rem; }
+  .panel figure { margin: 2.4rem 0; }
+  .panel dl > div { grid-template-columns: 12.4rem minmax(0, 1fr); gap: 1.2rem; font-size: calc(15 * var(--t)); }
+  .note { font-size: calc(13 * var(--t)); }
+}

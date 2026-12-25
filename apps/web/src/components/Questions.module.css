@@ -1,0 +1,25 @@
+.section { margin-top: var(--space-section); }
+.head { display: grid; gap: .7rem; justify-items: center; text-align: center; margin-inline: var(--space-margin); }
+.list { display: flex; gap: var(--space-gap); height: 65rem; margin: 6.4rem var(--space-margin) 0; }
+.item { position: relative; flex: 0 0 8rem; border-left: 1px solid var(--color-line); overflow: hidden; transition: flex-basis var(--motion-panel-duration) var(--motion-panel-ease); }
+.item[data-open] { flex-basis: 95.2rem; }
+.item::before { content: ''; position: absolute; inset: 0 auto 0 0; width: 1px; background: var(--color-accent); transform: scaleY(0); transform-origin: bottom; transition: transform var(--motion-line-duration) var(--motion-line-ease); }
+.item[data-open]::before { transform: scaleY(1); }
+.cover { position: absolute; inset: 0 auto 0 0; z-index: 1; width: 7.9rem; display: flex; flex-direction: column; align-items: center; justify-content: space-between; transition: opacity .3s; }
+.item[data-open] .cover { opacity: 0; }
+.spine { transition: color .3s; writing-mode: vertical-rl; transform: rotate(180deg); }
+.content { position: absolute; inset: 0 auto 0 2.4rem; width: 91rem; display: flex; flex-direction: column-reverse; justify-content: space-between; opacity: 0; transform: translateX(2.4rem); outline: 0; transition: opacity .2s, transform var(--motion-panel-duration) var(--motion-panel-ease); }
+.item[data-open] .content { opacity: 1; transform: none; transition: opacity .4s .12s, transform var(--motion-panel-duration) var(--motion-panel-ease); }
+@media (hover: hover) { .cover svg { transition: transform .3s var(--ease-out-expo); } .cover:hover svg { transform: scale(1.12); } .cover:hover .spine { color: var(--color-accent); } }
+.text { font-family: var(--font-display); font-weight: 300; font-size: var(--type-headline-size); line-height: 1.05; letter-spacing: -.03em; text-wrap: pretty; }
+.text a { text-decoration: underline; text-underline-offset: .12em; }
+.name { font-family: var(--font-display); font-weight: 300; font-size: var(--type-subtitle-size); line-height: 1.2; letter-spacing: -.03em; }
+@media (max-width: 799px) {
+  .section { margin-top: var(--space-section); }
+  .list { height: auto; margin: 4.8rem 0 0; padding-inline: var(--space-margin); gap: 3.2rem; overflow-x: auto; scrollbar-width: none; }
+  .item, .item[data-open] { flex: 0 0 31.6rem; }
+  /* On a phone the question comes first, as it would be read. */
+  .content, .item[data-open] .content { position: static; width: auto; flex-direction: column; justify-content: flex-start; gap: 1.6rem; padding: .2rem 0 .4rem 1.6rem; opacity: 1; transform: none; }
+  .name { font-size: calc(20 * var(--t)); }
+  .text { font-family: var(--font-text); font-weight: 400; font-size: calc(15 * var(--t)); line-height: 1.45; letter-spacing: -.02em; overflow-wrap: anywhere; }
+}

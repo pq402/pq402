@@ -1,0 +1,33 @@
+.wordmark { font-family: var(--font-display); font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--color-accent); }
+.button { position: relative; transition: transform .2s; display: inline-flex; align-items: center; justify-content: center; font-size: var(--type-body-size); padding: var(--button-pad-y) var(--button-pad-x); border-radius: var(--button-radius); background: var(--button-bg); color: var(--button-fg); white-space: nowrap; }
+.button:active { transform: scale(.98); }
+.quiet { background: var(--control-bg); color: var(--color-text); height: var(--control-height); padding: 0 var(--control-pad-x); }
+.roll { position: relative; display: block; overflow: hidden; font-size: calc(16 * var(--t)); }
+.roll span { display: block; transition: transform var(--motion-reveal-duration) var(--motion-reveal-ease); }
+.roll span + span { position: absolute; inset: 100% 0 auto; }
+@media (hover: hover) { .button:hover .roll span { transform: translateY(-100%); } }
+.eyebrow { width: fit-content; font-size: max(var(--type-caption-size), 12px); line-height: var(--type-caption-line-height); letter-spacing: var(--type-caption-letter-spacing); padding: var(--eyebrow-pad-y) var(--eyebrow-pad-x); border-radius: var(--eyebrow-radius); background: var(--eyebrow-bg); }
+.heading { display: grid; gap: .7rem; }
+.heading h2 { text-wrap: balance; }
+.unbroken { white-space: nowrap; }
+.command { min-width: 0; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); }
+.command i { margin-right: 1rem; font-style: normal; color: var(--color-accent); }
+.chevron { width: 1.6rem; height: 1.6rem; flex: none; fill: none; stroke-width: 1; }
+.chevron circle { stroke: var(--color-line); fill: var(--color-surface); transition: fill .3s, stroke .3s; }
+.chevron path { stroke: var(--color-accent); transition: stroke .3s; }
+.chevron[data-on] circle { fill: var(--color-accent); stroke: var(--color-accent); }
+.chevron[data-on] path { stroke: var(--color-surface); }
+.plus { width: 3.2rem; height: 3.2rem; fill: var(--color-accent); stroke: var(--color-accent); stroke-width: 1; }
+.plus rect { stroke: none; }
+.bar { transform-origin: center; transition: transform var(--motion-reveal-duration) var(--motion-reveal-ease); }
+.plus[data-open] .bar { transform: rotate(90deg); }
+.icon { display: grid; place-items: center; width: var(--icon-tile-size); height: var(--icon-tile-size); background: var(--icon-tile-bg); border-radius: var(--icon-tile-radius); }
+.icon svg { width: 3.2rem; height: 3.2rem; fill: none; stroke: var(--color-accent); stroke-width: 1.5; }
+@media (max-width: 799px) {
+  /* Always one line. Whatever doesn't fit scrolls inside the row. */
+  .command { font-size: 12px; letter-spacing: -.03em; line-height: 1.4; }
+  .command i { margin-right: .7rem; }
+  .button { font-size: calc(13 * var(--t)); }
+  /* The pill looks 36px tall and answers to 44px. */
+  .button::after { content: ""; position: absolute; inset: 50% 0 auto; height: 44px; transform: translateY(-50%); }
+  .heading { gap: .8rem; } .plus { width: 2.4rem; height: 2.4rem; } .icon { width: 6.4rem; height: 6.4rem; } }

@@ -1,0 +1,71 @@
+import type { FacilitatorRequest, PaymentRequired, SignedDeliveryReceipt } from '@pq402xyz/sdk';
+
+/** Browser-side helpers for real Edgenet payments. Keys are made here and never leave the page. */
+type Sdk = typeof import('@pq402xyz/sdk');
+export const loadSdk = (): Promise<Sdk> => import('@pq402xyz/sdk');
+const PROTECTED = '/api/v1/demo/protected';
+
+export async function requestFaucet(address: string, lamports = 1_000_000_000): Promise<string> {
+  const response = await fetch('/api/v1/demo/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, lamports }) });
+  const body = (await response.json().catch(() => ({}))) as { signature?: string; error?: string };
+  if (response.status === 429) throw new Error('The faucet is limited to 10 requests a minute. Wait a moment and try again.');
+  if (!response.ok || !body.signature) throw new Error(body.error ?? `Faucet failed (${response.status})`);
+  return body.signature;
+}
+
+export function newAgent(sdk: Sdk) {
+  const agent = sdk.agentFromKeypair(sdk.deriveMlDsa44Keypair(sdk.randomWalletSeed()));
+  return { agent, address: sdk.base58Encode(agent.address) };
+}
+
+export async function getTerms(sdk: Sdk) {
+  const response = await fetch(PROTECTED);
+  if (response.status !== 402) throw new Error(`Expected HTTP 402, received ${response.status}`);
+  const required = (await response.json()) as PaymentRequired;
+  const requirements = required.accepts?.find((item) => item.network === sdk.NETWORK_EDGENET_PQ);
+  if (!requirements) throw new Error('Payment requirements did not include solana-edgenet-pq');
+  return { required, requirements };
+}
+
+/** A funded, payer-signed payment for the demo resource, ready for /verify and /settle. */
+export async function buildSignedPayment(): Promise<FacilitatorRequest> {
+  const sdk = await loadSdk();
+  const { agent, address } = newAgent(sdk);
+  await requestFaucet(address);
+  const { required, requirements } = await getTerms(sdk);
+  const paymentPayload = await sdk.createPaymentPayload({ required, requirements, keys: { agent } });
+  return { x402Version: sdk.X402_VERSION, paymentPayload, paymentRequirements: requirements };
+}
+
+export type PaymentStep = 'key' | 'faucet' | 'challenge' | 'settle' | 'proof';
+export type PaymentResult = { address: string; faucetSignature: string; transaction: string; receipt: SignedDeliveryReceipt; network: string; scheme: string };
+
+/** What each step produced, reported as the next one starts. */
+export type PaymentProgress = Partial<Pick<PaymentResult, 'address' | 'faucetSignature' | 'transaction'>> & { amount?: string; payTo?: string };
+
+/** Sent on `window` with the transaction ID when a payment made on this page settles. The live feed listens for it. */
+export const SETTLED_EVENT = 'pq402:settled';
+
+/** The whole loop: key, faucet, 402, settle, receipt. `onStep` reports the step that is starting and what the one before it made. */
+export async function runLivePayment(onStep: (step: PaymentStep, made: PaymentProgress) => void = () => {}): Promise<PaymentResult> {
+  const sdk = await loadSdk();
+  onStep('key', {});
+  const { agent, address } = newAgent(sdk);
+  onStep('faucet', { address });
+  const faucetSignature = await requestFaucet(address);
+  onStep('challenge', { faucetSignature });
+  const { requirements } = await getTerms(sdk);
+  onStep('settle', { amount: requirements.amount, payTo: requirements.payTo });
+  const client = sdk.createPq402Client({ keys: { agent }, preferredNetwork: sdk.NETWORK_EDGENET_PQ });
+  const paid = await client.fetch(PROTECTED);
+  const body = (await paid.json()) as { transaction?: string; network?: string; receipt?: SignedDeliveryReceipt; error?: string };
+  if (!paid.ok || !body.transaction || !body.receipt) throw new Error(body.error ?? `Settlement failed (${paid.status})`);
+  onStep('proof', { transaction: body.transaction });
+  const checked = sdk.verifyDeliveryReceipt(body.receipt);
+  if (!checked.valid) throw new Error(checked.reason ?? 'Receipt verification failed');
+  window.dispatchEvent(new CustomEvent(SETTLED_EVENT, { detail: body.transaction }));
+  return { address, faucetSignature, transaction: body.transaction, receipt: body.receipt, network: body.network ?? requirements.network, scheme: String(requirements.extra?.signatureScheme ?? 'ml-dsa-44') };
+}
+
+/** Hands a receipt from the demo to /verify without putting it in the URL. */
+export const RECEIPT_KEY = 'pq402:receipt';

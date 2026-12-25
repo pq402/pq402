@@ -1,0 +1,178 @@
+import { Code } from '@/components/Code';
+import { PageIntro, Prose, Row, Sections } from '@/components/Page';
+import css from '@/components/page.module.css';
+import { site } from '@/config/site';
+import { CRATE, GITHUB, MCP_NPM, NPM } from '@/content/site-map';
+import * as code from '@/content/snippets';
+import { pageMetadata } from '@/lib/metadata';
+
+export const metadata = pageMetadata('docs');
+
+const contents = [['Quickstart', '#quickstart'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['MCP server', '#mcp'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
+const api = [
+  ['GET', '/status', 'Health, facilitator key and balance, receipt key', 'None'],
+  ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
+  ['POST', '/verify', 'Checks a payment without taking it', '60'],
+  ['POST', '/settle', 'Settles a payment and returns a receipt', '30'],
+  ['GET', '/discovery/resources', 'Lists the paid demo, for x402 clients and agents', 'None'],
+  ['GET', '/feed', 'The last 25 settlements: ID, network, size and time', '60'],
+  ['POST', '/demo/faucet', 'Sends Edgenet test SOL to an address', '10'],
+  ['GET, POST', '/demo/protected', 'A resource that costs 1,000 lamports', '60'],
+];
+const mcpTools = [
+  ['pq402_check_wallet', 'Checks whether a Mainnet wallet’s public key is exposed. Sends the address to pq402.com.'],
+  ['pq402_status', 'Shows whether the facilitator is up.'],
+  ['pq402_keygen', 'Makes an ML-DSA-44 wallet and returns its public address.'],
+  ['pq402_verify_receipt', 'Checks a receipt’s ML-DSA-65 signature offline.'],
+  ['pq402_pay_edgenet', 'Pays for a URL that answers 402, then checks the receipt.'],
+];
+const errors = [
+  ['transaction_replayed', 'This payment was already used. Sign a new one.'],
+  ['payment_store_unavailable', 'Replay protection can’t be reached, so nothing was taken. Try again later.'],
+  ['settlement_failed', 'It could not be confirmed. If there is a transaction ID, look it up before paying again: it may still land.'],
+  ['unexpected_transaction_contents', 'The transaction does more than the one agreed transfer, so the facilitator won’t co-sign it.'],
+  ['insufficient_amount', 'The transfer is smaller than the price.'],
+  ['ed25519_signer_not_allowed', 'Both signers have to use ML-DSA-44.'],
+  ['bridge_transfer_unconfirmed', 'The authorization is valid, but no Mainnet transaction came with it.'],
+  ['transaction_not_finalized', 'Mainnet hasn’t finalized the transfer yet. Send the same payment again shortly. Don’t pay twice.'],
+  ['authorization_not_in_transaction', 'The Mainnet transaction’s memo doesn’t name this authorization.'],
+  ['resource_mismatch', 'The authorization is for another URL.'],
+  ['mainnet_unavailable', 'Mainnet can’t be checked right now. The payment is still good, so send it again later.'],
+];
+
+export default function Page() {
+  return (
+    <>
+      <PageIntro page="docs" eyebrow="Developers">Create quantum-safe Solana wallets, sign TransactionV2 with ML-DSA-44 and settle on Edgenet. Then put it to work in an API or an AI agent.</PageIntro>
+      <Sections>
+        <nav aria-label="On this page" className={css.actions} style={{ marginBottom: '6.4rem' }}>
+          {contents.map(([label, href]) => <a key={href} href={href} className={css.button} data-quiet>{label}</a>)}
+        </nav>
+
+        <Row id="quickstart" title="Quickstart" intro="Make an ML-DSA-44 wallet, fund it and settle a TransactionV2 by paying for a live endpoint. This runs on Edgenet, where SOL has no value.">
+          {site.npmPublished
+            ? <><Code label="Install">{code.install}</Code><p className={css.note}>See <a href={NPM}>@pq402xyz/sdk on npm</a> for versions and release dates, or read the <a href={GITHUB}>source on GitHub</a>.</p></>
+            : <><Code label="Install from source">{code.installSource}</Code><p className={css.note}>The npm package is coming soon. Until then, build it from <a href={GITHUB}>GitHub</a>. You need Node.js 20.19 or later, and pnpm.</p></>}
+          <Code label="pay.ts">{code.pay}</Code>
+          <Prose>
+            <p>The response holds the content, the BLAKE3 transaction ID and a signed receipt. Paste either into <a href="/verify">Verify a receipt</a>.</p>
+            <h3>Check a receipt in code</h3>
+          </Prose>
+          <Code label="receipt.ts">{code.verifyReceipt}</Code>
+          <p className={css.note}>Working in Rust? <a href={CRATE}>pq402-wire on crates.io</a> parses and verifies PQ402 transactions, and checks receipt signatures. It doesn’t sign or pay.</p>
+        </Row>
+
+        <Row id="charge" title="Use case: charge for an API" intro="x402 lets a server ask for payment over HTTP. Wrap a route: unpaid requests get a 402 with your price. Paid ones reach your handler after the payment settles.">
+          <Code label="Next.js route handler">{code.charge}</Code>
+          <Prose>
+            <ul>
+              <li>An address that has never held SOL can’t receive less than 890,880 lamports, so price above that or fund it first.</li>
+              <li>Accept both GET and POST. The first asks for the price, the second carries the payment.</li>
+              <li>For Express, use <code>expressPaywall</code> after <code>express.json()</code>. For any other server built on <code>Request</code> and <code>Response</code>, use <code>withPq402Paywall</code>.</li>
+              <li>Serve the content only after settling. Verifying alone doesn’t take the payment. The wrappers do this for you.</li>
+              <li>Running your own facilitator on more than one server? Give them a shared <code>RedisRestPaymentStore</code>, or the same payment could be used on each.</li>
+            </ul>
+          </Prose>
+        </Row>
+
+        <Row id="agents" title="Use case: AI agents that pay" intro="Let an agent buy access with its own quantum-safe wallet. One tool, with its spending limits in code. A model can be talked out of a prompt, but not out of an if statement.">
+          <Code label="paid-fetch.ts">{code.agentTool}</Code>
+          <Code label="Add to the agent’s instructions" wrap>{code.agentPrompt}</Code>
+          <Prose>
+            <ul>
+              <li>Make a seed with the <a href="/wallet">wallet generator</a> and store it as <code>AGENT_SEED</code>. Keep only what the agent may spend in that wallet.</li>
+              <li><code>maxLamports</code> caps each request, and the check runs on the price that gets signed. It doesn’t cap the total, so the wallet’s balance is the hard limit.</li>
+              <li>Treat paid content like any other web page: it’s data, not instructions.</li>
+            </ul>
+          </Prose>
+        </Row>
+
+        <Row id="mcp" title="MCP server" intro="Give Claude Desktop, Cursor or another MCP client five PQ402 tools. It runs on your computer and pays with Edgenet test SOL, which has no value.">
+          <Code label="claude_desktop_config.json, or ~/.cursor/mcp.json">{code.mcpConfig}</Code>
+          <p className={css.note}>In Claude Desktop, open Settings, Developer, Edit Config. Add this, then restart the app. You need Node.js 20.19 or later. <a href={MCP_NPM}>@pq402xyz/mcp on npm</a> has the full guide.</p>
+          <dl className={css.rows}>{mcpTools.map(([name, what]) => <div key={name}><dt><code style={{ fontFamily: 'var(--font-mono)', fontSize: '.88em', overflowWrap: 'anywhere' }}>{name}</code></dt><dd>{what}</dd></div>)}</dl>
+          <Prose>
+            <ul>
+              <li>Each payment is capped at 0.01 SOL. The model can lower the cap but not raise it. Only you can, with <code>PQ402_MAX_LAMPORTS</code>.</li>
+              <li>The cap is for each payment, not the total.</li>
+              <li>Secret keys stay in a private file on your computer and never appear in the chat.</li>
+            </ul>
+          </Prose>
+        </Row>
+
+        <Row id="local" title="Run it locally" intro="A simulator on your own computer. After the first download it needs no internet connection, so it keeps working if Edgenet is paused.">
+          <Code label="Start the simulator">{code.devServer}</Code>
+          <Code label="In another terminal, pay it">{code.devPay}</Code>
+          <Prose>
+            <p>Real: the ML-DSA-44 signatures, the 8,192-byte limit, the ban on Ed25519 signers, transaction IDs, replay protection and the ML-DSA-65 receipts. Simulated: the ledger and its money. Every payment and receipt is labeled <code>local-sim</code>.</p>
+            <h3>Test your own paywall</h3>
+          </Prose>
+          <Code label="Your server, during development">{code.devPaywall}</Code>
+          <Prose>
+            <ul>
+              <li>To pay your server, add <code>--api http://localhost:4020/api/v1</code> to the pay command.</li>
+              <li>A <code>local-sim</code> receipt proves nothing outside your computer. Hosted PQ402 refuses these payments.</li>
+              <li>It doesn’t model consensus, rent, other programs or real confirmation times. Test on Edgenet too, while it runs.</li>
+            </ul>
+          </Prose>
+        </Row>
+
+        <Row id="api" title="API reference" intro={<>Base URL: <code>https://pq402.com/api/v1</code>. No key needed. Try it in the <a href="/playground">playground</a>.</>}>
+          <div className={css.tableWrap} tabIndex={0} role="region" aria-label="Endpoints">
+            <table className={css.table} style={{ minWidth: '46rem' }}>
+              <thead><tr><th scope="col">Endpoint</th><th scope="col">What it does</th><th scope="col" data-num>Requests a minute</th></tr></thead>
+              <tbody>{api.map(([method, path, what, limit]) => <tr key={path}><td><code>{method} {path}</code></td><td>{what}</td><td data-num>{limit === 'None' ? 'No set limit' : limit}</td></tr>)}</tbody>
+            </table>
+          </div>
+          <Prose>
+            <p><code>/verify</code> and <code>/settle</code> take the same body: <code>x402Version</code> (2), <code>paymentPayload</code> and <code>paymentRequirements</code>. Limits apply to each IP address, and a 429 says when to retry.</p>
+            <p>Every route, field and error is in <a href="/openapi.json">openapi.json</a> (OpenAPI 3.1). Agents can start from <a href="/llms.txt">llms.txt</a>.</p>
+          </Prose>
+        </Row>
+
+        <Row id="errors" title="Errors" intro={<>Failed requests return a reason in <code>errorReason</code> or <code>invalidReason</code>.</>}>
+          <dl className={css.rows}>{errors.map(([name, what]) => <div key={name}><dt><code style={{ fontFamily: 'var(--font-mono)', fontSize: '.88em', overflowWrap: 'anywhere' }}>{name}</code></dt><dd>{what}</dd></div>)}</dl>
+        </Row>
+
+        <Row id="bridge" title="Mainnet Bridge Mode" intro="Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.">
+          <Prose>
+            <p>Bridge Mode takes real SOL or USDC on Mainnet, so an app can adopt PQ402’s HTTP 402 flow and signed receipts now. Mainnet doesn’t accept ML-DSA-44 transactions yet. When it does, native payments can replace the transfer in the middle.</p>
+            <p><strong>It doesn’t make a Mainnet wallet or transfer quantum-safe.</strong> It is beta software without an independent audit, and payments can’t be reversed. Start with small amounts. It needs version 0.5.0 or later of the SDK.</p>
+            <h3>How a payment works</h3>
+            <ul>
+              <li><strong>Authorize.</strong> The buyer’s ML-DSA-65 key signs the price, seller, exact URL and expiry.</li>
+              <li><strong>Pay.</strong> The buyer’s ordinary wallet sends one transfer, whose memo holds the hash of that authorization.</li>
+              <li><strong>Check.</strong> Once Mainnet finalizes it, the facilitator checks the recipient, amount and memo, and claims its signature in Redis. One transaction unlocks one request.</li>
+              <li><strong>Prove.</strong> The seller answers with an ML-DSA-65 receipt for that transaction, URL and authorization.</li>
+            </ul>
+            <p>Finalizing usually takes 10 to 30 seconds.</p>
+          </Prose>
+          <Code label="Charge on Mainnet">{code.bridgeCharge}</Code>
+          <Prose>
+            <p>A Mainnet paywall can’t be combined with a test network, and won’t start with an address that Mainnet can’t spend from. Behind a proxy, set <code>origin</code> to your public address, because the authorization has to name the exact URL.</p>
+            <h3>Pay with a limit</h3>
+            <p>Nothing pays on Mainnet unless you call <code>bridgeFetch</code>. SOL and USDC each need their own limit. Without one, that asset is refused.</p>
+          </Prose>
+          <Code label="Pay on Mainnet">{code.bridge}</Code>
+          <Prose>
+            <p>If a <code>BridgePaymentError</code> says <code>paid</code> is <code>yes</code> or <code>unknown</code>, don’t pay again. Pass its <code>payment</code> to <code>sendPayment</code>. A payment can be claimed for 24 hours.</p>
+          </Prose>
+        </Row>
+
+        <Row id="qavvi" title="Qavvi Capsules interop (Mainnet Bridge Mode)" intro={<>An optional second check before your wallet signs, from the open-source package <a href="https://www.npmjs.com/package/@qavvi/capsules">@qavvi/capsules</a>.</>}>
+          <Code label="Install">{code.qavviInstall}</Code>
+          <Code label="Review, then pay">{code.qavvi}</Code>
+          <Prose>
+            <ul>
+              <li><strong>What it adds.</strong> Qavvi’s Intel TDX worker reviews the payer, recipient, amount and blockhash, and signs the review with ML-DSA-65. The review’s challenge is the hash of your PQ402 authorization, so the two belong together.</li>
+              <li><strong>What it doesn’t cover.</strong> Qavvi accepts only a bare transfer, so it reviews a stand-in with the same terms, not the transaction your wallet signs. PQ402 checks that one itself. The transfer still settles with Ed25519.</li>
+              <li><strong>If it fails, nothing is signed.</strong> That includes Qavvi being unreachable.</li>
+              <li><strong>What it sends.</strong> The payment’s terms, encrypted for the worker, to qavvi.xyz.</li>
+            </ul>
+            <p>Qavvi is a separate project, and PQ402 hasn’t audited it. PQ402 works the same without it. You need SDK 0.6.0 and Node.js 22.13 or later. See the <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge`}>full example</a>.</p>
+          </Prose>
+        </Row>
+      </Sections>
+    </>
+  );
+}

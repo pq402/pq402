@@ -1,0 +1,98 @@
+.hero { position: relative; }
+.stage { grid-column: 1 / span 5; grid-row: 1; }
+.sticky { position: sticky; top: 0; height: 100vh; mix-blend-mode: darken; pointer-events: none; }
+.picture { position: absolute; inset: 0 0 0 calc(-1 * var(--space-margin)); }
+.picture > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; }
+/* The drawing is cut along the curve's own corner: same 78px radius, same 630px edge. */
+.drawing { --scan: 100vh; clip-path: inset(var(--scan) -3.07rem 0 0 round 0 7.8rem 0 0); background: var(--color-surface); }
+.logo { color: var(--color-accent); fill: var(--color-accent); font-family: var(--font-display); font-weight: 700; letter-spacing: -.03em; }
+.logo > * { opacity: 0; transition: opacity .5s; }
+.logo[data-on] > * { opacity: 1; }
+.logo[data-on] text { transition-delay: .2s; }
+.content { grid-row: 1; min-width: 0; }
+.fold { position: relative; height: 100vh; min-height: 74rem; }
+.copy { padding-top: 10.2rem; width: 57.5rem; max-width: 100%; }
+.copy p { font-size: max(var(--type-body-size), 13px); width: max(45.7rem, 34ch); max-width: 100%; margin-top: 2.4rem; line-height: 1.35; text-wrap: pretty; }
+.clip, .clip > span { display: block; }
+/* Extra room below keeps descenders from being cut by the tight line height. */
+.clip { overflow: hidden; padding-bottom: .15em; margin-bottom: -.15em; }
+.clip > span { animation: rise var(--motion-reveal-duration) var(--motion-reveal-ease) both; }
+.copy h1 .clip:nth-child(1) > span { animation-delay: 0s; }
+.copy h1 .clip:nth-child(2) > span { animation-delay: .08s; }
+.copy p > span { animation-delay: .16s; }
+@keyframes rise { from { transform: translateY(125%); } }
+
+.commands { width: max(45.7rem, 372px); max-width: 100%; margin-top: 3.2rem; border-top: 1px solid var(--color-line); }
+.commands li { transition: border-color .2s; display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; min-height: 4.8rem; border-bottom: 1px solid var(--color-line); }
+.commands button { min-height: 2.8rem; background: var(--color-surface-quiet); }
+.commands li:has([data-state='done']) { border-color: var(--color-accent); }
+@media (hover: hover) { .commands button:hover { background: var(--color-accent); } .commands li:hover { border-color: var(--color-accent); } }
+
+.links { position: absolute; left: 0; bottom: 2.4rem; width: 37rem; }
+.links ul { padding-left: 2.6rem; }
+.links li + li { margin-top: 1.2rem; border-top: 1px solid var(--color-line); }
+.links a { display: block; }
+.linkTitle { display: flex; align-items: center; gap: .6rem; padding-bottom: 1.2rem; }
+.links li + li .linkTitle { padding-top: 2.4rem; }
+.chevron[data-on] circle { fill: var(--color-accent); stroke: var(--color-accent); }
+.chevron[data-on] path { stroke: var(--color-surface); }
+.fold2 { display: grid; grid-template-rows: 0fr; transition: grid-template-rows var(--motion-reveal-duration) var(--motion-reveal-ease); }
+.fold2 > span { overflow: hidden; min-height: 0; }
+.fold2 > span > span { display: block; padding-bottom: 1.2rem; }
+.links li[data-open] .fold2 { grid-template-rows: 1fr; }
+.rail { position: absolute; left: 0; bottom: 0; width: 2px; height: 21.8rem; background: var(--color-line); }
+.rail i { position: absolute; inset: 0 0 auto; height: 9rem; background: var(--color-accent); transform: translateY(calc(12.8rem * var(--step))); transition: transform var(--motion-reveal-duration) var(--motion-reveal-ease); }
+
+.partners { position: relative; height: 21.4rem; margin-top: 7rem; padding-top: 5rem; }
+.marker { position: absolute; top: 0; }
+.curve { position: absolute; top: 0; left: -72.4rem; width: 144rem; height: 21.4rem; }
+.marquee { display: flex; margin-top: .8rem; margin-right: calc(-1 * var(--space-margin)); overflow: hidden; }
+.marquee ul { display: flex; flex: none; }
+.marquee li { display: grid; place-items: center; width: 22.5rem; height: 7.2rem; font-family: var(--font-display); font-size: calc(24 * var(--t)); letter-spacing: -.03em; }
+.help { margin-top: var(--space-section); }
+.help > * + * { margin-top: 6.4rem; }
+.team { margin-top: 12rem; }
+.team > p { text-wrap: pretty; margin-top: 2.4rem; line-height: 1.35; width: 57.4rem; max-width: 100%; }
+.team > a { margin-top: 2.4rem; }
+.still { position: relative; height: 34.2rem; margin: 0 calc(-1 * var(--space-margin)) 9.2rem; }
+.still img { width: 100%; height: 100%; object-fit: cover; object-position: right center; }
+
+@media (max-width: 799px) {
+  .stage { grid-column: 1 / -1; }
+  /* A band under the header bar, cropped to the vault. It shows the finished still at once, not the film. */
+  .sticky { position: relative; height: 18.4rem; margin-top: 6.8rem; }
+  .picture { inset-inline: calc(-1 * var(--space-margin)); overflow: hidden; -webkit-mask-image: linear-gradient(transparent, #000 22%, #000 74%, transparent); mask-image: linear-gradient(transparent, #000 22%, #000 74%, transparent); }
+  .picture > * { object-position: right 64%; }
+  .picture > video { display: none; }
+  .picture > img { opacity: 1 !important; }
+  .clip > span { animation: none; }
+  .cta { display: flex; width: 100%; height: 4.8rem; margin-top: 2rem; }
+  .cta > span { font-size: calc(16 * var(--t)); }
+  .content { grid-row: 2; }
+  .fold { height: auto; min-height: 0; }
+  .copy { padding-top: .8rem; }
+  .copy p { margin-top: 1.6rem; }
+  .copy p { font-size: calc(15 * var(--t)); }
+  .commands { width: 100%; margin-top: 2.4rem; }
+  .commands li { min-height: max(5.2rem, 52px); }
+  .commands li { gap: .8rem; }
+  .commands button { min-height: 44px; padding-inline: .2em; }
+  /* The button above is the first link. The other two stay open, with nothing rotating. */
+  .links { position: relative; width: 100%; bottom: auto; margin-top: 2.4rem; }
+  .links ul { padding-left: 0; }
+  .links li:first-child, .rail { display: none; }
+  .links li:nth-child(2) { margin-top: 0; border-top: 0; }
+  .links li:nth-child(2) .linkTitle { padding-top: 0; }
+  .links li .fold2 { grid-template-rows: 1fr; }
+  .links li + li { margin-top: .8rem; }
+  .linkTitle { padding-bottom: .8rem; }
+  .links li + li .linkTitle { padding-top: 1.6rem; }
+  .fold2 > span > span { padding-bottom: .8rem; }
+  .partners { height: auto; margin-top: 9.2rem; padding-top: 0; }
+  .marquee { margin-inline: calc(-1 * var(--space-margin)); margin-top: 2.4rem; }
+  .marquee li { width: 18.3rem; }
+  .help > * + * { margin-top: 4.8rem; }
+  .team { margin-top: 7.2rem; }
+  .team > p { margin-top: 1.2rem; font-size: calc(15 * var(--t)); }
+  .team > a { margin-top: 1.6rem; }
+}

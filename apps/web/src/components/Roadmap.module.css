@@ -1,0 +1,26 @@
+.section { margin-inline: var(--space-margin); scroll-margin-top: 10rem; }
+.stages { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-gap); margin-top: 6.4rem; list-style: none; }
+.stages > li { --rule: var(--color-line); --quiet: var(--color-text-quiet); min-width: 0; padding: 2.4rem 3.2rem 1.6rem; border: 1px dashed #a9a9ad; border-radius: var(--card-radius); }
+.stages > li[data-state='target'] { border-style: dotted; }
+.stages > li[data-state='live'] { --rule: rgba(255, 255, 255, .16); --quiet: #c4c2c2; border: 1px solid var(--color-text); background: var(--color-text); color: var(--color-surface); }
+.stages header { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; font-family: var(--font-mono); font-size: max(var(--type-caption-size), 12px); letter-spacing: -.02em; color: var(--quiet); }
+.state { display: flex; align-items: center; gap: .8rem; color: var(--color-text); }
+.state::before { content: ''; width: .9rem; height: .9rem; border: 1px dashed currentColor; }
+[data-state='target'] .state::before { border-style: dotted; }
+[data-state='live'] .state { color: inherit; }
+[data-state='live'] .state::before { border: 1px solid #fff; background: var(--color-accent); }
+.stages h3 { margin-top: 6.4rem; font-size: calc(72 * var(--t)); line-height: .9; letter-spacing: -.05em; }
+.lead { min-height: 2.7em; margin-top: 2rem; font-size: max(var(--type-body-size), 13px); line-height: 1.35; text-wrap: pretty; }
+.stages ul { margin-top: 3.2rem; }
+.stages ul li { padding-block: 1.4rem; border-top: 1px solid var(--rule); font-size: max(calc(15 * var(--t)), 12px); line-height: 1.35; color: var(--quiet); text-wrap: pretty; }
+.note { margin-top: 2.4rem; max-width: 72rem; text-wrap: pretty; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); }
+.note a { white-space: nowrap; color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; }
+@media (max-width: 799px) {
+  .stages { grid-template-columns: minmax(0, 1fr); margin-top: 4rem; }
+  .stages > li { padding: 2rem 2rem .8rem; }
+  .stages h3 { margin-top: 3.2rem; font-size: calc(56 * var(--t)); }
+  .lead { min-height: 0; margin-top: 1.6rem; font-size: calc(16 * var(--t)); }
+  .stages ul { margin-top: 2.4rem; }
+  .stages ul li { font-size: calc(15 * var(--t)); }
+  .note a { padding-block: 1.4rem; }
+}

@@ -1,0 +1,63 @@
+.section { margin-inline: var(--space-margin); scroll-margin-top: 10rem; }
+.head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-gap); }
+.head > div { grid-column: 1 / span 6; }
+.head > p { grid-column: 7 / span 5; align-self: end; font-size: max(var(--type-body-size), 13px); line-height: 1.35; text-wrap: pretty; }
+
+.panel { margin-top: 6.4rem; border: var(--card-border); border-radius: var(--card-radius); overflow: hidden; font-size: max(var(--type-body-size), 13px); }
+.top { display: flex; align-items: center; gap: 2.4rem; min-height: 8.6rem; padding: 2.4rem 3.2rem; }
+.state { display: flex; align-items: center; gap: 1rem; color: var(--color-text-quiet); }
+.state::before { content: ''; flex: none; width: .9rem; height: .9rem; border: 1px solid var(--color-text-quiet); }
+.state[data-live]::before { border-color: var(--color-accent); background: var(--color-accent); animation: beat 2s var(--ease-out-expo) infinite; }
+.progress { flex: 1; text-align: right; color: var(--color-accent); }
+.progress a, .note a { text-decoration: underline; text-underline-offset: .15em; }
+.action { flex: none; min-width: 12.2em; text-align: center; min-height: max(3.8rem, 38px); padding-inline: 1.6rem; border-radius: var(--button-radius); background: var(--button-bg); color: var(--button-fg); font-size: max(var(--type-body-size), 13px); white-space: nowrap; transition: transform .2s; }
+.action:active { transform: scale(.97); }
+.action[aria-disabled='true'] { cursor: progress; }
+.action[aria-disabled='true']:active { transform: none; }
+.error { padding: 1.2rem 3.2rem; border-top: 1px solid var(--color-line); background: var(--color-surface-quiet); line-height: 1.35; overflow-wrap: anywhere; }
+
+/* The same height for every state on the home page, so nothing below it moves. */
+.list, .empty { --row: 6.4rem; border-top: 1px solid var(--color-line); }
+.list { min-height: calc(var(--row) * min(var(--rows), 6)); }
+.list li + li { border-top: 1px solid var(--color-line); }
+.list li:last-child { border-bottom: 1px solid var(--color-line); margin-bottom: -1px; }
+.list a { display: grid; grid-template-columns: 16rem minmax(0, 1.2fr) minmax(0, 1.4fr) 14rem 7rem; align-items: center; gap: 1.6rem; min-height: var(--row); padding: .8rem 3.2rem; transition: background .2s; }
+.list code { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: -.02em; }
+.badge { width: fit-content; padding: .3em .8em; border: 1px solid var(--color-line); border-radius: var(--radius-pill); font-size: max(var(--type-caption-size), 12px); white-space: nowrap; }
+.badge[data-edgenet] { border-color: var(--color-accent); color: var(--color-accent); }
+.size { font-variant-numeric: tabular-nums; }
+.list time { color: var(--color-text-quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.list time b { margin-right: .8rem; font-weight: 400; color: var(--color-accent); }
+.go { text-align: right; color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+.list li[data-mine] { animation: arrive .7s var(--ease-out-expo); }
+.list li[data-mine] a { background: var(--color-surface-quiet); box-shadow: inset 3px 0 var(--color-accent); }
+@media (hover: hover) { .list a:hover { background: var(--color-surface-quiet); } }
+.list a:focus-visible { outline-offset: -3px; }
+.empty { display: grid; place-content: center; justify-items: center; gap: 1.2rem; min-height: calc(var(--row) * min(var(--rows), 6)); padding: 3.2rem; text-align: center; line-height: 1.4; text-wrap: balance; }
+.empty p:not(:global(.title)) { max-width: 44rem; color: var(--color-text-quiet); }
+.note { margin-top: 2.4rem; max-width: 84rem; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); text-wrap: pretty; }
+.note a { white-space: nowrap; color: var(--color-accent); }
+@keyframes beat { 0% { box-shadow: 0 0 0 0 var(--color-accent); } 70%, 100% { box-shadow: 0 0 0 .8rem transparent; } }
+@keyframes arrive { from { opacity: 0; transform: translateY(-1.2rem); } }
+
+@media (max-width: 799px) {
+  .head { display: block; }
+  .head > p { margin-top: 1.6rem; font-size: max(calc(15 * var(--t)), 13px); }
+  .panel { margin-top: 4rem; font-size: max(calc(15 * var(--t)), 13px); }
+  .top { flex-direction: column; align-items: stretch; gap: 1.2rem; padding: 2rem; }
+  /* One line for both, so the button stays put. */
+  .progress { text-align: left; }
+  .progress:empty, .state:has(+ .progress:not(:empty)) { display: none; }
+  .action { min-height: 44px; font-size: max(calc(15 * var(--t)), 13px); text-align: center; }
+  .error { padding-inline: 2rem; }
+  .list, .empty { --row: 8.8rem; }
+  /* Two lines a row: what and when, then the ID and its size. */
+  .list a { grid-template-columns: auto minmax(0, 1fr); gap: .6rem 1.2rem; align-content: center; padding: 1.2rem 2rem; }
+  .list time { justify-self: end; font-size: max(var(--type-caption-size), 12px); }
+  .badge { grid-area: 1 / 1; }
+  .list time { grid-area: 1 / 2; }
+  .list code { grid-area: 2 / 1; font-size: max(calc(13 * var(--t)), 12px); }
+  .size { grid-area: 2 / 2; justify-self: end; font-size: max(var(--type-caption-size), 12px); }
+  .go { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .note { font-size: max(calc(13 * var(--t)), 12px); }
+}

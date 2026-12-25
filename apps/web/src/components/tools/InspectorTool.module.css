@@ -1,0 +1,8 @@
+.bar { display: flex; gap: 2px; height: 7.2rem; }
+.bar i { display: flex; align-items: flex-end; min-width: 3px; flex-basis: 0; padding: .8rem; overflow: hidden; font-style: normal; font-size: max(var(--type-caption-size), 12px); font-variant-numeric: tabular-nums; }
+.bar i[data-kind='message'] { padding: 0; background: var(--color-text-long); }
+.bar i[data-kind='signature'] { background: var(--color-accent); color: var(--color-text-on-accent); }
+.bar i[data-kind='free'] { background: var(--color-line); padding-inline: .4rem; }
+.table { min-width: 56rem; }
+.table td:nth-child(3) { white-space: nowrap; }
+@media (max-width: 799px) { .table { min-width: 64rem; } }

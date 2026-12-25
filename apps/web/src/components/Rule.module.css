@@ -1,0 +1,3 @@
+.rule { display: block; position: relative; height: 1px; background: var(--color-line); }
+.rule i { position: absolute; inset: 0; background: var(--color-accent); transform: scaleX(0); transform-origin: left; transition: transform 1s var(--ease-out-expo) .2s; }
+.rule[data-drawn] i { transform: scaleX(1); }

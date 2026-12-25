@@ -1,0 +1,109 @@
+import { base58Decode, base58Encode, isOnCurve } from '@pq402xyz/sdk';
+
+/**
+ * Quantum exposure of one Mainnet address. Read-only.
+ *
+ * On Solana an ordinary address IS its Ed25519 public key, so signing history does not decide exposure:
+ * the key is public once the address appears on-chain, even if the wallet has only ever received.
+ * (Bitcoin and Ethereum addresses are often hashes of the key. That reasoning does not carry over.)
+ */
+export type Verdict = 'exposed' | 'unused' | 'no_key' | 'not_wallet' | 'unconfirmed';
+export type Chain = {
+  lamports: number;
+  kind: 'wallet' | 'program' | 'token account' | 'token mint' | 'stake account' | 'program account' | 'none';
+  /** null when the history was not requested or could not be read. */
+  history: null | {
+    /** Capped at 1,000, the most one request returns. */
+    transactions: number;
+    capped: boolean;
+    /** true: found a transaction signed by this address. false: read them all, none. null: only a sample was read. */
+    signed: boolean | null;
+    read: number;
+  };
+};
+export type Exposure = { address: string; verdict: Verdict; chain: Chain | null; checkedAt: string };
+export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
+
+const SYSTEM = '11111111111111111111111111111111';
+const STAKE = 'Stake11111111111111111111111111111111111111';
+const TOKEN = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
+const LIMIT = 1000, SAMPLE = 5;
+
+type Account = { lamports: number; owner: string; executable: boolean; data?: unknown };
+type Tx = { transaction?: { message?: { accountKeys?: unknown[]; header?: { numRequiredSignatures?: number } } } } | null;
+
+export function parseAddress(value: unknown): string | null {
+  if (typeof value !== 'string' || value.length > 100) return null;
+  try { const bytes = base58Decode(value.trim()); return bytes.length === 32 ? base58Encode(bytes) : null; } catch { return null; }
+}
+
+/** With `history` off this is one fast lookup, so the page can show a result while the slower history loads. */
+export async function checkExposure(address: string, rpc: Rpc, history = true): Promise<Exposure> {
+  const onCurve = isOnCurve(base58Decode(address));
+  const [account, list] = await Promise.all([
+    (rpc('getAccountInfo', [address, { encoding: 'jsonParsed', commitment: 'confirmed' }]) as Promise<{ value: Account | null }>).catch(() => null),
+    history ? (rpc('getSignaturesForAddress', [address, { limit: LIMIT, commitment: 'confirmed' }]) as Promise<{ signature: string }[]>).catch(() => null) : null,
+  ]);
+  const kind = account && kindOf(account.value);
+  const chain: Chain | null = account && kind ? {
+    lamports: account.value?.lamports ?? 0, kind,
+    history: list && { transactions: list.length, capped: list.length >= LIMIT, ...(await findSigned(address, list, rpc)) },
+  } : null;
+  const seen = kind === 'wallet' || Boolean(list?.length);
+  const verdict: Verdict = !onCurve ? 'no_key'
+    : kind && kind !== 'wallet' && kind !== 'none' ? 'not_wallet'
+    : seen ? 'exposed'
+    : kind === 'none' && list ? 'unused'
+    : 'unconfirmed';
+  return { address, verdict, chain, checkedAt: new Date().toISOString() };
+}
+
+/** Reads every transaction of a quiet address, or a few spread from newest to oldest for a busy one. */
+async function findSigned(address: string, list: { signature: string }[], rpc: Rpc): Promise<{ signed: boolean | null; read: number }> {
+  const last = list.length - 1;
+  const picks = list.length <= SAMPLE ? list : [0, 1, 2, Math.floor(last / 2), last].map((i) => list[i]!);
+  const txs = await Promise.all(picks.map((t) => (rpc('getTransaction', [t.signature, { encoding: 'json', commitment: 'confirmed', maxSupportedTransactionVersion: 1 }]) as Promise<Tx>).catch(() => null)));
+  const read = txs.filter(Boolean).length;
+  return { signed: txs.some((t) => signedBy(t, address)) ? true : read === list.length ? false : null, read };
+}
+
+/** Required signers come first in accountKeys. */
+export function signedBy(tx: Tx, address: string): boolean {
+  const message = tx?.transaction?.message;
+  return (message?.accountKeys ?? []).slice(0, message?.header?.numRequiredSignatures ?? 0).includes(address);
+}
+
+function kindOf(account: Account | null): Chain['kind'] {
+  if (!account) return 'none';
+  if (account.executable) return 'program';
+  if (account.owner === SYSTEM) return 'wallet';
+  if (account.owner === STAKE) return 'stake account';
+  if (TOKEN.includes(account.owner)) return (account.data as { parsed?: { type?: string } })?.parsed?.type === 'mint' ? 'token mint' : 'token account';
+  return 'program account';
+}
+
+const PUBLIC_RPC = 'https://api.mainnet-beta.solana.com';
+
+/**
+ * Only the read methods above are ever sent. PQ402_MAINNET_RPC_URL can point at a dedicated provider;
+ * if that is busy or down, the public server is tried once. Errors never include the URL, which can hold a key.
+ */
+export const mainnetRpc: Rpc = async (method, params) => {
+  const dedicated = process.env.PQ402_MAINNET_RPC_URL?.trim();
+  if (dedicated) {
+    try { return await send(dedicated, method, params, 5000); } catch { /* Fall through to the public server. */ }
+  }
+  return send(PUBLIC_RPC, method, params, 9000);
+};
+
+async function send(url: string, method: string, params: unknown[], timeoutMs: number): Promise<unknown> {
+  const response = await fetch(url, {
+    method: 'POST', cache: 'no-store', signal: AbortSignal.timeout(timeoutMs),
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }),
+  });
+  if (!response.ok) throw new Error(`Mainnet RPC ${response.status}`);
+  const body = (await response.json()) as { result?: unknown; error?: unknown };
+  if (body.error || body.result === undefined) throw new Error('Mainnet RPC error');
+  return body.result;
+}

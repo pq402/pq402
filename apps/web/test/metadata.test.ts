@@ -1,0 +1,74 @@
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { resolve } from "node:path";
+import { expect, it } from "vitest";
+import manifest from "@/app/manifest";
+import sitemap from "@/app/sitemap";
+import { site } from "@/config/site";
+import { CRATE, EMAIL, GITHUB, NPM, pages, X, type PageKey } from "@/content/site-map";
+import { cards, pageMetadata, rootMetadata as home } from "@/lib/metadata";
+
+const web = resolve(import.meta.dirname, "..");
+const read = (file: string) => readFileSync(resolve(web, file));
+const pngSize = (file: string) => { const b = read(file); expect(b.toString("latin1", 1, 4), file).toBe("PNG"); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+const keys = Object.keys(pages) as PageKey[];
+
+/** X keeps an image for as long as its URL is the same, so a changed card needs a new hash. `pnpm og` writes it. */
+it("every card is the right size, under 1 MB, and its URL matches its content", () => {
+  for (const [name, card] of Object.entries(cards)) {
+    const file = `public/og/${name}.png`;
+    expect(pngSize(file), name).toEqual([2400, 1260]);
+    expect(read(file).length, name).toBeLessThan(1_000_000);
+    expect(card.url).toBe(`/og/${name}.png?v=${createHash("sha256").update(read(file)).digest("hex").slice(0, 8)}`);
+    expect(card.alt.length, name).toBeLessThanOrEqual(420); // X's limit.
+  }
+});
+
+it("the home page serves the home card", () => {
+  for (const name of ["opengraph-image", "twitter-image"]) {
+    expect(read(`src/app/${name}.png`).equals(read("public/og/home.png")), name).toBe(true);
+    expect(read(`src/app/${name}.alt.txt`).toString().trim()).toBe(cards.home.alt);
+  }
+  // An image named in the root layout would sit beside the file and send two sets of tags.
+  expect(home.openGraph).not.toHaveProperty("images");
+  expect(home.twitter).not.toHaveProperty("images");
+});
+
+it("every page has its own title, description, canonical and card", () => {
+  const known = new Set<string>(Object.values(cards).map((c) => c.url));
+  for (const key of keys) {
+    const meta = pageMetadata(key), path = pages[key].path;
+    expect(existsSync(resolve(web, `src/app${path}/page.tsx`)), path).toBe(true);
+    expect(meta.alternates?.canonical).toBe(path);
+    expect(meta.openGraph).toMatchObject({ url: path, siteName: site.name, title: meta.title, description: meta.description, images: [{ width: 2400, height: 1260, type: "image/png" }] });
+    expect(meta.twitter).toMatchObject({ card: "summary_large_image", site: "@pq402dev", title: meta.title });
+    const [image] = meta.openGraph!.images as { url: string; alt: string }[];
+    expect(known.has(image!.url), path).toBe(true);
+    expect(image!.alt).toBeTruthy();
+    expect(meta.twitter!.images).toEqual(meta.openGraph!.images);
+  }
+  for (const pick of ["title", "description"] as const) expect(new Set(keys.map((k) => pages[k][pick])).size).toBe(keys.length);
+});
+
+it("the sitemap lists every page once", () => {
+  const routes = readdirSync(resolve(web, "src/app"), { recursive: true, encoding: "utf8" })
+    .filter((f) => /(^|[\\/])page\.tsx$/.test(f)).map((f) => f.replace(/\\/g, "/").replace(/\/?page\.tsx$/, "")).map((r) => (r ? `${site.url}/${r}` : site.url));
+  expect(sitemap().map((entry) => entry.url).sort()).toEqual(routes.sort());
+});
+
+it("the manifest icons exist at the sizes they state", () => {
+  for (const icon of manifest().icons!) expect(pngSize(`public${icon.src}`).join("x")).toBe(icon.sizes);
+  expect(pngSize("src/app/apple-icon.png")).toEqual([180, 180]);
+});
+
+it("search engines get the organization, its logo and its official profiles", () => {
+  // Vitest can't load the layout's JSX here, so this reads the block and evaluates it with the real constants.
+  const source = read("src/app/layout.tsx").toString();
+  const literal = /const structuredData = (\{[\s\S]*?\n\});/.exec(source)![1]!;
+  const scope = { site, CRATE, EMAIL, GITHUB, NPM, X };
+  const [organization, website] = new Function(...Object.keys(scope), `return ${literal}`)(...Object.values(scope))["@graph"];
+  expect(organization).toMatchObject({ "@type": "Organization", name: "PQ402", url: "https://pq402.com", email: "dev@pq402.com" });
+  expect(organization.sameAs).toEqual(["https://x.com/pq402dev", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"]);
+  expect(pngSize(`public${new URL(organization.logo.url).pathname}`)).toEqual([organization.logo.width, organization.logo.height]);
+  expect(website).toMatchObject({ "@type": "WebSite", name: "PQ402", url: "https://pq402.com", publisher: { "@id": organization["@id"] } });
+});

@@ -1,0 +1,38 @@
+.frame { width: 46rem; max-width: 100%; container-type: inline-size; }
+.svg { --ink: var(--color-text); --hair: #cfcfd3; --soft: #96969b; --paper: var(--color-surface); --side: #eeeef1; --edge: #e1e1e6; --glow: var(--color-accent); width: 100%; height: auto; overflow: visible; fill: none; stroke-width: 1; stroke-linejoin: round; }
+:global([data-dark]) .svg { --ink: #fff; --hair: #626161; --soft: #a5a3a3; --paper: #454444; --side: #3f3e3e; --edge: #323131; --glow: #a49cff; }
+.svg text { fill: var(--ink); font-family: var(--font-mono); font-size: 12px; letter-spacing: -.01em; }
+@container (max-width: 360px) { .svg text { font-size: 13.5px; } }
+.svg .quiet { fill: var(--color-text-quiet); }
+:global([data-dark]) .svg .quiet { fill: #c4c2c2; }
+.svg .violet { fill: var(--glow); }
+.wire { stroke: var(--ink); }
+.hair { stroke: var(--hair); }
+.dash { stroke: var(--soft); stroke-dasharray: 3 4; }
+.dash[data-strong] { stroke: var(--ink); }
+.accent { stroke: var(--glow); stroke-width: 1.5; }
+.dot { fill: var(--ink); }
+.plate { fill: var(--paper); stroke: var(--ink); }
+.cell { fill: var(--ink); }
+.fill { fill: var(--color-accent); }
+
+/* SDK: the outline moves down the four calls, two seconds each. Pointing at one holds it there. */
+.slab { fill: var(--paper); stroke: #dcdce0; transition: stroke .3s; }
+.svg .row .slab { animation: step 8s linear calc(var(--i) * 2s - 8s) infinite; }
+.svg:hover .row .slab { animation: none; }
+.svg .row:hover .slab { stroke: var(--color-accent); }
+@keyframes step { 0%, 23% { stroke: var(--color-accent); } 27%, 100% { stroke: #dcdce0; } }
+.gate { transform-box: view-box; transform-origin: 27px 48px; transition: transform .6s var(--ease-out-expo); }
+.row:hover .gate { transform: rotate(-52deg); }
+
+.solid path { stroke: var(--ink); }
+.solid path:nth-child(1) { fill: var(--side); }
+.solid path:nth-child(2) { fill: var(--edge); }
+.solid path:nth-child(3) { fill: var(--paper); }
+.signature { fill: var(--color-accent); stroke: #fff; }
+.ring { fill: var(--paper); stroke: var(--ink); }
+.drop { fill: var(--color-accent); stroke: #fff; animation: drop 4s var(--ease-out-quad) infinite; }
+@keyframes drop { 0% { transform: none; opacity: 0; } 10% { opacity: 1; } 42%, 55% { transform: translateY(106px); } 90% { transform: translateY(226px); opacity: 1; } 100% { transform: translateY(226px); opacity: 0; } }
+
+.deck { fill: var(--color-accent); }
+.planned { fill: var(--paper); stroke: var(--ink); stroke-dasharray: 3 4; }

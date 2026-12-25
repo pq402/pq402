@@ -1,0 +1,12 @@
+.grid { position: relative; display: grid; grid-template-columns: repeat(var(--columns), 1fr); gap: var(--tile-gap); }
+.links { position: absolute; inset: 0; }
+.tile { position: relative; height: var(--tile-height); filter: grayscale(1); transition: filter var(--tile-active-ms) ease; }
+.tile[data-on] { filter: none; }
+.tile > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rotor { position: absolute; right: 4.5%; top: 50%; width: 34%; aspect-ratio: 1; translate: 0 -50%; }
+.light { position: absolute; left: 4%; top: 12%; width: .4rem; height: .4rem; border-radius: 50%; background: var(--color-accent); opacity: 0; }
+.tile[data-on] .rotor { animation: spin var(--duration-loop) linear infinite; }
+.tile[data-on] .light { animation: blink var(--duration-loop) linear infinite; }
+@keyframes spin { to { rotate: 1turn; } }
+@keyframes blink { 0%, 5%, 40%, 100% { opacity: 0; } 60%, 95% { opacity: .7; } }
+@media (prefers-reduced-motion: reduce) { .light { opacity: .7; } }

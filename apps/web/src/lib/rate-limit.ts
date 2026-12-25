@@ -1,0 +1,119 @@
+export interface RateLimitResult {
+  allowed: boolean;
+  retryAfterSeconds: number;
+}
+
+export interface SlidingWindowOptions {
+  limit: number;
+  windowMs: number;
+  maxKeys?: number;
+  now?: () => number;
+}
+
+const DEFAULT_MAX_KEYS = 10_000;
+
+/** Per-key sliding window. Oldest keys are dropped when the map exceeds maxKeys. */
+export class SlidingWindowRateLimiter {
+  readonly limit: number;
+  readonly windowMs: number;
+  readonly maxKeys: number;
+  private readonly now: () => number;
+  private readonly hits = new Map<string, number[]>();
+
+  constructor(options: SlidingWindowOptions) {
+    this.limit = options.limit;
+    this.windowMs = options.windowMs;
+    this.maxKeys = options.maxKeys ?? DEFAULT_MAX_KEYS;
+    this.now = options.now ?? (() => Date.now());
+  }
+
+  get size(): number {
+    return this.hits.size;
+  }
+
+  check(key: string): RateLimitResult {
+    const now = this.now();
+    this.prune(now);
+    const recent = (this.hits.get(key) ?? []).filter((stamp) => stamp > now - this.windowMs);
+    if (recent.length >= this.limit) {
+      const oldest = recent[0] ?? now;
+      const retryAfterSeconds = Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000));
+      this.touch(key, recent);
+      return { allowed: false, retryAfterSeconds };
+    }
+    recent.push(now);
+    this.touch(key, recent);
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  reset(): void {
+    this.hits.clear();
+  }
+
+  private touch(key: string, stamps: number[]): void {
+    this.hits.delete(key);
+    this.hits.set(key, stamps);
+    while (this.hits.size > this.maxKeys) {
+      const oldest = this.hits.keys().next().value;
+      if (oldest === undefined) break;
+      this.hits.delete(oldest);
+    }
+  }
+
+  private prune(now: number): void {
+    const cutoff = now - this.windowMs;
+    for (const [key, stamps] of this.hits) {
+      const recent = stamps.filter((stamp) => stamp > cutoff);
+      if (recent.length === 0) this.hits.delete(key);
+      else if (recent.length !== stamps.length) this.hits.set(key, recent);
+    }
+  }
+}
+
+export function clientIp(request: Request): string {
+  const forwarded = request.headers.get("x-forwarded-for");
+  if (forwarded) {
+    const first = forwarded.split(",")[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = request.headers.get("x-real-ip")?.trim();
+  if (realIp) return realIp;
+  return "unknown";
+}
+
+export const faucetRateLimiter = new SlidingWindowRateLimiter({ limit: 10, windowMs: 60_000 });
+export const settleRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+export const verifyRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+export const protectedRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+export const feedRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+/** Wallet checks read Solana Mainnet: one limit per visitor, and one per server to stay inside the RPC allowance. */
+export const checkRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
+export const checkTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
+
+/** Social cards for shared checks. A card costs more to draw than a check, and crawlers share addresses. */
+export const cardRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+
+/** Checking a Mainnet payment uses the same RPC allowance, so it also has a limit for each server. */
+export const bridgeTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
+
+export function resetRateLimiters(): void {
+  protectedRateLimiter.reset();
+  checkRateLimiter.reset();
+  checkTotalLimiter.reset();
+  cardRateLimiter.reset();
+  bridgeTotalLimiter.reset();
+  faucetRateLimiter.reset();
+  feedRateLimiter.reset();
+  settleRateLimiter.reset();
+  verifyRateLimiter.reset();
+}
+
+export function rateLimitExceeded(retryAfterSeconds: number): {
+  body: { ok: false; error: "rate_limited"; retryAfterSeconds: number };
+  headers: { "Retry-After": string };
+} {
+  return {
+    body: { ok: false, error: "rate_limited", retryAfterSeconds },
+    headers: { "Retry-After": String(retryAfterSeconds) },
+  };
+}

@@ -1,0 +1,74 @@
+'use client';
+import { useId, useState } from 'react';
+import { buildSignedPayment } from '@/lib/live-payment';
+import { endpoints, toCurl, type EndpointName } from '@/lib/playground';
+import { Code } from '../Code';
+import css from '../page.module.css';
+
+type Name = EndpointName;
+type Reply = { status: number; ms: number; body: string };
+
+export function PlaygroundTool() {
+  const id = useId();
+  const [name, setName] = useState<Name>('status');
+  const [body, setBody] = useState('');
+  const [busy, setBusy] = useState<'' | 'send' | 'build'>('');
+  const [error, setError] = useState('');
+  const [reply, setReply] = useState<Reply | null>(null);
+  const { method, about } = endpoints[name];
+  const post = method === 'POST';
+
+  async function build() {
+    setBusy('build'); setError(''); setReply(null);
+    try { setBody(JSON.stringify(await buildSignedPayment(), null, 2)); }
+    catch (e) { setError(e instanceof Error ? e.message : 'Could not build a payment.'); }
+    finally { setBusy(''); }
+  }
+  async function send() {
+    if (post) { try { JSON.parse(body); } catch { setError(body.trim() ? 'The body is not valid JSON.' : 'Build a signed payment first, or paste one.'); return; } }
+    setBusy('send'); setError(''); setReply(null);
+    try {
+      const start = performance.now();
+      const response = await fetch(`/api/v1/${name}`, post ? { method, headers: { 'content-type': 'application/json' }, body } : { cache: 'no-store' });
+      const text = await response.text();
+      const ms = Math.round(performance.now() - start);
+      let pretty = text;
+      try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch { /* Shown as it came. */ }
+      setReply({ status: response.status, ms, body: pretty });
+    } catch { setError('The request did not go through. Check your connection and try again.'); }
+    finally { setBusy(''); }
+  }
+
+  return (
+    <div className={css.row}>
+      <div className={css.side} style={{ justifyItems: 'stretch' }}>
+        <fieldset className={css.choices} disabled={Boolean(busy)}>
+          <legend>Endpoint</legend>
+          {(Object.keys(endpoints) as Name[]).map((key) => (
+            <label key={key}><input type="radio" name="endpoint" checked={name === key} onChange={() => { setName(key); setReply(null); setError(''); }} /><span>{endpoints[key].method} /{key}</span></label>
+          ))}
+        </fieldset>
+        <p>{about}</p>
+        {post && (
+          <div className={css.field}>
+            <label htmlFor={id}>Request body</label>
+            <textarea id={id} className={css.input} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Build a signed payment to fill this in" data-lenis-prevent />
+          </div>
+        )}
+        <div className={css.actions}>
+          <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void send()}>{busy === 'send' ? 'Sending' : 'Send request'}</button>
+          {post && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void build()}>{busy === 'build' ? 'Building' : 'Build a signed payment'}</button>}
+        </div>
+        {post && <p className={css.note}>Building one makes a throwaway key in this tab, funds it with test SOL and signs. Use it within about a minute, before its blockhash expires.</p>}
+      </div>
+      <div className={css.main}>
+        <Code label="curl" wrap={post}>{toCurl(name, body)}</Code>
+        <div aria-live="polite">
+          {error && <p className={css.error} role="alert">{error}</p>}
+          {reply && <Code label={`Response: ${reply.status}, ${reply.ms.toLocaleString('en-US')} ms`} wrap>{reply.body}</Code>}
+          {!reply && !error && <p className={css.note}>{busy === 'send' ? 'Waiting for the response.' : 'The live response appears here.'}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}

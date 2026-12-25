@@ -1,0 +1,30 @@
+.section { padding-inline: var(--space-margin); }
+.head { display: grid; gap: 1.6rem; }
+.head > p { font-size: max(var(--type-body-size), 13px); max-width: max(62rem, 60ch); line-height: 1.35; text-wrap: pretty; }
+.frame { margin-top: 4.8rem; overflow-x: auto; overscroll-behavior-x: contain; border: var(--card-border); border-radius: var(--card-radius); scrollbar-width: thin; }
+.table { width: 100%; min-width: 100rem; border-collapse: separate; border-spacing: 0; font-size: max(calc(15 * var(--t)), 13px); line-height: 1.35; }
+.table th, .table td { padding: 1.6rem; font-weight: 400; text-align: left; vertical-align: top; border-bottom: 1px solid var(--color-line); }
+.table tbody tr:last-child > * { border-bottom: 0; }
+.table tr > :first-child { position: sticky; left: 0; z-index: 1; width: 24%; padding-left: 2.4rem; background: var(--color-surface); }
+.table td { width: 15.2%; color: var(--color-text-quiet); }
+.table thead th { font-family: var(--font-display); font-weight: 300; font-size: calc(20 * var(--t)); letter-spacing: -.03em; white-space: nowrap; }
+.table thead a { display: inline-block; padding-block: .4rem; }
+@media (hover: hover) { .table thead a:hover { color: var(--color-accent); } }
+/* PQ402's own column. */
+.table tr > :nth-child(2) { background: #f7f6ff; }
+.table thead tr > :nth-child(2) { color: var(--color-accent); }
+.mark { position: relative; display: block; padding-left: 1.8rem; }
+.mark::before { content: ''; position: absolute; left: 0; top: .42em; width: .8rem; height: .8rem; border: 1px solid var(--color-text-quiet); border-radius: 50%; }
+.table [data-mark='yes'] { color: var(--color-text); }
+.table [data-mark='yes'] .mark::before { border-color: var(--color-accent); background: var(--color-accent); }
+.table [data-mark='unknown'] .mark::before { height: 0; top: .72em; border-width: 1px 0 0; border-radius: 0; }
+.note { margin-top: 2.4rem; max-width: 68rem; text-wrap: pretty; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); }
+.note a { color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; }
+
+@media (max-width: 799px) {
+  .head > p { font-size: calc(15 * var(--t)); }
+  .frame { margin-top: 3.2rem; }
+  .table { min-width: 86rem; }
+  .table th, .table td { padding: 1.4rem 1.2rem; }
+  .table tr > :first-child { width: 13.6rem; min-width: 13.6rem; padding-left: 1.4rem; border-right: 1px solid var(--color-line); }
+}

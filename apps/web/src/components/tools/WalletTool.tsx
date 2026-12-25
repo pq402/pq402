@@ -1,0 +1,104 @@
+'use client';
+import { useRef, useState } from 'react';
+import { loadSdk, requestFaucet } from '@/lib/live-payment';
+import { Code, Copy } from '../Code';
+import css from '../page.module.css';
+
+type Scheme = 'ML-DSA-44' | 'ML-DSA-65';
+type Wallet = { scheme: Scheme; seed: string; publicKey: string; publicKeyBytes: number; secretKeyBytes: number; signatureBytes: number; address: string | null };
+const number = (n: number) => n.toLocaleString('en-US');
+
+export function WalletTool() {
+  const [scheme, setScheme] = useState<Scheme>('ML-DSA-44');
+  const [wallet, setWallet] = useState<Wallet | null>(null);
+  const [shown, setShown] = useState(false);
+  const [busy, setBusy] = useState<'' | 'make' | 'fund'>('');
+  const [error, setError] = useState('');
+  const [funding, setFunding] = useState<{ balance: string; signature: string } | null>(null);
+  const current = useRef(0);
+
+  async function generate() {
+    const run = ++current.current;
+    setBusy('make'); setError(''); setFunding(null); setShown(false);
+    try {
+      const sdk = await loadSdk();
+      const seed = sdk.randomWalletSeed();
+      const is44 = scheme === 'ML-DSA-44';
+      const keys = is44 ? sdk.deriveMlDsa44Keypair(seed) : sdk.deriveMlDsa65Keypair(seed);
+      if (run !== current.current) return;
+      setWallet({
+        scheme, seed: sdk.bytesToHex(seed), publicKey: sdk.bytesToBase64(keys.publicKey), publicKeyBytes: keys.publicKey.length, secretKeyBytes: keys.secretKey.length,
+        signatureBytes: is44 ? sdk.ML_DSA44_SIGNATURE_LEN : sdk.ML_DSA65_SIGNATURE_LEN,
+        address: is44 ? sdk.base58Encode(sdk.agentFromKeypair(keys).address) : null,
+      });
+    } catch { setError('This browser could not generate secure random keys.'); }
+    finally { if (run === current.current) setBusy(''); }
+  }
+  async function fund(address: string) {
+    setBusy('fund'); setError('');
+    try {
+      const signature = await requestFaucet(address);
+      const sdk = await loadSdk();
+      const lamports = await new sdk.EdgenetRpc().getBalance(address);
+      setFunding({ signature, balance: (Number(lamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 }) });
+    } catch (e) { setError(e instanceof Error ? e.message : 'The faucet did not answer.'); }
+    finally { setBusy(''); }
+  }
+
+  return (
+    <div className={css.row}>
+      <div className={css.side}>
+        <fieldset className={css.choices}>
+          <legend>Signature scheme</legend>
+          {(['ML-DSA-44', 'ML-DSA-65'] as const).map((s) => (
+            <label key={s}><input type="radio" name="scheme" checked={scheme === s} onChange={() => setScheme(s)} disabled={Boolean(busy)} /><span>{s}</span></label>
+          ))}
+        </fieldset>
+        <p>{scheme === 'ML-DSA-44' ? 'Signs Solana transactions. Use this for a wallet.' : 'Signs receipts and Bridge Mode authorizations. It has no Solana address, because SIMD-0759 defines one only for ML-DSA-44.'}</p>
+        <button type="button" className={css.button} onClick={() => void generate()} disabled={Boolean(busy)}>{busy === 'make' ? 'Generating' : wallet ? 'Generate another' : 'Generate keypair'}</button>
+        <p className={css.note}>Keys are made in this tab. Nothing secret is sent or saved, so closing the page erases them. For test use only.</p>
+      </div>
+      <div className={css.main} aria-live="polite">
+        {error && <p className={css.error} role="alert">{error}</p>}
+        {!wallet && !error && (
+          <>
+            <h2 className="title">Bigger than you’re used to</h2>
+            <div className={css.tableWrap}><table className={css.table}>
+              <thead><tr><th scope="col">Bytes</th><th scope="col" data-num>Ed25519</th><th scope="col" data-num>ML-DSA-44</th><th scope="col" data-num>ML-DSA-65</th></tr></thead>
+              <tbody>
+                <tr><td>Public key</td><td data-num>32</td><td data-num>1,312</td><td data-num>1,952</td></tr>
+                <tr><td>Signature</td><td data-num>64</td><td data-num>2,420</td><td data-num>3,309</td></tr>
+                <tr><td>Backup seed</td><td data-num>32</td><td data-num>32</td><td data-num>32</td></tr>
+              </tbody>
+            </table></div>
+          </>
+        )}
+        {wallet && (
+          <>
+            <h2 className="title">Your {wallet.scheme} keypair</h2>
+            <dl className={css.rows}>
+              {wallet.address && <div><dt>Address</dt><dd data-mono data-address>{wallet.address}</dd></div>}
+              <div><dt>Public key</dt><dd>{number(wallet.publicKeyBytes)} bytes</dd></div>
+              <div><dt>Secret key</dt><dd>{number(wallet.secretKeyBytes)} bytes, rebuilt from the seed</dd></div>
+              <div><dt>Each signature</dt><dd>{number(wallet.signatureBytes)} bytes{wallet.address && ', or 3,734 with its key inside a transaction'}</dd></div>
+              <div><dt>Seed</dt><dd><code>{shown ? wallet.seed : '•'.repeat(24)}</code><br /><span className={css.note}>Anyone with this can spend from the wallet.</span></dd></div>
+              {funding && <div><dt>Balance</dt><dd data-balance>{funding.balance} Edgenet SOL</dd></div>}
+              {funding && <div><dt>Faucet transaction</dt><dd data-mono>{funding.signature}</dd></div>}
+            </dl>
+            <div className={css.actions}>
+              {wallet.address && <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void fund(wallet.address!)}>{busy === 'fund' ? 'Funding' : 'Fund with 1 Edgenet SOL'}</button>}
+              <button type="button" className={css.button} data-quiet aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide seed' : 'Show seed'}</button>
+              {wallet.address && <Copy text={wallet.address} label="Copy address" />}
+              <Copy text={wallet.seed} label="Copy seed" />
+            </div>
+            {wallet.address && <p className={css.note}>Edgenet SOL is test money with no value. Don’t send real SOL to this address: Mainnet can’t spend from it yet.</p>}
+            <Code label="Public key, base64" wrap>{wallet.publicKey}</Code>
+            <Code label="Load it with the SDK">{wallet.address
+              ? `import { agentFromKeypair, deriveMlDsa44Keypair, hexToBytes } from "@pq402xyz/sdk";\n\n// Keep the seed in a secret store, not in your code.\nconst seed = hexToBytes(process.env.AGENT_SEED!);\nconst agent = agentFromKeypair(deriveMlDsa44Keypair(seed));`
+              : `import { deriveMlDsa65Keypair, hexToBytes } from "@pq402xyz/sdk";\n\n// Keep the seed in a secret store, not in your code.\nconst seed = hexToBytes(process.env.BRIDGE_SEED!);\nconst bridge = deriveMlDsa65Keypair(seed);`}</Code>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}

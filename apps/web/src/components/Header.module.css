@@ -1,0 +1,65 @@
+.header { position: fixed; inset: 0 0 auto; z-index: 40; height: 0; margin-inline: var(--space-margin); transition: transform var(--motion-reveal-duration) var(--motion-reveal-ease); }
+.header[data-hidden] { transform: translateY(-8.4rem); visibility: hidden; transition: transform .5s var(--ease-out-expo), visibility 0s .5s; }
+.logo { position: absolute; top: 2.4rem; left: 0; display: flex; align-items: center; gap: .9rem; color: var(--color-accent); font-size: 2.6rem; }
+.markBox { position: relative; display: block; width: 2.7rem; height: 2.7rem; }
+.markBox i { position: absolute; left: 0; top: 0; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--control-bg); opacity: 0; }
+.markBox > span { position: relative; display: block; transform-origin: 0 0; }
+.nav { position: absolute; left: 70rem; top: 3.24rem; }
+.nav > ul { display: flex; gap: 5.6rem; }
+.group { position: relative; }
+.group button { position: relative; display: block; font-size: max(var(--type-body-size), 12px); }
+.group button span { position: relative; display: block; transition: transform .4s ease; }
+.group button::before { content: ''; position: absolute; inset: -.8rem -1.6rem; border-radius: 10rem; background: var(--control-bg); transform: scale(0); transition: transform .4s ease; }
+.group button i { position: absolute; z-index: 1; left: -.6rem; top: 50%; width: .6rem; height: .6rem; margin-top: -.3rem; background: var(--color-accent); opacity: 0; transform: scale(0); transition: transform .4s ease, opacity .4s ease; }
+.group[data-open] button::before { transform: scale(1); }
+.group[data-open] button i { transform: scale(1); opacity: 1; }
+.group[data-open] button span { transform: translateX(.6rem); }
+/* The padding bridges the gap, so the pointer can travel from the label to the list. */
+.drop { position: absolute; left: -1.6rem; top: 100%; padding-top: 1.6rem; opacity: 0; visibility: hidden; transform: translateY(-.8rem); transition: opacity .3s, transform .4s var(--ease-out-expo), visibility 0s .3s; }
+.group[data-open] .drop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }
+.drop ul { display: grid; min-width: 22rem; padding: .8rem; border-radius: var(--radius-m); background: var(--color-surface); border: var(--card-border); }
+.drop a { display: block; padding: 1rem 1.2rem; border-radius: var(--radius-s); font-size: max(var(--type-body-size), 12px); white-space: nowrap; transition: background .3s, color .3s; }
+.drop a:hover { background: var(--color-accent); color: var(--color-text-on-accent); }
+.actions { position: absolute; right: 0; top: 2.4rem; display: flex; gap: .8rem; }
+.cta { height: var(--control-height); padding: 0 var(--control-pad-x); }
+.toggle { display: grid; place-items: center; width: var(--control-height); height: var(--control-height); border-radius: 50%; background: var(--control-bg); }
+.toggle svg { width: 1.2rem; height: 1.2rem; overflow: visible; fill: var(--color-accent); }
+.toggle rect { transition: transform .3s var(--ease-out-quad); transform-box: view-box; }
+.menu[data-open] .toggle rect:nth-child(1), .toggle:hover rect:nth-child(1) { transform: translate(-8%, -10%); }
+.menu[data-open] .toggle rect:nth-child(2), .toggle:hover rect:nth-child(2) { transform: translate(10%, -10%); }
+.menu[data-open] .toggle rect:nth-child(3), .toggle:hover rect:nth-child(3) { transform: translate(10%, 10%); }
+.menu[data-open] .toggle rect:nth-child(4), .toggle:hover rect:nth-child(4) { transform: translate(-10%, 10%); }
+
+.menu { position: fixed; inset: 0; z-index: 50; background: var(--color-overlay); opacity: 0; pointer-events: none; }
+.menu[data-open] { pointer-events: auto; }
+.menu > .toggle { position: absolute; top: 2.4rem; right: var(--space-margin); background: var(--color-surface); }
+.panel { position: absolute; top: 7rem; right: var(--space-margin); width: 38.7rem; max-height: calc(100dvh - 9.4rem); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; }
+.panel > ul { display: grid; gap: .2rem; }
+.item { background: var(--menu-item-bg); border-radius: var(--menu-item-radius); padding: 1.6rem; overflow: hidden; }
+.item > a, .item > span { display: block; }
+.item ul { display: flex; flex-wrap: wrap; gap: .4rem; margin-top: 1.6rem; }
+.item li a { display: block; padding: var(--eyebrow-pad-y) var(--eyebrow-pad-x); border-radius: 10rem; background: var(--color-surface-quiet); font-size: var(--type-caption-size); white-space: nowrap; transition: background .3s, color .3s; }
+.item li a:hover { background: var(--color-accent); color: var(--color-text-on-accent); }
+.item[data-cta] { background: var(--color-accent); color: var(--color-text-on-accent); }
+.item[data-cta] > a { margin: -1.6rem; padding: 1.6rem; }
+.socials svg { width: 1.6rem; height: 1.6rem; fill: currentColor; }
+.socials { display: flex; gap: .2rem; margin-top: 1.2rem; }
+.socials a { display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--color-surface); color: var(--color-accent); transition: background .3s, color .3s; }
+.socials a:hover { background: var(--color-accent); color: var(--color-surface); }
+@media (max-width: 799px) {
+  /* A solid bar, so nothing scrolls through the logo or the buttons. */
+  .header::before { content: ''; position: absolute; inset: 0 calc(-1 * var(--space-margin)) auto; height: 6.8rem; border-bottom: 1px solid var(--color-line); background: rgb(255 255 255 / .92); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+  .logo { top: 2.05rem; }
+  .actions, .menu > .toggle { top: 1.6rem; }
+  .panel { inset: auto var(--space-margin) var(--space-margin); width: auto; }
+  .item > a, .item > span, .actions a { font-size: calc(16 * var(--t)); }
+  .panel { max-height: calc(100dvh - 8.4rem); }
+  .item { padding-block: 1.2rem; border-radius: var(--radius-m); }
+  .item[data-cta] > a { margin: -1.2rem -1.6rem; padding: 1.2rem 1.6rem; }
+  .item > span { color: var(--color-text-quiet); font-size: calc(13 * var(--t)) !important; }
+  /* Two columns of full-height rows: easier to scan and to hit than pills. */
+  .item ul { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 0 .8rem; margin-top: .4rem; margin-bottom: -.8rem; }
+  .item li { border-top: 1px solid var(--color-line); }
+  .item li a { display: flex; align-items: center; min-height: 4.2rem; padding: 0; border-radius: 0; background: none; font-size: calc(13.6 * var(--t)); }
+  .socials a { width: 4.4rem; height: 4.4rem; }
+}
