@@ -1,0 +1,97 @@
+{
+  "name": "@pq402xyz/sdk",
+  "version": "0.6.0",
+  "description": "Quantum-safe Solana transactions: ML-DSA-44 TransactionV2, ML-DSA-65 receipts and HTTP 402 (x402) payments. Runs on Solana Edgenet.",
+  "homepage": "https://pq402.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pq402/pq402.git",
+    "directory": "packages/sdk"
+  },
+  "bugs": {
+    "url": "https://github.com/pq402/pq402/issues"
+  },
+  "author": "PQ402",
+  "license": "MIT",
+  "keywords": [
+    "x402",
+    "http-402",
+    "post-quantum",
+    "ml-dsa",
+    "solana",
+    "payments",
+    "ai-agents"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "sideEffects": false,
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "pq402": "dist/cli.js"
+  },
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./qavvi": {
+      "import": {
+        "types": "./dist/qavvi.d.ts",
+        "default": "./dist/qavvi.js"
+      },
+      "require": {
+        "types": "./dist/qavvi.d.cts",
+        "default": "./dist/qavvi.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:live": "tsx scripts/live-edgenet-smoke.ts",
+    "prepublishOnly": "tsup && tsc -p tsconfig.json --noEmit && vitest run",
+    "vector": "tsx scripts/test-vector.ts"
+  },
+  "dependencies": {
+    "@noble/curves": "2.5.2",
+    "@noble/hashes": "2.5.1",
+    "@noble/post-quantum": "0.8.1"
+  },
+  "peerDependencies": {
+    "@qavvi/capsules": "^0.32.0 || ^0.33.0"
+  },
+  "peerDependenciesMeta": {
+    "@qavvi/capsules": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@qavvi/capsules": "0.32.0",
+    "@types/node": "22.20.8",
+    "@vitest/coverage-v8": "5.1.2",
+    "tsup": "9.0.0",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

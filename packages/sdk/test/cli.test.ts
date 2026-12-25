@@ -1,0 +1,461 @@
+import { spawn } from "node:child_process";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { version } from "../package.json";
+import type { Io } from "../src/cli/io.js";
+import { run } from "../src/cli/run.js";
+import {
+  agentFromKeypair,
+  bytesToBase64,
+  createFacilitator,
+  decodeHeaderJson,
+  deriveMlDsa44Keypair,
+  deriveMlDsa65Keypair,
+  encodeHeaderJson,
+  HEADER_PQ402_RECEIPT,
+  signDeliveryReceipt,
+  withPq402Paywall,
+  type SignedDeliveryReceipt,
+} from "../src/index.js";
+import { FakeRpc } from "./fake-rpc.js";
+
+const ADDRESS = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
+const seed = (n: number) => new Uint8Array(32).fill(n);
+
+/** FakeRpc plus the calls /status and the faucet make, so nothing leaves this computer. */
+class OfflineRpc extends FakeRpc {
+  override async getHealth() {
+    return "ok";
+  }
+  override async getVersion() {
+    return { "solana-core": "5.0.0", "feature-set": 1 };
+  }
+  override async getSlot() {
+    return 42;
+  }
+  override async requestAirdrop() {
+    return "airdrop";
+  }
+}
+
+let dir: string;
+let rpc: OfflineRpc;
+let backend: (request: Request) => Promise<Response>;
+/** Method and path of each request the backend received. */
+let requests: string[];
+/** Lets a test change the seller's answer to a payment. */
+let tamper: (response: Response) => Response | Promise<Response>;
+
+function makeBackend() {
+  const keypair = deriveMlDsa44Keypair(seed(11));
+  const facilitator = createFacilitator({
+    keys: {
+      ephemeral: false,
+      mldsa44: { ...agentFromKeypair(keypair), keypair },
+      mldsa65: deriveMlDsa65Keypair(seed(12)),
+    },
+    rpc,
+    autoAirdrop: false,
+  });
+  const paywall = (priceLamports: number) =>
+    withPq402Paywall((request) => new Response(`paid\u001b[31m ${request.headers.get("x-test")}`), { priceLamports, facilitator });
+  const cheap = paywall(1000);
+  const expensive = paywall(10_000_001);
+
+  return async (request: Request): Promise<Response> => {
+    const { pathname } = new URL(request.url);
+    const paying = request.headers.has("payment-signature");
+    requests.push(`${request.method} ${pathname}`);
+    if (pathname === "/api/status") return Response.json(await facilitator.getStatus());
+    if (pathname === "/api/demo/faucet") {
+      const { address } = (await request.json()) as { address: string };
+      return Response.json(await facilitator.faucet(address));
+    }
+    if (pathname === "/free") return new Response("free");
+    if (pathname === "/moved") return new Response(null, { status: 302, headers: { location: "/report" } });
+    if (pathname === "/report") return paying ? tamper(await cheap(request)) : cheap(request);
+    if (pathname === "/expensive") return expensive(request);
+    return new Response("not here", { status: 404 });
+  };
+}
+
+beforeEach(() => {
+  dir = mkdtempSync(join(tmpdir(), "pq402-cli-"));
+  rpc = new OfflineRpc();
+  requests = [];
+  tamper = (response) => response;
+  backend = makeBackend();
+});
+afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+async function cli(args: string[], options: { fetch?: Io["fetch"]; stdin?: string } = {}) {
+  let stdout = "";
+  let stderr = "";
+  const decoder = new TextDecoder();
+  const code = await run(args, {
+    fetch: options.fetch ?? ((input, init) => backend(new Request(input, init))),
+    stdout: (data) => (stdout += typeof data === "string" ? data : decoder.decode(data)),
+    stderr: (text) => (stderr += text),
+    stdin: async () => options.stdin ?? "",
+    untilStopped: async () => undefined,
+  });
+  return { code, stdout, stderr };
+}
+
+const answer = (body: unknown, status = 200): Io["fetch"] => async () => Response.json(body, { status });
+const offline: Io["fetch"] = async () => {
+  throw new TypeError("fetch failed", { cause: new Error("connect ECONNREFUSED") });
+};
+
+function makeReceipt(signer = 12, fields = {}): SignedDeliveryReceipt {
+  return signDeliveryReceipt(
+    {
+      mode: "solana-edgenet-pq",
+      network: "solana-edgenet-pq",
+      transaction: "ab".repeat(32),
+      payer: ADDRESS,
+      payTo: ADDRESS,
+      amount: "1000",
+      asset: "SOL",
+      resource: "https://example.com/report",
+      settledAt: "2026-12-24T00:00:00.000Z",
+      ...fields,
+    },
+    deriveMlDsa65Keypair(seed(signer)),
+  );
+}
+const trustedKey = bytesToBase64(deriveMlDsa65Keypair(seed(12)).publicKey);
+
+describe("pq402", () => {
+  it("shows help for the program and every command, and the version", async () => {
+    const help = await cli(["--help"]);
+    expect(help.code).toBe(0);
+    for (const name of ["keygen", "check", "pay", "verify", "status", "dev"]) {
+      expect(help.stdout).toContain(`  ${name}`);
+      const own = await cli([name, "--help"]);
+      expect(own.code).toBe(0);
+      expect(own.stdout).toContain(`Usage: pq402 ${name}`);
+    }
+    expect((await cli(["--version"])).stdout).toBe(`${version}\n`);
+  });
+
+  it("lists the same exit codes in --help and the README", async () => {
+    const readme = readFileSync(new URL("../README.md", import.meta.url), "utf8");
+    const codes = (await cli(["--help"])).stdout.matchAll(/^ {2}(\d) {2}(.+)$/gm);
+    const lines = [...codes].map(([, code, meaning]) => `| ${code} | ${meaning} |`);
+    expect(lines).toHaveLength(6);
+    expect(readme).toContain(lines.join("\n"));
+  });
+
+  it("exits with 2 on wrong usage", async () => {
+    const wrong = [
+      [], ["nope"], ["status", "--nope"], ["check"], ["pay"], ["pay", "not a url"], ["pay", "ftp://example.com"],
+      ["pay", "https://a.test", "--max-lamports", "1.5"], ["pay", "https://a.test", "-H", "no colon"],
+      ["pay", "https://a.test", "--key", "/nonexistent/key.json"], ["verify"], ["verify", "nonsense"],
+      ["status", "--api", "http://example.com/api"],
+    ];
+    for (const args of wrong) expect([args, (await cli(args)).code]).toEqual([args, 2]);
+    expect(requests).toEqual([]);
+  });
+});
+
+describe("pq402 keygen", () => {
+  it("saves a private file, prints no seed, and never overwrites", async () => {
+    const file = join(dir, "key.json");
+    const made = await cli(["keygen", "--out", file]);
+    const saved = JSON.parse(readFileSync(file, "utf8")) as { address: string; seed: string };
+    expect(made.code).toBe(0);
+    expect(made.stdout).toContain(saved.address);
+    expect(made.stdout + made.stderr).not.toContain(saved.seed);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+
+    const again = await cli(["keygen", "--out", file]);
+    expect(again.code).toBe(2);
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(saved);
+  });
+
+  it("prints only public parts as JSON", async () => {
+    const file = join(dir, "key.json");
+    const out = JSON.parse((await cli(["keygen", "--out", file, "--json"])).stdout) as object;
+    expect(Object.keys(out)).toEqual(["address", "publicKey", "file"]);
+  });
+});
+
+describe("pq402 check", () => {
+  const chain = { lamports: 2_500_000_000, kind: "wallet", history: { transactions: 1000, capped: true, signed: null, read: 5 } };
+
+  it("reports the verdict and what Mainnet shows", async () => {
+    const result = await cli(["check", ADDRESS], { fetch: answer({ address: ADDRESS, verdict: "exposed", chain }) });
+    expect(result.code).toBe(0);
+    expect(result.stdout).toContain("Public key exposed");
+    expect(result.stdout).toContain("2.5 SOL");
+    expect(result.stdout).toContain("1000+");
+    expect(result.stdout).toContain("none in 5 sampled");
+  });
+
+  it("says when Mainnet could not be read", async () => {
+    const result = await cli(["check", ADDRESS], { fetch: answer({ address: ADDRESS, verdict: "unconfirmed", chain: null }) });
+    expect(result.code).toBe(1);
+    expect(result.stdout).toMatch(/Mainnet data +couldn't be read/);
+  });
+
+  it("sends nothing that isn't an address, and doesn't repeat it", async () => {
+    const secret = "5".repeat(88);
+    const result = await cli(["check", secret]);
+    expect(result.code).toBe(2);
+    expect(result.stderr).not.toContain(secret);
+    expect(requests).toEqual([]);
+  });
+
+  it("explains rate limits and network failures", async () => {
+    const limited = await cli(["check", ADDRESS], { fetch: answer({ error: "rate_limited", retryAfterSeconds: 7 }, 429) });
+    expect([limited.code, limited.stderr]).toEqual([1, "pq402 check: Too many checks right now. Try again in 7 seconds.\n"]);
+    const down = await cli(["check", ADDRESS], { fetch: offline });
+    expect([down.code, down.stderr]).toEqual([1, "pq402 check: fetch failed: connect ECONNREFUSED\n"]);
+  });
+});
+
+describe("pq402 status", () => {
+  const api = ["--api", "http://localhost/api"];
+
+  it("reports a healthy facilitator", async () => {
+    const result = await cli(["status", ...api]);
+    expect(result.code).toBe(0);
+    expect(result.stdout).toMatch(/facilitator +healthy/);
+    expect(result.stdout).toContain("slot 42");
+  });
+
+  it("exits with 1 when unhealthy, unable to track payments, or unreachable", async () => {
+    expect((await cli(["status"], { fetch: answer({ ok: false }, 503) })).code).toBe(1);
+    expect((await cli(["status"], { fetch: answer({ ok: true, replayProtection: { ready: false } }) })).code).toBe(1);
+    expect((await cli(["status"], { fetch: offline })).code).toBe(1);
+    expect((await cli(["status"], { fetch: async () => new Response("<html>") })).code).toBe(1);
+  });
+
+  it("never passes a server's escape sequences to the terminal", async () => {
+    const hostile = { ok: true, cluster: "\u001b]0;owned\u0007\u009b2J\u202e\n" };
+    const text = await cli(["status"], { fetch: answer(hostile) });
+    const json = await cli(["status", "--json"], { fetch: answer(hostile) });
+    for (const { stdout } of [text, json]) expect(stdout.replaceAll("\n", "")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
+    expect(JSON.parse(json.stdout)).toEqual(hostile);
+  });
+});
+
+describe("pq402 verify", () => {
+  it("accepts a file, JSON, a header value and standard input", async () => {
+    const receipt = makeReceipt();
+    const json = JSON.stringify(receipt);
+    const file = join(dir, "receipt.json");
+    const keyFile = join(dir, "key.txt");
+    writeFileSync(file, json);
+    writeFileSync(keyFile, `${trustedKey}\n`);
+    expect((await cli(["verify", file, "--key", trustedKey])).code).toBe(0);
+    expect((await cli(["verify", json, "--key", keyFile])).code).toBe(0);
+    expect((await cli(["verify", encodeHeaderJson(receipt), "--key", trustedKey])).code).toBe(0);
+    expect((await cli(["verify", "-", "--key", trustedKey], { stdin: json })).code).toBe(0);
+  });
+
+  it("exits with 1 for a changed receipt, whoever signed it", async () => {
+    const receipt = makeReceipt();
+    receipt.fields.amount = "1";
+    const result = await cli(["verify", JSON.stringify(receipt), "--key", trustedKey]);
+    expect(result.code).toBe(1);
+    expect(result.stdout).toContain("invalid_receipt_signature");
+    expect((await cli(["verify", JSON.stringify(receipt)])).code).toBe(1);
+  });
+
+  it("exits with 3 when the signature is valid but the signer unknown", async () => {
+    const receipt = JSON.stringify(makeReceipt(13));
+    for (const args of [["verify", receipt], ["verify", receipt, "--key", trustedKey]]) {
+      const result = await cli(args);
+      expect(result.code).toBe(3);
+      expect(result.stdout).toContain("the signer is unknown");
+    }
+    const json = await cli(["verify", receipt, "--json"]);
+    expect(JSON.parse(json.stdout)).toMatchObject({ valid: true, trustedSigner: false });
+  });
+
+  it("exits with 2 for input it can't read", async () => {
+    for (const input of ["{", "{}", "null", dir]) expect((await cli(["verify", input])).code).toBe(2);
+    expect((await cli(["verify", JSON.stringify(makeReceipt()), "--key", "c2hvcnQ="])).code).toBe(2);
+  });
+});
+
+describe("pq402 pay", () => {
+  const url = "http://localhost/report";
+  const api = ["--api", "http://localhost/api"];
+
+  it("fetches a free URL without a wallet, the faucet or the facilitator", async () => {
+    const result = await cli(["pay", "http://localhost/free", ...api]);
+    expect([result.code, result.stdout]).toEqual([0, "free"]);
+    expect(requests).toEqual(["GET /free"]);
+    const missing = await cli(["pay", "http://localhost/missing", ...api]);
+    expect([missing.code, missing.stdout]).toEqual([1, "not here"]);
+  });
+
+  it("pays from a saved wallet and describes the payment as JSON", async () => {
+    const key = join(dir, "key.json");
+    const { address } = JSON.parse((await cli(["keygen", "--out", key, "--json"])).stdout) as { address: string };
+    const result = await cli(["pay", url, ...api, "--key", key, "--json", "-H", "X-Test: hello"]);
+    expect(result.code).toBe(0);
+    const out = JSON.parse(result.stdout) as { payment: { transaction: string } };
+    expect(out).toMatchObject({
+      status: 200,
+      receiptValid: true,
+      payment: { payer: address, amount: "1000" },
+      body: "paid\u001b[31m hello",
+    });
+    expect([...rpc.landed]).toEqual([out.payment.transaction]);
+    expect(requests).toEqual(["GET /report", "GET /api/status", "POST /report"]);
+  });
+
+  it("sends nothing to the seller when it refuses the terms", async () => {
+    const otherFacilitator: Io["fetch"] = async (input, init) => {
+      const response = await backend(new Request(input, init));
+      if (!String(input).endsWith("/status")) return response;
+      const body = (await response.json()) as { facilitator: object };
+      return Response.json({ ...body, facilitator: { ...body.facilitator, address: ADDRESS } });
+    };
+    const refusals = [
+      await cli(["pay", "http://localhost/expensive", ...api]),
+      await cli(["pay", url, ...api, "--max-lamports", "999"]),
+      await cli(["pay", "http://example.com/report", ...api]),
+      await cli(["pay", url, ...api], { fetch: otherFacilitator }),
+      await cli(["pay", url, ...api], { fetch: answer({ accepts: [] }, 402) }),
+      await cli(["pay", url, ...api], { fetch: answer("pay me", 402) }),
+    ];
+    for (const { code, stdout, stderr } of refusals) {
+      expect([code, stdout]).toEqual([4, ""]);
+      expect(stderr).toContain("Not paid.");
+    }
+    expect(requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+  });
+
+  it("tells the user a payment may have landed, and never retries it", async () => {
+    const key = join(dir, "key.json");
+    await cli(["keygen", "--out", key]);
+    rpc.confirmError = new Error("timeout");
+    const refused = await cli(["pay", url, ...api, "--key", key]);
+    expect(refused.code).toBe(5);
+    expect(refused.stderr).toContain("settlement_failed");
+    expect(refused.stderr).toContain(`Look up transaction ${[...rpc.landed][0]}`);
+    expect(requests.filter((request) => request === "POST /report")).toHaveLength(1);
+
+    rpc.confirmError = null;
+    tamper = () => {
+      throw new Error("The server didn't answer in time.");
+    };
+    expect((await cli(["pay", url, ...api])).code).toBe(5);
+    expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+  });
+
+  it("rejects a receipt that isn't from the facilitator, or isn't for this payment", async () => {
+    const answers: Array<[string, (receipt: SignedDeliveryReceipt) => SignedDeliveryReceipt | null]> = [
+      ["missing or unreadable", () => null],
+      ["facilitator_key_mismatch", ({ fields }) => makeReceipt(13, fields)],
+      ["invalid_receipt_signature", (receipt) => ({ ...receipt, fields: { ...receipt.fields, amount: "1" } })],
+      ["for another transaction", ({ fields }) => makeReceipt(12, { ...fields, transaction: "cd".repeat(32) })],
+      ["for another payer", ({ fields }) => makeReceipt(12, { ...fields, payer: ADDRESS })],
+      ["for another network", ({ fields }) => makeReceipt(12, { ...fields, network: "other" })],
+      ["for another recipient", ({ fields }) => makeReceipt(12, { ...fields, payTo: ADDRESS })],
+      ["for another amount", ({ fields }) => makeReceipt(12, { ...fields, amount: "1" })],
+    ];
+    for (const [problem, change] of answers) {
+      tamper = (response) => {
+        const receipt = decodeHeaderJson<SignedDeliveryReceipt>(response.headers.get(HEADER_PQ402_RECEIPT)!);
+        const headers = new Headers(response.headers);
+        headers.set(HEADER_PQ402_RECEIPT, encodeHeaderJson(change(receipt)));
+        return new Response(response.body, { headers });
+      };
+      const result = await cli(["pay", url, ...api]);
+      expect([problem, result.code]).toEqual([problem, 5]);
+      expect(result.stderr).toContain(problem);
+      expect(result.stdout).toContain("paid");
+    }
+  });
+
+  it("reports a settled payment whose request failed", async () => {
+    tamper = ({ headers }) => new Response("broken", { status: 500, headers });
+    const result = await cli(["pay", url, ...api]);
+    expect([result.code, result.stdout]).toEqual([5, "broken"]);
+    expect(result.stderr).toContain("The payment settled, but the request failed.");
+  });
+
+  it("refuses an existing --receipt file before paying", async () => {
+    const receipt = join(dir, "receipt.json");
+    writeFileSync(receipt, "keep");
+    expect((await cli(["pay", url, ...api, "--receipt", receipt])).code).toBe(2);
+    expect(readFileSync(receipt, "utf8")).toBe("keep");
+    expect(requests).toEqual([]);
+  });
+});
+
+/** The real program, as a child process, against a real HTTP server on this computer. */
+describe("pq402 as a program", () => {
+  const bin = fileURLToPath(new URL("../src/cli/bin.ts", import.meta.url));
+  let origin: string;
+  const server = createServer((req, res) => {
+    void (async () => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(chunk as Buffer);
+      const body = chunks.length ? Buffer.concat(chunks) : undefined;
+      const headers = req.headers as Record<string, string>;
+      const response = await backend(new Request(`${origin}${req.url}`, { method: req.method, headers, body }));
+      res.writeHead(response.status, Object.fromEntries(response.headers));
+      res.end(Buffer.from(await response.arrayBuffer()));
+    })();
+  });
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    origin = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+  afterAll(() => server.close());
+
+  function program(...args: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> {
+    const child = spawn(process.execPath, ["--import", "tsx", bin, ...args]);
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (data) => (stdout += data));
+    child.stderr.on("data", (data) => (stderr += data));
+    return new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", (code) => resolve({ code, stdout, stderr }));
+    });
+  }
+
+  it("pays with a temporary wallet, saves the receipt, and verifies it", async () => {
+    const receipt = join(dir, "receipt.json");
+    const paid = await program("pay", `${origin}/report`, "--api", `${origin}/api`, "--receipt", receipt);
+    expect(paid.stderr).toContain("valid, signed by the facilitator for this payment");
+    expect([paid.code, paid.stdout]).toEqual([0, "paid\u001b[31m null"]);
+    expect(paid.stderr).toContain([...rpc.landed][0]);
+    expect(requests).toEqual(["GET /report", "GET /api/status", "POST /api/demo/faucet", "POST /report"]);
+
+    expect((await program("verify", receipt, "--key", trustedKey)).code).toBe(0);
+    expect((await program("verify", receipt)).code).toBe(3);
+    writeFileSync(receipt, readFileSync(receipt, "utf8").replace('"amount": "1000"', '"amount": "9000"'));
+    expect((await program("verify", receipt, "--key", trustedKey)).code).toBe(1);
+  });
+
+  it("refuses a price over the limit without signing or sending anything", async () => {
+    const receipt = join(dir, "receipt.json");
+    const result = await program("pay", `${origin}/expensive`, "--api", `${origin}/api`, "--receipt", receipt);
+    expect([result.code, result.stdout]).toEqual([4, ""]);
+    expect(result.stderr).toContain("The server asked for 10000001 lamports; the limit is 10000000");
+    expect(requests).toEqual(["GET /expensive"]);
+    expect(rpc.sent).toEqual([]);
+    expect(existsSync(receipt)).toBe(false);
+  });
+
+  it("doesn't pay a URL that redirects", async () => {
+    const result = await program("pay", `${origin}/moved`, "--api", `${origin}/api`);
+    expect(result.code).toBe(4);
+    expect(result.stderr).toContain(`${origin}/report`);
+    expect(requests).toEqual(["GET /moved", "GET /report"]);
+  });
+});

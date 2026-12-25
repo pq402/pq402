@@ -1,0 +1,15 @@
+packages:
+  - "packages/*"
+  - "apps/*"
+  - "examples/*"
+  - "tests"
+
+# The examples ask for a published version, so they can be copied out of this
+# repository. Inside it, they use the SDK from packages/sdk.
+linkWorkspacePackages: true
+
+# Don't install a version until it has been out for a day. Hijacked releases are
+# usually found and removed within hours. Our own package is exempt.
+minimumReleaseAge: 1440
+minimumReleaseAgeExclude:
+  - "@pq402xyz/sdk"

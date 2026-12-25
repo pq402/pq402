@@ -1,0 +1,88 @@
+import { encodeHeaderJson } from "../x402/codec.js";
+import { HEADER_PAYMENT_SIGNATURE } from "../x402/types.js";
+import { EdgenetRpc } from "../solana/rpc.js";
+import { NETWORK_LOCAL_SIM } from "../constants.js";
+import { assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type ClientKeys } from "./payment.js";
+import { isLoopback, isSecureUrl } from "./url.js";
+
+export interface Pq402ClientOptions {
+  keys: ClientKeys;
+  fetch?: typeof fetch;
+  rpc?: EdgenetRpc;
+  preferredNetwork?: string;
+  /**
+   * The most this client will pay for one request. Defaults to 0.01 SOL. A higher
+   * price throws `PaymentLimitError` before anything is signed. It caps each
+   * request, not the total spent.
+   */
+  maxLamports?: bigint;
+}
+
+export interface Pq402Client {
+  fetch: typeof fetch;
+  keys: ClientKeys;
+}
+
+/** Whoever reads a payment in transit can claim what it buys. */
+function assertPayable(url: string, redirected: boolean): void {
+  if (redirected) throw new Error(`The URL redirects. If you trust the new address, request it directly: ${url}`);
+  if (/^http:/i.test(url) && !isSecureUrl(new URL(url))) {
+    throw new Error("Payments need https, except on localhost");
+  }
+}
+
+export function createPq402Client(options: Pq402ClientOptions): Pq402Client {
+  const fetchImpl = options.fetch ?? fetch;
+
+  const pqFetch: typeof fetch = async (input, init) => {
+    const first = await fetchImpl(input, init);
+    if (first.status !== 402) return first;
+
+    const resourceUrl =
+      typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+    assertPayable(first.url || resourceUrl, first.redirected);
+    const required = await readTerms(first);
+    const requirements = selectRequirement(required, options.preferredNetwork);
+    // Nothing but the simulator on this computer has a reason to ask for simulated money.
+    if (requirements.network === NETWORK_LOCAL_SIM && !isLoopback(new URL(first.url || resourceUrl))) {
+      throw new Error(`${NETWORK_LOCAL_SIM} payments are only for localhost`);
+    }
+    assertWithinLimit(requirements, options.maxLamports);
+    const payload = await createPaymentPayload({
+      required,
+      requirements,
+      keys: options.keys,
+      rpc: options.rpc,
+      resourceUrl,
+    });
+
+    const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+    const encoded = encodeHeaderJson(payload);
+    // Dual ML-DSA-44 TransactionV2 payloads exceed common 16 KiB header limits.
+    // Send the payment in the JSON body and mark the transport with PAYMENT-SIGNATURE: body.
+    if (encoded.length <= 6000) {
+      headers.set(HEADER_PAYMENT_SIGNATURE, encoded);
+      return fetchImpl(input, { ...init, headers, redirect: "manual" });
+    }
+    headers.set(HEADER_PAYMENT_SIGNATURE, "body");
+    headers.set("content-type", "application/json");
+    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+    return fetchImpl(input, {
+      ...init,
+      method: method === "GET" || method === "HEAD" ? "POST" : method,
+      headers,
+      body: JSON.stringify({ paymentPayload: payload }),
+      redirect: "manual",
+    });
+  };
+
+  return { fetch: pqFetch, keys: options.keys };
+}
+
+export async function pq402Fetch(
+  input: RequestInfo | URL,
+  init: RequestInit | undefined,
+  options: Pq402ClientOptions,
+): Promise<Response> {
+  return createPq402Client(options).fetch(input, init);
+}

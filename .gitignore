@@ -1,0 +1,18 @@
+node_modules
+dist
+.next
+out
+coverage
+*.tsbuildinfo
+.env
+.env.local
+.env.*.local
+.DS_Store
+.turbo
+.vercel
+*.log
+next-env.d.ts
+
+# Rust
+target/
+coverage/

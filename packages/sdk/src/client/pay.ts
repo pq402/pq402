@@ -1,0 +1,204 @@
+import { base58Encode } from "../base58.js";
+import { base64ToBytes } from "../bytes.js";
+import { decodeReceiptKey } from "../bridge/trust.js";
+import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
+import { NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
+import { deriveMlDsa44Keypair, randomWalletSeed } from "../crypto/mldsa.js";
+import type { FacilitatorStatus } from "../facilitator/core.js";
+import { EdgenetRpc } from "../solana/rpc.js";
+import { computeTransactionId, type TxV2Signer } from "../solana/txv2.js";
+import { decodeHeaderJson } from "../x402/codec.js";
+import {
+  HEADER_PAYMENT_REQUIRED,
+  HEADER_PAYMENT_SIGNATURE,
+  HEADER_PQ402_RECEIPT,
+  type PaymentPayload,
+  type PaymentRequired,
+  type PaymentRequirements,
+} from "../x402/types.js";
+import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement } from "./payment.js";
+import { isLoopback, isSecureUrl } from "./url.js";
+
+/** Longer than a facilitator may take to settle, so a slow payment isn't given up on early. */
+const PAYMENT_TIMEOUT_MS = 120_000;
+
+export interface PreparePaymentOptions {
+  /** The wallet that pays. Without it, a temporary wallet is funded with test SOL and forgotten. */
+  signer?: TxV2Signer;
+  /** Refuse a higher price. Defaults to 0.01 SOL. */
+  maxLamports?: bigint;
+  /**
+   * API base of the facilitator to trust. Defaults to PQ402's own. For a `local-sim` payment
+   * it defaults to the simulator that asked for it.
+   */
+  api?: string;
+  fetch?: typeof fetch;
+  /** Called with the address of the temporary wallet and the payment's network, before the wallet is funded. */
+  onTemporaryWallet?: (address: string, network: string) => void;
+}
+
+/** A signed payment that hasn't been sent. */
+export interface PreparedPayment {
+  url: string;
+  payload: PaymentPayload;
+  terms: PaymentRequirements;
+  payer: string;
+  transaction: string;
+  /** The facilitator's own key, not the one the seller claims it has. */
+  receiptKey: Uint8Array;
+}
+
+export interface PaymentResponse {
+  response: Response;
+  receipt: SignedDeliveryReceipt | null;
+  /** Why the receipt doesn't prove this payment, or null if it does. */
+  receiptProblem: string | null;
+}
+
+/**
+ * Checks the terms of a 402 answer and signs one payment for them. Everything that can refuse
+ * a payment happens here, before anything is sent to the seller. Pass the answer to `url` unread.
+ * Terms in the body are read up to 64 KB.
+ */
+export async function preparePayment(
+  url: string | URL,
+  answer: Response,
+  options: PreparePaymentOptions = {},
+): Promise<PreparedPayment> {
+  const target = new URL(url);
+  const fetchImpl = options.fetch ?? fetch;
+  if (answer.redirected) throw new Error(`The URL redirects. If you trust the new address, pay it directly: ${answer.url}`);
+  if (!isSecureUrl(target)) throw new Error("Payments need https, except on localhost");
+  const required = await readTerms(answer);
+  const local = isLoopback(target) && required.accepts.some((item) => item.network === NETWORK_LOCAL_SIM);
+  const network = local ? NETWORK_LOCAL_SIM : NETWORK_EDGENET_PQ;
+  const terms = selectRequirement(required, network);
+  if (terms.network !== network) throw new Error(`The server doesn't accept ${network}`);
+  assertWithinLimit(terms, options.maxLamports);
+
+  // The seller also sends a receipt key, but a dishonest seller would send its own.
+  const api = (options.api ?? (local ? `${target.origin}/api/v1` : PQ402_API_BASE)).replace(/\/+$/, "");
+  if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
+  const status = (await callJson(fetchImpl, `${api}/status`)).body as Partial<FacilitatorStatus>;
+  const receiptKey = decodeReceiptKey(status.receiptPublicKey);
+  if (!receiptKey) throw new Error(`${api}/status has no receipt key`);
+  if (status.facilitator?.address !== terms.extra?.feePayer) {
+    throw new Error(`The server doesn't use the facilitator at ${api}`);
+  }
+
+  const signer = options.signer ?? (await temporaryWallet(api, fetchImpl, (address) => options.onTemporaryWallet?.(address, network)));
+  const payload = await createPaymentPayload({
+    required,
+    requirements: terms,
+    keys: { agent: signer },
+    rpc: local ? undefined : new EdgenetRpc({ fetch: fetchImpl }),
+  });
+  const { transaction } = payload.payload as { transaction: string };
+  return {
+    url: target.href,
+    payload,
+    terms,
+    payer: base58Encode(signer.address),
+    // The ID depends only on the signed message, so it is known before the facilitator co-signs.
+    transaction: computeTransactionId(base64ToBytes(transaction)),
+    receiptKey,
+  };
+}
+
+/**
+ * Sends a prepared payment once and checks the receipt. If this throws, or `receiptProblem` is
+ * set, the payment may still have gone through: look up its transaction before paying again.
+ * Throws if no answer starts within two minutes. Reading its body has no time limit.
+ */
+export async function sendPayment(
+  payment: PreparedPayment,
+  options: { method?: string; headers?: HeadersInit; fetch?: typeof fetch; signal?: AbortSignal } = {},
+): Promise<PaymentResponse> {
+  const method = (options.method ?? "GET").toUpperCase();
+  const headers = new Headers(options.headers);
+  // A signed transaction is too large for a header.
+  headers.set(HEADER_PAYMENT_SIGNATURE, "body");
+  headers.set("content-type", "application/json");
+  const timeout = new AbortController();
+  const timer = setTimeout(() => timeout.abort(new Error("The server didn't answer in time.")), PAYMENT_TIMEOUT_MS);
+  const response = await (options.fetch ?? fetch)(payment.url, {
+    method: method === "GET" || method === "HEAD" ? "POST" : method,
+    headers,
+    body: JSON.stringify({ paymentPayload: payment.payload }),
+    redirect: "manual",
+    signal: options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal,
+  }).finally(() => clearTimeout(timer));
+  const receipt = readReceipt(response);
+  return { response, receipt, receiptProblem: receiptProblem(receipt, payment) };
+}
+
+/** Why the server refused a payment, from its second 402 answer. */
+export function refusalReason(response: Response): string {
+  try {
+    const { error } = decodeHeaderJson<PaymentRequired>(response.headers.get(HEADER_PAYMENT_REQUIRED) ?? "");
+    return error ?? "no reason given";
+  } catch {
+    return "no reason given";
+  }
+}
+
+/** Calls an API. Error statuses are returned; no answer, or one that isn't a JSON object, throws. */
+export async function callJson(
+  fetchImpl: typeof fetch,
+  url: string,
+  post?: unknown,
+): Promise<{ status: number; body: unknown }> {
+  const response = await fetchImpl(url, {
+    signal: AbortSignal.timeout(60_000),
+    ...(post === undefined
+      ? {}
+      : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(post) }),
+  });
+  const body: unknown = await response.json().catch(() => null);
+  if (typeof body !== "object" || body === null) {
+    throw new Error(`${url} did not answer with JSON (HTTP ${response.status})`);
+  }
+  return { status: response.status, body };
+}
+
+async function temporaryWallet(
+  api: string,
+  fetchImpl: typeof fetch,
+  onAddress: (address: string) => void,
+): Promise<TxV2Signer> {
+  const signer = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
+  const address = base58Encode(signer.address);
+  onAddress(address);
+  const { status, body } = await callJson(fetchImpl, `${api}/demo/faucet`, { address });
+  if (status !== 200) {
+    throw new Error(`The faucet answered HTTP ${status}: ${String((body as { error?: unknown }).error)}`);
+  }
+  return signer;
+}
+
+function readReceipt(response: Response): SignedDeliveryReceipt | null {
+  try {
+    return decodeHeaderJson<SignedDeliveryReceipt | null>(response.headers.get(HEADER_PQ402_RECEIPT) ?? "");
+  } catch {
+    return null;
+  }
+}
+
+function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: PreparedPayment): string | null {
+  if (!receipt) return "missing or unreadable";
+  const { valid, reason } = verifyDeliveryReceipt(receipt, payment.receiptKey);
+  if (!valid) return reason ?? "invalid";
+  const { fields } = receipt;
+  if (fields.transaction !== payment.transaction) return "for another transaction";
+  if (fields.payer !== payment.payer) return "for another payer";
+  if (fields.network !== payment.terms.network) return "for another network";
+  if (fields.payTo !== payment.terms.payTo) return "for another recipient";
+  if (fields.amount !== payment.terms.amount) return "for another amount";
+  const body = payment.payload.payload;
+  if (body.mode === NETWORK_MAINNET_BRIDGE) {
+    if (fields.asset !== payment.terms.asset) return "for another asset";
+    if (fields.resource !== payment.url) return "for another URL";
+    if (fields.authorizationHash !== body.authorization.hash) return "for another authorization";
+  }
+  return null;
+}

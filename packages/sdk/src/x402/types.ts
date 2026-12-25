@@ -1,0 +1,103 @@
+import {
+  ASSET_SOL,
+  HEADER_PAYMENT_REQUIRED,
+  HEADER_PAYMENT_RESPONSE,
+  HEADER_PAYMENT_SIGNATURE,
+  HEADER_PQ402_RECEIPT,
+  HEADER_PQ402_TRANSACTION,
+  NETWORK_EDGENET_PQ,
+  NETWORK_LOCAL_SIM,
+  NETWORK_MAINNET_BRIDGE,
+  SCHEME_EXACT,
+  X402_VERSION,
+} from "../constants.js";
+import type { SignedBridgeAuthorization } from "../bridge/authorization.js";
+import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
+
+export type Pq402Network = typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM | typeof NETWORK_MAINNET_BRIDGE;
+
+export interface ResourceInfo {
+  url: string;
+  description?: string;
+  mimeType?: string;
+}
+
+export interface PaymentRequirements {
+  scheme: string;
+  network: Pq402Network | string;
+  amount: string;
+  asset: string;
+  payTo: string;
+  maxTimeoutSeconds: number;
+  extra?: Record<string, unknown>;
+}
+
+export interface PaymentRequired {
+  x402Version: number;
+  error?: string;
+  resource: ResourceInfo;
+  accepts: PaymentRequirements[];
+}
+
+export interface EdgenetPaymentPayload {
+  mode: typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM;
+  transaction: string;
+  payer: string;
+  feePayer: string;
+}
+
+export interface BridgePaymentPayload {
+  mode: typeof NETWORK_MAINNET_BRIDGE;
+  /** Signature of the finalized Mainnet transaction, whose memo names the authorization. */
+  transaction?: string;
+  authorization: SignedBridgeAuthorization;
+}
+
+export type PaymentPayloadBody = EdgenetPaymentPayload | BridgePaymentPayload;
+
+export interface PaymentPayload {
+  x402Version: number;
+  resource?: ResourceInfo;
+  accepted: PaymentRequirements;
+  payload: PaymentPayloadBody;
+}
+
+export interface VerifyResult {
+  isValid: boolean;
+  invalidReason?: string;
+  invalidMessage?: string;
+  payer?: string;
+  extra?: Record<string, unknown>;
+}
+
+export interface SettleResult {
+  success: boolean;
+  errorReason?: string;
+  errorMessage?: string;
+  payer?: string;
+  transaction: string;
+  network: string;
+  amount?: string;
+  receipt?: SignedDeliveryReceipt;
+  indexKey?: string;
+}
+
+export interface FacilitatorRequest {
+  x402Version: number;
+  paymentPayload: PaymentPayload;
+  paymentRequirements: PaymentRequirements;
+}
+
+export {
+  ASSET_SOL,
+  HEADER_PAYMENT_REQUIRED,
+  HEADER_PAYMENT_RESPONSE,
+  HEADER_PAYMENT_SIGNATURE,
+  HEADER_PQ402_RECEIPT,
+  HEADER_PQ402_TRANSACTION,
+  NETWORK_EDGENET_PQ,
+  NETWORK_LOCAL_SIM,
+  NETWORK_MAINNET_BRIDGE,
+  SCHEME_EXACT,
+  X402_VERSION,
+};

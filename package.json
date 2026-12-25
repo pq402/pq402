@@ -1,0 +1,35 @@
+{
+  "name": "pq402",
+  "private": true,
+  "type": "module",
+  "homepage": "https://pq402.com",
+  "packageManager": "pnpm@10.33.4",
+  "engines": {
+    "node": "^22.18.0 || >=24.0.0"
+  },
+  "scripts": {
+    "build": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/mcp build && pnpm --filter @pq402/web build",
+    "typecheck": "pnpm --filter @pq402xyz/sdk build && pnpm -r typecheck && tsc -p scripts",
+    "lint": "eslint . --max-warnings 0",
+    "test": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/sdk test && pnpm --filter @pq402xyz/mcp build && pnpm --filter @pq402xyz/mcp test && pnpm --filter @pq402/web test && pnpm --filter @pq402/tests test",
+    "test:live": "pnpm --filter @pq402xyz/sdk test:live",
+    "test:dist": "node scripts/smoke-dist.mjs && node scripts/smoke-mcp.mjs",
+    "bench": "pnpm --filter @pq402xyz/sdk build && tsx scripts/bench.ts",
+    "vectors": "pnpm --filter @pq402xyz/sdk build && tsx spec/generate.ts",
+    "openapi": "node tests/openapi-json.mjs",
+    "dev": "pnpm --filter @pq402/web dev"
+  },
+  "license": "MIT",
+  "devDependencies": {
+    "@eslint/js": "10.0.1",
+    "@next/eslint-plugin-next": "16.5.3",
+    "@noble/post-quantum": "0.8.1",
+    "@pq402xyz/sdk": "workspace:*",
+    "@types/node": "22.20.8",
+    "eslint": "10.17.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3",
+    "typescript-eslint": "8.77.0"
+  }
+}

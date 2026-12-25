@@ -1,0 +1,172 @@
+import { base58Decode, base58Encode } from "../base58.js";
+import { base64ToBytes, bytesToBase64, bytesToUtf8, concatBytes } from "../bytes.js";
+import { ASSET_SOL, DEFAULT_MAX_LAMPORTS, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE } from "../constants.js";
+import type { MlDsaKeypair } from "../crypto/mldsa.js";
+import { EdgenetRpc } from "../solana/rpc.js";
+import {
+  attachSignature,
+  buildDualSignedPaymentMessage,
+  serializeTransactionV2,
+  signerFromKeypair,
+  unsignedTypedSignatures,
+  type TxV2Signer,
+} from "../solana/txv2.js";
+import type { PaymentPayload, PaymentRequired, PaymentRequirements } from "../x402/types.js";
+import { HEADER_PAYMENT_REQUIRED, X402_VERSION } from "../x402/types.js";
+import { decodeHeaderJson } from "../x402/codec.js";
+
+export interface ClientKeys {
+  agent: TxV2Signer;
+}
+
+export function agentFromKeypair(keypair: MlDsaKeypair): TxV2Signer {
+  return signerFromKeypair(keypair);
+}
+
+/** Terms are about 5 KB. An unknown server chooses the length, so it needs a limit. */
+const MAX_TERMS_BYTES = 65_536;
+
+/** Reads the terms of a 402 answer from its header or, without one, from its body. */
+export async function readTerms(response: Response): Promise<PaymentRequired> {
+  try {
+    const header = response.headers.get(HEADER_PAYMENT_REQUIRED);
+    if (header) void response.body?.cancel().catch(() => undefined);
+    const required = header ? decodeHeaderJson<PaymentRequired>(header) : (JSON.parse(await readShortBody(response)) as PaymentRequired);
+    if (Array.isArray(required.accepts)) return required;
+  } catch {
+    // Reported below, with the same message as JSON of another shape.
+  }
+  throw new Error("The 402 answer has no payment terms that PQ402 understands");
+}
+
+async function readShortBody(response: Response): Promise<string> {
+  const reader = response.body!.getReader();
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return bytesToUtf8(concatBytes(...chunks));
+    size += value.length;
+    if (size > MAX_TERMS_BYTES) {
+      void reader.cancel().catch(() => undefined);
+      throw new Error("Too long");
+    }
+    chunks.push(value);
+  }
+}
+
+export function selectRequirement(
+  required: PaymentRequired,
+  preferredNetwork?: string,
+): PaymentRequirements {
+  const accepts = required.accepts ?? [];
+  if (preferredNetwork) {
+    const match = accepts.find((item) => item.network === preferredNetwork);
+    if (match) return match;
+  }
+  const edgenet = accepts.find((item) => item.network === NETWORK_EDGENET_PQ);
+  if (edgenet) return edgenet;
+  if (accepts[0]) return accepts[0];
+  throw new Error("PaymentRequired.accepts is empty");
+}
+
+/** Thrown before anything is signed, when a server asks for more than the client's limit. Both numbers are in `unit`. */
+export class PaymentLimitError extends Error {
+  readonly amount: bigint;
+  readonly maxLamports: bigint;
+  readonly unit: string;
+  constructor(amount: bigint, maxLamports: bigint, unit = "lamports") {
+    super(`The server asked for ${amount} ${unit}; the limit is ${maxLamports}`);
+    this.name = "PaymentLimitError";
+    this.amount = amount;
+    this.maxLamports = maxLamports;
+    this.unit = unit;
+  }
+}
+
+/** Refuses terms the client cannot price in lamports, or that cost more than `maxLamports`. */
+export function assertWithinLimit(
+  requirements: PaymentRequirements,
+  maxLamports: bigint = DEFAULT_MAX_LAMPORTS,
+): void {
+  if (requirements.asset !== ASSET_SOL && requirements.asset !== "lamports") {
+    throw new Error(`Unsupported payment asset ${requirements.asset}`);
+  }
+  if (!/^[0-9]{1,20}$/.test(String(requirements.amount))) {
+    throw new Error("The server's price is not a whole number of lamports");
+  }
+  const amount = BigInt(requirements.amount);
+  if (amount > maxLamports) throw new PaymentLimitError(amount, maxLamports);
+}
+
+function decodeAddress(value: string): Uint8Array {
+  const bytes = base58Decode(value);
+  if (bytes.length !== 32) throw new Error("Address must decode to 32 bytes");
+  return bytes;
+}
+
+export async function createPaymentPayload(input: {
+  required: PaymentRequired;
+  requirements: PaymentRequirements;
+  keys: ClientKeys;
+  rpc?: EdgenetRpc;
+  resourceUrl?: string;
+}): Promise<PaymentPayload> {
+  const { requirements } = input;
+  if (requirements.network === NETWORK_MAINNET_BRIDGE) {
+    // Real money, from a wallet these keys don't include.
+    throw new Error("The server asks for a real Mainnet payment. Use bridgeFetch to make one");
+  }
+
+  const { network } = requirements;
+  if (network !== NETWORK_EDGENET_PQ && network !== NETWORK_LOCAL_SIM) {
+    throw new Error(`Unsupported payment network ${requirements.network}`);
+  }
+
+  const extra = requirements.extra ?? {};
+  const feePayer = String(extra.feePayer ?? "");
+  if (!feePayer) throw new Error("Payment requirements are missing extra.feePayer");
+  const feePayerPublicKey = extra.feePayerPublicKey ? String(extra.feePayerPublicKey) : "";
+  const feePayerBump = typeof extra.feePayerBump === "number" ? extra.feePayerBump : undefined;
+  if (!feePayerPublicKey || feePayerBump === undefined) {
+    throw new Error("Payment requirements are missing extra.feePayerPublicKey and extra.feePayerBump");
+  }
+
+  let blockhash = typeof extra.recentBlockhash === "string" ? extra.recentBlockhash : "";
+  if (!blockhash) {
+    if (network === NETWORK_LOCAL_SIM && !input.rpc) throw new Error("Payment requirements are missing extra.recentBlockhash");
+    const rpc = input.rpc ?? new EdgenetRpc();
+    blockhash = (await rpc.getLatestBlockhash()).blockhash;
+  }
+
+  const built = buildDualSignedPaymentMessage({
+    feePayer: decodeAddress(feePayer),
+    payer: input.keys.agent.address,
+    payTo: decodeAddress(requirements.payTo),
+    lamports: BigInt(requirements.amount),
+    recentBlockhash: blockhash,
+  });
+
+  const feeSigner: TxV2Signer = {
+    publicKey: base64ToBytes(feePayerPublicKey),
+    bump: feePayerBump,
+    address: decodeAddress(feePayer),
+  };
+  const unsigned = serializeTransactionV2(
+    built.message,
+    unsignedTypedSignatures([feeSigner, input.keys.agent]),
+  );
+  const signed = attachSignature(unsigned, 1, input.keys.agent);
+
+  return {
+    x402Version: X402_VERSION,
+    resource: input.required.resource,
+    accepted: requirements,
+    payload: {
+      mode: network,
+      transaction: bytesToBase64(signed),
+      payer: base58Encode(input.keys.agent.address),
+      feePayer,
+    },
+  };
+}
