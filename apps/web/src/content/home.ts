@@ -17,32 +17,16 @@ export const socials: { icon: SocialIcon; label: string; href: string }[] = [
   { icon: 'npm', label: 'npm', href: NPM }, { icon: 'crate', label: 'pq402-wire on crates.io', href: CRATE },
 ];
 
+/** The introduction and the links are in components/home/content.ts. */
 export const hero = {
   title: ['Quantum-safe', 'Solana transactions'],
-  intro: 'Every ordinary Solana address is a public key, and a large enough quantum computer could turn it into the private key. PQ402 signs and settles with keys built to resist that. Live on Solana Edgenet today.',
   commands: [
     { label: 'Install the SDK', text: install },
     { label: 'Call the live API', text: 'curl https://pq402.com/api/v1/status' },
   ],
-  links: [
-    { ...link('Check your wallet’s exposure', '/check'), copy: 'Paste a Mainnet address and get its quantum exposure report.' },
-    { ...link('Settle a transaction', '/#demo'), copy: 'Run a real one on Edgenet, in about 3 seconds. No sign-up needed.' },
-    { ...link('Generate a quantum-safe wallet', '/wallet'), copy: 'Make an ML-DSA-44 key and see its Solana address.' },
-  ],
   partnersLabel: 'Built on',
   partners: ['ML-DSA-44', 'TransactionV2', 'Solana Edgenet', 'BLAKE3', 'ML-DSA-65'],
 };
-
-/** Three things to try, below the first screen. Each one runs for real when opened. */
-export const tryIt = {
-  eyebrow: 'Try it',
-  title: 'Three things you can run right now',
-  items: [
-    { ...link('Set an agent’s spending limit', '/agent'), figure: 'limit', tag: 'Solana Edgenet · Test SOL', body: 'Sign a limit with ML-DSA-65. Then watch one payment settle and an overspend get refused.' },
-    { ...link('Pay for an API call', '/directory'), figure: 'price', tag: 'Solana Edgenet · Test SOL', body: 'Three working APIs behind HTTP 402. No account or API key, just a payment for each call.' },
-    { ...link('Get your wallet’s risk score', '/check'), figure: 'grade', tag: 'Read-only · No signature', body: 'Paste a Mainnet address. The grade, A to F, shows how much SOL sits on an exposed key.' },
-  ],
-} as const;
 
 export const help = {
   eyebrow: 'Who it is for',

@@ -1,17 +1,20 @@
 'use client';
 import { useEffect, useRef, useState } from 'react';
 import gsap from 'gsap';
-import { help, hero, why } from '@/content/home';
+import { why } from '@/content/home';
 import { site } from '@/config/site';
 import { clamp } from '@/lib/math';
 import { useIsMobile, useReducedMotion } from '@/lib/media';
 import { getScroll, useProgress } from '@/lib/scroll';
-import { Accordion } from './Accordion';
-import { Copy } from './Code';
-import { Callouts } from './Diagrams';
-import { Curve, type Seek } from './Lines';
-import { Button, Chevron, Command, Eyebrow, Heading, Mark, Unbroken } from './ui';
-import css from './Hero.module.css';
+import { Accordion } from '../Accordion';
+import { Copy } from '../Code';
+import { Callouts } from '../Diagrams';
+import { Curve, type Seek } from '../Lines';
+import { Button, Chevron, Command, Eyebrow, Heading, Mark, Unbroken } from '../ui';
+import css from '../Hero.module.css';
+import { help, hero } from './content';
+import { Text } from './Text';
+import own from './Hero.module.css';
 
 const CURVE = 'M0 1H552a78 78 0 0 1 78 78v56a78 78 0 0 0 78 78H1440';
 
@@ -52,7 +55,8 @@ export function Hero() {
         <div className={css.fold}>
           <div className={css.copy}>
             <h1 className="display">{hero.title.map((t) => <span key={t} className={css.clip}><span>{t} </span></span>)}</h1>
-            <p className={css.clip}><span><Unbroken>{hero.intro}</Unbroken></span></p>
+            <p className={css.clip}><span><Text>{hero.intro}</Text></span></p>
+            <p className={`${css.clip} ${own.note}`}><span><Unbroken>{hero.note}</Unbroken></span></p>
           </div>
           <Button className={`${css.cta} mobile-only`} href={hero.links[0]!.href}>{hero.links[0]!.label}</Button>
           <ul className={css.commands} aria-label="Start from your terminal">

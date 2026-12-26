@@ -108,8 +108,8 @@ describe("links", () => {
   const src = resolve(import.meta.dirname, "../src");
   const read = (file: string) => readFileSync(resolve(src, file), "utf8");
   it("every internal link has a page and an anchor", () => {
-    const files = ["content/home.ts", "content/site-map.ts", ...Object.values(pages).map((p) => `app${p.path}/page.tsx`), "components/Footer.tsx", "components/Demo.tsx", "components/LiveFeed.tsx", "components/tools/StatusTool.tsx"];
-    const homeIds = ["Hero", "Questions", "Services", "Features", "Flow", "Demo", "Budget", "Networks", "LiveFeed", "Benchmarks", "Roadmap", "Compare", "TryIt"].map((c) => read(`components/${c}.tsx`)).join("") + read("app/layout.tsx");
+    const files = ["content/home.ts", "components/home/content.ts", "content/site-map.ts", ...Object.values(pages).map((p) => `app${p.path}/page.tsx`), "components/Footer.tsx", "components/Demo.tsx", "components/LiveFeed.tsx", "components/tools/StatusTool.tsx"];
+    const homeIds = ["home/Hero", "home/Showcase", "Questions", "Services", "Features", "Flow", "Demo", "Budget", "Networks", "LiveFeed", "Benchmarks", "Roadmap", "Compare"].map((c) => read(`components/${c}.tsx`)).join("") + read("app/layout.tsx");
     const problems: string[] = [];
     // A tab's id is in the page's data, not in its markup.
     const anchored = (source: string, hash: string) => source.includes(`id="${hash}"`) || source.includes(`{ id: '${hash}', name:`) || source.includes(`{ id: '${hash}', label:`);
