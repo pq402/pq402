@@ -20,6 +20,15 @@ Quantum-safe Solana transactions. PQ402 is an SDK and a hosted facilitator that 
 
 [Website](https://pq402.com) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Examples](examples) · [Changelog](CHANGELOG.md)
 
+## Try it in the browser
+
+| Page | What it does |
+|---|---|
+| [Agent spending limits](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. PQ402's facilitator enforces the limit; it isn't on-chain. Uses Edgenet test SOL |
+| [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
+| [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
+| [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser. Once the page has loaded, it works offline |
+
 ## Try it from the command line
 
 With Node.js 20.19 or later:
