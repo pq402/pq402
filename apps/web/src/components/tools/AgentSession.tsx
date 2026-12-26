@@ -67,6 +67,10 @@ export function AgentSession() {
   const roundTrip = median(calls.map((call) => call.roundTripMs));
   const server = median(calls.map((call) => call.serverMs));
   const fast = calls.filter((call) => call.roundTripMs < 50).length;
+  const times = opened && roundTrip ? opened.roundTripMs / roundTrip : 0;
+  // Far from the server, most of a call is the way there and back. The comparison with this run's deposit still holds.
+  const speed = fast * 2 > calls.length ? `${fast} of ${calls.length} calls took under 50 ms in this run.`
+    : times > 1 ? `The median call was ${times.toFixed(1)} times faster than the on-chain deposit in this run.` : '';
   const spent = calls.at(-1)?.spent ?? '0';
   const longest = Math.max(opened?.roundTripMs ?? 0, ...calls.map((call) => call.roundTripMs));
   const status = run.error ? 'Stopped.' : step === 'idle' ? 'Makes a temporary wallet in this tab, and pays a real deposit with test SOL.'
@@ -108,7 +112,7 @@ export function AgentSession() {
               <dd><b>{opened ? `${n(opened.depositBytes)} B` : <i />}</b><span>TransactionV2, two ML-DSA-44 signatures</span></dd>
             </div>
           </dl>
-          <p className={css.fast} aria-live="polite">{step === 'done' && calls.length > 0 && `${fast} of ${calls.length} calls took under 50 ms in this run.`}</p>
+          <p className={css.fast} aria-live="polite">{step === 'done' && speed}</p>
         </div>
 
         <div className={tool.trace}>
