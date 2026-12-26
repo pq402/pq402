@@ -6,10 +6,12 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { parse } from "yaml";
 import {
   base58Encode,
+  base64ToBytes,
   bridgeFetch,
   bytesToBase64,
   bytesToUtf8,
   createPaymentPayload,
+  customerCommitment,
   createPq402Client,
   createSessionClient,
   decodeHeaderJson,
@@ -20,21 +22,45 @@ import {
   MainnetRpc,
   mainnetWalletFromSecretKey,
   nextPaywall,
+  orderDigest,
+  payCheckout,
+  preparePayment,
+  sessionIdOf,
   sessionRequestHash,
+  signBridgeAuthorization,
   signSessionClose,
   signSessionOpen,
   signSessionVoucher,
+  verifyCheckoutReceipt,
   verifyDeliveryReceipt,
+  verifySettlementWebhook,
+  type CheckoutError,
   type EncryptedResponse,
   type FacilitatorRequest,
+  type PayCheckoutOptions,
   type PaymentRequired,
   type SessionVoucherFields,
   type SignedDeliveryReceipt,
   type SignedSessionOpen,
+  type SplitPayment,
 } from "@pq402xyz/sdk";
 import { issueCertificate } from "../apps/web/src/lib/agent-policy.js";
 import { FakeMainnet } from "../packages/sdk/test/fake-mainnet.js";
-import { fakeEdgenet, fill, readVectors, wallet } from "./support.js";
+import { fakeEdgenet, fakeRedis, fill, readVectors, wallet } from "./support.js";
+
+/** The seller's server, for webhooks. They leave through node:https, not through fetch. */
+const seller = vi.hoisted(() => ({ status: 204, received: [] as Array<{ headers: Record<string, string>; body: string }> }));
+vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.215.14", family: 4 }] }));
+vi.mock("node:https", () => ({
+  request: (options: { headers: Record<string, string> }, answer: (response: unknown) => void) => ({
+    on: () => undefined,
+    destroy: () => undefined,
+    end: (body: string) => {
+      seller.received.push({ headers: options.headers, body });
+      answer({ statusCode: seller.status, on: (event: string, listener: () => void) => { if (event === "end") listener(); } });
+    },
+  }),
+}));
 
 type Json = Record<string, unknown>;
 interface Media {
@@ -94,7 +120,7 @@ function expectValid(pointer: string, value: unknown, label: string) {
 const api = resolve(root, "apps/web/src/app/api/v1");
 const routeFiles = readdirSync(api, { recursive: true, encoding: "utf8" }).filter((file) => /(^|\/)route\.tsx?$/.test(file));
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
-type Handler = (request: Request) => Response | Promise<Response>;
+type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Response | Promise<Response>;
 let routes: Record<string, Record<string, Handler>>;
 let edgenet: ReturnType<typeof fakeEdgenet>;
 let mainnet: (method: string) => unknown;
@@ -129,8 +155,9 @@ async function load(env: Record<string, string> = {}) {
     throw new Error(`Unexpected request to ${host}`);
   });
   delete (globalThis as { __pq402Facilitator?: unknown }).__pq402Facilitator;
+  delete (globalThis as { __pq402Pay?: unknown }).__pq402Pay;
 
-  const entries = routeFiles.map(async (file) => [`/${dirname(file)}`, (await import(resolve(api, file))) as Record<string, Handler>] as const);
+  const entries = routeFiles.map(async (file) => [`/${dirname(file).replace(/\[(\w+)\]/g, "{$1}")}`, (await import(resolve(api, file))) as Record<string, Handler>] as const);
   routes = Object.fromEntries(await Promise.all(entries));
 }
 beforeEach(() => load());
@@ -139,12 +166,16 @@ afterAll(() => {
   vi.unstubAllGlobals();
 });
 
+const operations = (item: Record<string, Operation>) => Object.entries(item).filter(([method]) => METHODS.includes(method.toUpperCase()));
 const produced = new Set<string>();
 /** Calls the real handler and checks its status, headers and body against the document. */
-async function call(method: string, path: string, init: { body?: unknown; headers?: Record<string, string> } = {}) {
+async function call(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; params?: Record<string, string>; query?: string } = {}) {
   const body = init.body === undefined || typeof init.body === "string" ? init.body : JSON.stringify(init.body);
   const headers = { ...(body !== undefined && { "content-type": "application/json" }), ...init.headers };
-  const response = await routes[path]![method]!(new Request(`https://pq402.com/api/v1${path}`, { method, headers, body }));
+  // Without parameters, IDs that are well formed and belong to nothing.
+  const params = { id: path.startsWith("/checkout/") ? "cs_1111111111111111" : "pl_1111111111111111", attemptId: "qa_1111111111111111", receiptId: "0".repeat(64), ...init.params };
+  const url = `https://pq402.com/api/v1${path.replace(/\{(\w+)\}/g, (_, name: string) => params[name as keyof typeof params])}${init.query ?? ""}`;
+  const response = await routes[path]![method]!(new Request(url, { method, headers, body }), { params: Promise.resolve(params) });
   const label = `${method} ${path} ${response.status}`;
   const documented = at(`/paths/${path.replaceAll("/", "~1")}/${method.toLowerCase()}/responses/${response.status}`);
   expect(documented.node, `${label} is not documented`).toBeDefined();
@@ -200,7 +231,7 @@ describe("the document", () => {
 
   it("lists every route and method, and no others", () => {
     const real = Object.entries(routes).flatMap(([path, module]) => METHODS.filter((method) => method in module).map((method) => `${method} ${path}`));
-    const documented = Object.entries(doc.paths).flatMap(([path, item]) => Object.keys(item).map((method) => `${method.toUpperCase()} ${path}`));
+    const documented = Object.entries(doc.paths).flatMap(([path, item]) => operations(item).map(([method]) => `${method.toUpperCase()} ${path}`));
     expect(real.length).toBeGreaterThan(0);
     expect(documented.sort()).toEqual(real.sort());
   });
@@ -243,6 +274,25 @@ it("lists the session codes that PROTOCOL.md explains", () => {
     Object.values(node).forEach(walk);
   })(doc);
   expect([...listed].sort()).toEqual(explained.sort());
+});
+
+it("lists the PQ402 Pay codes that PROTOCOL.md explains", () => {
+  const section = readFileSync(resolve(root, "docs/PROTOCOL.md"), "utf8").split("\n### From PQ402 Pay\n")[1]!.split("\n### ")[0]!;
+  const explained = new Set([...section.matchAll(/`([a-z]\w+)`/gi)].map((match) => match[1]!));
+  const listed = new Set<string>([
+    ...(doc.components.schemas.PayInputProblem!.enum as string[]),
+    ...(doc.components.schemas.WebhookDeliveryProblem!.enum as Array<string | null>).filter((code) => code !== null),
+    ...((doc.components.schemas.PayPaymentProblem!.anyOf as Json[])[1] as { enum: string[] }).enum,
+  ]);
+  (function walk(node: unknown): void {
+    if (!node || typeof node !== "object") return;
+    const { allOf, properties } = node as { allOf?: Array<{ $ref?: string }>; properties?: { error?: { enum?: string[]; const?: string } } };
+    if (allOf?.[0]?.$ref?.endsWith("/PayRefused")) for (const code of [...(properties!.error!.enum ?? []), properties!.error!.const]) if (code) listed.add(code);
+    Object.values(node).forEach(walk);
+  })(doc);
+  for (const code of doc.components.schemas.VerifyReason!.enum as string[]) listed.delete(code); // Compared with their own table above.
+  // The codes `invalid_<field>` are explained together.
+  expect([...listed].filter((code) => !explained.has(code) && !code.startsWith("invalid_"))).toEqual([]);
 });
 
 describe("answers from the real handlers match the document", () => {
@@ -576,7 +626,7 @@ describe("answers from the real handlers match the document", () => {
 
   it("GET /discovery/resources lists each paid resource on the terms that its 402 answer asks for", async () => {
     const list = async (query = "") => {
-      const response = await routes["/discovery/resources"]!.GET!(new Request(`https://pq402.com/api/v1/discovery/resources${query}`));
+      const response = await routes["/discovery/resources"]!.GET!(new Request(`https://pq402.com/api/v1/discovery/resources${query}`), { params: Promise.resolve({}) });
       return (await response.json()) as { items: Array<{ resource: string; accepts: Json[] }>; pagination: Json };
     };
     const { body } = await call("GET", "/discovery/resources");
@@ -599,7 +649,7 @@ describe("answers from the real handlers match the document", () => {
 
   it("the documented rate limits are the real ones", async () => {
     const limited = Object.entries(doc.paths).flatMap(([path, item]) =>
-      Object.entries(item).flatMap(([method, operation]) => {
+      operations(item).flatMap(([method, operation]) => {
         const limit = operation["x-rate-limit"];
         expect("429" in operation.responses, `${method} ${path}`).toBe(limit !== undefined);
         return limit ? [{ path, method: method.toUpperCase(), limit }] : [];
@@ -617,7 +667,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(18);
+    expect(limited).toHaveLength(33);
 
     // /check also has a limit that all visitors share.
     await load();
@@ -689,9 +739,266 @@ describe("answers from the real handlers match the document", () => {
     }
   });
 
+  describe("PQ402 Pay", () => {
+    const shopWallet = mainnetWalletFromSecretKey(fill(52)).address;
+    const partner = mainnetWalletFromSecretKey(fill(53)).address;
+    const buyer = mainnetWalletFromSecretKey(fill(51));
+    const redisEnv = { KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "t" };
+    const mainnetEnv = { ...redisEnv, PQ402_MAINNET_RPC_URL: "https://mainnet.test/?api-key=secret" };
+    const input = (change: object = {}) => ({
+      mode: "product", merchantName: "Example Shop", title: "Report", network: "solana-edgenet-pq", asset: "SOL", payTo: shopWallet,
+      lineItems: [{ description: "Report, PDF", quantity: 2, unitAmount: "1000000" }], ...change,
+    });
+    const onMainnet = { network: "solana-mainnet-bridge", asset: "USDC" };
+    const bearer = (token: string) => ({ authorization: `Bearer ${token}` });
+    const unknownToken = bearer(`pqm_${"a".repeat(43)}`);
+    const big = { body: `{"x":"${"a".repeat(70_000)}"}` };
+
+    /** Redis and Mainnet, both in memory. */
+    async function loadMainnet() {
+      await load(mainnetEnv);
+      const { COMMIT_SCRIPT, COUNT_SCRIPT } = await import("../apps/web/src/lib/pay-store.js");
+      const redis = fakeRedis({ commit: COMMIT_SCRIPT, count: COUNT_SCRIPT });
+      store = redis.run;
+      bridge.sol.set(buyer.address, 1_000_000_000n);
+      bridge.usdc.set(buyer.address, 50_000_000n).set(shopWallet, 0n).set(partner, 0n);
+      return redis;
+    }
+    const storeDown = () => { store = () => { throw new Error("The store is down"); }; };
+    async function create(kind: "links" | "sessions", change: object = {}, headers: Record<string, string> = {}) {
+      const { status, body } = await call("POST", kind === "links" ? "/pay/links" : "/checkout/sessions", { body: input(change), headers });
+      expect(status, JSON.stringify(body)).toBe(201);
+      return { id: ((body.link ?? body.session) as { id: string }).id, token: body.merchantToken as string };
+    }
+    /** What the SDK's own calls get, from the real routes and checked against the document. */
+    const hosted = (seen: Json[] = []) => (async (url: string, init?: RequestInit) => {
+      const [, path] = url.split("/api/v1") as [string, string];
+      const id = /(?:pl|cs)_\w{16}/.exec(path)?.[0];
+      if (init?.body) seen.push(JSON.parse(String(init.body)) as Json);
+      const { status, body, headers } = await call(init?.method ?? "GET", id ? path.replace(id, "{id}") : path, {
+        body: init?.body as string | undefined, headers: Object.fromEntries(new Headers(init?.headers)), ...(id && { params: { id } }),
+      });
+      return Response.json(body, { status, headers });
+    }) as typeof fetch;
+    const mainnetKeys = { wallet: buyer, authorizationKey: deriveMlDsa65Keypair(fill(54)), maxUsdc: 50_000_000n };
+    const pay = (id: string, options: PayCheckoutOptions = {}, seen: Json[] = []) => payCheckout(id, { fetch: hosted(seen), signer: wallet(2), ...options });
+    const reason = (promise: Promise<unknown>) => promise.then(() => "no error", (error: unknown) => (error as CheckoutError).code);
+
+    it("links: created, read, paused, paid and refused", async () => {
+      const { id, token } = await create("links", {
+        promoCodes: [{ code: "TENOFF", percentBps: 1_000 }], customerFields: { email: "required" }, redirectUrl: "https://shop.example/thanks",
+        splits: [{ payTo: shopWallet, bps: 9_000 }, { payTo: partner, bps: 1_000 }],
+      });
+      const params = { id };
+      expect((await call("GET", "/pay/links/{id}", { params })).body.link).toMatchObject({ id, status: "active", acceptsPromoCodes: true });
+      expect((await call("GET", "/pay/{id}", { params })).body).toMatchObject({ error: "customer_required" });
+      expect((await call("POST", "/pay/{id}", { params, body: {} })).body.error).toBe("customer_required");
+      expect((await call("GET", "/pay/{id}", { params, headers: { "PAYMENT-SIGNATURE": "!" } })).status).toBe(400);
+
+      const seen: Json[] = [];
+      const paid = await pay(id, { promoCode: "tenoff", customer: { email: "buyer@example.com" } }, seen);
+      expect(paid).toMatchObject({ order: { discount: "200000", total: "1800000" }, redirectUrl: "https://shop.example/thanks" });
+      expect(paid.order.splits).toEqual([{ payTo: shopWallet, bps: 9_000, amount: "1620000" }, { payTo: partner, bps: 1_000, amount: "180000" }]);
+      expect(verifyCheckoutReceipt(paid, deriveMlDsa65Keypair(fill(3)).publicKey)).toEqual({ valid: true });
+      expect(customerCommitment({ email: "buyer@example.com" }, paid.customerSalt!)).toBe(paid.order.customerCommitment);
+      // The same request again gives the same receipt, and no second payment.
+      const again = await call("POST", "/pay/{id}", { params, body: seen.at(-1) });
+      expect(again.body).toMatchObject({ repeated: true, id: paid.id });
+      expect(edgenet.sent).toHaveLength(1);
+      expect((await call("GET", "/pay/receipts/{receiptId}", { params: { receiptId: paid.id } })).body).toMatchObject({ order: paid.order, receipt: paid.receipt });
+      expect((await call("GET", "/pay/receipts/{receiptId}")).status).toBe(404);
+
+      const other = await create("links", {}, bearer(token));
+      expect((await call("POST", "/pay/{id}", { params: { id: other.id }, body: seen.at(-1) })).status).toBe(409);
+      const inHeader = { "PAYMENT-SIGNATURE": encodeHeaderJson(seen.at(-1)!.paymentPayload) };
+      expect((await call("GET", "/pay/{id}", { params, headers: inHeader })).body).toMatchObject({ repeated: true });
+      expect((await call("GET", "/pay/{id}", { params: { id: other.id }, headers: inHeader })).status).toBe(409);
+
+      const change = (body: unknown, headers = bearer(token)) => call("POST", "/pay/links/{id}", { params, body, headers });
+      expect((await change({ status: "gone" })).status).toBe(400);
+      expect((await change({ status: "paused" }, unknownToken)).status).toBe(401);
+      expect((await call("POST", "/pay/links/{id}", { body: { status: "paused" }, headers: bearer(token) })).status).toBe(404);
+      expect((await change(`"${"a".repeat(2_000)}"`)).status).toBe(413);
+      expect((await change({ status: "paused" })).body.link).toMatchObject({ status: "paused" });
+      for (const method of ["GET", "POST"]) expect((await call(method, "/pay/{id}", { params })).body.error).toBe("link_paused");
+      for (const method of ["GET", "POST"]) expect((await call(method, "/pay/{id}")).status).toBe(404);
+      expect((await call("GET", "/pay/links/{id}")).status).toBe(404);
+      expect((await call("POST", "/pay/{id}", { params, ...big })).status).toBe(413);
+
+      const mine = (await call("GET", "/pay/dashboard", { headers: bearer(token) })).body;
+      expect(mine).toMatchObject({ view: "merchant", payments: [{ id: paid.id, customer: { email: "buyer@example.com" } }] });
+      const open = await call("GET", "/pay/dashboard", { query: `?wallet=${shopWallet}` });
+      expect(open.body).toMatchObject({ view: "public", payments: [{ amount: "1800000", transaction: paid.payment.transaction }] });
+      expect(JSON.stringify(open.body)).not.toMatch(new RegExp(`buyer@example|${paid.id}`));
+      expect((await call("GET", "/pay/dashboard")).status).toBe(401);
+      expect((await call("GET", "/pay/dashboard", { query: "?wallet=x" })).status).toBe(400);
+    });
+
+    it("sessions: one order, one payment", async () => {
+      const first = await create("sessions", { orderId: "A-1", successUrl: "https://shop.example/thanks" });
+      const headers = { ...bearer(first.token), "idempotency-key": "k-1" };
+      const second = await create("sessions", { orderId: "A-1" }, headers);
+      expect(await create("sessions", { orderId: "A-1" }, headers)).toMatchObject({ id: second.id });
+      expect((await call("POST", "/checkout/sessions", { body: input({ orderId: "A-2" }), headers })).body.error).toBe("idempotency_key_reused");
+      expect((await call("POST", "/checkout/sessions", { body: input(), headers: { "idempotency-key": "k" } })).body.error).toBe("merchant_token_required");
+      expect((await call("POST", "/checkout/sessions", { body: input(), headers: unknownToken })).status).toBe(201); // A token of the seller's own making.
+      expect((await call("POST", "/checkout/sessions", { body: input(), headers: bearer("wrong") })).status).toBe(401);
+      expect((await call("POST", "/pay/links", { body: input(), headers: bearer("wrong") })).status).toBe(401);
+      for (const path of ["/checkout/sessions", "/pay/links"]) {
+        expect((await call("POST", path, big)).status).toBe(413);
+        expect((await call("POST", path, { body: input({ price: 1 }) })).body.error).toBe("unknown_field");
+      }
+
+      expect((await call("GET", "/pay/{id}", { params: { id: first.id } })).body.error).toBe("checkout_replaced");
+      const paid = await pay(second.id);
+      expect(paid.order.customerCommitment).toMatch(/^[0-9a-f]{64}$/);
+      expect(await reason(pay(second.id))).toBe("order_already_paid");
+      expect((await call("POST", "/checkout/sessions", { body: input({ orderId: "A-1" }), headers: bearer(first.token) })).body.error).toBe("order_already_paid");
+      const params = { id: second.id };
+      expect((await call("GET", "/checkout/sessions/{id}", { params })).body).not.toHaveProperty("orderId");
+      expect((await call("GET", "/checkout/sessions/{id}", { params, headers: bearer(first.token) })).body).toMatchObject({ orderId: "A-1", session: { status: "paid", receiptId: paid.id } });
+      expect((await call("GET", "/checkout/sessions/{id}", { params, headers: bearer("wrong") })).status).toBe(401);
+      expect((await call("GET", "/checkout/sessions/{id}")).status).toBe(404);
+      expect((await call("GET", "/pay/dashboard", { headers: bearer(first.token) })).body.sessions).toMatchObject([{ orderId: "A-1", status: "paid" }, { id: first.id, status: "paid" }]);
+    });
+
+    it("agent credits: the seller gets a session that its own server can charge", async () => {
+      const { id, token } = await create("links", { mode: "agent-credits", creditLifetimeSeconds: 3_600, webhookUrl: "https://shop.example/hook" });
+      expect((await call("GET", "/pay/{id}", { params: { id } })).body).toMatchObject({ error: "credit_required", accepts: [{ extra: { credit: { cap: "2000000", lifetimeSeconds: 3_600 } } }] });
+      const seen: Json[] = [];
+      seller.received.length = 0;
+      const { credit, order } = await pay(id, {}, seen);
+      expect(order.creditSessionId).toBe(sessionIdOf(credit!.open.fields));
+      const event = JSON.parse(seller.received[0]!.body) as { data: { credit: SignedSessionOpen } };
+      expect(event.data.credit).toEqual(credit!.open);
+      expect(await verifySettlementWebhook({ ...seller.received[0]!, publicKey: deriveMlDsa65Keypair(fill(3)).publicKey })).toMatchObject({ valid: true });
+
+      // The credit of one payment doesn't fit another.
+      const { paymentPayload } = seen.at(-1)!;
+      const second = await preparePayment(`https://pq402.com/api/v1/pay/${id}`, new Response(JSON.stringify((await call("GET", "/pay/{id}", { params: { id } })).body), { status: 402 }), { signer: wallet(4), fetch: hosted() });
+      expect(second.payload).not.toEqual(paymentPayload);
+      const wrong = { credit: credit!.open, paymentPayload: second.payload };
+      expect((await call("POST", "/pay/{id}", { params: { id }, body: wrong })).body.error).toBe("credit_mismatch");
+
+      // Webhooks: a test, a retry, and every refusal.
+      const payments = ((await call("GET", "/pay/dashboard", { headers: bearer(token) })).body as { payments: Array<{ id: string; webhook: { status: string } }> }).payments;
+      expect(payments).toMatchObject([{ webhook: { status: "delivered" } }]);
+      const plain = await create("links", {}, bearer(token));
+      await pay(plain.id, { signer: wallet(5) });
+      const unhooked = ((await call("GET", "/pay/dashboard", { headers: bearer(token) })).body as { payments: Array<{ id: string }> }).payments[0]!.id;
+      seller.status = 500;
+      expect((await call("POST", "/pay/webhooks/test", { body: { checkoutId: id }, headers: bearer(token) })).body).toMatchObject({ httpStatus: 500, problem: "http_status" });
+      seller.status = 204;
+      expect((await call("POST", "/pay/webhooks/retry", { body: { paymentId: payments[0]!.id }, headers: bearer(token) })).body).toMatchObject({ webhook: { status: "delivered", attempts: 2 } });
+      for (const [path, body, missing] of [["/pay/webhooks/test", { checkoutId: plain.id }, { checkoutId: "pl_1111111111111111" }], ["/pay/webhooks/retry", { paymentId: unhooked }, { paymentId: "0".repeat(64) }]] as const) {
+        expect((await call("POST", path, { body, headers: bearer(token) })).body.error).toBe("webhook_not_configured");
+        expect((await call("POST", path, { body: missing, headers: bearer(token) })).status).toBe(404);
+        expect((await call("POST", path, { body })).status).toBe(401);
+        expect((await call("POST", path, { ...big, headers: bearer(token) })).status).toBe(413);
+      }
+    });
+
+    it("Mainnet: the signed transaction, reviews and QR codes", async () => {
+      const redis = await loadMainnet();
+      const { id, token } = await create("links", { ...onMainnet, splits: [{ payTo: shopWallet, bps: 7_500 }, { payTo: partner, bps: 2_500 }] });
+      const params = { id };
+      const seen: Json[] = [];
+      const paid = await pay(id, mainnetKeys, seen);
+      expect([bridge.usdc.get(shopWallet), bridge.usdc.get(partner)]).toEqual([1_500_000n, 500_000n]);
+      expect(paid.receipt.fields.order).toBe(orderDigest(paid.order));
+
+      const reviewed = await create("links", { ...onMainnet, requireQavviCapsule: true }, bearer(token));
+      const refused: Json[] = [];
+      expect(await reason(pay(reviewed.id, mainnetKeys, refused))).toBe("qavvi_review_required");
+      const unreviewed = { params: { id: reviewed.id } };
+      expect((await call("POST", "/pay/{id}", { ...unreviewed, body: refused.at(-1) })).body.error).toBe("qavvi_review_required");
+      const inHeader = { "PAYMENT-SIGNATURE": encodeHeaderJson(refused.at(-1)!.paymentPayload) };
+      expect((await call("GET", "/pay/{id}", { ...unreviewed, headers: inHeader })).status).toBe(403);
+      expect((await call("GET", "/pay/{id}", unreviewed)).body).toMatchObject({ error: "qavvi_review_required", accepts: [] });
+      // A refused payment moves nothing.
+      const changed = structuredClone(seen.at(-1)!) as { paymentPayload: { payload: { signedTransaction: string; transaction: string } } };
+      changed.paymentPayload.payload.transaction = base58Encode(new Uint8Array(64).fill(9));
+      expect(await call("POST", "/pay/{id}", { params, body: changed })).toMatchObject({ status: 402, body: { error: "transaction_mismatch", charged: false } });
+
+      // The page prices the order and signs. The phone gets the transaction and sends it by itself.
+      const price = async (checkout: string) => (await call("POST", "/pay/{id}", { params: { id: checkout }, body: {} })).body as unknown as PaymentRequired;
+      const authorize = async (checkout: string, change: object = {}) => {
+        const { accepts: [terms], resource } = await price(checkout);
+        const { splits, orderDigest: digest } = terms!.extra as { splits?: SplitPayment[]; orderDigest: string };
+        const fields = {
+          payTo: splits?.[0]!.payTo ?? terms!.payTo, amount: terms!.amount, asset: "USDC", resource: resource.url, nonce: "01".repeat(16),
+          expiresAt: new Date(Date.now() + 600_000).toISOString(), order: digest, ...(splits && { splits }), ...change,
+        };
+        return { orderDigest: digest, authorization: signBridgeAuthorization(fields, mainnetKeys.authorizationKey) };
+      };
+      const code = async (checkout: string, change?: object) => call("POST", "/pay/{id}/qr", { params: { id: checkout }, body: await authorize(checkout, change) });
+      expect((await code(id, { resource: "https://pq402.com/other" })).body.error).toBe("resource_mismatch");
+      expect((await code(reviewed.id)).body.error).toBe("qr_not_available");
+      expect((await call("POST", "/pay/{id}/qr", { params, body: { ...(await authorize(id)), orderDigest: "0".repeat(64) } })).body.error).toBe("order_expired");
+      expect((await call("POST", "/pay/{id}/qr", { params, ...big })).status).toBe(413);
+      expect((await call("POST", "/pay/{id}/qr", { body: {} })).status).toBe(404);
+
+      const session = await create("sessions", { ...onMainnet, orderId: "B-1" }, bearer(token));
+      const signed = await authorize(session.id);
+      const { attemptId } = (await call("POST", "/pay/{id}/qr", { params: { id: session.id }, body: signed })).body as { attemptId: string };
+      const qr = { params: { attemptId } };
+      expect((await call("GET", "/pay/qr/{attemptId}", qr)).body.label).toBe("Example Shop");
+      expect((await call("GET", "/pay/qr/{attemptId}/status", qr)).body.state).toBe("waiting");
+      const transaction = async (account: string) => call("POST", "/pay/qr/{attemptId}", { ...qr, body: { account } });
+      expect((await transaction("x")).status).toBe(400);
+      const { body: handed } = await transaction(buyer.address);
+      expect((await transaction(partner)).body.error).toBe("qr_in_use");
+      expect(await reason(pay(session.id, mainnetKeys))).toBe("payment_processing");
+      expect((await call("POST", "/checkout/sessions", { body: input({ ...onMainnet, orderId: "B-1" }), headers: bearer(token) })).body.error).toBe("order_processing");
+      await bridge.rpc().sendTransaction(await buyer.signTransaction(base64ToBytes(handed.transaction as string)));
+      const { body: state } = await call("GET", "/pay/qr/{attemptId}/status", qr);
+      expect(state).toMatchObject({ state: "paid", receiptId: expect.stringMatching(/^[0-9a-f]{64}$/) });
+      expect((await call("POST", "/pay/{id}/qr", { params: { id: session.id }, body: signed })).body.error).toBe("order_already_paid");
+      expect((await transaction(buyer.address)).body.error).toBe("order_already_paid");
+
+      const late = ((await code(id)).body as { attemptId: string }).attemptId;
+      const key = [...redis.values.keys()].find((name) => name.endsWith(late))!;
+      redis.values.set(key, JSON.stringify({ ...(JSON.parse(redis.values.get(key)!) as Json), expiresAt: new Date(0).toISOString() }));
+      const expired = { params: { attemptId: late } };
+      expect((await call("POST", "/pay/qr/{attemptId}", { ...expired, body: { account: buyer.address } })).body.error).toBe("qr_expired");
+      expect((await call("GET", "/pay/qr/{attemptId}/status", expired)).body.state).toBe("expired");
+      expect((await call("POST", "/pay/qr/{attemptId}", { ...qr, ...big })).status).toBe(413);
+      expect((await call("POST", "/pay/qr/{attemptId}", { body: { account: buyer.address } })).status).toBe(404);
+      for (const path of ["/pay/qr/{attemptId}", "/pay/qr/{attemptId}/status"]) expect((await call("GET", path)).status).toBe(404);
+    });
+
+    it("an account has at most 1,000 links", async () => {
+      const redis = await loadMainnet();
+      const { token } = await create("links", onMainnet);
+      const [, index] = [...redis.sets].find(([name]) => name.endsWith(":links") && name.includes("by-account"))!;
+      for (let i = 1; i < 1_000; i += 1) index.set(`pl_${i}`, i);
+      expect((await call("POST", "/pay/links", { body: input(onMainnet), headers: bearer(token) })).body.error).toBe("too_many_links");
+    });
+
+    it("refuses everything while its store is down", async () => {
+      await loadMainnet();
+      const { id, token } = await create("links", onMainnet);
+      const seen: Json[] = [];
+      await pay(id, mainnetKeys, seen);
+      storeDown();
+      const headers = bearer(token);
+      const requests: Array<[string, string, Parameters<typeof call>[2]?]> = [
+        ["POST", "/pay/links", { body: input(onMainnet) }], ["GET", "/pay/links/{id}"], ["POST", "/pay/links/{id}", { body: { status: "paused" }, headers }],
+        ["POST", "/checkout/sessions", { body: input(onMainnet) }], ["GET", "/checkout/sessions/{id}"], ["GET", "/pay/{id}"], ["POST", "/pay/{id}", { body: seen.at(-1) }],
+        ["POST", "/pay/{id}/qr", { body: {} }], ["GET", "/pay/qr/{attemptId}"], ["POST", "/pay/qr/{attemptId}", { body: { account: buyer.address } }], ["GET", "/pay/qr/{attemptId}/status"],
+        ["GET", "/pay/receipts/{receiptId}"], ["GET", "/pay/dashboard", { headers }], ["POST", "/pay/webhooks/test", { body: { checkoutId: id }, headers }], ["POST", "/pay/webhooks/retry", { body: { paymentId: "0".repeat(64) }, headers }],
+      ];
+      for (const [method, path, init] of requests) {
+        const answer = await call(method, path, init);
+        expect(answer, `${method} ${path}`).toMatchObject({ status: 503, body: { error: "pay_store_unavailable" } });
+        expect(JSON.stringify(answer.body)).not.toMatch(/api-key|store\.example|mainnet\.test/);
+      }
+    });
+  });
+
   it("every documented answer was produced above", () => {
     const documented = Object.entries(doc.paths).flatMap(([path, item]) =>
-      Object.entries(item).flatMap(([method, operation]) => Object.keys(operation.responses).map((status) => `${method.toUpperCase()} ${path} ${status}`)),
+      operations(item).flatMap(([method, operation]) => Object.keys(operation.responses).map((status) => `${method.toUpperCase()} ${path} ${status}`)),
     );
     expect([...produced].sort()).toEqual(documented.sort());
   });

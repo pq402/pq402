@@ -9,7 +9,7 @@
 .socials a:hover i { background: var(--color-accent); color: var(--color-text-on-accent); }
 .socials svg { width: 44%; height: 44%; fill: currentColor; }
 
-.columns { grid-column: 6 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-gap); }
+.columns { grid-column: 6 / -1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--space-gap); }
 .columns h2 { font-family: var(--font-text); font-weight: 400; font-size: inherit; color: var(--color-accent); margin-bottom: 2rem; }
 .columns ul { display: grid; gap: 1.2rem; justify-items: start; }
 .link { position: relative; display: block; color: var(--color-text-long); }

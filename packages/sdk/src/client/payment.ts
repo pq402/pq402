@@ -1,6 +1,8 @@
 import { base58Decode, base58Encode } from "../base58.js";
 import { base64ToBytes, bytesToBase64, bytesToUtf8, concatBytes } from "../bytes.js";
 import { ASSET_SOL, DEFAULT_MAX_LAMPORTS, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE } from "../constants.js";
+import { orderFromTerms } from "../checkout/order.js";
+import { paymentRecipients } from "../checkout/splits.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import {
@@ -124,6 +126,10 @@ export async function createPaymentPayload(input: {
     throw new Error(`Unsupported payment network ${requirements.network}`);
   }
 
+  // Both throw on terms that don't add up, before anything is signed.
+  const { payTo, splits } = paymentRecipients(requirements);
+  orderFromTerms(requirements);
+
   const extra = requirements.extra ?? {};
   const feePayer = String(extra.feePayer ?? "");
   if (!feePayer) throw new Error("Payment requirements are missing extra.feePayer");
@@ -143,8 +149,9 @@ export async function createPaymentPayload(input: {
   const built = buildDualSignedPaymentMessage({
     feePayer: decodeAddress(feePayer),
     payer: input.keys.agent.address,
-    payTo: decodeAddress(requirements.payTo),
+    payTo: decodeAddress(payTo),
     lamports: BigInt(requirements.amount),
+    splits: splits?.map((share) => ({ payTo: decodeAddress(share.payTo), lamports: BigInt(share.amount) })),
     recentBlockhash: blockhash,
   });
 

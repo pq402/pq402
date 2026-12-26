@@ -7,7 +7,7 @@ export const metadata = pageMetadata('terms');
 export default function Page() {
   return (
     <>
-      <PageIntro page="terms" eyebrow="Legal">The terms for using pq402.com and its hosted API. Last updated 24 December 2026.</PageIntro>
+      <PageIntro page="terms" eyebrow="Legal">The terms for using pq402.com and its hosted API. Last updated 26 December 2026.</PageIntro>
       <Sections>
         <Row title="Beta software">
           <Prose>
@@ -19,6 +19,18 @@ export default function Page() {
           <Prose>
             <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode doesn’t make a Mainnet wallet or transfer quantum-safe.</p>
             <p>Payments go straight from the buyer to the seller. PQ402 never holds them, can’t reverse them and gives no refunds. The seller alone is responsible for what was paid for. A receipt says that a payment was finalized, not that anything was delivered.</p>
+          </Prose>
+        </Row>
+        <Row id="pay" title="PQ402 Pay">
+          <Prose>
+            <p>PQ402 Pay is software for creating checkouts and checking payments. PQ402 is not a party to a sale. It holds no money, takes no protocol fee in beta and can’t reverse or refund a payment. Ask the seller for a refund.</p>
+            <ul>
+              <li><strong>Sellers</strong> are responsible for what they sell, how they describe it, refunds, taxes, customer data and following the law. They also honor any agent credit they sell.</li>
+              <li><strong>Buyers</strong> should check who they are paying. Anyone can create a checkout, and PQ402 doesn’t verify sellers. A page on pq402.com is not a recommendation.</li>
+              <li><strong>Merchant tokens.</strong> Whoever has yours can read your payments and pause your links. Keep it secret. We can’t recover a lost one.</li>
+              <li><strong>Not allowed:</strong> fraud, pretending to be someone else, illegal goods or services, and collecting passwords, seed phrases, card numbers or other sensitive data through a checkout. We may remove checkouts that do this. Payments that were already made stay on the network.</li>
+            </ul>
+            <p>To report a checkout, write to <a href={`mailto:${EMAIL}`}>{EMAIL}</a> with its link.</p>
           </Prose>
         </Row>
         <Row title="Provided as is">

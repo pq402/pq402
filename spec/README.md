@@ -10,6 +10,7 @@ PQ402 is unaudited. Native payments run on Solana Edgenet, a temporary test netw
 | [`transaction-id.json`](vectors/transaction-id.json) | Transaction IDs and index keys | BLAKE3, base58 | SDK, Rust crate |
 | [`receipt.json`](vectors/receipt.json) | Signed receipts | ML-DSA-65, BLAKE3 | SDK, Rust crate |
 | [`facilitator.json`](vectors/facilitator.json) | Whole `/verify` and `/settle` requests | A facilitator | SDK |
+| [`checkout.json`](vectors/checkout.json) | Splits, orders, customer commitments, and the transactions, authorizations and receipts that carry them | SHA-256, ML-DSA-44, ML-DSA-65, BLAKE3 | SDK |
 | [`openapi.yaml`](openapi.yaml) | Every route under `https://pq402.com/api/v1` | | Site |
 
 An implementation that only reads and checks bytes can use the first three. `facilitator.json` also needs a price, a recipient, the facilitator's keys and a record of used payments.
@@ -83,7 +84,7 @@ An `invalid` entry is the `valid` one named in `from`, with every field that is 
 
 ## `facilitator.json`
 
-Set up a facilitator with the ML-DSA-44 wallet seed `facilitatorSeedHex` and the ML-DSA-65 receipt seed `receiptKeySeedHex`, and an empty record of used payments for each case. `request` is the JSON body for `/verify` and `/settle`. It leaves out `accepted.extra`, which neither endpoint reads.
+Set up a facilitator with the ML-DSA-44 wallet seed `facilitatorSeedHex` and the ML-DSA-65 receipt seed `receiptKeySeedHex`, and an empty record of used payments for each case. `request` is the JSON body for `/verify` and `/settle`. It leaves out `accepted.extra`, which both endpoints read only for a split or an order.
 
 - `valid`: `/verify` answers with `payer`, `transactionId` and `feeLamports`. `/settle` succeeds if the network takes the transaction.
 - `invalid`: `/verify` gives `reason` as `invalidReason`, and `/settle` gives it as `errorReason`. Nothing is sent to the network.
@@ -92,6 +93,16 @@ Set up a facilitator with the ML-DSA-44 wallet seed `facilitatorSeedHex` and the
 You don't need Edgenet for this. A stand-in that says every transaction it gets is confirmed is enough.
 
 The reasons are explained under [Errors](../docs/PROTOCOL.md#errors), and the order of the checks under [Verify and settle](../docs/PROTOCOL.md#verify-and-settle).
+
+## `checkout.json`
+
+The rules are under [Payments to several recipients](../docs/PROTOCOL.md#payments-to-several-recipients) and [Orders](../docs/PROTOCOL.md#orders).
+
+- `splits`: a `total` and `shares`, and the exact `splits` they give.
+- `orders`: `digest` is SHA-256 of `orderDomainHex` and the UTF-8 bytes of `canonicalJson`, in hex.
+- `commitments`: `commitment` is SHA-256 of `customerDomainHex`, the salt and the UTF-8 bytes of `canonicalJson`.
+- `edgenetTransactions` and `mainnetTransactions`: the bytes for one, two or three recipients. The Mainnet ones are unsigned.
+- `authorization` and `receipts`: signed messages with the fields `order` and `splits`, as in `receipt.json`.
 
 ## Checks
 

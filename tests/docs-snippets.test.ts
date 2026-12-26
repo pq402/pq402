@@ -1,4 +1,5 @@
 import { createServer, type RequestListener } from "node:http";
+import { existsSync, readdirSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
 import { resolve } from "node:path";
@@ -9,8 +10,33 @@ import * as agents from "@pq402xyz/sdk/agents";
 import * as expressAdapter from "@pq402xyz/sdk/express";
 import * as honoAdapter from "@pq402xyz/sdk/hono";
 import * as nextAdapter from "@pq402xyz/sdk/next";
+import * as reactEntry from "@pq402xyz/sdk/react";
 import * as snippets from "../apps/web/src/content/snippets.js";
 import { fakeEdgenet, fill, wallet } from "./support.js";
+
+/** Webhooks of PQ402 Pay leave through node:https. They go to the snippet's own server here. */
+const hook = vi.hoisted(() => ({ deliver: async (_url: string, _init: { method: string; headers: Record<string, string>; body: string }): Promise<number> => 500 }));
+vi.mock("node:dns/promises", () => ({ lookup: async () => [{ address: "93.184.215.14", family: 4 }] }));
+vi.mock("node:https", () => ({
+  request: (options: { hostname?: string; host?: string; servername?: string; path: string; headers: Record<string, string> }, answer: (response: unknown) => void) => ({
+    on: () => undefined,
+    destroy: () => undefined,
+    end: (body: string) => void hook.deliver(`https://${options.headers.host ?? options.headers.Host ?? options.servername}${options.path}`, { method: "POST", headers: options.headers, body })
+      .then((statusCode) => answer({ statusCode, on: (event: string, listener: () => void) => { if (event === "end") listener(); } })),
+  }),
+}));
+
+/** The route file for a path, and what its folder names in brackets stand for. */
+function route(path: string): { file: string; params: Record<string, string> } {
+  const params: Record<string, string> = {};
+  let dir = api;
+  for (const part of path.split("/").filter(Boolean)) {
+    const dynamic = readdirSync(dir).find((name) => name.startsWith("["));
+    if (existsSync(resolve(dir, part))) dir = resolve(dir, part);
+    else if (dynamic) { params[dynamic.slice(1, -1)] = part; dir = resolve(dir, dynamic); } else throw new Error(`No route for ${path}`);
+  }
+  return { file: resolve(dir, "route.ts"), params };
+}
 
 /** Runs the code that people copy from /docs, against the real API routes with a stand-in for Edgenet. */
 const root = resolve(import.meta.dirname, "..");
@@ -25,7 +51,10 @@ const modules: Record<string, () => unknown> = {
   "@pq402xyz/sdk": () => ({
     ...sdk,
     createSessionClient: (options: sdk.SessionClientOptions) => sdk.createSessionClient({ ...options, receiptKey: sdk.bytesToBase64(receiptKey.publicKey) }),
+    verifyCheckoutReceipt: (record: sdk.CheckoutReceipt) => sdk.verifyCheckoutReceipt(record, receiptKey.publicKey),
   }),
+  "@pq402xyz/sdk/react": () => reactEntry,
+  "react/jsx-runtime": () => from("../packages/sdk")("react/jsx-runtime"),
   "@pq402xyz/sdk/agents": () => agents,
   "@pq402xyz/sdk/express": () => expressAdapter,
   "@pq402xyz/sdk/hono": () => honoAdapter,
@@ -38,7 +67,7 @@ type Exports = Record<string, never>;
 const AsyncFunction = (async () => undefined).constructor as new (...args: string[]) => (...args: unknown[]) => Promise<unknown>;
 async function run(code: string): Promise<Exports> {
   const js = ts.transpileModule(code.replaceAll("YOUR_SOLANA_ADDRESS", seller), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true },
+    compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {} as Exports;
   const console = { log: (...line: unknown[]) => logged.push(line) };
@@ -59,6 +88,7 @@ beforeEach(() => {
   for (const name of unset) vi.stubEnv(name, "");
   for (const [name, value] of Object.entries(env)) vi.stubEnv(name, value);
   delete (globalThis as { __pq402Facilitator?: unknown }).__pq402Facilitator;
+  delete (globalThis as { __pq402Pay?: unknown }).__pq402Pay;
   vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
     const request = new Request(input, init);
     const { host, pathname } = new URL(request.url);
@@ -69,8 +99,9 @@ beforeEach(() => {
       return Response.json({ result: method === "getEpochInfo" ? epoch : [{ slot: 9, prioritizationFee: 7 }] });
     }
     if (host === "pq402.com") {
-      const route = (await import(resolve(api, `.${pathname.replace("/api/v1", "")}`, "route.ts"))) as Record<string, (request: Request) => Promise<Response>>;
-      return route[request.method]!(request);
+      const { file, params } = route(pathname.replace("/api/v1", ""));
+      const handlers = (await import(file)) as Record<string, (request: Request, context: object) => Promise<Response>>;
+      return handlers[request.method]!(request, { params: Promise.resolve(params) });
     }
     const site = sites[host];
     if (!site) throw new Error(`Unexpected request to ${host}`);
@@ -156,4 +187,70 @@ it("webhooks, from the sender to the receiver", async () => {
   expect([again.status, await again.json()]).toEqual([400, { error: "duplicate_event" }]);
   const changed = await POST!(new Request(sent!.url, { method: "POST", headers: sent!.headers, body: "{}" }));
   expect(await changed.json()).toEqual({ error: "invalid_signature" });
+});
+
+it("PQ402 Pay: a link, and an agent that pays it", async () => {
+  await run(snippets.sellLink);
+  expect(logged).toEqual([["Share this:", expect.stringMatching(/^https:\/\/pq402\.com\/pay\/pl_\w{16}$/)], ["Merchant token:", expect.stringMatching(/^pqm_[\w-]{43}$/)]]);
+  const id = String(logged[0]![1]).split("/").at(-1)!;
+  logged = [];
+  await run(snippets.buyCheckout.replace("pl_YOUR_LINK_ID", id));
+  expect(logged).toEqual([["Quarterly report", expect.stringMatching(/^[0-9a-f]{64}$/)], [{ valid: true }]]);
+});
+
+it("PQ402 Pay: a session, and the webhook that delivers it once", async () => {
+  vi.stubEnv("PQ402_MERCHANT_TOKEN", sdk.generateMerchantToken());
+  vi.stubEnv("PQ402_RECEIPT_KEY", sdk.bytesToBase64(receiptKey.publicKey));
+  const { startCheckout } = (await run(snippets.sellSession)) as unknown as { startCheckout: (order: object) => Promise<{ checkoutId: string; url: string }> };
+  const { POST, checkouts } = (await run(snippets.sellWebhook)) as unknown as { POST: (request: Request) => Promise<Response>; checkouts: Map<string, object> };
+  const sent: Array<[string, RequestInit]> = [];
+  hook.deliver = async (url, init) => { sent.push([url, init]); return (await POST(new Request(url, init))).status; };
+
+  const order = { id: "A-1", name: "Quarterly report", lamports: 2_000_000 };
+  const { checkoutId, url } = await startCheckout(order);
+  expect(await startCheckout(order)).toEqual({ checkoutId, url }); // The same key, so the same session.
+  checkouts.set(checkoutId, { orderId: order.id, paid: false });
+  const paid = await sdk.payCheckout(url, { signer: wallet(2) });
+  expect(sent.map(([to]) => to)).toEqual(["https://shop.example/api/pq402"]);
+  await POST(new Request(...sent[0]!));
+  expect(logged).toEqual([["Deliver", "A-1", paid.receipt.fields.transaction]]);
+  const forged = await POST(new Request(sent[0]![0], { ...sent[0]![1], body: "{}" }));
+  expect(forged.status).toBe(400);
+
+  // Somebody else's checkout with this webhook address and order ID is signed too, and delivers nothing.
+  vi.stubEnv("PQ402_MERCHANT_TOKEN", sdk.generateMerchantToken());
+  await sdk.payCheckout((await startCheckout({ ...order, lamports: 1_000_000 })).url, { signer: wallet(4) });
+  expect(sent).toHaveLength(2);
+  expect(logged).toHaveLength(1);
+});
+
+it("PQ402 Pay: agent credits, charged by the seller's own server", async () => {
+  const { link } = await sdk.createPaymentLink({
+    mode: "agent-credits", merchantName: "Example Shop", title: "Credits", network: "solana-edgenet-pq", asset: "SOL", payTo: seller,
+    lineItems: [{ description: "Credit", quantity: 1, unitAmount: "2000000" }],
+  });
+  const { credit } = await sdk.payCheckout(link.id, { signer: wallet(2) });
+  const { addCredit, charge } = (await run(snippets.sellCredits)) as unknown as {
+    addCredit: (data: object) => void; charge: (voucher: sdk.SignedSessionVoucher, input: unknown, lamports: bigint) => { ok: boolean; error?: string };
+  };
+  const input = { q: "solana" };
+  const { network, facilitator } = credit!.open.fields;
+  const voucher = (nonce: number, amount: string) => sdk.signSessionVoucher({
+    network, facilitator, sessionId: sdk.sessionIdOf(credit!.open.fields), nonce, amount, endpoint: "search", requestHash: sdk.sessionRequestHash("search", input),
+  }, credit!.key);
+  expect(charge(voucher(1, "500000"), input, 500_000n)).toEqual({ ok: false, error: "unknown_credit" });
+  addCredit({ credit: credit!.open });
+  expect(charge(voucher(1, "500000"), input, 500_000n)).toMatchObject({ ok: true });
+  addCredit({ credit: credit!.open }); // Delivered twice: the credit isn't refilled.
+  expect(charge(voucher(1, "500000"), { q: "other" }, 500_000n)).toMatchObject({ ok: false });
+  expect(charge(voucher(2, "2500000"), input, 2_000_000n)).toMatchObject({ ok: false });
+  expect(charge(voucher(2, "2000000"), input, 1_500_000n)).toMatchObject({ ok: true });
+});
+
+it("PQ402 Pay: the React button renders on a server", async () => {
+  const { BuyButton } = (await run(snippets.sellReact)) as unknown as { BuyButton: unknown };
+  const sdkRequire = from("../packages/sdk");
+  const { createElement } = sdkRequire("react") as { createElement: (type: unknown, props: object) => object };
+  const { renderToStaticMarkup } = sdkRequire("react-dom/server") as { renderToStaticMarkup: (element: object) => string };
+  expect(renderToStaticMarkup(createElement(BuyButton, { linkId: "pl_1111111111111111" }))).toBe('<button type="button" aria-haspopup="dialog">Buy the report</button>');
 });

@@ -17,6 +17,8 @@ export {
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
   SCHEME_EXACT,
+  SCHEME_EXACT_SPLIT,
+  PAY_TO_SPLITS,
   ASSET_SOL,
   ASSET_USDC,
   USDC_MINT,
@@ -85,6 +87,7 @@ export {
   unsignedTypedSignatures,
   encodeMlDsaTypedSignature,
   requiredFeeLamports,
+  type PaymentShare,
   type TxV2Signer,
   type ParsedTransactionV2,
 } from "./solana/txv2.js";
@@ -111,6 +114,9 @@ export {
   isMainnetWallet,
   bridgeMemo,
   usdcAccount,
+  buildBridgeTransaction,
+  checkSignedBridgeTransaction,
+  type BridgeShare,
   type MainnetWallet,
 } from "./bridge/mainnet.js";
 export {
@@ -218,3 +224,4 @@ export {
   type WebhookVerification,
 } from "./webhooks/index.js";
 export * from "./sessions/index.js";
+export * from "./checkout/index.js";

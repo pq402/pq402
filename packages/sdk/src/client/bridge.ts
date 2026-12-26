@@ -1,34 +1,36 @@
-import { ed25519 } from "@noble/curves/ed25519.js";
-import { base58Decode, base58Encode } from "../base58.js";
+import { base58Decode } from "../base58.js";
 import { bytesToBase64, randomBytes } from "../bytes.js";
 import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
 import {
   buildBridgeTransaction,
-  findBridgeTransfer,
+  checkSignedBridgeTransaction,
   isMainnetWallet,
-  parseLegacyTransaction,
   sleep,
   type MainnetRpc,
   type MainnetWallet,
 } from "../bridge/mainnet.js";
 import { decodeReceiptKey } from "../bridge/trust.js";
+import { orderFromTerms } from "../checkout/order.js";
+import { paymentRecipients } from "../checkout/splits.js";
 import { ASSET_SOL, ASSET_USDC, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE, U64_MAX } from "../constants.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import type { FacilitatorStatus } from "../facilitator/core.js";
 import { evidenceChallenge, qavviReviewChallenge, qavviReviewDigest } from "../qavvi/binding.js";
 import { RpcError } from "../solana/rpc.js";
 import { X402_VERSION, type PaymentRequirements } from "../x402/types.js";
-import { callJson, refusalReason, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
+import { callJson, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
 import { PaymentLimitError, readTerms } from "./payment.js";
+import { isUnclear } from "./unclear.js";
 import { isSecureUrl } from "./url.js";
 
 /** Longer than the minute or so in which a transaction can land, so one that lands is never too late. */
 const AUTHORIZATION_MS = 600_000;
 const FINALITY_TIMEOUT_MS = 180_000;
 const PREFLIGHT_FAILURE = -32002;
-/** Refusals that don't use the payment up and often pass by themselves. */
-const TEMPORARY = ["transaction_not_finalized", "mainnet_unavailable", "payment_store_unavailable", "rate_limited"];
 const SUBMIT_ATTEMPTS = 5;
+/** Longer than the 60 to 90 seconds in which a transaction that the server has can still land. */
+const SERVER_ATTEMPTS = 60;
+const DEFAULT_POLL_MS = 2_000;
 
 /**
  * Pays with real money. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment
@@ -39,7 +41,11 @@ export interface BridgePaymentOptions {
   wallet: MainnetWallet;
   /** Your ML-DSA-65 key, which signs the authorization. */
   authorizationKey: MlDsaKeypair;
-  rpc: MainnetRpc;
+  /**
+   * Your own Mainnet RPC server. Optional only for sellers that send the transfer themselves, which their terms say
+   * with `extra.submit: "server"`. With it, a payment whose answer got lost is also looked up there.
+   */
+  rpc?: MainnetRpc;
   /** The most to pay in SOL, in lamports. There is no default: without it, SOL is refused. Network fees come on top. */
   maxLamports?: bigint;
   /** The most to pay in USDC, in its smallest unit. There is no default: without it, USDC is refused. */
@@ -95,7 +101,10 @@ export interface PreparedBridgePayment extends PreparedPayment {
   lastValidBlockHeight: number;
 }
 
-/** `payment` is null if the server asked for none. */
+/**
+ * `payment` is null if the server asked for none. If the seller sends the transfer itself, only a receipt without a
+ * `receiptProblem` proves that it was paid. Without one, give `payment` to `sendPayment` again before you pay anew.
+ */
 export type BridgeResult =
   | (PaymentResponse & { payment: PreparedBridgePayment })
   | { response: Response; payment: null; receipt: null; receiptProblem: null };
@@ -141,7 +150,7 @@ export async function prepareBridgePayment(
 ): Promise<PreparedBridgePayment> {
   const target = new URL(url);
   target.hash = "";
-  const { wallet, rpc } = options;
+  const { wallet } = options;
   if (answer.redirected) throw new Error(`The URL redirects. If you trust the new address, pay it directly: ${answer.url}`);
   if (!isSecureUrl(target)) throw new Error("Payments need https, except on localhost");
   const required = await readTerms(answer);
@@ -150,9 +159,13 @@ export async function prepareBridgePayment(
     throw new Error("The server names another URL than the one requested, so it couldn't match the payment");
   }
   const terms = chooseTerms(required.accepts, options);
-  if (!isMainnetWallet(terms.payTo)) throw new Error("The seller's address is not an ordinary Mainnet wallet");
+  const { payTo, splits } = paymentRecipients(terms);
+  const order = orderFromTerms(terms);
+  const recipients = (splits ?? [{ payTo }]).map((item) => item.payTo);
+  if (!recipients.every(isMainnetWallet)) throw new Error("The seller's address is not an ordinary Mainnet wallet");
   if (!isMainnetWallet(wallet.address)) throw new Error("The paying address is not an ordinary Mainnet wallet");
-  if (terms.payTo === wallet.address) throw new Error("The seller's address is the paying wallet");
+  if (recipients.includes(wallet.address)) throw new Error("The seller's address is the paying wallet");
+  const byServer = isServerSubmit(terms);
 
   const api = (options.api ?? PQ402_API_BASE).replace(/\/+$/, "");
   if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
@@ -167,18 +180,19 @@ export async function prepareBridgePayment(
   if (!status.modes?.includes(NETWORK_MAINNET_BRIDGE) || status.replayProtection?.ready === false) {
     throw new Error("The facilitator can't check Mainnet payments now. Try again later");
   }
-  await rpc.assertMainnet();
-  const { blockhash, lastValidBlockHeight } = await rpc.getLatestBlockhash();
+  const { blockhash, lastValidBlockHeight } = byServer ? termsBlockhash(terms) : await latestBlockhash(options.rpc);
 
   const fields: BridgeAuthorizationFields = {
     network: NETWORK_MAINNET_BRIDGE,
     payerPublicKey: bytesToBase64(options.authorizationKey.publicKey),
-    payTo: terms.payTo,
+    payTo,
     amount: terms.amount,
     asset: terms.asset,
     resource: target.href,
     nonce: bytesToBase64(randomBytes(16)),
     expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
+    ...(splits !== undefined && { splits }),
+    ...(order !== undefined && { order }),
   };
   if (options.review) {
     // The review names the hash without its own digest, which can only be added afterwards.
@@ -187,7 +201,7 @@ export async function prepareBridgePayment(
       url: target.href,
       terms: structuredClone(terms),
       payer: wallet.address,
-      fields: { ...fields },
+      fields: structuredClone(fields),
       challenge,
       recentBlockhash: blockhash,
       lastValidBlockHeight,
@@ -198,9 +212,10 @@ export async function prepareBridgePayment(
   const authorization = signBridgeAuthorization(fields, options.authorizationKey);
   const unsigned = buildBridgeTransaction({
     payer: wallet.address,
-    payTo: terms.payTo,
+    payTo,
     asset: terms.asset,
     amount: BigInt(terms.amount),
+    splits,
     authorizationHash: authorization.hash,
     recentBlockhash: blockhash,
     computeUnitPrice: options.computeUnitPrice,
@@ -215,14 +230,33 @@ export async function prepareBridgePayment(
     lastValidBlockHeight,
   });
   const signedTransaction = await wallet.signTransaction(unsigned.slice());
-  const transaction = checkSigned(signedTransaction, wallet.address, terms, authorization.hash);
+  // The payment itself has to be unchanged, or the facilitator would refuse it after the money has moved.
+  const checked = checkSignedBridgeTransaction(signedTransaction, {
+    payer: wallet.address,
+    payTo,
+    splits,
+    asset: terms.asset,
+    amount: BigInt(terms.amount),
+    authorizationHash: authorization.hash,
+  });
+  if ("reason" in checked) {
+    throw new Error(
+      checked.reason === "invalid_transfer_signature" ? "The wallet didn't sign the transaction" : "The wallet changed the payment, so it wasn't sent",
+    );
+  }
+  const { transaction } = checked;
   return {
     url: target.href,
     payload: {
       x402Version: X402_VERSION,
       resource: required.resource,
       accepted: terms,
-      payload: { mode: NETWORK_MAINNET_BRIDGE, authorization, transaction },
+      payload: {
+        mode: NETWORK_MAINNET_BRIDGE,
+        authorization,
+        transaction,
+        ...(byServer && { signedTransaction: bytesToBase64(signedTransaction) }),
+      },
     },
     terms,
     payer: wallet.address,
@@ -233,18 +267,30 @@ export async function prepareBridgePayment(
   };
 }
 
-/**
- * Wallets may add instructions of their own, such as a priority fee. The payment itself has to be
- * unchanged, or the facilitator would refuse it after the money has moved. Returns the signature.
- */
-function checkSigned(signed: Uint8Array, payer: string, terms: PaymentRequirements, authorizationHash: string): string {
-  const { signature, messageBytes, message } = parseLegacyTransaction(signed);
-  const found = findBridgeTransfer(message, { payTo: terms.payTo, asset: terms.asset, authorizationHash });
-  if ("reason" in found || found.payer !== payer || found.amount !== BigInt(terms.amount)) {
-    throw new Error("The wallet changed the payment, so it wasn't sent");
+/** Whether the seller sends the transfer. Any other value is a kind of payment that this version doesn't know. */
+function isServerSubmit(terms: PaymentRequirements): boolean {
+  const submit = terms.extra?.submit;
+  if (submit !== undefined && submit !== "server") throw new Error("The server asks for a kind of submission that isn't supported");
+  return submit === "server";
+}
+
+/** A wrong blockhash costs nothing: the transfer then can't land. */
+function termsBlockhash({ extra }: PaymentRequirements): { blockhash: string; lastValidBlockHeight: number } {
+  const { recentBlockhash: blockhash, lastValidBlockHeight } = extra ?? {};
+  let length = 0;
+  try {
+    if (typeof blockhash === "string" && blockhash.length <= 44) length = base58Decode(blockhash).length;
+  } catch {
+    // Reported below.
   }
-  if (!ed25519.verify(signature, messageBytes, base58Decode(payer))) throw new Error("The wallet didn't sign the transaction");
-  return base58Encode(signature);
+  if (length !== 32 || !Number.isSafeInteger(lastValidBlockHeight)) throw new Error("The payment terms have no valid recent blockhash");
+  return { blockhash: blockhash as string, lastValidBlockHeight: lastValidBlockHeight as number };
+}
+
+async function latestBlockhash(rpc: MainnetRpc | undefined): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
+  if (!rpc) throw new Error("This seller doesn't send the transfer itself, so the payment needs `rpc`, your own Mainnet RPC server");
+  await rpc.assertMainnet();
+  return rpc.getLatestBlockhash();
 }
 
 /**
@@ -299,11 +345,16 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
   if (first.status !== 402) return { response: first, payment: null, receipt: null, receiptProblem: null };
   const payment = await prepareBridgePayment(url, first, options);
   await options.onSigned?.(payment);
-  await broadcastBridgePayment(payment, options.rpc);
+  const byServer = isServerSubmit(payment.terms);
+  if (!byServer) await broadcastBridgePayment(payment, needed(options.rpc));
 
-  // Showing the same proof again isn't a second payment.
+  // Showing the same proof again isn't a second payment. Neither is sending the same signed transaction again: it can land only once.
+  const attempts = byServer ? SERVER_ATTEMPTS : SUBMIT_ATTEMPTS;
+  const pollMs = options.rpc?.pollMs ?? DEFAULT_POLL_MS;
+  const deadline = Date.now() + FINALITY_TIMEOUT_MS;
   for (let attempt = 1; ; attempt += 1) {
-    let result: PaymentResponse;
+    let result: PaymentResponse | null = null;
+    let problem = "";
     try {
       result = await sendPayment(payment, {
         method: init?.method,
@@ -312,13 +363,26 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
         signal: init?.signal ?? undefined,
       });
     } catch (error) {
-      throw new BridgePaymentError(`Paid, but the server didn't answer: ${(error as Error).message}`, "yes", payment);
+      problem = (error as Error).message;
+      if (!byServer) throw new BridgePaymentError(`Paid, but the server didn't answer: ${problem}`, "yes", payment);
     }
-    const { response } = result;
-    const temporary = response.status === 402 && TEMPORARY.includes(refusalReason(response));
-    if (attempt === SUBMIT_ATTEMPTS || !(temporary || (response.status === 503 && !result.receipt))) return { ...result, payment };
-    await response.body?.cancel();
-    await sleep(options.rpc.pollMs);
+    if (result && (result.receipt || !(await isUnclear(result.response, byServer)))) return { ...result, payment };
+    if (attempt === attempts || Date.now() > deadline || init?.signal?.aborted) {
+      if (!byServer) return { ...result!, payment };
+      const status = await options.rpc?.getSignatureStatus(payment.transaction).catch(() => null);
+      const paid = status?.confirmationStatus === "finalized" ? (status.err ? "no" : "yes") : "unknown";
+      throw new BridgePaymentError(
+        `The seller gave no clear answer${problem && `: ${problem}`}. Send the same payment again, or look up ${payment.transaction}, before paying anew`,
+        paid,
+        payment,
+      );
+    }
+    await result?.response.body?.cancel();
+    await sleep(pollMs);
   }
 }
 
+function needed(rpc: MainnetRpc | undefined): MainnetRpc {
+  if (!rpc) throw new Error("Bridge Mode needs `rpc` here");
+  return rpc;
+}

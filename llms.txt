@@ -75,6 +75,33 @@ export const POST = handler;
 
 `withPq402Paywall` does the same for servers that use web-standard requests, and `expressPaywall` for Express.
 
+## Sell with PQ402 Pay
+
+From version 0.7.0. PQ402 hosts the checkout page, and the money goes straight to the seller's wallet. No sign-up. Run this on a server:
+
+```ts
+import { createPaymentLink } from "@pq402xyz/sdk";
+
+const { url, merchantToken } = await createPaymentLink({
+  mode: "product", // or "invoice", or "agent-credits" on Edgenet
+  merchantName: "Example Shop",
+  title: "Quarterly report",
+  network: "solana-edgenet-pq", // or "solana-mainnet-bridge" for real SOL or USDC
+  asset: "SOL",
+  payTo: "YOUR_SOLANA_ADDRESS",
+  // Whole numbers of the smallest unit, as text: 0.002 test SOL.
+  lineItems: [{ description: "Report, PDF", quantity: 1, unitAmount: "2000000" }],
+});
+```
+
+- `merchantToken` is shown once. Keep it on the server and send it only as `Authorization: Bearer`.
+- For one order, use `createCheckoutSession` with `orderId`, `webhookUrl`, `successUrl` and an `idempotencyKey`.
+- Deliver after the signed webhook, never because of `onSuccess` in the browser. Match `checkoutId` with a checkout that the seller created: anyone can create one with the same webhook URL.
+- To pay a checkout from code: `payCheckout("https://pq402.com/pay/<id>")`. It uses a temporary wallet with test SOL on Edgenet. On Mainnet it needs a wallet, an authorization key and a limit that the user chose. If it throws with `paid: "unknown"`, don't pay again before you have looked up the transaction.
+- Sellers aren't verified, and payments are final.
+
+[Code to copy](https://pq402.com/docs#pay): sessions, webhooks, the embed script, React and agent credits.
+
 ## From version 0.7.0
 
 Check the installed version first. [Code to copy](https://pq402.com/docs#snippets) for each:
@@ -158,7 +185,7 @@ This checks the bytes and signatures, not that the payment was sent. Compare the
 
 ## Hosted API
 
-Base URL: `https://pq402.com/api/v1`. No key needed. Requests are rate-limited: on a 429, wait as long as `Retry-After` says.
+Base URL: `https://pq402.com/api/v1`. No key needed, except the merchant token that a seller gets with a first link. Requests are rate-limited: on a 429, wait as long as `Retry-After` says.
 
 | Route | What it does |
 |---|---|
@@ -177,6 +204,18 @@ Base URL: `https://pq402.com/api/v1`. No key needed. Requests are rate-limited: 
 | `POST /sessions/open` | Opens a prepaid session with one Edgenet payment |
 | `POST /sessions/call` | Pays for a call with a signed, off-chain voucher |
 | `POST /sessions/close` | Settles a session and refunds what is left |
+| `POST /pay/links` | Creates a payment link |
+| `GET /pay/links/{id}` | Reads a link. `POST` pauses or resumes it, with the merchant token |
+| `POST /checkout/sessions` | Creates a checkout for one order |
+| `GET /checkout/sessions/{id}` | Reads a checkout and its status |
+| `POST /pay/{id}` | Answers 402 with the terms of a checkout, then takes the payment |
+| `POST /pay/{id}/qr` | Makes a QR code for a phone wallet, on Mainnet |
+| `POST /pay/qr/{attemptId}` | Gives the phone wallet its transaction |
+| `GET /pay/qr/{attemptId}/status` | Says whether the code was paid |
+| `GET /pay/receipts/{receiptId}` | A public receipt with its order |
+| `GET /pay/dashboard` | The seller's links and payments, with the merchant token |
+| `POST /pay/webhooks/test` | Sends a signed test event to a checkout's webhook |
+| `POST /pay/webhooks/retry` | Sends the event of a payment again |
 | `POST /check` | Says whether a Mainnet address exposes its Ed25519 key |
 | `POST /check/batch` | The same for up to 25 addresses, with grades |
 

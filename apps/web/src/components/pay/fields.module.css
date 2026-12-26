@@ -1,0 +1,36 @@
+/* Form controls of the link builder and the checkout. */
+.field { display: grid; align-content: start; gap: .7rem; min-width: 0; font-size: max(var(--type-body-size), 14px); }
+.field[data-wide] { grid-column: 1 / -1; }
+.field label { font-size: max(var(--type-caption-size), 13px); color: var(--color-text); }
+.field label span { color: var(--color-text-quiet); }
+.box { position: relative; display: flex; align-items: center; min-height: max(4.4rem, 40px); border: 1px solid transparent; border-radius: var(--radius-s); background: var(--color-surface-quiet); transition: border-color .2s; }
+.box:focus-within { border-color: var(--color-accent); }
+.box[data-invalid] { border-color: var(--color-text); }
+.box input, .box select { flex: 1; width: 100%; min-width: 0; height: max(4.2rem, 38px); padding: 0 1.4rem; border: 0; background: none; color: var(--color-text-long); font: inherit; letter-spacing: inherit; outline: none; }
+.box input::placeholder { color: var(--color-text-quiet); opacity: 1; }
+.box input[data-mono] { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: -.02em; }
+.box input:disabled { opacity: .6; }
+.box i { flex: none; padding-right: 1.4rem; font-style: normal; color: var(--color-text-quiet); white-space: nowrap; }
+.box select { appearance: none; padding-right: 3.6rem; cursor: pointer; }
+.box svg { position: absolute; right: 1.4rem; width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.4; pointer-events: none; }
+.field p { font-size: max(var(--type-caption-size), 12px); line-height: 1.4; color: var(--color-text-quiet); overflow-wrap: anywhere; }
+.field p[data-error] { color: var(--color-text); }
+.field p[data-error]::before { content: ''; display: inline-block; width: .7rem; height: .7rem; margin-right: .7rem; background: var(--color-accent); }
+
+.choices { display: flex; flex-wrap: wrap; gap: .6rem; min-width: 0; border: 0; }
+.choices legend { margin-bottom: .7rem; font-size: max(var(--type-caption-size), 13px); }
+.choices label { position: relative; cursor: pointer; }
+.choices label[data-off] { opacity: .45; cursor: not-allowed; }
+.choices input { position: absolute; inset: 0; opacity: 0; cursor: inherit; }
+.choices span { display: flex; align-items: center; min-height: max(3.6rem, 34px); padding: .3em 1em; border-radius: var(--radius-pill); background: var(--control-bg); font-size: max(var(--type-body-size), 14px); transition: background .2s, color .2s; }
+.choices input:checked + span { background: var(--color-accent); color: var(--color-text-on-accent); }
+.choices input:focus-visible + span { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+
+@media (max-width: 799px) {
+  .field { font-size: calc(15 * var(--t)); }
+  .box { min-height: 46px; }
+  /* 16px stops iOS from zooming in on focus. */
+  .box input, .box select { height: 44px; font-size: max(16px, calc(15 * var(--t))); }
+  .box input[data-mono] { font-size: 16px; }
+  .choices span { min-height: 44px; font-size: calc(15 * var(--t)); }
+}

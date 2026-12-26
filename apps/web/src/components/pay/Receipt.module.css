@@ -1,0 +1,91 @@
+.page { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-gap); align-items: start; margin: 12rem var(--space-margin) 0; }
+.sheet { grid-column: 1 / span 7; display: grid; gap: 4rem; min-width: 0; padding: 4rem; border: var(--card-border); border-radius: var(--radius-m); overflow-wrap: anywhere; }
+.head { position: relative; display: grid; gap: 1.2rem; }
+.brand { display: flex; align-items: center; gap: .8rem; margin-bottom: 2.4rem; color: var(--color-accent); font-size: 2.2rem; }
+.brand svg { width: 2.2rem; height: 2.2rem; }
+.network { position: absolute; top: 0; right: 0; padding: .4em 1em; border-radius: var(--radius-pill); background: var(--color-surface-quiet); font-size: max(var(--type-caption-size), 12px); }
+.total { font-family: var(--font-display); font-weight: 300; font-size: calc(48 * var(--t)); line-height: 1.05; letter-spacing: -.03em; color: var(--color-accent); }
+.lines { margin-top: 1.2rem; }
+.lines th, .lines td { padding-block: 1.1rem; }
+.sums { display: grid; justify-items: end; margin-top: 1.2rem; font-size: max(var(--type-body-size), 14px); }
+.sums > div { display: grid; grid-template-columns: 1fr auto; gap: 1.6rem; width: min(100%, 34rem); padding-block: .7rem; }
+.sums dt { color: var(--color-text-quiet); }
+.sums dd { text-align: right; font-variant-numeric: tabular-nums; }
+.sums [data-total] { padding-top: 1.2rem; border-top: 1px solid var(--color-line); }
+.sums [data-total] dt { color: var(--color-text-long); }
+.facts > div { padding-block: 1.1rem; }
+.splits { display: grid; gap: .8rem; }
+.splits li { display: grid; gap: .2rem; }
+.link { color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+.foot { display: grid; gap: .8rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.45; color: var(--color-text-quiet); }
+.address { display: none; }
+
+.proof { grid-column: 9 / -1; position: sticky; top: 10rem; display: grid; gap: 2.4rem; min-width: 0; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.6rem; font-size: max(var(--type-body-size), 14px); }
+.actions[data-screen] button { background-color: var(--control-bg); }
+.verdict { display: grid; gap: .8rem; padding: 1.6rem; border: 1px solid var(--color-line); border-radius: var(--radius-m); font-size: max(var(--type-body-size), 14px); line-height: 1.4; }
+.verdict[data-status='genuine'] { border-color: var(--color-accent); background: var(--color-accent); color: var(--color-text-on-accent); }
+.verdict[data-status='local'], .verdict[data-status='foreign'] { border: 1px dashed var(--color-text); }
+.verdict[data-status='invalid'] { border-color: var(--color-text); background: var(--color-text); color: var(--color-surface); }
+.checks, .keys { display: grid; gap: 1.2rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.4; }
+.checks dt { display: flex; align-items: baseline; gap: .8rem; color: var(--color-text-long); }
+.checks dt::before { content: ''; flex: none; width: .8rem; height: .8rem; border: 1px solid var(--color-accent); }
+.checks [data-state='pass'] dt::before { background: var(--color-accent); }
+.checks dd { padding-left: 1.6rem; color: var(--color-text-quiet); }
+.keys dt { color: var(--color-text-quiet); }
+.keys code { font-family: var(--font-mono); font-size: max(calc(12 * var(--t)), 12px); overflow-wrap: anywhere; }
+
+@media (max-width: 799px) {
+  .page { grid-template-columns: minmax(0, 1fr); row-gap: 3.2rem; margin-top: 9rem; }
+  .sheet, .proof { grid-column: 1; }
+  .sheet { padding: 2rem 1.6rem; gap: 3.2rem; }
+  .proof { position: static; }
+  .total { font-size: calc(36 * var(--t)); }
+  .actions .link { display: inline-flex; align-items: center; min-height: 44px; }
+  /* Four columns don't fit, so each line becomes a small block. */
+  .lines thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lines tr { display: grid; gap: .4rem; padding-block: 1.2rem; border-bottom: 1px solid var(--color-line); }
+  .lines td, .lines td:last-child { display: flex; justify-content: space-between; gap: 1.6rem; padding: 0; border: 0; white-space: normal; }
+  .lines td[data-label]::before { content: attr(data-label); color: var(--color-text-quiet); }
+}
+
+@page { margin: 13mm; }
+@media print {
+  /* The site's units follow the window. On paper they follow the paper. */
+  :global(html):has(.page) { --u: .72px; --t: .86px; font-size: 6.4px; }
+  :global(body):has(.page) :global(.skip), :global(body):has(.page) :global(.page) > :global(footer), :global(body):has(.page) > :global(header) { display: none; }
+  .page { display: grid; grid-template-columns: minmax(0, 1fr); row-gap: 1.6rem; margin: 0; color: #000; }
+  .sheet, .proof { grid-column: 1; }
+  .sheet { gap: 1.8rem; padding: 0; border: 0; }
+  .head { gap: .6rem; }
+  .brand { margin-bottom: .8rem; }
+  .network { border: 1px solid var(--color-line); }
+  .total { font-size: 28px; }
+  .lines { margin-top: .4rem; }
+  .lines thead { position: static; width: auto; height: auto; clip-path: none; display: table-header-group; }
+  .lines tr { display: table-row; }
+  .lines td, .lines td:last-child { display: table-cell; padding: .7rem 1.6rem .7rem 0; border-bottom: 1px solid var(--color-line); white-space: normal; }
+  .lines td:last-child { padding-right: 0; }
+  .lines td[data-num] { white-space: nowrap; }
+  .lines td[data-label]::before { content: none; }
+  .lines, .sums, .facts { font-size: 11px; }
+  .sums { margin-top: .4rem; }
+  .sums > div { padding-block: .35rem; }
+  .facts > div { grid-template-columns: 14rem minmax(0, 1fr); gap: 1.6rem; padding-block: .6rem; }
+  .facts code, .facts dd[data-mono] { font-size: 10px; }
+  .facts span { font-size: 10px; }
+  .proof > p { max-width: none; font-size: 9.5px; }
+  .foot { gap: .3rem; font-size: 10px; }
+  .address { display: block; font-family: var(--font-mono); font-size: 9px; }
+  .link { color: inherit; text-decoration: none; }
+  .proof { position: static; gap: .8rem; padding-top: 1.2rem; border-top: 1px solid var(--color-line); }
+  .proof .actions, .proof [data-screen] { display: none; }
+  .verdict, .verdict[data-status] { padding: 0; border: 0; background: none; color: #000; gap: .2rem; font-size: 11px; }
+  .verdict h2 { font-size: 14px; }
+  .checks, .keys { gap: .3rem; font-size: 10px; }
+  .checks > div, .keys > div { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.2rem; }
+  .checks dd { padding: 0; }
+  .checks dt::before { print-color-adjust: exact; }
+  .keys code { font-size: 9px; }
+  .sums, .facts > div, .lines tr, .proof { break-inside: avoid; }
+}

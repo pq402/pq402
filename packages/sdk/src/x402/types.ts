@@ -9,6 +9,7 @@ import {
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
   SCHEME_EXACT,
+  SCHEME_EXACT_SPLIT,
   X402_VERSION,
 } from "../constants.js";
 import type { SignedBridgeAuthorization } from "../bridge/authorization.js";
@@ -51,6 +52,8 @@ export interface BridgePaymentPayload {
   /** Signature of the finalized Mainnet transaction, whose memo names the authorization. */
   transaction?: string;
   authorization: SignedBridgeAuthorization;
+  /** Base64, and only if the terms say `extra.submit: "server"`: the server checks this transaction and sends it. */
+  signedTransaction?: string;
 }
 
 export type PaymentPayloadBody = EdgenetPaymentPayload | BridgePaymentPayload;
@@ -99,5 +102,6 @@ export {
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
   SCHEME_EXACT,
+  SCHEME_EXACT_SPLIT,
   X402_VERSION,
 };

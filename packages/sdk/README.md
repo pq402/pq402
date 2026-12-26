@@ -128,6 +128,44 @@ Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on
 
 An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
 
+## Payment links and checkouts
+
+From 0.7.0. [PQ402 Pay](https://pq402.com/pay) hosts the page, and the money goes straight to your wallet. On your server:
+
+```ts
+import { createCheckoutSession } from "@pq402xyz/sdk";
+
+export async function startCheckout(orderId: string) {
+  const { session, url } = await createCheckoutSession({
+    mode: "product",
+    merchantName: "Example Shop",
+    title: "Quarterly report",
+    network: "solana-edgenet-pq",
+    asset: "SOL",
+    payTo: "YOUR_SOLANA_ADDRESS",
+    lineItems: [{ description: "Report, PDF", quantity: 1, unitAmount: "2000000" }],
+    orderId,
+    webhookUrl: "https://shop.example/api/pq402",
+  }, { merchantToken: process.env.PQ402_MERCHANT_TOKEN! });
+  return { checkoutId: session.id, url };
+}
+```
+
+| Function | Use |
+|---|---|
+| `createPaymentLink(input, options)` | A link that can be paid any number of times. Without `merchantToken`, the answer has a new one, shown once |
+| `createCheckoutSession(input, options)` | A checkout for one order. `idempotencyKey` makes a repeat safe |
+| `getCheckout(idOrUrl)` | What anyone may see of a checkout |
+| `payCheckout(idOrUrl, options)` | Pays one, and checks the order before signing and the receipt after. Mainnet needs `wallet`, `authorizationKey` and a limit |
+| `verifyCheckoutReceipt(record, publicKey)` | Whether a receipt was signed for exactly this order |
+| `Pq402CheckoutButton`, `openCheckout` from `@pq402xyz/sdk/react` | A button that opens the checkout in a dialog. React 18 or later |
+
+- **Deliver after the signed webhook**, not after `onSuccess`, which anyone in the browser can call. Match its `checkoutId` with a checkout that you created: anyone can create one with your URL.
+- **A strict Content Security Policy** needs `frame-src https://pq402.com`.
+- **Errors** are a `CheckoutError` with a `code`, and `paid`: `no` or `unknown`. If it is `unknown`, look up `payment` before you pay again.
+
+[Code to copy](https://pq402.com/docs#pay) · [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#pq402-pay)
+
 ## Give an agent a payment tool
 
 From 0.7.0, in `@pq402xyz/sdk/agents`:
@@ -188,7 +226,7 @@ Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. Th
 
 ## Sign webhooks
 
-From 0.7.0, for webhooks between your own servers. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
+From 0.7.0, for webhooks between your own servers, and for the ones that PQ402 Pay sends. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
 
 Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs#webhooks)
 

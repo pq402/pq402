@@ -51,6 +51,8 @@ Offsets for the 164-byte form, where the recipient is the facilitator:
 
 With a separate recipient, that address goes in at offset 106. Everything after it moves by 32 bytes, the address count becomes `04`, the program index `03`, and the account indexes `01 02`.
 
+**With a split**, from 0.7.0, the message has one transfer for each of the two or three recipients, and nothing else changes. Addresses 2 and up are the recipients in order, then the System Program. The instruction count is `02` or `03`, and the read-only unsigned count stays `01`. All 4-byte instruction headers (program index, account count, data length) come first, followed by each instruction's account indexes and data. Three recipients make a transaction of 7,764 bytes. [`checkout.json`](../spec/vectors/checkout.json) has whole examples.
+
 Each bit in the config mask adds one 4-byte value, in bit order. Bits 0 and 1 are the two halves of a priority fee and must be set together. Bit 4 is the heap size. PQ402 sets only bits 2 and 3, and an unknown bit is an error.
 
 The loaded-accounts limit has to be set. On this format a missing value means zero, and the payment would fail.

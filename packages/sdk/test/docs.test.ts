@@ -133,6 +133,9 @@ describe("PROTOCOL.md", () => {
       ...parts.flatMap((dir) => walk(join(root, dir))),
       ...walk(join(root, "apps/web/src/app/api/v1/sessions")),
       ...["qavvi/binding", "middleware/charge", "middleware/next", "middleware/hono", "middleware/express"].map((name) => join(root, `packages/sdk/src/${name}.ts`)),
+      ...walk(join(root, "packages/sdk/src/checkout")),
+      ...["pay", "checkout"].flatMap((dir) => walk(join(root, "apps/web/src/app/api/v1", dir))),
+      ...["pay-chain", "pay-checkout", "pay-dashboard", "pay-http", "pay-input", "pay-order", "pay-qr", "pay-refusal", "pay-settle", "pay-state", "pay-webhook", "ssrf"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
       ...["session", "session-http", "session-refund", "check-batch"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
     ];
     const notCodes = ["pay_and_fetch"];
@@ -143,7 +146,11 @@ describe("PROTOCOL.md", () => {
     const documented = new Set(
       [...doc.split("\n## Errors\n")[1]!.split("\n## ")[0]!.matchAll(/`([a-z0-9]+(?:_[a-z0-9]+)+)`/g)].map((m) => m[1]!),
     );
-    expect([...codes].filter((code) => !documented.has(code))).toEqual([]);
+    // PQ402 Pay names the field in the code, and the table explains `invalid_<field>` once.
+    expect(doc).toContain("| `invalid_<field>`");
+    const input = readFileSync(join(root, "spec/openapi.yaml"), "utf8").split("    PayInputProblem:\n")[1]!.split("]")[0]!;
+    const fieldCodes = new Set(input.match(/\binvalid_\w+/g));
+    expect([...codes].filter((code) => !documented.has(code) && !fieldCodes.has(code))).toEqual([]);
     expect([...documented].filter((code) => !codes.has(code))).toEqual([]);
   });
 

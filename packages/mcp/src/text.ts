@@ -25,6 +25,11 @@ export function errorText(error: unknown): string {
   return clean(reason ? `${error.message}: ${reason}` : error.message);
 }
 
+/** One recipient, or each of a split with its amount. */
+export function paidTo({ payTo, splits }: { payTo: string; splits?: Array<{ payTo: string; amount: string }> }): string {
+  return splits ? splits.map((item) => `${clean(item.payTo)} (${clean(item.amount)})`).join(", ") : clean(payTo);
+}
+
 export function rows(entries: Array<[label: string, value: string]>): string {
   return entries.map(([label, value]) => `${label}: ${value}`).join("\n");
 }

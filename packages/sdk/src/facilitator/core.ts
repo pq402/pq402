@@ -17,8 +17,10 @@ import {
   X402_VERSION,
 } from "../constants.js";
 import { verifyBridgeAuthorization } from "../bridge/authorization.js";
+import { isDigest } from "../checkout/order.js";
+import { paymentRecipients, type PaymentRecipients } from "../checkout/splits.js";
 import { checkBridgeTransaction, isMainnetSignature, isMainnetWallet, type MainnetRpc } from "../bridge/mainnet.js";
-import { signDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
+import { signDeliveryReceipt, type DeliveryReceiptFields, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { EdgenetRpc, RpcError } from "../solana/rpc.js";
 import {
   addressBytes,
@@ -31,6 +33,7 @@ import {
   verifyTypedSignature,
 } from "../solana/txv2.js";
 import { transactionIndexKey } from "../solana/txid.js";
+import { canonicalJson } from "../bridge/canonical.js";
 import type {
   BridgePaymentPayload,
   EdgenetPaymentPayload,
@@ -340,21 +343,25 @@ export class Facilitator {
       return { isValid: false, invalidReason: "payer_mismatch", payer };
     }
 
+    const { payTo, splits } = termsOf(requirements);
     const transfer = findSystemTransfer(parsed);
     if (!transfer) return { isValid: false, invalidReason: "missing_sol_transfer", payer };
     const from = base58Encode(parsed.addresses[transfer.fromIndex]!);
     const to = base58Encode(parsed.addresses[transfer.toIndex]!);
     if (from !== payer) return { isValid: false, invalidReason: "transfer_source_mismatch", payer };
-    if (to !== requirements.payTo) return { isValid: false, invalidReason: "transfer_recipient_mismatch", payer };
-    if (transfer.lamports < BigInt(requirements.amount)) {
+    if (to !== payTo) return { isValid: false, invalidReason: "transfer_recipient_mismatch", payer };
+    if (!splits && transfer.lamports < BigInt(requirements.amount)) {
       return { isValid: false, invalidReason: "insufficient_amount", payer };
     }
     const canonical = isCanonicalPaymentMessage(parsed, {
       feePayer: this.keys.mldsa44.address,
       payer: parsed.addresses[1]!,
-      payTo: addressBytes(requirements.payTo),
-      lamports: transfer.lamports,
+      payTo: addressBytes(payTo),
+      // A split has to be exact: every share is part of the terms.
+      lamports: splits ? BigInt(requirements.amount) : transfer.lamports,
+      splits: splits?.map((share) => ({ payTo: addressBytes(share.payTo), lamports: BigInt(share.amount) })),
     });
+    if (!canonical && splits) return { isValid: false, invalidReason: "split_mismatch", payer };
     if (!canonical) return { isValid: false, invalidReason: "unexpected_transaction_contents", payer };
 
     return {
@@ -384,9 +391,12 @@ export class Facilitator {
     const { fields } = auth;
     const requirements = request.paymentRequirements;
     const minimum = BigInt(requirements.amount);
-    if (fields.payTo !== requirements.payTo) return refuse("pay_to_mismatch");
+    const { payTo, splits, order } = termsOf(requirements);
+    if (fields.payTo !== payTo) return refuse("pay_to_mismatch");
     if (BigInt(fields.amount) < minimum) return refuse("insufficient_amount");
     if (fields.asset !== requirements.asset) return refuse("asset_mismatch");
+    if (canonicalJson(fields.splits) !== canonicalJson(splits)) return refuse("split_mismatch");
+    if (fields.order !== order) return refuse("order_mismatch");
     if (!confirmable) {
       // A signed authorization is a promise, not a payment.
       return {
@@ -403,7 +413,7 @@ export class Facilitator {
 
     if (fields.asset !== ASSET_SOL && fields.asset !== ASSET_USDC) return refuse("unsupported_asset");
     if (minimum < 1n) return refuse("insufficient_amount");
-    if (!isMainnetWallet(fields.payTo)) return refuse("pay_to_mismatch", "payTo is not an ordinary Mainnet wallet");
+    if (!(splits ?? [fields]).every((item) => isMainnetWallet(item.payTo))) return refuse("pay_to_mismatch", "payTo is not an ordinary Mainnet wallet");
     if (fields.resource !== request.paymentPayload.resource?.url) return refuse("resource_mismatch");
     if (!isMainnetSignature(transaction)) return refuse("invalid_payload", "transaction is not a Mainnet signature");
 
@@ -423,6 +433,7 @@ export class Facilitator {
       asset: fields.asset,
       authorizationHash: auth.hash,
       minimum: BigInt(fields.amount),
+      splits: fields.splits,
     });
     if ("reason" in paid) return refuse(paid.reason);
     if (typeof blockTime !== "number") return refuse("mainnet_unavailable");
@@ -471,12 +482,15 @@ export class Facilitator {
         authorizationHash,
         // Copied from the authorization, whose signature and format were checked. The review itself isn't checked here.
         ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
+        ...(fields.splits !== undefined && { splits: fields.splits }),
+        ...(fields.order !== undefined && { order: fields.order }),
       }),
     };
   }
 
   private async settleEdgenet(request: FacilitatorRequest, payer?: string): Promise<SettleResult> {
     const payload = request.paymentPayload.payload as EdgenetPaymentPayload;
+    const { payTo, splits, order } = termsOf(request.paymentRequirements);
     let wire = base64ToBytes(payload.transaction);
     const parsed = parseTransactionV2(wire);
     if (!verifyTypedSignature(parsed, 0)) {
@@ -525,10 +539,12 @@ export class Facilitator {
         network: this.network,
         transaction: txid,
         payer: payer ?? payload.payer,
-        payTo: request.paymentRequirements.payTo,
+        payTo,
         amount: request.paymentRequirements.amount,
         asset: request.paymentRequirements.asset,
         resource: request.paymentPayload.resource?.url ?? "",
+        ...(splits !== undefined && { splits }),
+        ...(order !== undefined && { order }),
       });
       return {
         success: true,
@@ -545,18 +561,7 @@ export class Facilitator {
     }
   }
 
-  private makeReceipt(fields: {
-    mode: string;
-    network: string;
-    transaction: string;
-    payer: string;
-    payTo: string;
-    amount: string;
-    asset: string;
-    resource: string;
-    authorizationHash?: string;
-    qavviCapsuleReview?: string;
-  }): SignedDeliveryReceipt {
+  private makeReceipt(fields: Omit<DeliveryReceiptFields, "settledAt">): SignedDeliveryReceipt {
     return signDeliveryReceipt(
       {
         ...fields,
@@ -574,6 +579,13 @@ export class Facilitator {
     const status = await waitForLegacySignature(this.rpc, signature);
     if (status?.err) throw new Error(`Facilitator airdrop failed: ${JSON.stringify(status.err)}`);
   }
+}
+
+/** Who the seller's terms pay and which order they name. Throws if they are malformed. */
+function termsOf(requirements: PaymentRequirements): PaymentRecipients & { order?: string } {
+  const order = requirements.extra?.orderDigest;
+  if (order !== undefined && !isDigest(order)) throw new Error("extra.orderDigest must be 64 lowercase hex characters");
+  return { ...paymentRecipients(requirements), order };
 }
 
 async function waitForLegacySignature(rpc: EdgenetRpc, signature: string) {

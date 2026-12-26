@@ -1,7 +1,7 @@
 import { access, constants, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, preparePayment, refusalReason, sendPayment } from "../index.js";
+import { DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, paymentRecipients, preparePayment, refusalReason, sendPayment } from "../index.js";
 import { apiBase, CliError, errorText, EXIT, parseUrl, printJson, rows, say, solName, type Command, type Io } from "./io.js";
 import { readWalletFile } from "./wallet.js";
 
@@ -105,9 +105,10 @@ have gone through: look up the transaction before paying again.`,
       throw new CliError(EXIT.notPaid, `Not paid. ${errorText(error)}`);
     });
     const { terms, transaction, payer } = payment;
+    const { payTo, splits } = paymentRecipients(terms);
     const simulated = terms.network === NETWORK_LOCAL_SIM;
     rows(io.stderr, [
-      ["paying", `${terms.amount} lamports of ${solName(terms.network)} to ${terms.payTo}`],
+      ["paying", `${terms.amount} lamports of ${solName(terms.network)} to ${splits ? splits.map((item) => `${item.payTo} (${item.amount})`).join(", ") : payTo}`],
       ["transaction", transaction],
     ]);
 
@@ -127,7 +128,7 @@ have gone through: look up the transaction before paying again.`,
         printJson(io, {
           url: url.href,
           status: response.status,
-          payment: { transaction, payer, payTo: terms.payTo, amount: terms.amount, network: terms.network },
+          payment: { transaction, payer, payTo, ...(splits && { splits }), amount: terms.amount, network: terms.network },
           receiptValid: !problem,
           receipt,
           body: await response.text(),

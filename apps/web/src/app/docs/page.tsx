@@ -10,7 +10,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata('docs');
 
-const contents = [['AI agent quickstart', '#mcp'], ['SDK quickstart', '#quickstart'], ['Copy and paste', '#snippets'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
+const contents = [['AI agent quickstart', '#mcp'], ['Accept payments', '#pay'], ['SDK quickstart', '#quickstart'], ['Copy and paste', '#snippets'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
 const api = [
   ['GET', '/status', 'Health, facilitator key and balance, receipt key', 'None'],
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
@@ -18,6 +18,14 @@ const api = [
   ['POST', '/settle', 'Settles a payment and returns a receipt', '30'],
   ['GET', '/discovery/resources', 'Lists the paid resources, for x402 clients and agents', 'None'],
   ['GET', '/feed', 'The last 25 settlements: ID, network, size and time', '60'],
+  ['POST', '/pay/links', 'Creates a payment link', '60, shared'],
+  ['GET, POST', '/pay/links/{id}', 'Reads a link, or pauses it with your merchant token', '120, shared'],
+  ['POST', '/checkout/sessions', 'Creates a checkout for one order', '60, shared'],
+  ['GET', '/checkout/sessions/{id}', 'Reads a checkout session', '120, shared'],
+  ['GET, POST', '/pay/{id}', 'Answers 402 with the terms, and takes the payment', '60'],
+  ['GET', '/pay/receipts/{id}', 'Reads a public receipt with its order', '120, shared'],
+  ['GET', '/pay/dashboard', 'Lists your links and payments', '120, shared'],
+  ['POST', '/pay/webhooks/test, /pay/webhooks/retry', 'Sends a test event, or an event again', '30, shared'],
   ['POST', '/demo/faucet', 'Sends Edgenet test SOL to an address', '10'],
   ['GET, POST', '/demo/protected', 'A resource that costs 1,000 lamports', '60'],
   ['GET, POST', '/paid/quantum-audit', 'Exposure report for a Mainnet address, for 0.002 test SOL', '30, shared'],
@@ -54,8 +62,47 @@ const tabs: CodeTab[] = [
   { id: 'webhooks', name: 'Webhooks', file: 'app/api/webhook/route.ts', code: code.tabWebhooks, notes: (
     <>
       <Code label="The sender: notify.ts">{code.webhookSend}</Code>
-      <p className={css.note}>For webhooks between your own servers: the hosted facilitator sends none. A timestamp more than five minutes off is refused. When you send an event again, sign it with the same <code>eventId</code>.</p>
+      <p className={css.note}>For webhooks between your own servers. <a href="#pay-webhook">PQ402 Pay</a> signs its webhooks in the same way. A timestamp more than five minutes off is refused. When you send an event again, sign it with the same <code>eventId</code>.</p>
     </>
+  ) },
+];
+const payTabs: CodeTab[] = [
+  { id: 'pay-link', name: 'Payment link', file: 'create-link.ts', code: code.sellLink, notes: (
+    <Prose>
+      <p>A link can be paid any number of times, by people and by agents. You can make one without code on <a href="/pay">/pay</a>.</p>
+      <p>The merchant token is shown once. It reads your payments, pauses links and sends webhooks again. It can’t move money or change where it goes.</p>
+    </Prose>
+  ) },
+  { id: 'pay-session', name: 'Checkout session', file: 'checkout.ts', code: code.sellSession, notes: (
+    <Prose>
+      <p>A session is for one order and one payment. It expires after 30 minutes, or after 5 minutes to 24 hours if you set <code>expiresInSeconds</code>. A new session for the same open <code>orderId</code> replaces the old one, and a paid order is refused.</p>
+      <p>Create it on your server. The buyer’s browser must never send the price or see the merchant token.</p>
+    </Prose>
+  ) },
+  { id: 'pay-webhook', name: 'Webhook', file: 'app/api/pq402/route.ts', code: code.sellWebhook, notes: (
+    <Prose>
+      <p>PQ402 signs each event with the ML-DSA-65 key that signs receipts, and sends it once. If your server doesn’t answer with a 2xx status in 5 seconds, send it again from the <a href="/pay/dashboard">dashboard</a>. The event ID stays the same.</p>
+      <p><strong>Check the checkout ID against your own records.</strong> The signature says that PQ402 sent the event, not that the checkout is yours: anyone can create one with your URL and any order ID.</p>
+    </Prose>
+  ) },
+  { id: 'pay-embed', name: 'Embed', file: 'index.html', code: code.sellEmbed, notes: (
+    <Prose>
+      <p>The script opens the checkout in a dialog over your page. A receipt from a browser is easy to forge, so use it only to update the page.</p>
+      <p>On Mainnet, a wallet payment continues in a new window on pq402.com.</p>
+      <p>With a content security policy, allow <code>https://pq402.com</code> in <code>script-src</code> and <code>frame-src</code>.</p>
+    </Prose>
+  ) },
+  { id: 'pay-react', name: 'React', file: 'buy-button.tsx', code: code.sellReact, notes: (
+    <Prose><p>The same dialog without a script from another site. The button renders on a server, has no styles of its own and takes every attribute of a button. React 18 or later.</p></Prose>
+  ) },
+  { id: 'pay-credits', name: 'Agent credits', file: 'credits.ts', code: code.sellCredits, notes: (
+    <Prose>
+      <p>With <code>mode: &quot;agent-credits&quot;</code>, a payment buys prepaid credit for your API. The buyer’s new ML-DSA-65 key signs a voucher for each call, and your server checks it. Edgenet and test SOL only.</p>
+      <p>The money goes to your wallet at once, so you honor the credit. PQ402 holds nothing and refunds nothing. This is separate from the <a href="#sessions">sessions</a> that PQ402 hosts.</p>
+    </Prose>
+  ) },
+  { id: 'pay-buy', name: 'Pay one', file: 'buy.ts', code: code.buyCheckout, notes: (
+    <Prose><p>The buyer’s side. The SDK checks the price, the order and the recipients before it signs. If the answer is lost, it sends the identical payment again and never a second one.</p></Prose>
   ) },
 ];
 const mcpTools = [
@@ -135,6 +182,18 @@ export default function Page() {
             </ul>
           </Prose>
           <p className={css.note}><a href={MCP_NPM}>@pq402xyz/mcp on npm</a> has the full guide.</p>
+        </Row>
+
+        <Row id="pay" title="Accept Payments (PQ402 Pay)" intro={<>Payment links and checkouts for people and AI agents. The money goes straight from the buyer to your wallet, and PQ402 never holds it. There is no protocol fee in beta. <a href="/pay">Create a link</a>.</>}>
+          <CodeTabs label="Accept payments" tabs={payTabs} />
+          <Prose>
+            <ul>
+              <li><strong>Networks.</strong> Real SOL or USDC through Mainnet Bridge, or test SOL on Solana Edgenet. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</li>
+              <li><strong>Splits.</strong> Pay two or three wallets in one transaction with <code>splits</code>, in basis points that add up to 10,000.</li>
+              <li><strong>Receipts.</strong> Each one names the hash of the exact order. The <code>/receipt/&lt;id&gt;</code> page is public and permanent. An email address or order ID appears there only as a salted hash.</li>
+              <li><strong>Refunds.</strong> Payments are final. Only you can send money back.</li>
+            </ul>
+          </Prose>
         </Row>
 
         <Row id="quickstart" title="SDK quickstart" intro="Make an ML-DSA-44 wallet, fund it and settle a TransactionV2 by paying for a live endpoint. This runs on Edgenet, where SOL has no value.">

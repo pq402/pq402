@@ -5,7 +5,7 @@ import { defineConfig, globalIgnores } from "eslint/config";
 import ts from "typescript-eslint";
 
 export default defineConfig(
-  globalIgnores(["**/dist/", "target/", "**/coverage/", "**/.next/", "**/node_modules/", "**/next-env.d.ts", "apps/web/public/"]),
+  globalIgnores(["**/dist/", "target/", "**/coverage/", "**/.next/", "**/node_modules/", "**/next-env.d.ts", "**/.snippets-*/", "apps/web/public/"]),
   js.configs.recommended,
   ts.configs.recommended,
   {

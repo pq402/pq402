@@ -1,0 +1,52 @@
+.form { justify-items: stretch; }
+.form > button { justify-self: start; }
+.line { min-height: max(4.8rem, 44px); padding-block: 0; }
+.check { display: flex; align-items: center; gap: 1rem; min-height: 32px; font-size: max(var(--type-caption-size), 13px); cursor: pointer; }
+.check input { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+
+.board { display: grid; gap: 4.8rem; min-width: 0; }
+.board > section { display: grid; gap: 1.6rem; min-width: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: 1.6rem 3.2rem; }
+.top h2:focus { outline: none; }
+.top > div:first-child { display: grid; gap: .8rem; min-width: 0; }
+.progress:empty { display: none; }
+.empty { padding: 2.4rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); font-size: max(var(--type-body-size), 14px); line-height: 1.4; }
+.empty a, .link { color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+
+.table td { overflow-wrap: anywhere; }
+.table small { display: block; margin-top: .4rem; font-size: max(var(--type-caption-size), 12px); color: var(--color-text-quiet); line-height: 1.35; }
+.table small code { font-size: 1em; }
+.name { text-decoration: underline; text-decoration-color: var(--color-line); text-underline-offset: .2em; transition: color .3s; }
+.name:hover { color: var(--color-accent); }
+.wallet { display: inline-flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.wallet code { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); overflow-wrap: anywhere; }
+.table button { background: var(--control-bg); }
+@media (hover: hover) { .table button:hover { background: var(--color-accent); color: var(--color-text-on-accent); } }
+.tag { display: inline-block; justify-self: start; padding: .25em .8em; border: 1px solid var(--color-line); border-radius: var(--radius-pill); font-weight: 400; font-size: max(var(--type-caption-size), 12px); white-space: nowrap; }
+.tag[data-on] { border-color: var(--color-accent); color: var(--color-accent); }
+.tag[data-alert] { margin-top: .6rem; border-color: var(--color-text); background: var(--color-text); color: var(--color-surface); }
+
+.table .switch { display: inline-flex; align-items: center; gap: .8rem; min-height: 36px; margin-block: -.8rem; padding-right: .8rem; border-radius: var(--radius-pill); background: none; }
+.switch i { position: relative; flex: none; width: 34px; height: 20px; border-radius: 10px; background: var(--color-text-quiet); transition: background .3s; }
+.switch i::after { content: ''; position: absolute; top: 3px; left: 3px; width: 14px; height: 14px; border-radius: 50%; background: var(--color-surface); transition: transform .3s var(--ease-out-expo); }
+.switch[aria-checked='true'] i { background: var(--color-accent); }
+.switch[aria-checked='true'] i::after { transform: translateX(14px); }
+.switch[aria-disabled='true'] { opacity: .55; cursor: progress; }
+@media (hover: hover) { .table .switch:hover { background: none; color: var(--color-accent); } }
+
+/* Six columns need room. Below it, each row becomes a block with its own labels. */
+@media (max-width: 1023px) {
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table, .table tbody { display: block; }
+  .table tr { display: grid; gap: 1rem; padding-block: 1.6rem; border-bottom: 1px solid var(--color-line); }
+  .table tr:first-child { border-top: 1px solid var(--color-line); }
+  .table td, .table td[data-num], .table td:last-child { display: block; padding: 0; border: 0; text-align: left; white-space: normal; }
+  .table td[data-label] { display: grid; grid-template-columns: 11rem minmax(0, 1fr); gap: 1.6rem; }
+  .table td[data-label]::before { content: attr(data-label); color: var(--color-text-quiet); }
+}
+@media (max-width: 799px) {
+  .empty { font-size: calc(15 * var(--t)); }
+  .form > button { justify-self: stretch; }
+  .check { min-height: 44px; }
+  .table .switch { min-height: 44px; }
+}

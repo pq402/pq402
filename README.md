@@ -46,10 +46,31 @@ export const POST = handler;
 
 [Copy-paste code](https://pq402.com/docs#snippets) covers Next.js, Hono, Express, AI agents, encrypted answers, sessions and webhooks.
 
+## Accept payments
+
+[PQ402 Pay](https://pq402.com/pay) makes payment links and checkouts for people and AI agents. The money goes straight to your wallet, and PQ402 never holds it. There is no sign-up, and no protocol fee in beta.
+
+```ts
+import { createPaymentLink } from "@pq402xyz/sdk";
+
+const { url, merchantToken } = await createPaymentLink({
+  mode: "product",
+  merchantName: "Example Shop",
+  title: "Quarterly report",
+  network: "solana-edgenet-pq", // or "solana-mainnet-bridge" for real SOL or USDC
+  asset: "SOL",
+  payTo: "YOUR_SOLANA_ADDRESS",
+  lineItems: [{ description: "Report, PDF", quantity: 1, unitAmount: "2000000" }],
+});
+```
+
+It also has single-use checkouts for an order, splits between up to three wallets, promo codes, signed webhooks, a dialog for your own site, and public receipts that prove each line of the order. [Guide for sellers](https://pq402.com/docs#pay) · [What to trust](docs/THREAT-MODEL.md#pq402-pay)
+
 ## Try it in the browser
 
 | Page | What it does |
 |---|---|
+| [PQ402 Pay](https://pq402.com/pay) | Create a payment link, pay it on Edgenet with test SOL, and see its receipt. The [dashboard](https://pq402.com/pay/dashboard) lists payments and webhook deliveries |
 | [Agent spending limits](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. Or open a prepaid session and pay for each call with a signed voucher. PQ402's facilitator enforces both limits; they aren't on-chain. Uses Edgenet test SOL |
 | [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
 | [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
@@ -170,6 +191,7 @@ HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functio
 | [Encrypted answers](docs/PROTOCOL.md#encrypted-responses), with ML-KEM-768 | Encrypted requests or payments |
 | [Agent sessions](docs/PROTOCOL.md#sessions) on Edgenet: off-chain vouchers settled against a deposit | An on-chain program that holds the deposit |
 | Paywalls for Next.js, Hono, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
+| [PQ402 Pay](docs/PROTOCOL.md#pq402-pay): links, checkouts and receipts on both networks | Agent credits on Mainnet |
 | [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |
 
 ## Mainnet Bridge Mode
@@ -198,7 +220,7 @@ Add `--send` to pay with real SOL. It refuses more than 0.005 SOL and never pays
 
 ## Hosted API
 
-No key needed:
+No key needed, except a merchant token to manage your own payment links:
 
 ```bash
 curl -s https://pq402.com/api/v1/status

@@ -6,12 +6,20 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [0.7.0] - 2026-12-26
 
-Encrypted answers, prepaid sessions, drop-in paywalls, agent tools and signed webhooks. The Rust crate has no API changes.
+Payment links and checkouts, encrypted answers, prepaid sessions, drop-in paywalls, agent tools and signed webhooks. The Rust crate has no API changes.
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
 ### Added
 
+- **PQ402 Pay**, at [`/pay`](https://pq402.com/pay): payment links, invoices, single-use checkouts and agent credits, for people and AI agents. The money goes straight to the seller's wallet, with no protocol fee in beta.
+  - Real SOL or USDC through Mainnet Bridge, or test SOL on Edgenet. Agent credits are on Edgenet only.
+  - Splits between two or three wallets in one transaction, promo codes, and customer details that a receipt holds only as a salted hash.
+  - `createPaymentLink`, `createCheckoutSession`, `getCheckout`, `payCheckout` and `verifyCheckoutReceipt`, and `Pq402CheckoutButton` in `@pq402xyz/sdk/react`.
+  - [`embed.js`](https://pq402.com/embed.js), which opens a checkout in a dialog on any website.
+  - A [dashboard](https://pq402.com/pay/dashboard) with CSV and JSON files for accounting, and a public page for each receipt.
+  - A webhook for each payment, signed with ML-DSA-65.
+- **Split payments and orders** in the protocol: the scheme `exact-split`, and the fields `splits` and `order` in authorizations and receipts, with [test vectors](spec/vectors/checkout.json). Without them, every message is the same as before.
 - **Encrypted answers** with ML-KEM-768 (FIPS 203) and AES-256-GCM: `generateKemKeypair`, `encryptPaidResponse` and `decryptPaidResponse`. The paid APIs encrypt their `result` to the key in `X-PQ402-KEM-Public-Key`, bound to the receipt. Try it at [`/directory`](https://pq402.com/directory).
 - **Agent sessions** on Edgenet: one deposit, then an ML-DSA-65 voucher for each call. `createSessionClient`, `signSessionVoucher`, `verifySessionVoucher`, `applySessionVoucher`, and `POST /api/v1/sessions/open`, `/call` and `/close`. Vouchers are off-chain claims settled against the session deposit, which the facilitator holds. Closing refunds what is left. Try it at [`/agent`](https://pq402.com/agent).
 - **Drop-in paywalls**: `withPaywall` in `@pq402xyz/sdk/next`, and `paywall` in `/hono` and `/express`. Handlers get the settled payment and its receipt.
@@ -34,6 +42,7 @@ Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authori
 
 ### Changed
 
+- Other sites can no longer show pages of pq402.com in a frame, except a checkout.
 - Checking a wallet puts its address in the page's link. The [privacy page](https://pq402.com/privacy) says what that means.
 
 ## [0.6.0] - 2026-12-25

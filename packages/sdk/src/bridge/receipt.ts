@@ -1,6 +1,7 @@
 import { base64ToBytes, bytesToBase64 } from "../bytes.js";
 import { BRIDGE_RECEIPT_DOMAIN, RECEIPT_CONTEXT } from "../constants.js";
 import { signMlDsa65, verifyMlDsa65, type MlDsaKeypair } from "../crypto/mldsa.js";
+import type { SplitPayment } from "../checkout/types.js";
 import { canonicalBytes, canonicalHashHex } from "./canonical.js";
 
 export interface DeliveryReceiptFields {
@@ -19,6 +20,10 @@ export interface DeliveryReceiptFields {
    * Absent without one.
    */
   qavviCapsuleReview?: string;
+  /** Everyone who was paid, if there were several. `payTo` is the first of them and `amount` is the total. */
+  splits?: SplitPayment[];
+  /** Digest of the checkout order that was paid for. See `orderDigest`. Absent without one. */
+  order?: string;
 }
 
 export interface SignedDeliveryReceipt {

@@ -1,4 +1,4 @@
-import type { SignedDeliveryReceipt } from '@pq402xyz/sdk';
+import type { CheckoutOrder, SignedDeliveryReceipt } from '@pq402xyz/sdk';
 
 /**
  * Links that open /verify. No SDK code is imported, so a page can build a link without loading the cryptography.
@@ -53,14 +53,19 @@ export function decodeReceipt(text: string): SignedDeliveryReceipt {
   return toReceipt(value);
 }
 
+/** A receipt, and the order it was given with if it is from a PQ402 Pay checkout. The order still has to be compared with it. */
+export type ReceiptInput = { receipt: SignedDeliveryReceipt; order?: CheckoutOrder };
+
 /** Pasted text or a file: a receipt, an API response that contains one, or the X-PQ402-RECEIPT header value. */
-export function parseReceipt(input: string): SignedDeliveryReceipt {
+export const parseReceipt = (input: string): SignedDeliveryReceipt => parseReceiptInput(input).receipt;
+export function parseReceiptInput(input: string): ReceiptInput {
   if (input.length > MAX_INPUT_CHARS) throw new Error(TOO_LARGE);
   let value: unknown;
   try { value = JSON.parse(input); } catch {
     try { value = decodeBase64Json(input); } catch { throw new Error('That is not a receipt. Use its JSON, its header value or a 64-character transaction ID.'); }
   }
-  return toReceipt(value);
+  const order = isObject(value) && isObject(value.receipt) && isObject(value.order) ? value.order : undefined;
+  return { receipt: toReceipt(value), ...(order && { order: order as unknown as CheckoutOrder }) };
 }
 
 /** Throws if the receipt is too long for a link. */

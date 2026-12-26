@@ -316,7 +316,7 @@ A cap is 1,000,000 to 10,000,000 lamports. A session lasts 60 seconds to an hour
 
 ## Signed webhooks
 
-From 0.7.0, for webhooks between your own servers. The hosted facilitator doesn't send any.
+From 0.7.0, for webhooks between your own servers. [PQ402 Pay](#pq402-pay) signs its events in the same way.
 
 | Header | Value |
 |---|---|
@@ -430,6 +430,145 @@ The receipt has the network `solana-mainnet-bridge`, the Mainnet signature as `t
 - After the wallet signs, it checks that the transfer and memo are unchanged. Only then does it send the transaction.
 - It accepts a receipt only for this transaction, payer, seller, amount, asset, URL and authorization.
 
+## Payments to several recipients
+
+From 0.7.0. One transaction can pay two or three recipients, and either all of them are paid or none. The terms have the scheme `exact-split`:
+
+```json
+{
+  "scheme": "exact-split",
+  "network": "solana-mainnet-bridge",
+  "amount": "1000003",
+  "asset": "USDC",
+  "payTo": "extra.splits",
+  "maxTimeoutSeconds": 60,
+  "extra": {
+    "splits": [
+      { "payTo": "<first wallet>", "bps": 9000, "amount": "900003" },
+      { "payTo": "<second wallet>", "bps": 1000, "amount": "100000" }
+    ]
+  }
+}
+```
+
+- `bps` are whole basis points that add up to 10,000. Each amount is `amount × bps / 10000`, rounded down, and what is left goes to the first recipient. The recipients are different, and no share is zero.
+- `payTo` is the text `extra.splits` on purpose. It isn't an address, so a client that doesn't know this scheme refuses before it signs, instead of paying one wallet.
+- **On Edgenet**, the transaction has one System transfer for each recipient, in this order, and is otherwise the same. The facilitator still co-signs only the message that is byte for byte the one it would build.
+- **On Mainnet**, there is one transfer for each recipient. Each has to be exactly its share, all from the same wallet, and every recipient's balance has to grow by exactly that much. Nothing else in the transaction may name a recipient's wallet or USDC account.
+- A recipient can't be the payer. On Edgenet it can't be the facilitator either.
+- The Bridge Mode authorization and the receipt get the field `splits`, with the same entries. Their `payTo` is the first recipient, and their `amount` is the total. Without a split, the field is absent and nothing else changes.
+
+## Orders
+
+From 0.7.0. The terms can name the exact order that is paid for, with `extra.order`, the document, and `extra.orderDigest`:
+
+```text
+orderDigest = SHA-256("pq402-checkout-order-v1" || 0x00 || canonical_json(order)), in hex
+```
+
+The digest is the field `order` in the Bridge Mode authorization and in the receipt, so the receipt proves every line of the document. The client computes it again before it signs, and refuses if the document's total, asset, network or recipients aren't those of the terms. An unknown or missing field makes the document invalid.
+
+The document never has the customer's details in clear text, only a commitment to them, with 32 random bytes of salt:
+
+```text
+customerCommitment = SHA-256("pq402-checkout-customer-v1" || 0x00 || salt || canonical_json(details)), in hex
+```
+
+`details` can hold `email`, `reference` and `orderId`. Whoever has the salt can prove the details, and nobody else can guess them.
+
+The facilitator signs the digest that the seller's requirements name. It never sees the document, so a receipt shows that a payment was made for this order. It doesn't show that the wallet's owner agreed to sell it.
+
+[`checkout.json`](../spec/vectors/checkout.json) has test vectors for splits, orders, commitments, transactions, authorizations and receipts.
+
+### When the seller sends the transfer
+
+Mainnet terms with `extra.submit: "server"` ask for the signed transaction instead of a finalized one. `extra.recentBlockhash` and `extra.lastValidBlockHeight` are then required, so the buyer needs no RPC server. The payload has one more field:
+
+```json
+{
+  "mode": "solana-mainnet-bridge",
+  "authorization": { "…": "as above" },
+  "transaction": "<its signature, base58>",
+  "signedTransaction": "<base64, at most 1,232 bytes>"
+}
+```
+
+The seller checks the transaction, writes the attempt down, and only then sends it. **If the answer is lost or unclear, send the identical request again.** The same transaction can land only once. Until there is a valid receipt, treat the outcome as unknown, whatever the seller says: it still has a transaction that it could send until its blockhash expires.
+
+`/verify` and `/settle` don't read `signedTransaction` and never send a Mainnet transaction.
+
+## PQ402 Pay
+
+From 0.7.0. Payment links and checkouts for sellers, on the parts above. The money goes from the payer to the seller's wallets in one transaction. PQ402 never holds it, takes no protocol fee in beta and can't refund it.
+
+A **link** (`pl_…`) can be paid any number of times. A **session** (`cs_…`) is for one order and expires. Both have a page, `https://pq402.com/pay/<id>`, and an endpoint that answers HTTP 402, `https://pq402.com/api/v1/pay/<id>`. Receipts are public and permanent at `/receipt/<receipt ID>`.
+
+### Pay a checkout
+
+1. `POST /pay/<id>` with `{ "promoCode"?, "customer"?, "credit"? }`. The answer is 402 with one offer, for exactly this order: `extra.order`, `extra.orderDigest`, `extra.recentBlockhash` and `extra.lastValidBlockHeight`. With customer details, `extra.customerSalt` opens the commitment. It is left out when the session has an `orderId`, which it would let others guess. The server computes every amount, so a client never sends a price.
+2. Check the order, build the payment and sign it.
+3. `POST /pay/<id>` with `{ "orderDigest", "paymentPayload" }`. PQ402 checks the payment, writes it down, sends it, waits and answers 200 with `{ ok, id, order, receipt, repeated }`, and `customerSalt` and `redirectUrl` if there are any.
+
+**If the answer is lost, send the identical request again.** It gives the same receipt, never a second charge. An order can be paid for 15 minutes after it was priced. A session waits for one payment at a time, and takes another only once the first can no longer land. If two payments for one order land anyway, both get a receipt, and the seller sees `duplicate: true` on the second and should send it back.
+
+A plain `GET`, as other x402 clients send it, works if the checkout needs no customer details, review or credit.
+
+### Merchant accounts
+
+There is no sign-up. The first link or session makes an account and returns its `merchantToken`: `pqm_` and 43 characters, shown once and stored only as a hash. Send it as `Authorization: Bearer`, never in an address. It reads the account's payments, pauses links and sends webhooks. It can't change where money goes: apart from a link's status, nothing about a checkout can be changed after it was made.
+
+`Idempotency-Key` needs a token: for 24 hours, the same key and body give the same session. An `orderId` can be paid once for each account. A new session replaces an open one for the same order, and is refused while a payment is on its way.
+
+Without a token, `GET /pay/dashboard?wallet=<address>` shows what is public anyway: links that pay the wallet, without invoices, and its settled payments. Anyone can create a link that pays any wallet, so being listed there proves nothing.
+
+### Agent credits
+
+Mode `agent-credits` sells prepaid credit for the seller's own API, on Edgenet. The first terms have no order, only `extra.credit: { facilitator, cap, lifetimeSeconds }`. The buyer signs the payment, and then a [session open](#session-messages) with these values, a new ML-DSA-65 key and the payment's transaction ID as `depositTransaction`. Sent as `credit`, it gives the final terms, whose order names the session in `creditSessionId`. Keep the signed transaction and send it with those.
+
+The seller gets the signed open in the webhook and the dashboard. Its server accepts vouchers with `newSessionLedger`, `verifySessionVoucher` and `applySessionVoucher`. The money is already the seller's, so **the seller honors the credit**. PQ402 neither holds nor refunds it. The [hosted sessions](#sessions) are something else.
+
+### QR codes
+
+Mainnet only, and not with a required review. A plain transfer link can't carry a split or an authorization, so the code is a Solana Pay transaction request.
+
+1. The page asks for the terms and signs the authorization with its own ML-DSA-65 key.
+2. `POST /pay/<id>/qr` with `{ orderDigest, authorization }` returns `{ attemptId, url, expiresAt }`. The code holds `url` and is good for up to 10 minutes.
+3. The phone's wallet gets `{ label, icon }`, posts `{ account }` and gets the transaction: the ordinary [bridge transaction](#the-transaction), with a read-only reference address on the first transfer. One wallet at a time gets one.
+4. The wallet signs it with Ed25519 and sends it to Mainnet itself.
+5. `GET /pay/qr/<attemptId>/status` finds it by the reference, checks it and settles it. `state` is `waiting`, `processing`, `paid`, `expired` or `failed`.
+
+### Webhook events
+
+Each settled payment is sent to the checkout's `webhookUrl`, as a [signed webhook](#signed-webhooks) with the key that signs receipts:
+
+```json
+{
+  "id": "evt_…",
+  "type": "payment.settled",
+  "createdAt": "2026-12-26T12:00:00.000Z",
+  "data": {
+    "checkoutId": "cs_…",
+    "orderId": "your own order, or null",
+    "duplicate": false,
+    "customer": { "email": "buyer@example.com", "salt": "…" },
+    "order": { "…": "the order" },
+    "receipt": { "…": "the signed receipt" },
+    "credit": null
+  }
+}
+```
+
+A test event has the type `webhook.test`.
+
+- **Match `checkoutId` with a checkout that you created.** Anyone can create a checkout with your URL, any `orderId` and a price of their own, and PQ402 signs that event too.
+- **Deliver once.** The event can be sent again, always with the same `id`.
+- **Answer with a 2xx status within 5 seconds.** There is one automatic attempt, and then `POST /pay/webhooks/retry` or the dashboard. A failed webhook doesn't undo a payment.
+- **Only public servers.** HTTPS on port 443, no credentials in the address, and no redirects. The name is resolved once, every address it has must be public, and the connection goes to the one that was checked.
+
+### The dialog on a seller's site
+
+`embed.js` and `@pq402xyz/sdk/react` show `/pay/<id>?embed=1` in a frame. A strict Content Security Policy needs `frame-src https://pq402.com`, and `script-src https://pq402.com` for `embed.js`. Every other page of pq402.com refuses to be framed by another site. The frame says `ready`, the site answers `hello`, and then the frame sends `busy`, `success` and `close` to that origin only. `onSuccess` is for the interface only: whoever uses the browser can call it. Deliver when your server has the signed webhook or has verified the receipt.
+
 ## Errors
 
 A paywall answers 402 with the reason in `error`. The hosted API answers 400.
@@ -462,7 +601,9 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `transfer_source_mismatch` | The money doesn't come from the payer |
 | `transfer_recipient_mismatch` | The money doesn't go to the seller |
 | `insufficient_amount` | Less than the price |
-| `unexpected_transaction_contents` | Anything beyond the one agreed transfer |
+| `unexpected_transaction_contents` | Anything beyond the agreed transfers |
+| `split_mismatch` | A [split](#payments-to-several-recipients) that doesn't pay every recipient exactly its share |
+| `order_mismatch` | A bridge authorization for another [order](#orders), or for none |
 | `bridge_transfer_unconfirmed` | A valid authorization, but no Mainnet transaction, or this facilitator doesn't check them |
 | `pay_to_mismatch`, `asset_mismatch` | A bridge authorization for other terms, or a `payTo` that Mainnet can't spend from |
 | `resource_mismatch` | A bridge authorization for another URL |
@@ -475,7 +616,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `rate_limited` | Too many requests to the hosted API. The payment is still good |
 | `invalid_authorization`, `network_mismatch`, `payer_key_mismatch`, `authorization_expired`, `invalid_signature`, `hash_mismatch` | An invalid bridge authorization |
 
-`verifyDeliveryReceipt` returns `invalid_receipt` for a malformed receipt, or `facilitator_key_mismatch`, `invalid_receipt_signature` or `receipt_hash_mismatch`.
+`verifyDeliveryReceipt` returns `invalid_receipt` for a malformed receipt, or `facilitator_key_mismatch`, `invalid_receipt_signature` or `receipt_hash_mismatch`. `checkSignedBridgeTransaction` uses codes from this table, and `invalid_transfer_signature` if the wallet's Ed25519 signature is wrong.
 
 ### From sessions
 
@@ -503,6 +644,40 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `rate_limited` | Too many requests. This one cost nothing |
 
 `verifySessionStatement` returns `invalid_statement`, `facilitator_key_mismatch` or `invalid_signature`. `SessionError` also uses `outcome_unknown`, `invalid_answer`, `not_open` and `already_open`.
+
+### From PQ402 Pay
+
+Refusals have the form `{ "ok": false, "error", "message", "charged" }`. `charged` is `false` if the request certainly cost nothing. If it is `"unknown"`, send the identical request again: it can't pay twice.
+
+| Code | Meaning |
+|---|---|
+| `invalid_<field>` such as `invalid_status` and `invalid_idempotency_key`, `unknown_field`, `invalid_json`, `body_too_large` | The request is malformed or breaks a rule. `message` says which |
+| `usdc_account_missing`, `share_too_small` | A recipient that couldn't be paid: it has no USDC account, or its share is below what a new account needs |
+| `merchant_token_required`, `invalid_merchant_token` | The token is missing, malformed or unknown |
+| `checkout_not_found`, `receipt_not_found`, `payment_not_found`, `qr_not_found` | No such thing, or it belongs to another account |
+| `creation_limit`, `order_limit`, `too_many_links`, `rate_limited` | Too many checkouts, priced orders, links or requests |
+| `idempotency_key_reused` | The key was used for another request |
+| `link_paused`, `checkout_expired`, `checkout_replaced` | The checkout can't be paid any more |
+| `order_already_paid`, `order_processing`, `payment_processing` | The order is paid, or another payment for it is on its way |
+| `promo_code_invalid`, `customer_required`, `credit_required` | What the order still needs |
+| `order_digest_required`, `order_expired` | Ask for the terms first, then pay with their `orderDigest` within 15 minutes |
+| `qavvi_review_required` | The authorization names no review |
+| `invalid_credit`, `credit_mismatch` | The signed session doesn't fit this checkout, or is for another payment |
+| `network_mismatch`, `amount_mismatch`, `transaction_mismatch`, `payer_is_recipient`, `invalid_transfer_signature` | The payment isn't the one in the terms. The codes from [verify](#from-verify) apply too |
+| `payment_already_used` | It paid for something else |
+| `payment_expired`, `blockhash_not_found` | It didn't land and no longer can. Sign a new one |
+| `insufficient_funds`, `transaction_refused` | The network refused the transfer |
+| `transaction_not_finalized` | Sent, but not final yet. Send the identical request again |
+| `qr_not_available`, `authorization_expires_soon`, `qr_in_use`, `qr_limit`, `qr_expired` | The QR code can't be made or used. It needs Mainnet, no required review, and an authorization that is good for long enough |
+| `webhook_not_configured` | The checkout has no webhook |
+| `pay_store_unavailable`, `edgenet_unavailable`, `mainnet_unavailable`, `checkout_busy`, `service_unavailable` | Send the identical request again |
+
+A webhook delivery has one of these in `problem`, or `null`:
+
+- **The address is refused:** `url_malformed`, `url_too_long`, `url_not_https`, `url_has_port`, `url_has_credentials`, `url_host_not_public`, `host_not_public`.
+- **It didn't arrive, or not with a 2xx answer:** `host_not_found`, `timeout`, `connection_failed`, `certificate_invalid`, `redirect_not_followed`, `http_status`.
+
+In the SDK, `CheckoutError` has these codes, and also `invalid_answer`, `invalid_receipt`, `not_paid` and `outcome_unknown`. `verifyCheckoutReceipt` returns `invalid_order`, `order_mismatch` or `payment_mismatch`, besides the reasons of `verifyDeliveryReceipt`.
 
 ### From encrypted responses
 
@@ -547,6 +722,15 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `GET /supported` | Accepted schemes, networks and signers | No set limit |
 | `POST /verify` | Checks a payment without taking it | 60, and 120 Bridge Mode checks for everyone together |
 | `POST /settle` | Settles a payment and returns a receipt | 30, and part of the same 120 |
+| `POST /pay/links`, `/checkout/sessions` | A [payment link or checkout](#pq402-pay) | 60, together with QR codes. In an hour also 600 for each visitor, 600 for each account, 20 new accounts for each visitor and 5,000 in total |
+| `GET /pay/links/<id>`, `/checkout/sessions/<id>` | The public part of a checkout | 120, for everything of PQ402 Pay that is read |
+| `POST /pay/links/<id>` | Pauses or resumes a link, with the merchant token | Shared with reading |
+| `GET`, `POST /pay/<id>` | The terms of a checkout, and its payment | 60, and 600 Mainnet requests for everyone together. In an hour also 200 orders with a promo code or customer details, together with QR codes |
+| `POST /pay/<id>/qr` | A QR code for a phone wallet | Shared with creating |
+| `GET`, `POST /pay/qr/<attempt>`, `GET /pay/qr/<attempt>/status` | What the phone wallet asks for, and whether it paid | Shared with reading |
+| `GET /pay/receipts/<id>` | A public receipt with its order | Shared with reading |
+| `GET /pay/dashboard` | An account's links, sessions and payments, or a wallet's public ones | Shared with reading |
+| `POST /pay/webhooks/test`, `/pay/webhooks/retry` | Sends a test event, or an event again | 30 |
 | `GET /feed` | The last 25 settlements: public transaction ID, network, asset, size and time | 60 |
 | `GET /discovery/resources` | The paid resources on pq402.com, in the format of x402 v2's discovery API | No set limit |
 | `GET`, `POST /demo/protected` | A resource that costs 1,000 lamports | 60 |

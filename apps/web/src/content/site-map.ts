@@ -9,7 +9,12 @@ export const MCP_NPM = 'https://www.npmjs.com/package/@pq402xyz/mcp';
 export const CRATE = 'https://crates.io/crates/pq402-wire';
 export const EMAIL = 'dev@pq402.com';
 
-export const groups: { title: string; links: NavLink[] }[] = [
+/** A group with `href` is a plain link in the header, and has its list in the menu and the footer. */
+export type NavGroup = { title: string; href?: string; links: NavLink[] };
+export const groups: NavGroup[] = [
+  { title: 'Pay', href: '/pay', links: [
+    link('Accept payments', '/pay'), link('Payments dashboard', '/pay/dashboard'), link('Quickstart for sellers', '/docs#pay'),
+  ] },
   { title: 'Tools', links: [
     link('Agent limits and sessions', '/agent'), link('Paid API directory', '/directory'), link('Wallet risk score', '/check'), link('Verify a receipt', '/verify'), link('PQ wallet generator', '/wallet'), link('TxV2 inspector', '/inspector'),
     link('API playground', '/playground'), link('Live transaction demo', '/#demo'),
@@ -28,6 +33,8 @@ export const groups: { title: string; links: NavLink[] }[] = [
 export const legal: NavLink[] = [link('Privacy', '/privacy'), link('Terms', '/terms')];
 
 export const pages = {
+  pay: { path: '/pay', title: 'Accept payments', description: 'Create a payment link for people and AI agents. The money goes straight to your wallet, with no protocol fee in beta, and every payment gets an ML-DSA-65 signed receipt.' },
+  payDashboard: { path: '/pay/dashboard', title: 'Payments dashboard', description: 'Your PQ402 Pay links, settled payments and webhook deliveries, with accounting files that hold the ML-DSA-65 proof of each payment. No sign-up.' },
   agent: { path: '/agent', title: 'Agent limits and sessions', description: 'Sign an ML-DSA-65 spending limit for an AI agent, or open a prepaid session and pay for each call with an off-chain voucher. Real payments on Solana Edgenet, with test SOL.' },
   directory: { path: '/directory', title: 'Paid API directory', description: 'Three working APIs that charge for each call over HTTP 402. No account and no API key: pay with Edgenet test SOL and get the answer with a signed receipt.' },
   check: { path: '/check', title: 'Quantum risk score', description: 'Get a Solana Mainnet wallet’s quantum risk score, A to F: is its Ed25519 public key exposed, and how much SOL does it hold? Read-only, with no wallet connection.' },

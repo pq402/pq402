@@ -2,6 +2,8 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
 import {
   attachSignature,
+  bridgeAuthorizationBytes,
+  buildBridgeTransaction,
   base58Encode,
   base64ToBytes,
   buildDualSignedPaymentMessage,
@@ -10,22 +12,31 @@ import {
   canonicalJson,
   computeTransactionId,
   concatBytes,
+  customerCommitment,
   deliveryReceiptBytes,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   hashTransactionMessage,
   hexToBytes,
+  orderDigest,
   parseTransactionV2,
   blake3Hash,
   serializeTransactionV2,
+  signBridgeAuthorization,
   signDeliveryReceipt,
+  sha256Hash,
   signerFromKeypair,
+  splitAmounts,
   transactionIndexKey,
   unsignedTypedSignatures,
   verifyDeliveryReceipt,
   verifyTypedSignature,
+  type BridgeAuthorizationFields,
+  type CheckoutOrder,
   type DeliveryReceiptFields,
   type FacilitatorRequest,
+  type SplitPayment,
+  type SplitShare,
 } from "@pq402xyz/sdk";
 import { checkTransaction, fill, readVectors, sdkAccepts, vectorFacilitator, type WireError } from "./support.js";
 
@@ -67,6 +78,7 @@ it("holds the expected number of cases", () => {
   expect(count("transaction-id.json")).toEqual({ valid: 3 });
   expect(count("receipt.json")).toEqual({ valid: 5, invalid: 10 });
   expect(count("facilitator.json")).toEqual({ valid: 4, invalid: 22, replay: 2 });
+  expect(count("checkout.json")).toEqual({ splits: 3, orders: 2, commitments: 2, edgenetTransactions: 2, mainnetTransactions: 4, receipts: 2 });
 });
 
 describe("transaction-v2.json", () => {
@@ -267,5 +279,90 @@ describe("facilitator.json", () => {
     const tx = parseTransactionV2(base64ToBytes((request.paymentPayload.payload as { transaction: string }).transaction));
     expect(bytesToHex(tx.addresses[1]!)).toBe(bytesToHex(ed25519.getPublicKey(fill(13))));
     expect(ed25519.verify(tx.signatures[1]!.signature, tx.message, tx.addresses[1]!)).toBe(true);
+  });
+});
+
+describe("checkout.json", () => {
+  type Named<T> = Array<T & { name: string }>;
+  const file = readVectors<{
+    orderDomainHex: string;
+    customerDomainHex: string;
+    splits: Named<{ total: string; shares: SplitShare[]; splits: SplitPayment[] }>;
+    orders: Named<{ order: CheckoutOrder; canonicalJson: string; digest: string }>;
+    commitments: Named<{ saltHex: string; details: { email?: string; reference?: string; orderId?: string }; canonicalJson: string; commitment: string }>;
+    edgenetTransactions: Named<{
+      recipients: Array<{ addressHex: string; lamports: string }>;
+      recentBlockhashHex: string;
+      messageHex: string;
+      wireHex: string;
+      transactionId: string;
+    }>;
+    mainnetTransactions: Named<{
+      payer: string;
+      payTo: string;
+      asset: string;
+      amount: string;
+      authorizationHash: string;
+      splits?: SplitPayment[];
+      reference?: string;
+      transactionHex: string;
+    }>;
+    authorization: { fields: BridgeAuthorizationFields; canonicalJson: string; signedBytesHex: string; signatureHex: string; hash: string };
+    receipts: Named<{ fields: DeliveryReceiptFields; canonicalJson: string; signedBytesHex: string; signatureHex: string; publicKeyHex: string; hash: string }>;
+  }>("checkout.json");
+  const sha256 = (domainHex: string, ...parts: Uint8Array[]) => bytesToHex(sha256Hash(concatBytes(hexToBytes(domainHex), ...parts)));
+  const text = (value: string) => new TextEncoder().encode(value);
+
+  it.each(file.splits)("divides $name", (v) => {
+    expect(splitAmounts(v.total, v.shares)).toEqual(v.splits);
+    expect(v.splits.reduce((sum, item) => sum + BigInt(item.amount), 0n)).toBe(BigInt(v.total));
+  });
+
+  it.each(file.orders)("digests the order $name", (v) => {
+    expect(canonicalJson(v.order)).toBe(v.canonicalJson);
+    expect(sha256(file.orderDomainHex, text(v.canonicalJson))).toBe(v.digest);
+    expect(orderDigest(v.order)).toBe(v.digest);
+  });
+
+  it.each(file.commitments)("commits to $name", (v) => {
+    expect(canonicalJson(v.details)).toBe(v.canonicalJson);
+    expect(sha256(file.customerDomainHex, hexToBytes(v.saltHex), text(v.canonicalJson))).toBe(v.commitment);
+    expect(customerCommitment(v.details, v.saltHex)).toBe(v.commitment);
+  });
+
+  it.each(file.edgenetTransactions)("builds the Edgenet transaction for $name", (v) => {
+    const wire = hexToBytes(v.wireHex);
+    const { addresses } = parseTransactionV2(wire);
+    const splits = v.recipients.map((item) => ({ payTo: hexToBytes(item.addressHex), lamports: BigInt(item.lamports) }));
+    const { message } = buildDualSignedPaymentMessage({
+      feePayer: addresses[0]!,
+      payer: addresses[1]!,
+      payTo: splits[0]!.payTo,
+      lamports: splits.reduce((sum, item) => sum + item.lamports, 0n),
+      splits,
+      recentBlockhash: hexToBytes(v.recentBlockhashHex),
+    });
+    expect(bytesToHex(message)).toBe(v.messageHex);
+    expect(checkTransaction(wire)).toBeNull();
+    expect(computeTransactionId(wire)).toBe(v.transactionId);
+  });
+
+  it.each(file.mainnetTransactions)("builds the Mainnet transaction $name", ({ name: _, transactionHex, amount, ...v }) => {
+    expect(bytesToHex(buildBridgeTransaction({ ...v, amount: BigInt(amount), recentBlockhash: base58Encode(fill(8)) }))).toBe(transactionHex);
+  });
+
+  it("signs an authorization with a split and an order", () => {
+    const v = file.authorization;
+    expect(canonicalJson(v.fields)).toBe(v.canonicalJson);
+    expect(bytesToHex(bridgeAuthorizationBytes(v.fields))).toBe(v.signedBytesHex);
+    const signed = signBridgeAuthorization(v.fields, deriveMlDsa65Keypair(fill(11)), { deterministic: true });
+    expect(signed).toMatchObject({ fields: v.fields, hash: v.hash, signature: bytesToBase64(hexToBytes(v.signatureHex)) });
+  });
+
+  it.each(file.receipts)("signs a receipt with an $name", (v) => {
+    expect(bytesToHex(deliveryReceiptBytes(v.fields))).toBe(v.signedBytesHex);
+    const signed = signDeliveryReceipt(v.fields, deriveMlDsa65Keypair(fill(3)), { deterministic: true });
+    expect(signed).toEqual({ fields: v.fields, signature: bytesToBase64(hexToBytes(v.signatureHex)), publicKey: bytesToBase64(hexToBytes(v.publicKeyHex)), hash: v.hash });
+    expect(verifyDeliveryReceipt(signed, hexToBytes(v.publicKeyHex))).toEqual({ valid: true });
   });
 });

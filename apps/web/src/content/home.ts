@@ -137,6 +137,7 @@ export const roadmap = {
       'Prepaid agent sessions: off-chain ML-DSA-65 vouchers, settled against a deposit on Edgenet',
       'Paywalls for Next.js, Hono and Express, and payment tools for OpenAI and Anthropic models',
       'Signed settlement webhooks, and optional reviews by @qavvi/capsules named in the receipt',
+      'PQ402 Pay: payment links, checkouts, split payments and public receipts, paid straight to the seller’s wallet',
       'Risk scores, A to F, for one wallet or 25 at once',
     ] },
     { state: 'planned', label: 'Planned', when: 'Not built yet', version: 'v0.8', lead: 'More ways to hold keys, settle and connect agents.', points: [

@@ -108,14 +108,14 @@ describe("links", () => {
   const src = resolve(import.meta.dirname, "../src");
   const read = (file: string) => readFileSync(resolve(src, file), "utf8");
   it("every internal link has a page and an anchor", () => {
-    const files = ["content/home.ts", "content/site-map.ts", ...Object.keys(pages).map((p) => `app/${p}/page.tsx`), "components/Footer.tsx", "components/Demo.tsx", "components/LiveFeed.tsx", "components/tools/StatusTool.tsx"];
+    const files = ["content/home.ts", "content/site-map.ts", ...Object.values(pages).map((p) => `app${p.path}/page.tsx`), "components/Footer.tsx", "components/Demo.tsx", "components/LiveFeed.tsx", "components/tools/StatusTool.tsx"];
     const homeIds = ["Hero", "Questions", "Services", "Features", "Flow", "Demo", "Budget", "Networks", "LiveFeed", "Benchmarks", "Roadmap", "Compare", "TryIt"].map((c) => read(`components/${c}.tsx`)).join("") + read("app/layout.tsx");
     const problems: string[] = [];
     // A tab's id is in the page's data, not in its markup.
     const anchored = (source: string, hash: string) => source.includes(`id="${hash}"`) || source.includes(`{ id: '${hash}', name:`) || source.includes(`{ id: '${hash}', label:`);
     for (const file of files) {
       for (const [, href] of read(file).matchAll(/(?:href="|'|")((?:\/|#)[a-z][a-z0-9/-]*(?:#[a-z0-9-]+)?|\/#[a-z0-9-]+)["']/g)) {
-        if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|check\/batch)\b/.test(href)) continue;
+        if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|check\/batch|checkout|pay\/links)\b/.test(href)) continue;
         const [path = "", hash] = href.split("#");
         const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : `app${path}/page.tsx`;
         if (own !== "home" && !existsSync(resolve(src, own))) problems.push(`${file}: ${href}`);
@@ -124,9 +124,9 @@ describe("links", () => {
     }
     expect(problems).toEqual([]);
   });
-  it("offers three footer columns and lists every page", () => {
-    expect(groups.map((g) => g.title)).toEqual(["Tools", "Developers", "Network"]);
-    expect(groups.map((g) => g.links.length)).toEqual([8, 7, 3]);
+  it("offers four footer columns and lists every page", () => {
+    expect(groups.map((g) => g.title)).toEqual(["Pay", "Tools", "Developers", "Network"]);
+    expect(groups.map((g) => g.links.length)).toEqual([3, 8, 7, 3]);
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));
     for (const page of Object.values(pages)) expect(linked.has(page.path)).toBe(true);
     expect(home.cta.href).toBe("/check");

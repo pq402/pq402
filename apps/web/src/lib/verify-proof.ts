@@ -1,10 +1,11 @@
 import {
   base64ToBytes, blake3Hash, bytesToHex, canonicalJson, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
-  verifyDeliveryReceipt, verifyQavviReviewBinding, type QavviReviewProblem, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
+  verifyDeliveryReceipt, verifyQavviReviewBinding, type CheckoutOrder, type QavviReviewProblem, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from '@pq402xyz/sdk';
 import { fetchTransaction, inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
+import { orderCheck } from './pay-receipt-check';
 import { PQ402_RECEIPT_KEY } from './receipt-key';
-import { isTransactionId, parseReceipt } from './receipt-link';
+import { isTransactionId, parseReceiptInput } from './receipt-link';
 
 export { SAMPLE_RECEIPT } from './sample-receipt';
 
@@ -28,7 +29,9 @@ type Deps = { issuerKey?: string; lookup?: Lookup };
 /** A receipt is checked without any request. Only a transaction ID uses the network. */
 export async function verifyInput(input: string, { issuerKey, lookup }: Deps = {}): Promise<Proof> {
   if (!input.trim()) throw new Error('Paste a receipt or a transaction ID first.');
-  return isTransactionId(input) ? verifyTransaction(input, lookup) : verifyReceipt(parseReceipt(input), issuerKey);
+  if (isTransactionId(input)) return verifyTransaction(input, lookup);
+  const { receipt, order } = parseReceiptInput(input);
+  return verifyReceipt(receipt, issuerKey, order);
 }
 
 function networkOf({ network, mode }: SignedDeliveryReceipt['fields']): ReceiptNetwork {
@@ -67,8 +70,8 @@ export function checkReview(receipt: SignedDeliveryReceipt, input: string): Chec
   return checks;
 }
 
-/** Runs entirely here: no fetch, no RPC. */
-export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string = PQ402_RECEIPT_KEY): ReceiptProof {
+/** Runs entirely here: no fetch, no RPC. With an order, that has to be the one that was signed for too. */
+export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string = PQ402_RECEIPT_KEY, order?: CheckoutOrder): ReceiptProof {
   const { valid, reason } = verifyDeliveryReceipt(receipt);
   // The SDK compares the hash only after the signature has passed.
   const signed = valid || reason === 'receipt_hash_mismatch';
@@ -82,9 +85,13 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
   const ours = valid && verifyDeliveryReceipt(receipt, base64ToBytes(issuerKey)).valid;
   if (valid) checks.push({ label: 'Signed by PQ402', state: ours ? 'pass' : 'fail', detail: ours ? 'The key matches PQ402’s published key, which is built into this page.' : 'The key is not the one PQ402 publishes. Anyone can sign a receipt with a key of their own.' });
 
+  const { label, state, detail } = order ? orderCheck(order, receipt) : { label: '', state: 'pass', detail: '' };
+  const bound = state === 'pass';
+  if (valid && order) checks.push({ label, state: bound ? 'pass' : 'fail', detail });
+
   return {
     ...(valid && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
-    kind: 'receipt', ok: ours, status: ours ? 'genuine' : valid ? 'foreign' : 'invalid', checks, receipt, network: networkOf(receipt.fields),
+    kind: 'receipt', ok: ours && bound, status: !valid || !bound ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
     payload: canonicalJson(receipt.fields), hash: bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields))),
   };
 }

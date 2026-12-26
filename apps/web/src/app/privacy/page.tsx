@@ -12,7 +12,7 @@ export default function Page() {
         <Row title="The short version">
           <Prose>
             <ul>
-              <li>No accounts, no wallet connection and no sign-up.</li>
+              <li>No accounts and no sign-up. You connect a wallet only if you choose to pay a <a href="#pay">checkout</a> with it.</li>
               <li>No analytics, advertising or tracking cookies.</li>
               <li>We don’t keep a database of the wallet addresses you check. Results are cached for up to five minutes, without the address.</li>
               <li>We never ask for a seed phrase or secret key. Don’t enter one here.</li>
@@ -40,6 +40,20 @@ export default function Page() {
             <p>The <a href="/status#feed">live feed</a> lists the last 25 payments settled through our API, on Edgenet and Mainnet. It shows each one’s public transaction ID, network, asset, size and time. It doesn’t show the payer, recipient, amount or what was bought, though anyone can look the first three up on the public network. An entry is deleted once 25 newer ones arrive.</p>
             <p>The demo can keep its latest receipt in your browser’s session storage, to open it in the verifier. It’s removed when the verifier reads it or you close the tab.</p>
             <p>The <a href="/verify">verifier</a> checks receipts in your browser. A receipt you paste or upload isn’t sent to us. A link with a receipt in it is different: the receipt names the payer, the recipient, the amount and what was bought, and our host receives it when the link is opened. “Verify” in the live feed makes such a link only for payments made on that page.</p>
+          </Prose>
+        </Row>
+        <Row id="pay" title="Payment links and checkouts">
+          <Prose>
+            <p><a href="/pay">PQ402 Pay</a> stores checkouts and payments in a Redis database. The seller decides what to ask you for, and is responsible for what they do with it.</p>
+            <ul>
+              <li><strong>Public.</strong> Anyone with a checkout’s link can read what the seller wrote in it, the price and the receiving wallets. Anyone with a receipt’s link can read the order, the paying wallet, the transaction and the time. Receipts are permanent, so that they can always be checked. We ask search engines not to list either.</li>
+              <li><strong>By wallet.</strong> The <a href="/pay/dashboard">dashboard</a> shows anyone the payment links of a receiving wallet with their titles, and its payments with amount, time, paying wallet and transaction. It leaves out invoices, receipts, customer details and order IDs.</li>
+              <li><strong>Private to the seller.</strong> Your email address and reference, if the seller asks for them. The seller gets them with their merchant token and, if they set one up, in a webhook to their server. We delete our copy 90 days after the payment, or within three days if you don’t pay. The receipt holds only a salted hash, which shows nothing by itself.</li>
+              <li><strong>Seller’s records.</strong> The seller’s own order ID, promo codes and webhook address stay with a paid checkout for good. The merchant token is stored only as a hash, so we can’t show it again.</li>
+              <li><strong>Unpaid.</strong> A link that nobody pays or opens for a year is deleted. An unpaid checkout session is deleted after 30 days.</li>
+            </ul>
+            <p>A Mainnet payment goes to our server as a signed transaction. We check it, store it and send it to Mainnet through Helius or Solana’s public server. To limit how many checkouts one visitor creates, we keep a hash of the IP address for up to an hour.</p>
+            <p>If you pay in the browser, it keeps the payment and its receipt on your device until you close the tab, so a reload can’t make you pay twice. If the seller requires a review by the optional @qavvi/capsules, the payment’s terms go to qavvi.xyz, encrypted for its worker.</p>
           </Prose>
         </Row>
         <Row title="Your IP address">

@@ -2,7 +2,7 @@ import { base64ToBytes, bytesToBase64, bytesToHex, concatBytes, randomBytes, utf
 import { ML_DSA65_PUBLIC_KEY_LEN, ML_DSA65_SIGNATURE_LEN, WEBHOOK_CONTEXT, WEBHOOK_DOMAIN } from "../constants.js";
 import { signMlDsa65, verifyMlDsa65 } from "../crypto/mldsa.js";
 
-/** Helpers for webhooks between your own servers. PQ402's hosted facilitator doesn't send any. */
+/** Signed webhooks: from PQ402 Pay to a seller's server, or between your own servers. */
 export const HEADER_WEBHOOK_ID = "PQ402-WEBHOOK-ID";
 export const HEADER_WEBHOOK_TIMESTAMP = "PQ402-WEBHOOK-TIMESTAMP";
 /** `v1=` and the base64 of an ML-DSA-65 signature: 4,415 characters. */

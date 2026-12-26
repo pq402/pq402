@@ -93,6 +93,16 @@
         "types": "./dist/agents.d.cts",
         "default": "./dist/agents.cjs"
       }
+    },
+    "./react": {
+      "import": {
+        "types": "./dist/react.d.ts",
+        "default": "./dist/react.js"
+      },
+      "require": {
+        "types": "./dist/react.d.cts",
+        "default": "./dist/react.cjs"
+      }
     }
   },
   "files": [
@@ -114,17 +124,25 @@
     "@noble/post-quantum": "0.8.1"
   },
   "peerDependencies": {
-    "@qavvi/capsules": "^0.32.0 || ^0.33.0"
+    "@qavvi/capsules": "^0.32.0 || ^0.33.0",
+    "react": ">=18"
   },
   "peerDependenciesMeta": {
     "@qavvi/capsules": {
+      "optional": true
+    },
+    "react": {
       "optional": true
     }
   },
   "devDependencies": {
     "@qavvi/capsules": "0.32.0",
     "@types/node": "22.20.8",
+    "@types/react": "19.3.4",
+    "@types/react-dom": "19.3.0",
     "@vitest/coverage-v8": "5.1.2",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "tsup": "9.0.0",
     "tsx": "4.23.16",
     "typescript": "5.9.3",

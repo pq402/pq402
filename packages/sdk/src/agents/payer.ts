@@ -5,6 +5,7 @@ import {
   BridgePaymentError,
   isLoopback,
   isSecureUrl,
+  paymentRecipients,
   NETWORK_EDGENET_PQ,
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
@@ -16,6 +17,7 @@ import {
   type PaymentResponse,
   type PreparedPayment,
   type SignedDeliveryReceipt,
+  type SplitPayment,
   type TxV2Signer,
 } from "../index.js";
 
@@ -61,7 +63,10 @@ export interface AgentPayment {
   /** In the asset's smallest unit. */
   amount: string;
   asset: string;
+  /** With `splits`, the first recipient. */
   payTo: string;
+  /** Everyone who is paid, if there are several. `amount` is the total. */
+  splits?: SplitPayment[];
   payer: string;
   transaction: string;
   /** "unknown" if nothing proves that it settled. It may have, so look it up before paying again. */
@@ -229,13 +234,15 @@ export function createPayer(options: Pq402FetchOptions): Payer {
   }
 
   function report(payment: PreparedPayment, result: Omit<PaymentResponse, "response"> | null, paid: AgentPayment["paid"]): AgentPayment {
-    const { network, amount, asset, payTo } = payment.terms;
+    const { network, amount, asset } = payment.terms;
+    const { payTo, splits } = paymentRecipients(payment.terms);
     const summary: AgentPayment = {
       url: payment.url,
       network,
       amount,
       asset,
       payTo,
+      ...(splits !== undefined && { splits }),
       payer: payment.payer,
       transaction: payment.transaction,
       paid,
@@ -295,11 +302,13 @@ export function createPayer(options: Pq402FetchOptions): Payer {
         onSigned: async (payment) => {
           await bridge.onSigned?.(payment);
           request.signal?.throwIfAborted();
-          // Broadcast comes next.
+          // Broadcast comes next, here or by the seller.
           signed = payment;
         },
       });
-      return { response: result.response, payment: report(result.payment!, result, "yes") };
+      // After its own broadcast the money has moved. If the seller sends the transfer, only the receipt shows that.
+      const paid = result.payment!.terms.extra?.submit === "server" && result.receiptProblem !== null ? "unknown" : "yes";
+      return { response: result.response, payment: report(result.payment!, result, paid) };
     } catch (cause) {
       const paid = !signed ? "no" : cause instanceof BridgePaymentError ? cause.paid : "unknown";
       if (paid === "no") {

@@ -1,0 +1,310 @@
+import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
+import { bridgeFetch, BridgePaymentError, type BridgePaymentOptions, type PreparedBridgePayment } from "../client/bridge.js";
+import { preparePayment, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
+import { readTerms } from "../client/payment.js";
+import { isUnclear } from "../client/unclear.js";
+import { isSecureUrl } from "../client/url.js";
+import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
+import { deriveMlDsa65Keypair, randomWalletSeed, type MlDsaKeypair } from "../crypto/mldsa.js";
+import { sessionIdOf, signSessionOpen, type SignedSessionOpen } from "../sessions/messages.js";
+import { orderFromTerms } from "./order.js";
+import { isMerchantToken } from "./token.js";
+import type { CheckoutOrder, CheckoutSessionInput, CustomerDetails, PaymentLinkInput, PublicCheckout } from "./types.js";
+
+const CHECKOUT_ID = /^(?:pl|cs)_[1-9A-HJ-NP-Za-km-z]{16}$/;
+const RESEND_MS = 180_000;
+const RESEND_PAUSE_MS = 2_000;
+
+/** A refusal by the checkout API, or a payment that didn't end with a valid receipt. */
+export class CheckoutError extends Error {
+  /** Such as `checkout_expired`. PROTOCOL.md explains each one. */
+  readonly code: string;
+  /** HTTP status, or null if there was no answer. */
+  readonly status: number | null;
+  /** Whether money moved. If "unknown", send `payment` again with `sendPayment`, or look up its transaction, before you pay anew. */
+  readonly paid: "no" | "unknown";
+  readonly payment: PreparedPayment | null;
+  constructor(code: string, message: string, more: { status?: number; paid?: "no" | "unknown"; payment?: PreparedPayment; cause?: unknown } = {}) {
+    super(message, { cause: more.cause });
+    this.name = "CheckoutError";
+    this.code = code;
+    this.status = more.status ?? null;
+    this.paid = more.paid ?? "no";
+    this.payment = more.payment ?? null;
+  }
+}
+
+export interface CheckoutApiOptions {
+  /** API base. Defaults to PQ402's own. */
+  api?: string;
+  fetch?: typeof fetch;
+}
+export interface MerchantOptions extends CheckoutApiOptions {
+  /** Adds the checkout to this merchant account. Without it a new account is made, and its token is in the answer. Keep it on your server. */
+  merchantToken?: string;
+}
+export interface CreateSessionOptions extends MerchantOptions {
+  /** The same key and input give the same session again for 24 hours. Needs `merchantToken`. */
+  idempotencyKey?: string;
+}
+
+export interface CreatedCheckout {
+  /** Hosted page. */
+  url: string;
+  /** HTTP 402 endpoint for agents. */
+  endpoint: string;
+  /** Only when a new merchant account was made. It is shown once, so store it as you would a password. */
+  merchantToken?: string;
+}
+
+function apiBase({ api = PQ402_API_BASE }: CheckoutApiOptions): string {
+  const base = api.replace(/\/+$/, "");
+  if (!isSecureUrl(new URL(base))) throw new Error("The checkout API needs https, except on localhost");
+  return base;
+}
+
+async function answered(response: Response): Promise<Record<string, unknown>> {
+  const body: unknown = await response.json().catch(() => null);
+  if (typeof body === "object" && body !== null && response.ok) return body as Record<string, unknown>;
+  throw refusal(response.status, body);
+}
+
+function refusal(status: number, body: unknown, payment?: PreparedPayment, paid?: "no" | "unknown"): CheckoutError {
+  const { error, message } = (typeof body === "object" && body !== null ? body : {}) as { error?: unknown; message?: unknown };
+  const code = typeof error === "string" ? error : "invalid_answer";
+  return new CheckoutError(code, typeof message === "string" ? message : `The checkout answered HTTP ${status}: ${code}`, { status, payment, paid });
+}
+
+async function create(path: string, input: object, options: CreateSessionOptions): Promise<Record<string, unknown>> {
+  const headers: Record<string, string> = { "content-type": "application/json" };
+  if (options.merchantToken !== undefined) {
+    if (!isMerchantToken(options.merchantToken)) throw new Error("merchantToken is malformed");
+    headers.authorization = `Bearer ${options.merchantToken}`;
+  }
+  if (options.idempotencyKey !== undefined) headers["idempotency-key"] = options.idempotencyKey;
+  const response = await (options.fetch ?? fetch)(`${apiBase(options)}${path}`, {
+    method: "POST",
+    headers,
+    body: JSON.stringify(input),
+    // The merchant token is only for this address.
+    redirect: "error",
+    signal: AbortSignal.timeout(60_000),
+  });
+  return answered(response);
+}
+
+/** Creates a reusable payment link. The money goes straight to `payTo`; PQ402 never holds it. */
+export async function createPaymentLink(input: PaymentLinkInput, options: MerchantOptions = {}): Promise<CreatedCheckout & { link: PublicCheckout }> {
+  return (await create("/pay/links", input, options)) as unknown as CreatedCheckout & { link: PublicCheckout };
+}
+
+/** Creates a checkout that can be paid once and expires. Call it on your server, with your price. */
+export async function createCheckoutSession(
+  input: CheckoutSessionInput,
+  options: CreateSessionOptions = {},
+): Promise<CreatedCheckout & { session: PublicCheckout }> {
+  return (await create("/checkout/sessions", input, options)) as unknown as CreatedCheckout & { session: PublicCheckout };
+}
+
+/** The public part of a payment link or checkout session. Takes its ID, its page or its endpoint. */
+export async function getCheckout(checkout: string, options: CheckoutApiOptions = {}): Promise<PublicCheckout> {
+  const api = apiBase(options);
+  const id = checkoutId(checkout, api);
+  const response = await (options.fetch ?? fetch)(`${api}${id.startsWith("pl_") ? "/pay/links/" : "/checkout/sessions/"}${id}`, {
+    signal: AbortSignal.timeout(60_000),
+  });
+  const { link, session } = await answered(response);
+  return (link ?? session) as PublicCheckout;
+}
+
+/** An ID, or an address on the same site as the API. Any other site could name a facilitator of its own. */
+function checkoutId(checkout: string, api: string): string {
+  if (CHECKOUT_ID.test(checkout)) return checkout;
+  const url = URL.canParse(checkout) ? new URL(checkout) : null;
+  const id = url?.pathname.replace(/\/$/, "").split("/").pop() ?? "";
+  if (!url || !CHECKOUT_ID.test(id)) throw new Error("That is not a PQ402 payment link or checkout session");
+  if (url.origin !== new URL(api).origin) throw new Error(`That checkout isn't on ${new URL(api).origin}. If you trust it, pass its API base as \`api\``);
+  return id;
+}
+
+/** On Edgenet, everything is optional. On Mainnet, `wallet`, `authorizationKey` and a limit for the asset are required. */
+export interface PayCheckoutOptions extends PreparePaymentOptions, Partial<Omit<BridgePaymentOptions, "onSigned" | "maxLamports" | "api" | "fetch">> {
+  promoCode?: string;
+  /** What the seller asks for. Only the seller sees it. The public receipt holds a salted hash. */
+  customer?: CustomerDetails;
+  /** For `agent-credits` only: the ML-DSA-65 key that will sign the vouchers. A new one is made without it. */
+  creditKey?: MlDsaKeypair;
+  /** Called with the signed payment before it is sent. Save it, and a crash can't cost you what you paid for. */
+  onSigned?: (payment: PreparedPayment | PreparedBridgePayment) => Promise<void> | void;
+}
+
+export interface PaidCheckout {
+  /** Receipt ID. The public page is `/receipt/<id>`. */
+  id: string;
+  order: CheckoutOrder;
+  /** Its signature and contents were checked against the facilitator's own key and this payment. */
+  receipt: SignedDeliveryReceipt;
+  payment: PreparedPayment;
+  /** Opens the order's commitment to the customer's details. */
+  customerSalt?: string;
+  redirectUrl?: string;
+  /** For `agent-credits`: sign vouchers for the seller's API with `key`. Keep it secret. */
+  credit?: { open: SignedSessionOpen; key: MlDsaKeypair };
+}
+
+/**
+ * Pays a payment link or checkout session once and checks the receipt. The price, the order and the recipients are
+ * checked before anything is signed. After a lost answer it sends the identical payment again, never a second one.
+ *
+ * Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+ */
+export async function payCheckout(checkout: string, options: PayCheckoutOptions = {}): Promise<PaidCheckout> {
+  const api = apiBase(options);
+  const fetchImpl = options.fetch ?? fetch;
+  const id = checkoutId(checkout, api);
+  const endpoint = `${api}/pay/${id}`;
+  const { promoCode, customer } = options;
+
+  const quote = async (credit?: SignedSessionOpen): Promise<Quote> => {
+    const answer = await fetchImpl(endpoint, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ promoCode, customer, credit }),
+      redirect: "error",
+      signal: AbortSignal.timeout(60_000),
+    });
+    return readQuote(answer, id);
+  };
+  const first = await quote();
+  const paid =
+    first.terms.network === NETWORK_MAINNET_BRIDGE
+      ? await payMainnet(endpoint, first, { ...options, api, fetch: fetchImpl })
+      : await payEdgenet(endpoint, first, quote, { ...options, api, fetch: fetchImpl });
+  const { result, payment, credit } = paid;
+  const body = (await result.response.json().catch(() => ({}))) as { redirectUrl?: unknown } | null;
+  const { customerSalt, order } = payment.terms.extra!;
+  return {
+    id: result.receipt!.hash,
+    order: order as CheckoutOrder,
+    receipt: result.receipt!,
+    payment,
+    ...(typeof customerSalt === "string" && { customerSalt }),
+    ...(typeof body?.redirectUrl === "string" && { redirectUrl: body.redirectUrl }),
+    ...(credit && { credit }),
+  };
+}
+
+interface Quote {
+  answer: Response;
+  terms: Awaited<ReturnType<typeof readTerms>>["accepts"][0];
+  order?: CheckoutOrder;
+}
+interface Paid {
+  result: PaymentResponse;
+  payment: PreparedPayment;
+  credit?: PaidCheckout["credit"];
+}
+type Ready = PayCheckoutOptions & { api: string; fetch: typeof fetch };
+
+const invalidAnswer = (message: string) => new CheckoutError("invalid_answer", message);
+
+async function readQuote(answer: Response, id: string): Promise<Quote> {
+  if (answer.status !== 402) throw refusal(answer.status, await answer.json().catch(() => null));
+  const { accepts } = await readTerms(answer.clone());
+  const terms = accepts[0];
+  if (accepts.length !== 1 || !terms) throw invalidAnswer("The checkout offers no terms, so nothing was signed");
+  const order = orderFromTerms(terms) === undefined ? undefined : (terms.extra!.order as CheckoutOrder);
+  if (order && order.checkoutId !== id) throw invalidAnswer("The order is for another checkout, so nothing was signed");
+  return { answer, terms, order };
+}
+
+async function payMainnet(endpoint: string, { answer, order }: Quote, options: Ready): Promise<Paid> {
+  if (!order) throw invalidAnswer("The checkout names no order, so nothing was signed");
+  const { wallet, authorizationKey } = options;
+  if (!wallet || !authorizationKey) throw new Error("This checkout takes real money. Pass `wallet`, `authorizationKey` and a limit such as `maxUsdc`");
+  let first: Response | null = answer;
+  try {
+    const result = await bridgeFetch(endpoint, { method: "POST" }, {
+      ...options,
+      wallet,
+      authorizationKey,
+      // The price is already here.
+      fetch: async (input, init) => {
+        const given = first;
+        first = null;
+        return given ?? options.fetch(input, init);
+      },
+    });
+    return { result: await proven(result, result.payment!), payment: result.payment! };
+  } catch (cause) {
+    if (!(cause instanceof BridgePaymentError)) throw cause;
+    if (cause.paid === "no") throw new CheckoutError("not_paid", cause.message, { payment: cause.payment, cause });
+    throw new CheckoutError("outcome_unknown", cause.message, { paid: "unknown", payment: cause.payment, cause });
+  }
+}
+
+async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: SignedSessionOpen) => Promise<Quote>, options: Ready): Promise<Paid> {
+  const { terms: asked, order } = quoted;
+  let payment = await preparePayment(endpoint, quoted.answer, options);
+  let credit: PaidCheckout["credit"];
+  // Without a session open there is no order for credit yet, only its price and lifetime.
+  const offer = asked.extra?.credit as { lifetimeSeconds?: unknown } | undefined;
+  if (offer) {
+    const seconds = offer.lifetimeSeconds;
+    if (typeof seconds !== "number" || !Number.isSafeInteger(seconds) || seconds < 1 || seconds > 366 * 86_400) {
+      throw invalidAnswer("The checkout doesn't say how long the credit lasts, so nothing was sent");
+    }
+    const key = options.creditKey ?? deriveMlDsa65Keypair(randomWalletSeed());
+    // The seller holds the money and honors the credit, so the seller is the session's facilitator.
+    const open = signSessionOpen(
+      {
+        network: NETWORK_EDGENET_PQ,
+        facilitator: asked.payTo,
+        depositTransaction: payment.transaction,
+        cap: asked.amount,
+        expiresAt: new Date(Date.now() + seconds * 1000).toISOString(),
+      },
+      key,
+    );
+    credit = { open, key };
+    const { terms, order: named } = await quote(open);
+    // The transaction is signed already, so its terms have to be the same.
+    const same = (["scheme", "network", "amount", "asset", "payTo"] as const).every((name) => terms[name] === asked[name]);
+    if (!same || terms.extra!.feePayer !== asked.extra!.feePayer || named?.creditSessionId !== sessionIdOf(open.fields)) {
+      throw invalidAnswer("The checkout changed its terms after the payment was signed, so nothing was sent");
+    }
+    payment = { ...payment, terms, payload: { ...payment.payload, accepted: terms } };
+  } else if (!order) {
+    throw invalidAnswer("The checkout names no order, so nothing was sent");
+  }
+  await options.onSigned?.(payment);
+
+  const deadline = Date.now() + RESEND_MS;
+  for (;;) {
+    let result: PaymentResponse | null = null;
+    let cause: unknown;
+    try {
+      result = await sendPayment(payment, { method: "POST", fetch: options.fetch });
+    } catch (error) {
+      cause = error;
+    }
+    if (result && (result.receipt || !(await isUnclear(result.response, true)))) return { result: await proven(result, payment), payment, credit };
+    if (Date.now() > deadline) {
+      throw new CheckoutError("outcome_unknown", "The checkout gave no clear answer. Send the same payment again before you pay anew", { paid: "unknown", payment, cause });
+    }
+    await result?.response.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, RESEND_PAUSE_MS));
+  }
+}
+
+/** Only a receipt that proves this payment counts. PQ402 says in `charged` whether a refused one can still land. */
+async function proven(result: PaymentResponse, payment: PreparedPayment): Promise<PaymentResponse> {
+  if (result.receiptProblem === null) return result;
+  const { response } = result;
+  if (result.receipt || response.ok) {
+    throw new CheckoutError("invalid_receipt", `The receipt is ${result.receiptProblem}. Look up ${payment.transaction} before you pay anew`, { status: response.status, paid: "unknown", payment });
+  }
+  const body: unknown = await response.json().catch(() => null);
+  throw refusal(response.status, body, payment, (body as { charged?: unknown } | null)?.charged === false ? "no" : "unknown");
+}
+

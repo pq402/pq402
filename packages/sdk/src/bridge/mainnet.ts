@@ -11,6 +11,8 @@ const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const COMPUTE_UNITS = 100_000;
+/** What Mainnet takes. */
+const MAX_LEGACY_BYTES = 1_232;
 const READY_CACHE_MS = 15_000;
 
 /** An instruction of a Mainnet transaction. Account numbers are positions in `accountKeys`. */
@@ -164,9 +166,16 @@ export function bridgeMemo(authorizationHash: string): string {
   return `pq402:${authorizationHash}`;
 }
 
+/** One recipient of a transfer with several. `SplitPayment` fits. */
+export interface BridgeShare {
+  payTo: string;
+  amount: bigint | string;
+}
+
 /**
  * An ordinary legacy transaction, without its signature: one transfer and the memo. Ed25519
- * will sign it. Nothing about it is quantum-safe.
+ * will sign it. Nothing about it is quantum-safe. With `splits`, one transfer for each recipient,
+ * in that order: `payTo` is the first and `amount` the total.
  */
 export function buildBridgeTransaction(input: {
   payer: string;
@@ -175,25 +184,42 @@ export function buildBridgeTransaction(input: {
   amount: bigint;
   authorizationHash: string;
   recentBlockhash: string;
+  splits?: BridgeShare[];
+  /** An address that is added to the first transfer, read-only, so the payment can be found by it. It gets nothing. */
+  reference?: string;
   /** Priority fee, in millionths of a lamport for each compute unit. */
   computeUnitPrice?: bigint;
 }): Uint8Array {
   const usdc = input.asset === ASSET_USDC;
   if (!usdc && input.asset !== ASSET_SOL) throw new Error(`Unsupported payment asset ${input.asset}`);
-  const writable = usdc ? [input.payer, usdcAccount(input.payer), usdcAccount(input.payTo)] : [input.payer, input.payTo];
-  const readonly = usdc
-    ? [USDC_MINT, TOKEN_PROGRAM, MEMO_PROGRAM, COMPUTE_BUDGET_PROGRAM]
-    : [SYSTEM_PROGRAM_B58, MEMO_PROGRAM, COMPUTE_BUDGET_PROGRAM];
+  if (input.splits) checkShares(input.splits, input);
+  const shares = input.splits ?? [{ payTo: input.payTo, amount: input.amount }];
+  const recipients = shares.map(({ payTo }) => (usdc ? usdcAccount(payTo) : payTo));
+  const writable = [input.payer, ...(usdc ? [usdcAccount(input.payer)] : []), ...recipients];
+  const readonly = [
+    ...(usdc ? [USDC_MINT, TOKEN_PROGRAM] : [SYSTEM_PROGRAM_B58]),
+    MEMO_PROGRAM,
+    COMPUTE_BUDGET_PROGRAM,
+    ...(input.reference === undefined ? [] : [input.reference]),
+  ];
   const keys = [...writable, ...readonly];
+  if (input.reference !== undefined && keys.indexOf(input.reference) !== keys.length - 1) {
+    throw new Error("The reference must be an address with no other part in the payment");
+  }
   const memo = utf8ToBytes(bridgeMemo(input.authorizationHash));
   const instruction = (program: string, accounts: number[], data: Uint8Array) =>
     concatBytes(Uint8Array.of(keys.indexOf(program), accounts.length, ...accounts, data.length), data);
   const instructions = [
     instruction(COMPUTE_BUDGET_PROGRAM, [], concatBytes(Uint8Array.of(2), u32Le(COMPUTE_UNITS))),
     instruction(COMPUTE_BUDGET_PROGRAM, [], concatBytes(Uint8Array.of(3), u64Le(input.computeUnitPrice ?? 10_000n))),
-    usdc
-      ? instruction(TOKEN_PROGRAM, [1, 3, 2, 0], concatBytes(Uint8Array.of(12), u64Le(input.amount), Uint8Array.of(USDC_DECIMALS)))
-      : instruction(SYSTEM_PROGRAM_B58, [0, 1], concatBytes(u32Le(2), u64Le(input.amount))),
+    ...shares.map((share, index) => {
+      const to = keys.indexOf(recipients[index]!);
+      const amount = u64Le(BigInt(share.amount));
+      const reference = index === 0 && input.reference !== undefined ? [keys.length - 1] : [];
+      return usdc
+        ? instruction(TOKEN_PROGRAM, [1, keys.indexOf(USDC_MINT), to, 0, ...reference], concatBytes(Uint8Array.of(12), amount, Uint8Array.of(USDC_DECIMALS)))
+        : instruction(SYSTEM_PROGRAM_B58, [0, to, ...reference], concatBytes(u32Le(2), amount));
+    }),
     instruction(MEMO_PROGRAM, [], memo),
   ];
   // Every count here is under 128, where Solana's compact form is a single byte.
@@ -208,8 +234,26 @@ export function buildBridgeTransaction(input: {
   );
 }
 
+function checkShares(shares: BridgeShare[], { payer, payTo, amount }: { payer: string; payTo: string; amount: bigint }): void {
+  if (shares.length < 2 || shares.length > 3) throw new Error("A split payment has two or three recipients");
+  if (!shares.every((share) => isMainnetWallet(share.payTo))) throw new Error("Every recipient must be an ordinary Mainnet wallet");
+  if (new Set([payer, ...shares.map((share) => share.payTo)]).size !== shares.length + 1) {
+    throw new Error("The recipients of a split payment must be different, and none can be the payer");
+  }
+  const amounts = shares.map((share) => BigInt(share.amount));
+  if (amounts.some((share) => share < 1n)) throw new Error("Every share must be positive");
+  if (shares[0]!.payTo !== payTo || amounts.reduce((sum, share) => sum + share, 0n) !== amount) {
+    throw new Error("The shares don't add up to the payment");
+  }
+}
+
 /** Reads a legacy transaction with one signature. Throws on anything else, including leftover bytes. */
-export function parseLegacyTransaction(wire: Uint8Array): { signature: Uint8Array; messageBytes: Uint8Array; message: MainnetMessage } {
+export function parseLegacyTransaction(wire: Uint8Array): {
+  signature: Uint8Array;
+  messageBytes: Uint8Array;
+  message: MainnetMessage;
+  recentBlockhash: string;
+} {
   let offset = 0;
   const take = (length: number) => {
     if (offset + length > wire.length) throw new Error("The transaction is cut short");
@@ -231,27 +275,32 @@ export function parseLegacyTransaction(wire: Uint8Array): { signature: Uint8Arra
   if (numRequiredSignatures !== 1) throw new Error("Not a legacy transaction with one signer");
   take(2);
   const accountKeys = Array.from({ length: count() }, () => base58Encode(take(32)));
-  take(32);
+  const recentBlockhash = base58Encode(take(32));
   const instructions = Array.from({ length: count() }, () => ({
     programIdIndex: byte(),
     accounts: [...take(count())],
     data: take(count()),
   }));
   if (offset !== wire.length) throw new Error("The transaction has leftover bytes");
-  return { signature, messageBytes, message: { numRequiredSignatures, accountKeys, instructions } };
+  return { signature, messageBytes, message: { numRequiredSignatures, accountKeys, instructions }, recentBlockhash };
 }
 
-export type BridgeTransfer = { payer: string; amount: bigint; destination: number };
+/** `amount` is the total. `destination` is the account of the first recipient, and `destinations` has all of them. */
+export type BridgeTransfer = { payer: string; amount: bigint; destination: number; destinations: number[] };
 type Refusal = { reason: string };
+interface ExpectedTransfer {
+  payTo: string;
+  asset: string;
+  authorizationHash: string;
+  /** With several recipients, each has to get exactly its share, in one transfer. */
+  splits?: BridgeShare[];
+}
 
 /**
  * Finds the payment in a transaction: the memo with this authorization's hash, and exactly one direct
- * transfer to the seller. Transfers made by another program aren't counted.
+ * transfer to the seller, or to each of `splits`. Transfers made by another program aren't counted.
  */
-export function findBridgeTransfer(
-  message: MainnetMessage,
-  expected: { payTo: string; asset: string; authorizationHash: string },
-): BridgeTransfer | Refusal {
+export function findBridgeTransfer(message: MainnetMessage, expected: ExpectedTransfer): BridgeTransfer | Refusal {
   const { accountKeys: keys, instructions } = message;
   const memo = bridgeMemo(expected.authorizationHash);
   const program = (instruction: MainnetInstruction) => keys[instruction.programIdIndex];
@@ -259,15 +308,32 @@ export function findBridgeTransfer(
     return { reason: "authorization_not_in_transaction" };
   }
   const usdc = expected.asset === ASSET_USDC;
-  const destination = keys.indexOf(usdc ? usdcAccount(expected.payTo) : expected.payTo);
-  const transfers = instructions.flatMap((item) => {
-    const transfer = program(item) === (usdc ? TOKEN_PROGRAM : SYSTEM_PROGRAM_B58) && (usdc ? readUsdcTransfer(item, keys) : readSolTransfer(item));
-    return transfer && transfer.to === destination ? [transfer] : [];
-  });
-  if (destination < 0 || transfers.length === 0) return { reason: "missing_mainnet_transfer" };
-  const [{ from, amount }, ...more] = transfers as [(typeof transfers)[0], ...typeof transfers];
-  if (more.length > 0 || !(from < message.numRequiredSignatures)) return { reason: "unexpected_transaction_contents" };
-  return { payer: keys[from]!, amount, destination };
+  const read = (item: MainnetInstruction) =>
+    program(item) === (usdc ? TOKEN_PROGRAM : SYSTEM_PROGRAM_B58) ? (usdc ? readUsdcTransfer(item, keys) : readSolTransfer(item)) : null;
+  const shares: Array<{ payTo: string; amount?: bigint | string }> = expected.splits ?? [{ payTo: expected.payTo }];
+  const destinations = shares.map(({ payTo }) => keys.indexOf(usdc ? usdcAccount(payTo) : payTo));
+  if (new Set(destinations).size !== destinations.length) return { reason: "missing_mainnet_transfer" };
+  let payer: number | undefined;
+  let total = 0n;
+  for (const [index, share] of shares.entries()) {
+    const destination = destinations[index]!;
+    const transfers = instructions.map(read).filter((item) => item !== null && item.to === destination);
+    const transfer = transfers[0];
+    if (destination < 0 || !transfer) return { reason: "missing_mainnet_transfer" };
+    const { from, amount } = transfer;
+    if (transfers.length > 1 || !(from < message.numRequiredSignatures) || (payer ??= from) !== from) {
+      return { reason: "unexpected_transaction_contents" };
+    }
+    if (share.amount !== undefined && amount !== BigInt(share.amount)) return { reason: "split_mismatch" };
+    total += amount;
+  }
+  if (expected.splits) {
+    // Nothing else may touch what a recipient has: not its wallet, and not its token account.
+    const theirs = new Set(shares.flatMap(({ payTo }) => (usdc ? [payTo, usdcAccount(payTo)] : [payTo])));
+    const others = instructions.filter((item) => item.accounts.some((account) => theirs.has(keys[account]!)));
+    if (others.length !== shares.length || theirs.has(keys[payer!]!)) return { reason: "unexpected_transaction_contents" };
+  }
+  return { payer: keys[payer!]!, amount: total, destination: destinations[0]!, destinations };
 }
 
 function readSolTransfer({ accounts, data }: MainnetInstruction) {
@@ -295,7 +361,7 @@ function readUint(data: Uint8Array, offset: number, length: number): bigint {
 export function checkBridgeTransaction(
   signature: string,
   { transaction, meta }: MainnetTransaction,
-  expected: { payTo: string; asset: string; authorizationHash: string; minimum: bigint },
+  expected: ExpectedTransfer & { minimum: bigint },
 ): { payer: string; amount: bigint } | Refusal {
   if (transaction.signatures[0] !== signature || !meta) return { reason: "invalid_payload" };
   if (meta.err !== null) return { reason: "transaction_failed" };
@@ -310,13 +376,42 @@ export function checkBridgeTransaction(
     expected,
   );
   if ("reason" in found) return found;
-  const { payer, amount, destination } = found;
-  const received =
+  const { payer, amount, destinations } = found;
+  const received = (destination: number, owner: string) =>
     expected.asset === ASSET_USDC
-      ? tokenBalance(meta.postTokenBalances, destination, expected.payTo) - tokenBalance(meta.preTokenBalances, destination)
+      ? tokenBalance(meta.postTokenBalances, destination, owner) - tokenBalance(meta.preTokenBalances, destination)
       : BigInt(meta.postBalances[destination]!) - BigInt(meta.preBalances[destination]!);
-  if (amount < expected.minimum || received < expected.minimum) return { reason: "insufficient_amount" };
+  if (amount < expected.minimum) return { reason: "insufficient_amount" };
+  if (expected.splits) {
+    const exact = expected.splits.every((share, index) => received(destinations[index]!, share.payTo) === BigInt(share.amount));
+    return exact ? { payer, amount } : { reason: "split_mismatch" };
+  }
+  if (received(destinations[0]!, expected.payTo) < expected.minimum) return { reason: "insufficient_amount" };
   return { payer, amount };
+}
+
+/**
+ * Checks a signed transaction before anyone sends it: the payment in it is exactly the expected one, and the Ed25519
+ * signature is valid. Wallets may add instructions of their own, such as a priority fee. Takes untrusted bytes.
+ */
+export function checkSignedBridgeTransaction(
+  signed: Uint8Array,
+  expected: ExpectedTransfer & { amount: bigint; payer?: string },
+): { payer: string; transaction: string; recentBlockhash: string } | Refusal {
+  let parsed: ReturnType<typeof parseLegacyTransaction>;
+  try {
+    if (signed.length > MAX_LEGACY_BYTES) return { reason: "invalid_payload" };
+    parsed = parseLegacyTransaction(signed);
+  } catch {
+    return { reason: "invalid_payload" };
+  }
+  const found = findBridgeTransfer(parsed.message, expected);
+  if ("reason" in found) return found;
+  if (found.amount !== expected.amount) return { reason: "insufficient_amount" };
+  // The only signer is the first account, so it is the payer.
+  if (expected.payer !== undefined && found.payer !== expected.payer) return { reason: "payer_mismatch" };
+  if (!ed25519.verify(parsed.signature, parsed.messageBytes, base58Decode(found.payer))) return { reason: "invalid_transfer_signature" };
+  return { payer: found.payer, transaction: base58Encode(parsed.signature), recentBlockhash: parsed.recentBlockhash };
 }
 
 /** An account that didn't exist has no entry, which counts as zero. */

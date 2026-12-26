@@ -46,6 +46,10 @@ export const NETWORK_EDGENET_PQ = "solana-edgenet-pq";
 export const NETWORK_LOCAL_SIM = "local-sim";
 export const NETWORK_MAINNET_BRIDGE = "solana-mainnet-bridge";
 export const SCHEME_EXACT = "exact";
+/** One payment to two or three recipients, in one transaction. */
+export const SCHEME_EXACT_SPLIT = "exact-split";
+/** `payTo` of split terms. Not an address, so a client that doesn't know splits refuses instead of paying one wallet. */
+export const PAY_TO_SPLITS = "extra.splits";
 export const ASSET_SOL = "SOL";
 /** Circle's USDC on Mainnet. Amounts are in its smallest unit: 1 USDC is 1,000,000. */
 export const ASSET_USDC = "USDC";

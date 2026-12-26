@@ -78,8 +78,12 @@ export function fakeEdgenet() {
         return { value: { blockhash: base58Encode(fill(5)), lastValidBlockHeight: 1 } };
       case "getSignatureStatuses": {
         const known = landed.has((params[0] as string[])[0]!);
-        return { value: [known ? { slot: 1, confirmations: 1, err: null, confirmationStatus: "confirmed" } : null] };
+        return { context: { slot: 675454 }, value: [known ? { slot: 1, confirmations: 1, err: null, confirmationStatus: "confirmed" } : null] };
       }
+      case "getBlockHeight":
+        return 675000;
+      case "getMultipleAccounts":
+        return { value: (params[0] as string[]).map(() => ({ lamports: 1_000_000, owner: "11111111111111111111111111111111" })) };
       case "isBlockhashValid":
         return { value: state.blockhashValid };
       case "getMinimumBalanceForRentExemption":
@@ -117,4 +121,55 @@ export function vectorFacilitator(chain = fakeEdgenet()) {
     autoAirdrop: false,
   });
   return { facilitator, chain };
+}
+
+/** The Redis commands that the site uses, in memory. The two scripts are known by their text, and do the same here. */
+export function fakeRedis(scripts: { commit: string; count: string }) {
+  const values = new Map<string, string>();
+  const sets = new Map<string, Map<string, number>>();
+  const sorted = (key: string) => [...(sets.get(key) ?? [])].sort((a, b) => a[1] - b[1]);
+  const flat = (entries: Array<[string, number]>, count: string) => entries.slice(0, Number(count)).flatMap(([member, score]) => [member, String(score)]);
+  const run = ([name, ...args]: string[]): unknown => {
+    const key = args[0]!;
+    switch (name) {
+      case "MGET":
+        return args.map((item) => values.get(item) ?? null);
+      case "SET":
+        if (args.includes("NX") && values.has(key)) return null;
+        values.set(key, args[1]!);
+        return "OK";
+      case "INCR":
+        values.set(key, String(Number(values.get(key) ?? 0) + 1));
+        return Number(values.get(key));
+      case "DEL":
+        return values.delete(key) ? 1 : 0;
+      case "EVAL": {
+        const keys = args.slice(2, 2 + Number(args[1]));
+        const rest = args.slice(2 + keys.length);
+        if (key === scripts.count) return keys.map((item) => sets.get(item)?.size ?? 0);
+        if (key !== scripts.commit) return "OK";
+        const changes = Number(rest[0]);
+        for (let i = 0; i < changes; i += 1) if (rest[1 + 3 * i] !== "*" && (values.get(keys[i]!) ?? "") !== rest[1 + 3 * i]) return i + 1;
+        for (let i = 0; i < changes; i += 1) {
+          if (rest[2 + 3 * i] === "") values.delete(keys[i]!);
+          else values.set(keys[i]!, rest[2 + 3 * i]!);
+        }
+        keys.slice(changes).forEach((item, i) => {
+          const [score, member] = rest.slice(1 + 3 * changes + 2 * i) as [string, string];
+          const set = sets.get(item) ?? new Map<string, number>();
+          if (score === "") set.delete(member);
+          else set.set(member, Number(score));
+          sets.set(item, set);
+        });
+        return 0;
+      }
+      case "ZREVRANGEBYSCORE":
+        return flat(sorted(key).reverse().filter(([, score]) => args[1] === "+inf" || score < Number(args[1]!.slice(1))), args[6]!);
+      case "ZRANGEBYSCORE":
+        return flat(sorted(key).filter(([, score]) => score <= Number(args[2])), args[6]!);
+      default:
+        return 1; // Lifetimes and trimming, which no test here waits for.
+    }
+  };
+  return { run, values, sets };
 }

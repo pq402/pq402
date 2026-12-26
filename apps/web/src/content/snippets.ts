@@ -384,3 +384,145 @@ export async function notify(url: string, event: object) {
     method: "POST", headers: { "content-type": "application/json", ...headers }, body,
   });
 }`;
+
+/** "Accept payments" on /docs. tests/docs-snippets.test.ts runs these against the real API routes. */
+export const sellLink = `import { createPaymentLink } from "@pq402xyz/sdk";
+
+const { url, merchantToken } = await createPaymentLink({
+  mode: "product",
+  merchantName: "Example Shop",
+  title: "Quarterly report",
+  network: "solana-edgenet-pq", // or "solana-mainnet-bridge" for real SOL or USDC
+  asset: "SOL",
+  payTo: "YOUR_SOLANA_ADDRESS",
+  // Amounts are whole numbers of the smallest unit: 0.002 test SOL.
+  lineItems: [{ description: "Report, PDF", quantity: 1, unitAmount: "2000000" }],
+});
+
+console.log("Share this:", url);
+// Shown once. It opens your dashboard, so keep it like a password.
+console.log("Merchant token:", merchantToken);`;
+
+export const sellSession = `import { createCheckoutSession } from "@pq402xyz/sdk";
+
+/** Run this on your server, with the price from your own database. */
+export async function startCheckout(order: { id: string; name: string; lamports: number }) {
+  const { session, url } = await createCheckoutSession({
+    mode: "product",
+    merchantName: "Example Shop",
+    title: order.name,
+    network: "solana-edgenet-pq",
+    asset: "SOL",
+    payTo: "YOUR_SOLANA_ADDRESS",
+    lineItems: [{ description: order.name, quantity: 1, unitAmount: String(order.lamports) }],
+    orderId: order.id, // One order can be paid once.
+    webhookUrl: "https://shop.example/api/pq402",
+    successUrl: "https://shop.example/thanks",
+    cancelUrl: "https://shop.example/cart",
+  }, {
+    merchantToken: process.env.PQ402_MERCHANT_TOKEN!,
+    idempotencyKey: \`checkout-\${order.id}\`,
+  });
+  // Save session.id with the order. The webhook names it. Then send the buyer to url.
+  return { checkoutId: session.id, url };
+}`;
+
+export const sellWebhook = `// app/api/pq402/route.ts
+import { verifySettlementWebhook, type CheckoutEvent } from "@pq402xyz/sdk";
+
+// In production, your database: the checkouts that you created, and whether they are paid.
+export const checkouts = new Map<string, { orderId: string; paid: boolean }>();
+
+export async function POST(request: Request) {
+  const body = await request.text(); // The exact text that was signed.
+  const checked = await verifySettlementWebhook({
+    body,
+    headers: request.headers,
+    // receiptPublicKey from https://pq402.com/api/v1/status, saved in your settings.
+    publicKey: process.env.PQ402_RECEIPT_KEY!,
+  });
+  if (!checked.valid) return Response.json({ error: checked.reason }, { status: 400 });
+
+  const event = JSON.parse(body) as CheckoutEvent;
+  if (event.type === "payment.settled") {
+    // Anyone can create a checkout that names your URL. Only yours count.
+    const checkout = checkouts.get(event.data.checkoutId);
+    if (checkout && event.data.duplicate) {
+      // The order was already paid, or this checkout was replaced by a newer one.
+      console.log("Don't deliver. Send it back to", event.data.receipt.fields.payer);
+    } else if (checkout && !checkout.paid) {
+      checkout.paid = true; // The same event can arrive again.
+      console.log("Deliver", checkout.orderId, event.data.receipt.fields.transaction);
+    }
+  }
+  return new Response(null, { status: 204 });
+}`;
+
+export const sellEmbed = `<script src="https://pq402.com/embed.js" async></script>
+
+<button type="button" data-pq402-link="pl_YOUR_LINK_ID">Buy the report</button>
+
+<script>
+  // For the interface only. Deliver when your server gets the signed webhook.
+  document.addEventListener("pq402:success", (event) => {
+    event.target.textContent = "Paid. Thank you.";
+  });
+</script>`;
+
+export const sellReact = `"use client";
+import { Pq402CheckoutButton } from "@pq402xyz/sdk/react";
+
+export function BuyButton({ linkId }: { linkId: string }) {
+  return (
+    <Pq402CheckoutButton
+      linkId={linkId}
+      // For the interface only. Deliver when your server gets the signed webhook.
+      onSuccess={(receipt) => console.log("Paid", receipt.id)}
+    >
+      Buy the report
+    </Pq402CheckoutButton>
+  );
+}`;
+
+export const sellCredits = `import {
+  applySessionVoucher, newSessionLedger, sessionIdOf, verifySessionVoucher,
+  type CheckoutEvent, type SessionLedger, type SignedSessionOpen, type SignedSessionVoucher,
+} from "@pq402xyz/sdk";
+
+// In production, your database.
+const credits = new Map<string, { open: SignedSessionOpen; ledger: SessionLedger }>();
+
+/** Call it from your webhook, once the signature and the checkout ID are checked. */
+export function addCredit({ credit }: Extract<CheckoutEvent, { type: "payment.settled" }>["data"]) {
+  if (!credit) return;
+  const id = sessionIdOf(credit.fields);
+  const { cap, expiresAt } = credit.fields;
+  // The same event can arrive again. It must not refill the credit.
+  if (!credits.has(id)) credits.set(id, { open: credit, ledger: newSessionLedger(cap, expiresAt) });
+}
+
+/** Charges one call. The buyer's session key signed the voucher for this input and price. */
+export function charge(voucher: SignedSessionVoucher, input: unknown, lamports: bigint) {
+  const credit = credits.get(voucher?.fields?.sessionId);
+  if (!credit) return { ok: false, error: "unknown_credit" };
+  const { network, facilitator, sessionPublicKey } = credit.open.fields;
+  const checked = verifySessionVoucher(voucher, {
+    network, facilitator, publicKey: sessionPublicKey,
+    sessionId: sessionIdOf(credit.open.fields), endpoint: "search", input,
+  });
+  if (!checked.valid) return { ok: false, error: checked.reason };
+
+  const decision = applySessionVoucher(credit.ledger, voucher.fields, lamports);
+  if (decision.outcome === "refuse") return { ok: false, error: decision.code };
+  // With a database, write it only if the old ledger is still the stored one.
+  if (decision.outcome === "accept") credit.ledger = decision.ledger;
+  return { ok: true, spent: credit.ledger.spent };
+}`;
+
+export const buyCheckout = `import { payCheckout, verifyCheckoutReceipt } from "@pq402xyz/sdk";
+
+// On Edgenet this makes a temporary wallet with test SOL. On Mainnet, pass your wallet and a limit.
+const paid = await payCheckout("https://pq402.com/pay/pl_YOUR_LINK_ID");
+
+console.log(paid.order.title, paid.receipt.fields.transaction);
+console.log(verifyCheckoutReceipt(paid)); // Signed by pq402.com, for exactly this order.`;

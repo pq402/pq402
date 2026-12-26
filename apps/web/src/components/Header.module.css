@@ -7,13 +7,13 @@
 .nav { position: absolute; left: 70rem; top: 3.24rem; }
 .nav > ul { display: flex; gap: 5.6rem; }
 .group { position: relative; }
-.group button { position: relative; display: block; font-size: max(var(--type-body-size), 12px); }
-.group button span { position: relative; display: block; transition: transform .4s ease; }
-.group button::before { content: ''; position: absolute; inset: -.8rem -1.6rem; border-radius: 10rem; background: var(--control-bg); transform: scale(0); transition: transform .4s ease; }
-.group button i { position: absolute; z-index: 1; left: -.6rem; top: 50%; width: .6rem; height: .6rem; margin-top: -.3rem; background: var(--color-accent); opacity: 0; transform: scale(0); transition: transform .4s ease, opacity .4s ease; }
-.group[data-open] button::before { transform: scale(1); }
-.group[data-open] button i { transform: scale(1); opacity: 1; }
-.group[data-open] button span { transform: translateX(.6rem); }
+.group button, .plain a { position: relative; display: block; font-size: max(var(--type-body-size), 12px); }
+.group button span, .plain a span { position: relative; display: block; transition: transform .4s ease; }
+.group button::before, .plain a::before { content: ''; position: absolute; inset: -.8rem -1.6rem; border-radius: 10rem; background: var(--control-bg); transform: scale(0); transition: transform .4s ease; }
+.group button i, .plain a i { position: absolute; z-index: 1; left: -.6rem; top: 50%; width: .6rem; height: .6rem; margin-top: -.3rem; background: var(--color-accent); opacity: 0; transform: scale(0); transition: transform .4s ease, opacity .4s ease; }
+.group[data-open] button::before, .plain a:is(:hover, :focus-visible)::before { transform: scale(1); }
+.group[data-open] button i, .plain a:is(:hover, :focus-visible) i { transform: scale(1); opacity: 1; }
+.group[data-open] button span, .plain a:is(:hover, :focus-visible) span { transform: translateX(.6rem); }
 /* The padding bridges the gap, so the pointer can travel from the label to the list. */
 .drop { position: absolute; left: -1.6rem; top: 100%; padding-top: 1.6rem; opacity: 0; visibility: hidden; transform: translateY(-.8rem); transition: opacity .3s, transform .4s var(--ease-out-expo), visibility 0s .3s; }
 .group[data-open] .drop { opacity: 1; visibility: visible; transform: none; transition-delay: 0s; }

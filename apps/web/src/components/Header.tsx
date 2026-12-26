@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import gsap from 'gsap';
 import { cta, socials } from '@/content/home';
-import type { NavLink } from '@/content/site-map';
+import type { NavGroup } from '@/content/site-map';
 import { site } from '@/config/site';
 import { useIsMobile, useReducedMotion } from '@/lib/media';
 import { getLenis, useScroll } from '@/lib/scroll';
@@ -12,9 +12,7 @@ import css from './Header.module.css';
 
 const Squares = () => <svg viewBox="0 0 12 12" aria-hidden><rect x="1.1" y="1.1" width="4.3" height="4.3" /><rect x="6.6" y="1.1" width="4.3" height="4.3" /><rect x="6.6" y="6.6" width="4.3" height="4.3" /><rect x="1.1" y="6.6" width="4.3" height="4.3" /></svg>;
 
-type Groups = { title: string; links: NavLink[] }[];
-
-export function Header({ groups }: { groups: Groups }) {
+export function Header({ groups }: { groups: NavGroup[] }) {
   const root = useRef<HTMLElement>(null);
   const collapse = useRef<gsap.core.Timeline>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -61,7 +59,7 @@ export function Header({ groups }: { groups: Groups }) {
           <span data-word><Wordmark /></span>
         </a>
         <nav aria-label="Main" className={`${css.nav} desktop-only`} inert={collapsed}>
-          <ul data-nav>{groups.map((g) => <Group key={g.title} title={g.title} links={g.links} />)}</ul>
+          <ul data-nav>{groups.map((g) => (g.href ? <Plain key={g.title} title={g.title} href={g.href} /> : <Group key={g.title} title={g.title} links={g.links} />))}</ul>
         </nav>
         <div className={css.actions}>
           <Button className={css.cta} href={cta.href}>{cta.label}</Button>
@@ -73,8 +71,11 @@ export function Header({ groups }: { groups: Groups }) {
   );
 }
 
+/** One link, which looks like the dropdowns next to it. */
+const Plain = ({ title, href }: { title: string; href: string }) => <li className={`${css.group} ${css.plain}`}><a href={href}><i aria-hidden /><span>{title}</span></a></li>;
+
 /** One dropdown. Opens on hover, click or keyboard, and closes on Escape or when focus leaves. */
-function Group({ title, links }: Groups[number]) {
+function Group({ title, links }: NavGroup) {
   const [open, setOpen] = useState(false);
   const id = `nav-${title.toLowerCase()}`;
   return (
@@ -97,7 +98,7 @@ function Group({ title, links }: Groups[number]) {
   );
 }
 
-function Menu({ groups, open, close, reduced, opener }: { groups: Groups; open: boolean; close: () => void; reduced: boolean; opener: RefObject<HTMLButtonElement | null> }) {
+function Menu({ groups, open, close, reduced, opener }: { groups: NavGroup[]; open: boolean; close: () => void; reduced: boolean; opener: RefObject<HTMLButtonElement | null> }) {
   const root = useRef<HTMLDivElement>(null);
   const timeline = useRef<gsap.core.Timeline>(null);
   useEffect(() => {

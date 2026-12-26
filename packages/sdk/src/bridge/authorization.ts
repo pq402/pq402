@@ -5,6 +5,9 @@ import {
   verifyMlDsa65,
   type MlDsaKeypair,
 } from "../crypto/mldsa.js";
+import { isDigest } from "../checkout/order.js";
+import { isSplitOf } from "../checkout/splits.js";
+import type { SplitPayment } from "../checkout/types.js";
 import { canonicalBytes, canonicalHashHex } from "./canonical.js";
 
 export interface BridgeAuthorizationFields {
@@ -18,11 +21,18 @@ export interface BridgeAuthorizationFields {
   expiresAt: string;
   /** Digest of an optional `@qavvi/capsules` review, as 64 lowercase hex characters. Absent without one. */
   qavviCapsuleReview?: string;
+  /** Everyone who is paid, if there are several. `payTo` is then the first of them and `amount` is the total. */
+  splits?: SplitPayment[];
+  /** Digest of the checkout order that this pays for. See `orderDigest`. Absent without one. */
+  order?: string;
 }
 
-/** Checks the format only. Whether a review with this digest exists is between the payer and whoever they show it to. */
-export function isReviewDigest(value: unknown): value is string {
-  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
+/** The format of the optional fields only. Whether a review or an order with this digest exists isn't checked here. */
+function optionalProblem({ qavviCapsuleReview, order, splits, amount, payTo }: Omit<BridgeAuthorizationFields, "network" | "payerPublicKey">): string | null {
+  if (qavviCapsuleReview !== undefined && !isDigest(qavviCapsuleReview)) return "qavviCapsuleReview must be 64 lowercase hex characters";
+  if (order !== undefined && !isDigest(order)) return "order must be 64 lowercase hex characters";
+  if (splits !== undefined && !(isSplitOf(splits, amount) && splits[0]!.payTo === payTo)) return "splits must divide the amount, with payTo first";
+  return null;
 }
 
 export interface SignedBridgeAuthorization {
@@ -43,10 +53,9 @@ export function signBridgeAuthorization(
   keypair: MlDsaKeypair,
   options?: { deterministic?: boolean },
 ): SignedBridgeAuthorization {
-  const { qavviCapsuleReview } = fields;
-  if (qavviCapsuleReview !== undefined && !isReviewDigest(qavviCapsuleReview)) {
-    throw new Error("qavviCapsuleReview must be 64 lowercase hex characters");
-  }
+  const problem = optionalProblem(fields);
+  if (problem) throw new Error(problem);
+  const { qavviCapsuleReview, splits, order } = fields;
   const complete: BridgeAuthorizationFields = {
     network: NETWORK_MAINNET_BRIDGE,
     payerPublicKey: bytesToBase64(keypair.publicKey),
@@ -57,6 +66,8 @@ export function signBridgeAuthorization(
     nonce: fields.nonce,
     expiresAt: fields.expiresAt,
     ...(qavviCapsuleReview !== undefined && { qavviCapsuleReview }),
+    ...(splits !== undefined && { splits: splits.map((item) => ({ ...item })) }),
+    ...(order !== undefined && { order }),
   };
   const message = bridgeAuthorizationBytes(complete);
   const signature = signMlDsa65(message, keypair.secretKey, {
@@ -83,8 +94,7 @@ export function verifyBridgeAuthorization(
     if (auth.publicKey !== auth.fields.payerPublicKey) {
       return { valid: false, reason: "payer_key_mismatch" };
     }
-    const review: unknown = auth.fields.qavviCapsuleReview;
-    if (review !== undefined && !isReviewDigest(review)) return { valid: false, reason: "invalid_authorization" };
+    if (optionalProblem(auth.fields)) return { valid: false, reason: "invalid_authorization" };
     const expires = Date.parse(auth.fields.expiresAt);
     if (!Number.isFinite(expires) || expires <= at) {
       return { valid: false, reason: "authorization_expired" };

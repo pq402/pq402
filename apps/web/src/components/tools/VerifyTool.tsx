@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent } from 'react';
 import { RECEIPT_KEY, runLivePayment } from '@/lib/live-payment';
-import { decodeReceipt, isTransactionId, MAX_INPUT_CHARS, parseReceipt, readVerifyLink } from '@/lib/receipt-link';
+import { decodeReceipt, isTransactionId, MAX_INPUT_CHARS, parseReceiptInput, readVerifyLink, type ReceiptInput } from '@/lib/receipt-link';
 import { getLenis } from '@/lib/scroll';
 import type { Check, Proof, ReceiptProof, ReceiptStatus, TransactionProof } from '@/lib/verify-proof';
 import type { SignedDeliveryReceipt } from '@pq402xyz/sdk';
@@ -18,7 +18,7 @@ const loadVerifier = () => (loading ??= import('@/lib/verify-proof').catch(() =>
 }));
 
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
-const pretty = (receipt: SignedDeliveryReceipt) => JSON.stringify(receipt, null, 2);
+const pretty = (value: SignedDeliveryReceipt | ReceiptInput) => JSON.stringify(value, null, 2);
 
 export function VerifyTool() {
   const id = useId();
@@ -52,10 +52,10 @@ export function VerifyTool() {
     finally { if (mine === turn.current) setBusy(''); }
   }
   /** Files, links and handed-over receipts come this way. It can't reach the network, whatever they hold. */
-  const checkReceipt = (read: () => SignedDeliveryReceipt) => run((verifier) => {
-    const receipt = read();
-    setInput(pretty(receipt));
-    return verifier.verifyReceipt(receipt);
+  const checkReceipt = (read: () => ReceiptInput) => run((verifier) => {
+    const given = read();
+    setInput(pretty(given.order ? given : given.receipt));
+    return verifier.verifyReceipt(given.receipt, undefined, given.order);
   });
   const loadSample = () => run((verifier) => {
     setInput(pretty(verifier.SAMPLE_RECEIPT));
@@ -71,7 +71,7 @@ export function VerifyTool() {
     if (picked.size > MAX_INPUT_CHARS) { setError('That file is too large to be a PQ402 receipt.'); return; }
     try {
       const text = await picked.text();
-      if (mine === turn.current) await checkReceipt(() => parseReceipt(text));
+      if (mine === turn.current) await checkReceipt(() => parseReceiptInput(text));
     } catch { if (mine === turn.current) setError('Your browser couldn’t read that file.'); }
   }
 
@@ -79,15 +79,15 @@ export function VerifyTool() {
     const mine = begin('live');
     try {
       const { receipt } = await runLivePayment();
-      if (mine === turn.current) await checkReceipt(() => receipt);
+      if (mine === turn.current) await checkReceipt(() => ({ receipt }));
     } catch (e) { if (mine === turn.current) { setError(message(e, 'The test payment failed.')); setBusy(''); } }
   }
 
   const openAddress = useEffectEvent((handedOver: string | null) => {
     const link = readVerifyLink(window.location.search, window.location.hash);
-    if (link?.kind === 'receipt') void checkReceipt(() => decodeReceipt(link.value));
+    if (link?.kind === 'receipt') void checkReceipt(() => ({ receipt: decodeReceipt(link.value) }));
     else if (link) { setInput(link.value); void run((verifier) => verifier.verifyTransaction(link.value)); }
-    else if (handedOver) void checkReceipt(() => parseReceipt(handedOver));
+    else if (handedOver) void checkReceipt(() => parseReceiptInput(handedOver));
   });
   useEffect(() => {
     loadVerifier().then(() => setReady('ready'), () => setReady('failed'));

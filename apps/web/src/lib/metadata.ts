@@ -42,6 +42,21 @@ export function pageMetadata(key: PageKey): Metadata {
 }
 
 /**
+ * A checkout or a receipt. It has its own title, because the root one is about Edgenet and these can be about Mainnet.
+ * No picture for the same reason. Neither page is for search engines.
+ */
+export function privatePageMetadata(title: string, description: string): Metadata {
+  return {
+    title: { absolute: title },
+    description,
+    robots: { index: false, follow: false },
+    alternates: { canonical: null },
+    openGraph: { type: 'website', siteName: site.name, title, description, images: [] },
+    twitter: { card: 'summary', site: '@pq402dev', title, description, images: [] },
+  };
+}
+
+/**
  * A shared report, /check/<address>, with a card drawn for that address. It states no result, because it isn't looked up here.
  * The card is named outright: a page's own `images` replace the tags Next would add for opengraph-image.ts, so both tags hold one plain URL.
  * Search engines are asked not to index these pages, so an address someone shares isn't found by searching for it.

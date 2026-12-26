@@ -35,6 +35,18 @@ export default defineConfig((): Options[] => {
         outExtension: () => ({ js: extension }),
       };
     }),
+    // Apart from the others, because tree shaking would drop the "use client" line.
+    ...(["esm", "cjs"] as const).map((format): Options => ({
+      entry: { react: "src/react/index.ts" },
+      format: [format],
+      dts: true,
+      sourcemap: true,
+      splitting: false,
+      target: "es2022",
+      external: ["react"],
+      banner: { js: '"use client";' },
+      outExtension: () => ({ js: format === "cjs" ? ".cjs" : ".js" }),
+    })),
     {
       entry: { cli: "src/cli/bin.ts" },
       format: ["esm"],

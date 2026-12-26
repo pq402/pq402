@@ -1,5 +1,6 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import {
+  ASSET_USDC,
   decodeHeaderJson,
   decodeReceiptKey,
   equalBytes,
@@ -9,7 +10,9 @@ import {
   verifyDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { z } from "zod";
-import { clean, rows } from "../text.js";
+import { clean, paidTo, rows } from "../text.js";
+
+const split = z.strictObject({ payTo: z.string(), bps: z.number(), amount: z.string() });
 
 const receiptFields = z.strictObject({
   mode: z.string(),
@@ -22,6 +25,9 @@ const receiptFields = z.strictObject({
   resource: z.string(),
   settledAt: z.string(),
   authorizationHash: z.string().optional(),
+  qavviCapsuleReview: z.string().optional(),
+  splits: z.array(split).max(3).optional(),
+  order: z.string().optional().describe("Digest of the checkout order that was paid for"),
 });
 
 const receiptObject = z.strictObject({
@@ -97,8 +103,8 @@ export function registerVerifyReceipt(server: McpServer): void {
         ["transaction", clean(fields.transaction)],
         ["network", clean(fields.network)],
         ["payer", clean(fields.payer)],
-        ["paid to", clean(fields.payTo)],
-        ["price", `${clean(fields.amount)} lamports`],
+        ["paid to", paidTo(fields)],
+        ["price", `${clean(fields.amount)} ${fields.asset === ASSET_USDC ? "millionths of a USDC" : "lamports"}`],
         ["resource", clean(fields.resource)],
         ["settled at", clean(fields.settledAt)],
         ["signer key", signer],

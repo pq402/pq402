@@ -149,10 +149,10 @@ function readArguments(input: unknown): { url: string; method: string } {
 
 function describe(payment: AgentPayment | null): Pq402ToolResult["payment"] {
   if (!payment) return null;
-  const { network, amount, asset, payTo, payer, transaction, paid, receiptProblem } = payment;
+  const { network, amount, asset, payTo, splits, payer, transaction, paid, receiptProblem } = payment;
   const labels: Record<string, string> = { [NETWORK_EDGENET_PQ]: "Solana Edgenet · Test SOL", [NETWORK_LOCAL_SIM]: "Local simulator · Simulated SOL" };
   const networkLabel = labels[network] ?? "Solana Mainnet Bridge · Real money";
-  return { network, networkLabel, amount, asset, payTo, payer, transaction, paid, receiptVerified: receiptProblem === null, receiptProblem };
+  return { network, networkLabel, amount, asset, payTo, ...(splits && { splits }), payer, transaction, paid, receiptVerified: receiptProblem === null, receiptProblem };
 }
 
 /** Keeps what has arrived if the server stops halfway, because it may have been paid for. */

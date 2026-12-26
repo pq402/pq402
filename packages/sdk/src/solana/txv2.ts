@@ -307,15 +307,38 @@ function indexOfAddress(addresses: Uint8Array[], address: Uint8Array): number {
   return index;
 }
 
+/** One recipient of a payment with several. */
+export interface PaymentShare {
+  payTo: Uint8Array;
+  lamports: bigint;
+}
+
+/** Several recipients have to be different accounts, and none of them one that already has a role in the payment. */
+function checkShares(shares: PaymentShare[], input: { feePayer: Uint8Array; payer: Uint8Array; payTo: Uint8Array; lamports: bigint }): void {
+  if (shares.length < 2 || shares.length > 3) throw new Error("A split payment has two or three recipients");
+  for (const share of shares) assertLen(share.payTo, 32, "Pay-to");
+  const accounts = [input.feePayer, input.payer, SYSTEM_PROGRAM, ...shares.map((share) => share.payTo)];
+  if (uniqueAddresses(accounts).length !== accounts.length) {
+    throw new Error("The recipients of a split payment must be different, and none can be the payer or the fee payer");
+  }
+  if (shares.some((share) => share.lamports <= 0n)) throw new Error("Every share must be positive");
+  if (!equalBytes(shares[0]!.payTo, input.payTo) || shares.reduce((sum, share) => sum + share.lamports, 0n) !== input.lamports) {
+    throw new Error("The shares don't add up to the payment");
+  }
+}
+
 /**
  * Dual ML-DSA-44 payment: facilitator fee payer (signer 0) + agent payer (signer 1).
  * Zero Ed25519 signers. System Program transfer from agent to payTo.
+ *
+ * With `splits`, one transfer for each recipient, in that order. `payTo` is the first and `lamports` the total.
  */
 export function buildDualSignedPaymentMessage(input: {
   feePayer: Uint8Array;
   payer: Uint8Array;
   payTo: Uint8Array;
   lamports: bigint;
+  splits?: PaymentShare[];
   recentBlockhash: Uint8Array | string;
 }): { message: Uint8Array; addresses: Uint8Array[]; transfer: PaymentTransfer } {
   if (input.lamports <= 0n) throw new Error("Payment amount must be positive");
@@ -331,15 +354,13 @@ export function buildDualSignedPaymentMessage(input: {
     throw new Error("Fee payer and agent payer must be distinct ML-DSA-44 addresses");
   }
 
-  const writableUnsigned: Uint8Array[] = [];
-  if (!equalBytes(input.payTo, input.feePayer) && !equalBytes(input.payTo, input.payer)) {
-    writableUnsigned.push(input.payTo);
-  }
-  const addresses = uniqueAddresses([input.feePayer, input.payer, ...writableUnsigned, SYSTEM_PROGRAM]);
+  if (input.splits) checkShares(input.splits, input);
+  const shares = input.splits ?? [{ payTo: input.payTo, lamports: input.lamports }];
+
+  const addresses = uniqueAddresses([input.feePayer, input.payer, ...shares.map((share) => share.payTo), SYSTEM_PROGRAM]);
   const fromIndex = indexOfAddress(addresses, input.payer);
   const toIndex = indexOfAddress(addresses, input.payTo);
   const programIndex = indexOfAddress(addresses, SYSTEM_PROGRAM);
-  const data = concatBytes(u32Le(2), u64Le(input.lamports));
 
   const message = serializeMessageV2({
     numRequiredSignatures: 2,
@@ -347,10 +368,14 @@ export function buildDualSignedPaymentMessage(input: {
     numReadonlyUnsignedAccounts: 1,
     lifetimeSpecifier: blockhash,
     addresses,
-    instructions: [{ programIndex, accountIndexes: [fromIndex, toIndex], data }],
+    instructions: shares.map((share) => ({
+      programIndex,
+      accountIndexes: [fromIndex, indexOfAddress(addresses, share.payTo)],
+      data: concatBytes(u32Le(2), u64Le(share.lamports)),
+    })),
   });
 
-  return { message, addresses, transfer: { fromIndex, toIndex, lamports: input.lamports } };
+  return { message, addresses, transfer: { fromIndex, toIndex, lamports: shares[0]!.lamports } };
 }
 
 export function unsignedTypedSignatures(signers: TxV2Signer[]): Uint8Array[] {
@@ -439,12 +464,12 @@ export function findSystemTransfer(parsed: ParsedTransactionV2): PaymentTransfer
 
 /**
  * True only when the message is byte-for-byte the canonical PQ402 payment: one
- * System transfer from payer to payTo, with the standard compute limits. The
- * facilitator co-signs as fee payer, so it must never sign anything else.
+ * System transfer from payer to payTo, or one for each of `splits`, with the
+ * standard compute limits. The facilitator co-signs as fee payer, so it must never sign anything else.
  */
 export function isCanonicalPaymentMessage(
   parsed: ParsedTransactionV2,
-  payment: { feePayer: Uint8Array; payer: Uint8Array; payTo: Uint8Array; lamports: bigint },
+  payment: { feePayer: Uint8Array; payer: Uint8Array; payTo: Uint8Array; lamports: bigint; splits?: PaymentShare[] },
 ): boolean {
   const expected = buildDualSignedPaymentMessage({ ...payment, recentBlockhash: parsed.lifetimeSpecifier });
   return equalBytes(expected.message, parsed.message);

@@ -2,6 +2,9 @@ import { base58Encode } from "../base58.js";
 import { base64ToBytes } from "../bytes.js";
 import { decodeReceiptKey } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
+import { canonicalJson } from "../bridge/canonical.js";
+import { orderFromTerms } from "../checkout/order.js";
+import { paymentRecipients } from "../checkout/splits.js";
 import { NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
 import { deriveMlDsa44Keypair, randomWalletSeed } from "../crypto/mldsa.js";
 import type { FacilitatorStatus } from "../facilitator/core.js";
@@ -119,12 +122,14 @@ export async function sendPayment(
   // A signed transaction is too large for a header.
   headers.set(HEADER_PAYMENT_SIGNATURE, "body");
   headers.set("content-type", "application/json");
+  // A PQ402 checkout looks up the order that it priced by this.
+  const orderDigest = payment.terms?.extra?.orderDigest;
   const timeout = new AbortController();
   const timer = setTimeout(() => timeout.abort(new Error("The server didn't answer in time.")), PAYMENT_TIMEOUT_MS);
   const response = await (options.fetch ?? fetch)(payment.url, {
     method: method === "GET" || method === "HEAD" ? "POST" : method,
     headers,
-    body: JSON.stringify({ paymentPayload: payment.payload }),
+    body: JSON.stringify({ ...(orderDigest !== undefined && { orderDigest }), paymentPayload: payment.payload }),
     redirect: "manual",
     signal: options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal,
   }).finally(() => clearTimeout(timer));
@@ -192,8 +197,11 @@ function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: Prepared
   if (fields.transaction !== payment.transaction) return "for another transaction";
   if (fields.payer !== payment.payer) return "for another payer";
   if (fields.network !== payment.terms.network) return "for another network";
-  if (fields.payTo !== payment.terms.payTo) return "for another recipient";
+  const { payTo, splits } = paymentRecipients(payment.terms);
+  if (fields.payTo !== payTo) return "for another recipient";
   if (fields.amount !== payment.terms.amount) return "for another amount";
+  if (canonicalJson(fields.splits) !== canonicalJson(splits)) return "for another split";
+  if (fields.order !== orderFromTerms(payment.terms)) return "for another order";
   const body = payment.payload.payload;
   if (body.mode === NETWORK_MAINNET_BRIDGE) {
     if (fields.asset !== payment.terms.asset) return "for another asset";

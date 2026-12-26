@@ -10,6 +10,8 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import {
   attachSignature,
+  bridgeAuthorizationBytes,
+  buildBridgeTransaction,
   base58Encode,
   base64ToBytes,
   buildDualSignedPaymentMessage,
@@ -18,13 +20,16 @@ import {
   canonicalJson,
   computeTransactionId,
   concatBytes,
+  customerCommitment,
   deliveryReceiptBytes,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   encodeMlDsaTypedSignature,
   hexToBytes,
+  mainnetWalletFromSecretKey,
   NETWORK_EDGENET_PQ,
   NETWORK_MAINNET_BRIDGE,
+  orderDigest,
   parseTransactionV2,
   serializeMessageV2,
   serializeTransactionV2,
@@ -34,9 +39,12 @@ import {
   signMlDsa44,
   signMlDsa65,
   signTransactionV2Message,
+  splitAmounts,
   transactionIndexKey,
   unsignedTypedSignatures,
   utf8ToBytes,
+  type BridgeAuthorizationFields,
+  type CheckoutOrder,
   type DeliveryReceiptFields,
   type FacilitatorRequest,
   type TxV2Signer,
@@ -523,6 +531,107 @@ const invalidReceipts = [
   badReceipt("wrong-hash", plain.name, "receipt_hash_mismatch", { hash: flippedHash }),
 ];
 
+// ---------------------------------------------------------------- checkout.json
+
+const TOTAL = "1000003";
+const mainnetBuyer = mainnetWalletFromSecretKey(fill(21)).address;
+const recipients = [31, 32, 33].map((n) => mainnetWalletFromSecretKey(fill(n)).address) as [string, string, string];
+const shares = [8_334, 1_333, 333].map((bps, i) => ({ payTo: recipients[i]!, bps }));
+const splits = splitAmounts(TOTAL, shares);
+const evenly = [5_000, 5_000].map((bps, i) => ({ payTo: recipients[i]!, bps }));
+
+const customer = { email: "buyer@example.com", reference: "caf\u00e9 7", orderId: "A-1001" };
+const commitment = (name: string, details: typeof customer | { email: string }, salt: Uint8Array) => ({
+  name,
+  saltHex: bytesToHex(salt),
+  details,
+  canonicalJson: canonicalJson(details),
+  commitment: customerCommitment(details, salt),
+});
+const commitments = [commitment("email-only", { email: "buyer@example.com" }, fill(7)), commitment("every-detail", customer, fill(9))];
+
+const plainOrder: CheckoutOrder = {
+  v: 1,
+  checkoutId: "pl_1111111111111111",
+  mode: "product",
+  merchantName: "Example Shop",
+  title: "Quarterly report",
+  invoiceNumber: null,
+  lineItems: [{ description: "Quarterly report", quantity: 1, unitAmount: TOTAL }],
+  subtotal: TOTAL,
+  discount: "0",
+  total: TOTAL,
+  network: NETWORK_MAINNET_BRIDGE,
+  asset: "SOL",
+  payTo: recipients[0],
+  splits: null,
+  customerCommitment: null,
+  creditSessionId: null,
+};
+const order = (name: string, document: CheckoutOrder) => ({ name, order: document, canonicalJson: canonicalJson(document), digest: orderDigest(document) });
+const orders = [
+  order("one-recipient", plainOrder),
+  order("invoice-with-a-split-a-discount-and-a-customer", {
+    ...plainOrder,
+    checkoutId: "cs_2222222222222222",
+    mode: "invoice",
+    invoiceNumber: "INV-7",
+    lineItems: [
+      { description: "Consulting \u2013 \u5831\u544a \"A\"", quantity: 3, unitAmount: "300000" },
+      { description: "Travel", quantity: 1, unitAmount: "100103" },
+    ],
+    subtotal: "1000103",
+    discount: "100",
+    asset: "USDC",
+    splits,
+    customerCommitment: commitments[1]!.commitment,
+  }),
+];
+const splitOrder = orders[1]!;
+
+const splitTransaction = (name: string, parts: Array<{ payTo: Uint8Array; lamports: bigint }>) => {
+  const lamports = parts.reduce((sum, part) => sum + part.lamports, 0n);
+  const { message } = buildDualSignedPaymentMessage({
+    feePayer: facilitator.address,
+    payer: payer.address,
+    payTo: parts[0]!.payTo,
+    lamports,
+    splits: parts,
+    recentBlockhash: blockhash,
+  });
+  const wire = attachSignature(signedByPayer(message), 0, facilitator, { deterministic: true });
+  return {
+    name,
+    recipients: parts.map((part) => ({ addressHex: bytesToHex(part.payTo), lamports: String(part.lamports) })),
+    recentBlockhashHex: bytesToHex(blockhash),
+    messageHex: bytesToHex(message),
+    wireHex: bytesToHex(wire),
+    transactionId: computeTransactionId(wire),
+  };
+};
+
+const authorizationFields: BridgeAuthorizationFields = {
+  network: NETWORK_MAINNET_BRIDGE,
+  payerPublicKey: bytesToBase64(deriveMlDsa65Keypair(fill(11)).publicKey),
+  payTo: recipients[0],
+  amount: TOTAL,
+  asset: "USDC",
+  resource: "https://pq402.com/api/v1/pay/cs_2222222222222222",
+  nonce: bytesToBase64(new Uint8Array(16).fill(6)),
+  expiresAt: "2099-01-01T00:00:00.000Z",
+  splits,
+  order: splitOrder.digest,
+};
+const splitAuthorization = signBridgeAuthorization(authorizationFields, deriveMlDsa65Keypair(fill(11)), { deterministic: true });
+
+/** The unsigned legacy transaction. Its blockhash is 32 bytes of 8. */
+const bridgeTransaction = (name: string, input: Partial<Parameters<typeof buildBridgeTransaction>[0]>) => {
+  const complete = { payer: mainnetBuyer, payTo: recipients[0], asset: "SOL", amount: BigInt(TOTAL), authorizationHash: splitAuthorization.hash, ...input };
+  const wire = buildBridgeTransaction({ ...complete, recentBlockhash: base58Encode(fill(8)) });
+  return { name, ...complete, amount: TOTAL, transactionHex: bytesToHex(wire) };
+};
+const reference = base58Encode(fill(77));
+
 const files: Record<string, unknown> = {
   "transaction-v2.json": { format: 1, valid, invalid: invalidTransactions },
   "transaction-id.json": { format: 1, prefixHex: bytesToHex(utf8ToBytes("solana-tx-message-v1")), valid: transactionIds },
@@ -542,6 +651,52 @@ const files: Record<string, unknown> = {
     valid: validPayments,
     invalid: invalidPayments,
     replay: replays,
+  },
+  "checkout.json": {
+    format: 1,
+    orderDomainHex: bytesToHex(utf8ToBytes("pq402-checkout-order-v1\0")),
+    customerDomainHex: bytesToHex(utf8ToBytes("pq402-checkout-customer-v1\0")),
+    splits: [
+      { name: "three-recipients-with-a-remainder", total: TOTAL, shares, splits },
+      { name: "two-equal-shares-of-an-odd-amount", total: "3", shares: evenly, splits: splitAmounts("3", evenly) },
+      { name: "largest-amount", total: U64_MAX.toString(), shares, splits: splitAmounts(U64_MAX, shares) },
+    ],
+    orders,
+    commitments,
+    edgenetTransactions: [
+      splitTransaction("two-recipients", [{ payTo: fill(9), lamports: 700n }, { payTo: fill(10), lamports: 300n }]),
+      splitTransaction("three-recipients", [{ payTo: fill(9), lamports: 834n }, { payTo: fill(10), lamports: 133n }, { payTo: fill(12), lamports: 33n }]),
+    ],
+    mainnetTransactions: [
+      bridgeTransaction("sol", {}),
+      bridgeTransaction("sol-with-a-reference", { reference }),
+      bridgeTransaction("sol-split", { splits }),
+      bridgeTransaction("usdc-split-with-a-reference", { asset: "USDC", splits, reference }),
+    ],
+    authorization: {
+      fields: splitAuthorization.fields,
+      canonicalJson: canonicalJson(splitAuthorization.fields),
+      signedBytesHex: bytesToHex(bridgeAuthorizationBytes(splitAuthorization.fields)),
+      signatureHex: base64ToHex(splitAuthorization.signature),
+      hash: splitAuthorization.hash,
+    },
+    receipts: [
+      receipt("order", { ...receiptFields, order: orders[0]!.digest }),
+      receipt("order-and-split", {
+        ...receiptFields,
+        mode: NETWORK_MAINNET_BRIDGE,
+        network: NETWORK_MAINNET_BRIDGE,
+        transaction: base58Encode(new Uint8Array(64).fill(3)),
+        payer: mainnetBuyer,
+        payTo: recipients[0],
+        amount: TOTAL,
+        asset: "USDC",
+        resource: authorizationFields.resource,
+        authorizationHash: splitAuthorization.hash,
+        splits,
+        order: splitOrder.digest,
+      }),
+    ],
   },
 };
 

@@ -106,7 +106,20 @@ export const sessionOpenRateLimiter = new SlidingWindowRateLimiter({ limit: 20, 
 export const sessionCallRateLimiter = new SlidingWindowRateLimiter({ limit: 300, windowMs: 60_000 });
 export const sessionCloseRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
 
+/** PQ402 Pay. A checkout page polls while it waits for a phone. What is created is also counted in the shared store. */
+export const payReadRateLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
+export const payCreateRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+export const payRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+export const payWebhookRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+/** Requests of PQ402 Pay that ask Mainnet, for each server. */
+export const payMainnetTotalLimiter = new SlidingWindowRateLimiter({ limit: 600, windowMs: 60_000 });
+
 export function resetRateLimiters(): void {
+  payReadRateLimiter.reset();
+  payCreateRateLimiter.reset();
+  payRateLimiter.reset();
+  payWebhookRateLimiter.reset();
+  payMainnetTotalLimiter.reset();
   sessionOpenRateLimiter.reset();
   sessionCallRateLimiter.reset();
   sessionCloseRateLimiter.reset();

@@ -5,13 +5,14 @@ import {
   NETWORK_LOCAL_SIM,
   preparePayment,
   refusalReason,
+  paymentRecipients,
   sendPayment,
   type PaymentResponse,
   type PreparedPayment,
 } from "@pq402xyz/sdk";
 import { z } from "zod";
 import type { Context } from "../server.js";
-import { clean, cleanLines, errorText, rows } from "../text.js";
+import { clean, cleanLines, errorText, paidTo, rows } from "../text.js";
 import { isAddress, readWallet } from "../wallet.js";
 
 const MAX_BODY_CHARACTERS = 4_000;
@@ -30,7 +31,8 @@ const outputSchema = z.object({
       simulated: z.boolean().describe("True on a local simulator, where no payment is real"),
       amount: z.string().describe("Lamports"),
       payer: z.string(),
-      payTo: z.string(),
+      payTo: z.string().describe("With splits, the first recipient"),
+      splits: z.array(z.object({ payTo: z.string(), bps: z.number(), amount: z.string() })).optional().describe("Everyone who is paid, if there are several"),
     })
     .nullable(),
   receiptValid: z.boolean(),
@@ -114,7 +116,7 @@ export function registerPay(server: McpServer, { config, fetch, log }: Context):
       }
 
       // From here on the payment may land, whatever the server answers. The log keeps its ID if the client goes away.
-      log(`paying ${payment.terms.amount} lamports to ${payment.terms.payTo} on ${payment.terms.network}, transaction ${payment.transaction}`);
+      log(`paying ${payment.terms.amount} lamports to ${paidTo(paymentRecipients(payment.terms))} on ${payment.terms.network}, transaction ${payment.transaction}`);
       let answer: PaymentResponse;
       try {
         answer = await sendPayment(payment, { fetch, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
@@ -193,11 +195,12 @@ function result(
   headline: string,
   output: Omit<Output, "payment" | "untrustedBody" | "bodyTruncated">,
 ): CallToolResult {
-  const { network, amount, payTo } = terms;
+  const { network, amount } = terms;
+  const recipients = paymentRecipients(terms);
   const simulated = network === NETWORK_LOCAL_SIM;
   const structuredContent: Output = {
     ...output,
-    payment: { transaction, network, simulated, amount, payer, payTo },
+    payment: { transaction, network, simulated, amount, payer, ...recipients },
     untrustedBody: body?.text ?? null,
     bodyTruncated: body?.truncated ?? false,
   };
@@ -209,7 +212,7 @@ function result(
       ["network", network],
       ["amount", `${amount} lamports`],
       ["payer", payer],
-      ["paid to", payTo],
+      ["paid to", paidTo(recipients)],
       ["receipt", output.receiptValid ? "valid, signed by the facilitator for this payment. It doesn't show what the seller delivered" : "doesn't prove this payment"],
     ]),
   ].join("\n");

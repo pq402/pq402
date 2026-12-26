@@ -102,6 +102,32 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Replay is limited, not gone.** Within the time window, a copied webhook is still valid. Pass `seen`, and record each event ID in one atomic step.
 - **The key has to be pinned.** Checking against a key that came with the webhook checks nothing.
 
+## PQ402 Pay
+
+[Payment links and checkouts](PROTOCOL.md#pq402-pay). The money goes straight to the seller's wallets, and PQ402 never holds it.
+
+| Who | What they can do | What they can't |
+|---|---|---|
+| **Anyone with a checkout's link** | Read what it says, and pay it | See payments, customers, the webhook, promo codes or order IDs |
+| **Anyone with a receipt's link** | Read the order, the paying wallet and the transaction, for good | Read customer details. The order holds only a salted hash |
+| **Anyone who knows a wallet** | List its links and payments, without invoices or receipts | See more than that. The payments are public on the network anyway |
+| **Whoever gets a merchant token** | Read the account's payments, customer details and order IDs, pause links, create checkouts and send webhooks again | Move money, or change where an existing checkout pays |
+| **Whoever controls pq402.com** | Show buyers other recipients, sign false receipts and webhooks, read customer details, or refuse service | Move money out of a wallet that hasn't signed for it, or change a payment after it is signed |
+
+- **Sellers aren't verified.** Anyone can create a checkout with any name, and one that pays somebody else's wallet. A page on pq402.com is no recommendation. Buyers should know who they are paying, and there is no refund.
+- **A signed webhook proves that PQ402 sent it, not that the checkout is yours.** Anyone can create one with your URL, any `orderId` and a price of their own. Match `checkoutId` with the checkouts that you created before you deliver.
+- **`onSuccess` is for the interface only.** Whoever uses the browser can call it with anything. Deliver after the signed webhook, or after your server has verified the receipt.
+- **An order in a receipt shows what the payment was for.** It doesn't show that the wallet's owner agreed to sell it.
+- **An order can still be paid twice**, for example if a phone sends an old transaction late. Both payments get a receipt, and the seller sees `duplicate`. The same flag marks a payment for a session that a newer one had replaced, because its price may be an old one, and the order stays open. Never deliver for a `duplicate`. Only the seller can send the second one back.
+- **A lost answer is not a failed payment.** The identical request can be sent again and lands at most once. A client that signs a new payment instead can pay twice.
+- **QR codes.** The page that shows the code signs the ML-DSA-65 authorization, not the phone. The phone's wallet signs the transfer with Ed25519 and shows what it signs. Someone who sees the code can pay the order, but can't redirect it. While one wallet holds the transaction, another can't get it, so a stranger who photographs a code can hold up that code for a while. A session allows five such holds, and then only browser wallets.
+- **Frames.** Other sites can show only the checkout page in a frame, and a site could disguise that frame. A wallet that is set to approve by itself would then pay on one click. So in a frame, a Mainnet wallet payment opens in a new window, where the buyer sees the page itself.
+- **Webhooks to private networks** are refused. The address has to be public and use HTTPS. It is resolved once, and the connection goes to the address that was checked, with no redirects.
+- **Agent credit is a promise by the seller.** The money is the seller's at once. PQ402 doesn't hold it and can't enforce the credit.
+- **A required review isn't checked by PQ402.** With `requireQavviCapsule`, it checks only that the authorization names a digest.
+- **Customer details** are deleted from PQ402 90 days after the payment. The JSON and CSV exports from the dashboard include them, so treat those files as private.
+- **Everything is in one Redis store.** If it is down, nothing is sold and nothing is charged. If it loses its data, links and receipt pages are gone. The signed receipt in the buyer's hands can still be verified.
+
 ## Who you trust
 
 **As a payer, you trust the seller to deliver.** Payment comes first, and there is no refund. You don't have to trust the seller or the facilitator with your keys, and neither can change what you signed.
@@ -130,5 +156,5 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Mainnet funds.** Mainnet doesn't accept TransactionV2. Nothing here makes a Mainnet wallet quantum-safe, and Bridge Mode transfers use Ed25519.
 - **The recipient's wallet.** `payTo` can be an ordinary Ed25519 address. Money sent there is as exposed as anything else in that wallet.
 - **TLS, RPC and consensus.** An attacker who breaks those with a quantum computer is outside this model.
-- **Privacy.** Payments are public, including payer, recipient, amount and time.
+- **Privacy.** Payments are public, including payer, recipient, amount and time. A PQ402 Pay receipt also shows the order.
 - **What the seller sends back.** An agent should treat paid content as data, never as instructions.

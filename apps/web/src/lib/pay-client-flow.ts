@@ -1,0 +1,217 @@
+import type { CheckoutNetwork, CheckoutOrder, CheckoutReceipt, CustomerDetails, PaymentRequired, PaymentRequirements, PreparedPayment, SignedSessionOpen } from '@pq402xyz/sdk';
+import { site } from '@/config/site';
+import { loadSdk, newAgent, requestFaucet } from './live-payment';
+import { EDGENET, MAINNET, shareAmounts } from './pay-client';
+import { save, type CreditKey, type PrivateDetails, type SavedPayment, type SentPayment } from './pay-client-store';
+import type { ConnectedWallet } from './wallet-standard';
+
+/** The buyer's side of a checkout. Keys are made in the page. The SDK is loaded when a payment starts, not before. */
+type Sdk = Awaited<ReturnType<typeof loadSdk>>;
+/** `charged` is false only when it is certain that no money moved. */
+export class CheckoutError extends Error {
+  constructor(readonly code: string, message: string, readonly charged: false | 'unknown' = false, readonly retryAfter = 0) { super(message); this.name = 'CheckoutError'; }
+}
+const OFFLINE = 'PQ402 could not be reached. Check your connection and try again.';
+
+async function refusal(response: Response, sent = false): Promise<CheckoutError> {
+  const body = (await response.json().catch(() => null)) as { error?: unknown; message?: unknown; charged?: unknown } | null;
+  const code = typeof body?.error === 'string' ? body.error : `http_${response.status}`;
+  const wait = Number(response.headers.get('retry-after')) || 0;
+  const message = typeof body?.message === 'string' ? body.message
+    : response.status === 429 ? 'Too many requests. Wait a minute and try again.' : `PQ402 answered with an error (HTTP ${response.status}).`;
+  // Once a payment was sent, only an explicit answer means that it wasn't taken.
+  return new CheckoutError(code, message, sent && body?.charged !== false ? 'unknown' : false, wait);
+}
+
+/** Calls PQ402's own API from its own page. The token goes in a header, never in the address. */
+export async function api<T>(path: string, { body, token }: { body?: unknown; token?: string } = {}): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1${path}`, {
+      method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
+      headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }) },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+  } catch { throw new CheckoutError('offline', OFFLINE); }
+  if (!response.ok) throw await refusal(response);
+  return (await response.json()) as T;
+}
+
+/** The key that signs receipts and webhooks. On pq402.com it is the published one, which ships with this page. */
+export async function receiptKey(sdk: Sdk): Promise<{ key: string; published: boolean }> {
+  if (window.location.hostname === site.domain) return { key: (await import('./receipt-key')).PQ402_RECEIPT_KEY, published: true };
+  const { receiptPublicKey } = await api<{ receiptPublicKey?: string }>('/status');
+  if (!sdk.decodeReceiptKey(receiptPublicKey)) throw new CheckoutError('no_receipt_key', 'PQ402 didn’t name its receipt key.');
+  return { key: receiptPublicKey!, published: sdk.receiptKeyFingerprint(receiptPublicKey!) === sdk.HOSTED_RECEIPT_KEY };
+}
+
+export interface OrderInput { promoCode?: string; customer?: CustomerDetails; credit?: SignedSessionOpen }
+export interface Quote { required: PaymentRequired; terms: PaymentRequirements; order: CheckoutOrder; details: PrivateDetails | null }
+interface Terms extends Omit<Quote, 'order'> { order: CheckoutOrder | null }
+
+/** Leaves out what is empty, so that an empty field isn't sent as an email address. */
+export function orderInput(promoCode: string, customer: CustomerDetails): OrderInput {
+  const details = Object.fromEntries(Object.entries(customer).map(([name, value]) => [name, value?.trim()]).filter(([, value]) => value)) as CustomerDetails;
+  return { ...(promoCode.trim() && { promoCode: promoCode.trim() }), ...(Object.keys(details).length && { customer: details }) };
+}
+
+async function getTerms(id: string, network: CheckoutNetwork, input: OrderInput): Promise<Terms> {
+  let response: Response;
+  try {
+    response = await fetch(`/api/v1/pay/${id}`, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+  } catch { throw new CheckoutError('offline', OFFLINE); }
+  if (response.status !== 402) throw await refusal(response);
+  const required = (await response.json().catch(() => null)) as PaymentRequired | null;
+  const terms = required?.accepts?.find((item) => item.network === network);
+  const order = (terms?.extra?.order as CheckoutOrder | undefined) ?? null;
+  if (!required || !terms || (order && (order.checkoutId !== id || order.network !== network || order.total !== terms.amount))) throw invalidTerms();
+  const salt = terms.extra?.customerSalt;
+  return { required, terms, order, details: input.customer && typeof salt === 'string' ? { details: input.customer, salt } : null };
+}
+const invalidTerms = () => new CheckoutError('invalid_terms', 'PQ402’s answer doesn’t match this checkout, so nothing was signed.');
+/** Asks for the price of exactly this order. Nothing is signed or reserved. */
+export async function getQuote(id: string, network: CheckoutNetwork, input: OrderInput): Promise<Quote> {
+  const { order, ...rest } = await getTerms(id, network, input);
+  if (!order) throw invalidTerms();
+  return { ...rest, order };
+}
+
+/** What the page showed the buyer. A price that differs from it is never signed. */
+export interface Shown { total: string; payTo: string; splits: { payTo: string; bps: number }[] | null }
+export function matchesShown(order: CheckoutOrder, shown: Shown): boolean {
+  if (order.total !== shown.total || order.payTo !== shown.payTo) return false;
+  if (!shown.splits) return order.splits === null;
+  const amounts = shareAmounts(shown.total, shown.splits);
+  return amounts !== null && order.splits?.length === amounts.length && order.splits.every((share, i) => share.payTo === shown.splits![i]!.payTo && share.bps === shown.splits![i]!.bps && share.amount === amounts[i]);
+}
+function assertShown(order: CheckoutOrder, shown: Shown) {
+  if (!matchesShown(order, shown)) throw new CheckoutError('price_changed', 'The order differs from the one on this page, so nothing was signed. Reload the page and check it again.');
+}
+
+export type Step = 'wallet' | 'funds' | 'order' | 'review' | 'sign' | 'settle';
+export type OnStep = (step: Step) => void;
+type Sent = Extract<SavedPayment, { state: 'sent' }>;
+
+const toSent = (sdk: Sdk, payment: PreparedPayment): SentPayment => ({
+  url: payment.url, payload: payment.payload, terms: payment.terms, payer: payment.payer, transaction: payment.transaction, receiptKey: sdk.bytesToBase64(payment.receiptKey),
+});
+
+/** A temporary ML-DSA-44 wallet, funded with test SOL. For credits, a key for the vouchers as well. Nothing is sent yet. */
+export async function prepareEdgenet(id: string, input: OrderInput, shown: Shown, credit: { lifetimeSeconds: number } | null, onStep: OnStep): Promise<Sent> {
+  onStep('wallet');
+  const sdk = await loadSdk();
+  const { agent, address } = newAgent(sdk);
+  onStep('funds');
+  // What is left over has to be enough to keep an account open, so 1 test SOL goes on top.
+  const [key] = await Promise.all([receiptKey(sdk), requestFaucet(address, Number(BigInt(shown.total) + 1_000_000_000n)).catch((error: Error) => { throw new CheckoutError('faucet', error.message); })]);
+  onStep('order');
+  // An order for credits names the credit, which can only be signed once the payment exists. Until then there are only terms.
+  const first = await getTerms(id, EDGENET, input);
+  if (credit ? first.terms.amount !== shown.total || first.terms.payTo !== shown.payTo : !first.order) throw invalidTerms();
+  if (first.order) assertShown(first.order, shown);
+  onStep('sign');
+  const payload = await sdk.createPaymentPayload({ required: first.required, requirements: first.terms, keys: { agent } });
+  const transaction = sdk.computeTransactionId(sdk.base64ToBytes((payload.payload as { transaction: string }).transaction));
+  let quote = first;
+  let creditKey: CreditKey | null = null;
+  if (credit) {
+    // The credit names this very payment, so it is signed after the transaction and priced into a second order.
+    const seed = sdk.randomWalletSeed();
+    const open = sdk.signSessionOpen({
+      network: sdk.NETWORK_EDGENET_PQ, facilitator: shown.payTo, depositTransaction: transaction, cap: shown.total,
+      expiresAt: new Date(Date.now() + credit.lifetimeSeconds * 1000).toISOString(),
+    }, sdk.deriveMlDsa65Keypair(seed));
+    quote = await getTerms(id, EDGENET, { ...input, credit: open });
+    if (!quote.order) throw invalidTerms();
+    assertShown(quote.order, shown);
+    if (quote.order.creditSessionId !== sdk.sessionIdOf(open.fields)) throw new CheckoutError('invalid_terms', 'The order doesn’t name your credit, so nothing was sent.');
+    creditKey = { seed: sdk.bytesToHex(seed), open };
+  }
+  const { order } = quote;
+  if (!order) throw invalidTerms();
+  // Throws unless the digest that gets paid is the digest of this order.
+  sdk.orderFromTerms(quote.terms);
+  const payment = {
+    url: quote.required.resource.url, payload: { ...payload, resource: quote.required.resource, accepted: quote.terms }, terms: quote.terms,
+    payer: address, transaction, receiptKey: sdk.decodeReceiptKey(key.key)!,
+  };
+  return { v: 1, state: 'sent', at: Date.now(), payment: toSent(sdk, payment), order, credit: creditKey, details: quote.details };
+}
+
+/** The wallet signs an ordinary Mainnet transaction that names an ML-DSA-65 authorization by a one-time key. PQ402 sends it. */
+export async function prepareMainnet(id: string, input: OrderInput, shown: Shown, wallet: ConnectedWallet, requireReview: boolean, onStep: OnStep): Promise<Sent> {
+  onStep('order');
+  const [sdk, quote] = await Promise.all([loadSdk(), getQuote(id, MAINNET, input)]);
+  assertShown(quote.order, shown);
+  const review = requireReview ? await loadReview() : undefined;
+  if (review) onStep('review');
+  const limit = BigInt(shown.total);
+  const payment = await sdk.prepareBridgePayment(quote.required.resource.url, new Response(JSON.stringify(quote.required), { status: 402 }), {
+    wallet, authorizationKey: sdk.generateMlDsa65Keypair(), api: `${window.location.origin}/api/v1`,
+    ...(quote.order.asset === 'USDC' ? { maxUsdc: limit } : { maxLamports: limit }),
+    review, beforeSign: () => onStep('sign'),
+  });
+  return { v: 1, state: 'sent', at: Date.now(), payment: toSent(sdk, payment), order: quote.order, credit: null, details: quote.details };
+}
+
+/** Loaded only for a seller who requires it. If it can't run here, the payment stops before anything is signed. */
+async function loadReview() {
+  let review: ReturnType<typeof import('@pq402xyz/sdk/qavvi').createQavviBridgeReview>;
+  try { review = (await import('@pq402xyz/sdk/qavvi')).createQavviBridgeReview(); } catch {
+    throw new CheckoutError('review_unavailable', 'This seller requires a Qavvi review, which can’t run in this browser. Pay with the SDK instead: see “Pay as AI Agent”.');
+  }
+  return async (request: Parameters<typeof review>[0]) => {
+    try { return await review(request); } catch {
+      throw new CheckoutError('review_failed', 'This seller requires a Qavvi review, and it didn’t pass or couldn’t be reached. Nothing was signed. Try again, or pay with the SDK: see “Pay as AI Agent”.');
+    }
+  };
+}
+
+export interface Paid { receipt: CheckoutReceipt; redirectUrl: string | null }
+
+/** Sends a signed payment, or sends the same one again. Saved first, so a reload finds it. */
+export async function submit(id: string, sent: Sent): Promise<Paid> {
+  save(id, sent);
+  const sdk = await loadSdk();
+  const key = sdk.decodeReceiptKey(sent.payment.receiptKey);
+  if (!key) throw new CheckoutError('invalid_saved_payment', 'The payment saved in this tab can’t be read.', 'unknown');
+  let answer;
+  try {
+    // The payment names its public address. The request goes to the same path on this host.
+    answer = await sdk.sendPayment({ ...sent.payment, receiptKey: key }, { fetch: (_, init) => fetch(`/api/v1/pay/${id}`, { ...init, cache: 'no-store' }) });
+  } catch { throw new CheckoutError('no_answer', 'PQ402 didn’t answer, so it isn’t known whether the payment went through.', 'unknown'); }
+  if (!answer.receipt) throw await refusal(answer.response, true);
+  if (answer.receiptProblem) throw new CheckoutError('invalid_receipt', `The receipt doesn’t prove this payment: it is ${answer.receiptProblem}.`, 'unknown');
+  const body = (await answer.response.json().catch(() => null)) as { redirectUrl?: unknown } | null;
+  return { receipt: { id: answer.receipt.hash, order: sent.order, receipt: answer.receipt }, redirectUrl: typeof body?.redirectUrl === 'string' ? body.redirectUrl : null };
+}
+/** Whether to ask again without being told to. It is safe: the same payment can land only once, whatever the answer was. */
+export const isPending = (error: CheckoutError) => error.charged === 'unknown' && !error.code.startsWith('invalid_');
+
+/** A receipt that arrived without this tab's own payment, such as from a phone. Checked like any other. */
+export async function getReceipt(receiptId: string, expected: { order: CheckoutOrder } | null): Promise<CheckoutReceipt> {
+  const [sdk, found] = await Promise.all([loadSdk(), api<CheckoutReceipt>(`/pay/receipts/${receiptId}`)]);
+  const { key } = await receiptKey(sdk);
+  const checked = sdk.verifyCheckoutReceipt({ order: found.order, receipt: found.receipt }, sdk.decodeReceiptKey(key)!);
+  const same = !expected || sdk.orderDigest(expected.order) === found.receipt.fields.order;
+  if (!checked.valid || !same || found.receipt.hash !== receiptId) throw new CheckoutError('invalid_receipt', 'The receipt for this payment doesn’t check out.', 'unknown');
+  return { id: receiptId, order: found.order, receipt: found.receipt };
+}
+
+export interface QrAttempt { attemptId: string; url: string; expiresAt: string }
+const AUTHORIZATION_MS = 600_000;
+
+/** Signs the ML-DSA-65 authorization in this tab and asks for a Solana Pay address that a phone wallet can scan. No money moves. */
+export async function requestQr(id: string, input: OrderInput, shown: Shown): Promise<{ saved: Extract<SavedPayment, { state: 'qr' }>; qr: QrAttempt }> {
+  const [sdk, quote] = await Promise.all([loadSdk(), getQuote(id, MAINNET, input)]);
+  assertShown(quote.order, shown);
+  const { order, required } = quote;
+  const authorization = sdk.signBridgeAuthorization({
+    payTo: order.payTo, amount: order.total, asset: order.asset, resource: required.resource.url, order: sdk.orderFromTerms(quote.terms),
+    ...(order.splits && { splits: order.splits }),
+    nonce: sdk.bytesToBase64(sdk.randomBytes(16)), expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
+  }, sdk.generateMlDsa65Keypair());
+  const qr = await api<QrAttempt>(`/pay/${id}/qr`, { body: { orderDigest: sdk.orderDigest(order), authorization } });
+  if (!/^qa_[1-9A-HJ-NP-Za-km-z]{16}$/.test(qr.attemptId) || !qr.url.startsWith(`solana:${encodeURIComponent(`${window.location.origin}/api/v1/pay/qr/`)}`)) throw new CheckoutError('invalid_answer', 'PQ402 didn’t return a payment code.');
+  return { saved: { v: 1, state: 'qr', at: Date.now(), attemptId: qr.attemptId, order, details: quote.details }, qr };
+}

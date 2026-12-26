@@ -138,6 +138,7 @@ async function reviewTerms(
   terms: BridgeSignRequest["terms"],
   { payTo, amount, asset }: BridgeReviewRequest["fields"],
 ): Promise<QavviBridgeReview> {
+  if (terms.extra?.splits !== undefined) throw new Error("Qavvi reviews one transfer, so it can't review a payment with several recipients");
   if (terms.payTo !== payTo || terms.amount !== amount || terms.asset !== asset) {
     throw new Error("The authorization doesn't match the payment terms, so nothing was signed");
   }

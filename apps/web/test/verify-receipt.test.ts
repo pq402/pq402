@@ -34,7 +34,7 @@ describe("offline receipt check", () => {
   });
   it.each(Object.keys(SAMPLE_RECEIPT.fields) as (keyof DeliveryReceiptFields)[])("fails when %s is changed", (field) => {
     const receipt = copy();
-    receipt.fields[field] = `${receipt.fields[field]}1`;
+    Object.assign(receipt.fields, { [field]: `${String(receipt.fields[field])}1` });
     expect(verifyReceipt(receipt)).toMatchObject({ ok: false, status: "invalid", checks: [{ label: "Signature", state: "fail" }] });
   });
   it("fails when a field is added", () => {
