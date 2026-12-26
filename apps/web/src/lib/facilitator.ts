@@ -62,6 +62,12 @@ export async function neverSettle(transaction: string): Promise<void> {
   await globalState.__pq402Payments!.claim(transaction, 86_400).catch(() => false);
 }
 
+/** The record of used payments that the facilitator reads. A session reserves its deposit here, so no other route can settle it. */
+export function paymentStore(): PaymentStore {
+  getFacilitator();
+  return globalState.__pq402Payments!;
+}
+
 export function demoPriceLamports(): string {
   return process.env.PQ402_DEMO_PRICE_LAMPORTS?.trim() || "1000";
 }

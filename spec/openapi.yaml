@@ -39,6 +39,8 @@ tags:
     description: Try a payment on Edgenet.
   - name: Paid APIs
     description: Real APIs that charge test SOL for each call. No account and no key.
+  - name: Sessions
+    description: Prepaid sessions on Edgenet, with test SOL. Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit.
   - name: Mainnet reads
     description: Read-only lookups on Solana Mainnet. They move no money.
 
@@ -515,6 +517,278 @@ paths:
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
 
+  /check/batch:
+    post:
+      operationId: checkExposureBatch
+      tags: [Mainnet reads]
+      summary: Exposure and grades for up to 25 Mainnet addresses
+      description: |
+        Read-only. The addresses go in the body, and this API doesn't cache, store or log them. If Mainnet can't be read,
+        the answer is still 200, with `complete: false`.
+
+        A batch shares both limits of `/check`. It counts as one check for each 7 addresses or part of 7, after one is
+        added: 25 addresses count as 4, so a visitor has room for 5 full batches a minute.
+      x-rate-limit: { requests: 20, windowSeconds: 60 }
+      requestBody:
+        required: true
+        description: At most 16,384 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [addresses]
+              properties:
+                addresses: { type: array, minItems: 1, maxItems: 25, items: { $ref: "#/components/schemas/Address" }, description: Counted before repeats are removed. }
+            examples:
+              one: { value: { addresses: [9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv] } }
+      responses:
+        "200":
+          description: One result for each address.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/BatchExposure" }
+        "400":
+          description: The body can't be read, or the list is wrong. Refused values are never repeated.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [error]
+                properties:
+                  error: { enum: [invalid_json, addresses_required, too_many_addresses, invalid_addresses] }
+                  max: { const: 25, description: Only with `too_many_addresses`. }
+                  received: { type: integer, description: Only with `too_many_addresses`. }
+                  positions: { type: array, items: { type: integer, minimum: 1 }, description: "Which addresses are wrong, counted from 1. Only with `invalid_addresses`." }
+        "413":
+          description: The body is too long.
+          content: { application/json: { schema: { type: object, required: [error], properties: { error: { const: body_too_large } } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /sessions/open:
+    post:
+      operationId: openSession
+      tags: [Sessions]
+      summary: Open a prepaid session
+      description: |
+        Send only `cap`, or nothing, and the answer is 402 with the terms of the deposit. Then pay the deposit with an
+        ordinary Edgenet payment, and send it in the body with the open request that the session's own key signed.
+
+        The deposit is the most the session can spend. The facilitator holds it, and no on-chain program does. Sending the
+        identical request again returns the same session.
+      x-rate-limit: { requests: 20, windowSeconds: 60 }
+      requestBody:
+        required: true
+        description: At most 65,536 bytes.
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - type: object
+                  additionalProperties: false
+                  properties: { cap: { type: string, pattern: "^[0-9]+$", default: "1000000", description: From 1000000 to 10000000 lamports. } }
+                - type: object
+                  additionalProperties: false
+                  required: [open, paymentPayload]
+                  properties: { open: { $ref: "#/components/schemas/SessionOpen" }, paymentPayload: { $ref: "#/components/schemas/PaymentPayload" } }
+            examples:
+              terms: { value: { cap: "1000000" } }
+      responses:
+        "200":
+          description: The deposit settled and the session is open.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, session, receipt, repeated, serverMs]
+                properties:
+                  ok: { const: true }
+                  session: { $ref: "#/components/schemas/Session" }
+                  receipt: { $ref: "#/components/schemas/Receipt" }
+                  repeated: { type: boolean, description: True if the session was already open. }
+                  serverMs: { $ref: "#/components/schemas/ServerMs" }
+        "400":
+          description: The request is malformed. Nothing was paid.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_json, invalid_request, invalid_cap, invalid_open, invalid_payment, invalid_expiry] } } } } }
+        "402":
+          description: The terms of the deposit, or a refusal of the one that was sent. Nothing was paid.
+          headers:
+            PAYMENT-REQUIRED:
+              description: Base64 of the terms. Only with them.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/PaymentRequired" } }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/PaymentRequired"
+                  - { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_deposit, deposit_not_settled] } } }
+        "403":
+          description: The signed open request doesn't fit the deposit or this facilitator. Nothing was paid.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [deposit_mismatch, network_mismatch, facilitator_mismatch, invalid_signature] } } } } }
+        "409":
+          description: The deposit can't open a session. This request paid nothing.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [deposit_already_used, deposit_expired, deposit_failed] } } } } }
+        "413": { $ref: "#/components/responses/SessionBodyTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: The outcome isn't known. Send the identical request again.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [deposit_unconfirmed, edgenet_unavailable, session_store_unavailable, service_unavailable] } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /sessions/call:
+    post:
+      operationId: callWithVoucher
+      tags: [Sessions]
+      summary: Pay for a call with a voucher
+      description: |
+        A voucher is an off-chain ML-DSA-65 claim, settled against the session's deposit. Its `amount` is everything spent
+        so far, this call included: exactly the last accepted amount plus the price. Its nonce must rise too.
+
+        The work is done first, and only then is the voucher accepted, so a failed lookup costs nothing. Sending the last
+        accepted voucher again returns the same answer without charging. Any older one is refused.
+      x-rate-limit: { requests: 300, windowSeconds: 60 }
+      requestBody:
+        required: true
+        description: At most 16,384 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [endpoint, voucher]
+              properties:
+                endpoint: { $ref: "#/components/schemas/SessionEndpoint" }
+                input:
+                  type: object
+                  default: {}
+                  description: |
+                    `edgenet/slot` takes none. `mldsa44/address` takes `publicKey`, an ML-DSA-44 key in base64. `txv2/size` takes
+                    whole numbers: `signers` (1 to 12), `otherAccounts` (1 to 52), `instructions` (1 to 64), `accountRefs` (0 to
+                    255) and `dataBytes` (0 to 8192). Unknown fields are refused.
+                voucher: { $ref: "#/components/schemas/SessionVoucher" }
+      responses:
+        "200":
+          description: The voucher was accepted, now or in an earlier identical request.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, endpoint, result, charged, repeated, session, serverMs]
+                properties:
+                  ok: { const: true }
+                  endpoint: { $ref: "#/components/schemas/SessionEndpoint" }
+                  result:
+                    oneOf:
+                      - type: object
+                        required: [slot, blockHeight, epoch, slotIndex, slotsInEpoch, readAt, ageMs]
+                        properties: { slot: { type: integer }, blockHeight: { type: integer }, epoch: { type: integer }, slotIndex: { type: integer }, slotsInEpoch: { type: integer }, readAt: { type: string, format: date-time }, ageMs: { type: integer, minimum: 0, description: Readings can be shared between calls for a few seconds. } }
+                      - type: object
+                        required: [bytes, messageBytes, signatureBytes, maxBytes, fits, feeLamports]
+                        properties: { bytes: { type: integer }, messageBytes: { type: integer }, signatureBytes: { type: integer }, maxBytes: { const: 8192 }, fits: { type: boolean }, feeLamports: { $ref: "#/components/schemas/Lamports" } }
+                      - type: object
+                        required: [address, bump]
+                        properties: { address: { $ref: "#/components/schemas/Address" }, bump: { type: integer, minimum: 0, maximum: 255 } }
+                  charged: { $ref: "#/components/schemas/Lamports", description: "What this call cost. A repeat shows it too, and isn't charged again." }
+                  repeated: { type: boolean }
+                  session: { $ref: "#/components/schemas/Session" }
+                  serverMs: { $ref: "#/components/schemas/ServerMs" }
+        "400":
+          description: The request is malformed. Not charged.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_json, invalid_request, unknown_endpoint, invalid_input, invalid_voucher] } } } } }
+        "403":
+          description: The voucher isn't for this call, or claims more than the cap. Not charged.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_signature, network_mismatch, session_mismatch, facilitator_mismatch, endpoint_mismatch, request_mismatch, cap_exceeded] } } } } }
+        "404": { $ref: "#/components/responses/SessionNotFound" }
+        "409":
+          description: The voucher isn't next in line. Not charged.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [voucher_replayed, nonce_not_increasing, amount_not_increasing, amount_mismatch] } } } } }
+        "410":
+          description: The session takes no more calls. Not charged. An expired one can still be closed.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [session_closed, session_expired] } } } } }
+        "413": { $ref: "#/components/responses/SessionBodyTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: "`resource_unavailable` used no voucher. For the others, send the identical request again."
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [resource_unavailable, session_busy, session_store_unavailable, service_unavailable] } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /sessions/close:
+    post:
+      operationId: closeSession
+      tags: [Sessions]
+      summary: Settle a session and refund what is left
+      description: |
+        Stops new calls at once, sends the unspent balance to the address that paid the deposit, and signs the final account.
+        It works until `refundableUntil`, 7 days after the expiry. After that, nothing can claim the balance.
+
+        Sending it again is safe. The refund is stored before it is sent, so it can't be paid twice.
+      x-rate-limit: { requests: 20, windowSeconds: 60 }
+      requestBody:
+        required: true
+        description: At most 16,384 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [close]
+              properties: { close: { $ref: "#/components/schemas/SessionClose" } }
+      responses:
+        "200":
+          description: The session is closed.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, session, statement, serverMs]
+                properties:
+                  ok: { const: true }
+                  session: { $ref: "#/components/schemas/Session" }
+                  statement: { $ref: "#/components/schemas/SessionStatement" }
+                  serverMs: { $ref: "#/components/schemas/ServerMs" }
+        "400":
+          description: The request is malformed.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_json, invalid_request, invalid_close] } } } } }
+        "403":
+          description: This session's key didn't sign the request.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_signature, network_mismatch, session_mismatch, facilitator_mismatch] } } } } }
+        "404": { $ref: "#/components/responses/SessionNotFound" }
+        "409":
+          description: The session is closed, but the payer's account would hold less than Solana allows. Add `missingLamports` to it, then close again.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [refund_blocked] } } } } }
+        "413": { $ref: "#/components/responses/SessionBodyTooLarge" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: Not finished. Send the identical request again.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [refund_pending, session_busy, session_store_unavailable, service_unavailable] } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
   /agent-policy/execute:
     post:
       operationId: executeWithinAgentPolicy
@@ -632,7 +906,10 @@ paths:
       tags: [Paid APIs]
       summary: The price of a quantum exposure audit
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/KemPublicKey"
       responses:
+        "400": { $ref: "#/components/responses/InvalidKemKey" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
@@ -649,6 +926,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
+        - $ref: "#/components/parameters/KemPublicKey"
       requestBody:
         content:
           application/json:
@@ -675,17 +953,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [ok, endpoint, result, transaction, network, receipt]
+                required: [ok, endpoint, transaction, network, receipt]
                 properties:
                   ok: { const: true }
                   endpoint: { const: quantum-audit }
                   result: { $ref: "#/components/schemas/QuantumAudit" }
+                  encrypted: { $ref: "#/components/schemas/EncryptedResponse", description: "In place of `result`, if the request had an ML-KEM-768 key." }
                   transaction: { $ref: "#/components/schemas/TransactionId" }
                   network: { const: solana-edgenet-pq }
                   receipt: { $ref: "#/components/schemas/Receipt" }
+                oneOf: [{ required: [result] }, { required: [encrypted] }]
         "400":
           description: The input is wrong. Not charged.
-          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_json, unknown_field, address_required, invalid_address] }, charged: { const: false } } } } }
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_kem_public_key, invalid_json, unknown_field, address_required, invalid_address] }, charged: { const: false } } } } }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "413":
           description: The body is longer than 64 KiB. Not charged.
@@ -707,7 +987,10 @@ paths:
       tags: [Paid APIs]
       summary: The price of a TransactionV2 inspection
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/KemPublicKey"
       responses:
+        "400": { $ref: "#/components/responses/InvalidKemKey" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
@@ -724,6 +1007,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
+        - $ref: "#/components/parameters/KemPublicKey"
       requestBody:
         content:
           application/json:
@@ -750,17 +1034,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [ok, endpoint, result, transaction, network, receipt]
+                required: [ok, endpoint, transaction, network, receipt]
                 properties:
                   ok: { const: true }
                   endpoint: { const: txv2-inspect }
                   result: { $ref: "#/components/schemas/Txv2Inspection" }
+                  encrypted: { $ref: "#/components/schemas/EncryptedResponse", description: "In place of `result`, if the request had an ML-KEM-768 key." }
                   transaction: { $ref: "#/components/schemas/TransactionId" }
                   network: { const: solana-edgenet-pq }
                   receipt: { $ref: "#/components/schemas/Receipt" }
+                oneOf: [{ required: [result] }, { required: [encrypted] }]
         "400":
           description: The input is wrong. Not charged.
-          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_json, unknown_field, invalid_transaction] }, charged: { const: false } } } } }
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_kem_public_key, invalid_json, unknown_field, invalid_transaction] }, charged: { const: false } } } } }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "413":
           description: The body is longer than 64 KiB. Not charged.
@@ -782,7 +1068,10 @@ paths:
       tags: [Paid APIs]
       summary: The price of a Solana snapshot
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/KemPublicKey"
       responses:
+        "400": { $ref: "#/components/responses/InvalidKemKey" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
@@ -799,6 +1088,7 @@ paths:
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
+        - $ref: "#/components/parameters/KemPublicKey"
       requestBody:
         content:
           application/json:
@@ -824,17 +1114,19 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [ok, endpoint, result, transaction, network, receipt]
+                required: [ok, endpoint, transaction, network, receipt]
                 properties:
                   ok: { const: true }
                   endpoint: { const: solana-snapshot }
                   result: { $ref: "#/components/schemas/SolanaSnapshot" }
+                  encrypted: { $ref: "#/components/schemas/EncryptedResponse", description: "In place of `result`, if the request had an ML-KEM-768 key." }
                   transaction: { $ref: "#/components/schemas/TransactionId" }
                   network: { const: solana-edgenet-pq }
                   receipt: { $ref: "#/components/schemas/Receipt" }
+                oneOf: [{ required: [result] }, { required: [encrypted] }]
         "400":
           description: The input is wrong. Not charged.
-          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_json, unknown_field] }, charged: { const: false } } } } }
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_kem_public_key, invalid_json, unknown_field] }, charged: { const: false } } } } }
         "402": { $ref: "#/components/responses/PaymentRequired" }
         "413":
           description: The body is longer than 64 KiB. Not charged.
@@ -863,6 +1155,14 @@ components:
       in: header
       description: Another name for `PAYMENT-SIGNATURE`, used when that one is absent.
       schema: { type: string }
+    KemPublicKey:
+      name: X-PQ402-KEM-Public-Key
+      in: header
+      description: |
+        Your ML-KEM-768 public key (FIPS 203), 1,184 bytes in base64. The paid answer then has `encrypted` in place of
+        `result`. A bad key is refused before anything is charged, even without a payment. Send the payment in the body:
+        in a header it is over 20,000 characters, and Node.js stops at 16 KiB for all headers together by default.
+      schema: { type: string, pattern: "^[A-Za-z0-9+/]{1579}=$" }
 
   headers:
     RetryAfter:
@@ -910,10 +1210,19 @@ components:
       headers:
         Access-Control-Allow-Origin: { required: true, schema: { type: string }, description: "`*`, or the caller's own origin for pq402.com and localhost." }
         Access-Control-Allow-Methods: { required: true, schema: { const: "GET,POST,OPTIONS" } }
-        Access-Control-Allow-Headers: { required: true, schema: { const: "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED" } }
+        Access-Control-Allow-Headers: { required: true, schema: { const: "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED, X-PQ402-KEM-Public-Key" } }
         Access-Control-Expose-Headers: { required: true, schema: { const: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, PAYMENT-SIGNATURE, X-PQ402-RECEIPT, X-PQ402-TRANSACTION, Retry-After" } }
         Access-Control-Max-Age: { required: true, schema: { const: "86400" } }
         Vary: { required: true, schema: { const: Origin } }
+    InvalidKemKey:
+      description: "`X-PQ402-KEM-Public-Key` isn't an ML-KEM-768 public key. Not charged."
+      content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: invalid_kem_public_key }, charged: { const: false } } } } }
+    SessionNotFound:
+      description: There is no such session, or it is no longer kept. Not charged.
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { const: session_not_found } } } } }
+    SessionBodyTooLarge:
+      description: The body is too long. Not charged.
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { const: body_too_large } } } } }
     RateLimited:
       description: Too many requests.
       headers:
@@ -933,7 +1242,8 @@ components:
               errorReason: { const: rate_limited }
               transaction: { const: "" }
               network: { const: "" }
-              charged: { const: false, description: Only from paid APIs. }
+              charged: { const: false, description: Only from paid APIs and sessions. }
+              message: { type: string, description: Only from sessions. }
           examples:
             limited: { value: { ok: false, error: rate_limited, retryAfterSeconds: 60 } }
     PaymentRequired:
@@ -1038,6 +1348,182 @@ components:
                   hash: "d718324777cca1e32279c5ef89e41e135380e75c7e2f68ac3ff82fd4920fc2bc"
 
   schemas:
+    EncryptedResponse:
+      type: object
+      required: [v, receiptId, kemCiphertext, iv, ciphertext]
+      description: |
+        The JSON of `result`, encrypted with ML-KEM-768 and AES-256-GCM and bound to the receipt. Verify `receipt` first,
+        then decrypt with its `hash`. PROTOCOL.md has the exact bytes.
+      properties:
+        v: { const: pq402-kem1 }
+        receiptId: { type: string, pattern: "^[0-9a-f]{64}$", description: The receipt's `hash`. }
+        kemCiphertext: { type: string, pattern: "^[A-Za-z0-9+/]{1451}=$", description: "1,088 bytes in base64." }
+        iv: { type: string, pattern: "^[A-Za-z0-9+/]{16}$", description: "12 bytes in base64." }
+        ciphertext: { type: string, pattern: "^[A-Za-z0-9+/]+={0,2}$", description: AES-256-GCM output with its 16-byte tag at the end. }
+
+    SessionTerms:
+      type: object
+      description: Amounts are in lamports.
+      required: [minCap, maxCap, maxLifetimeSeconds, refundWindowSeconds, minRefund, serverTime, endpoints]
+      properties:
+        minCap: { const: "1000000" }
+        maxCap: { const: "10000000" }
+        maxLifetimeSeconds: { const: 3600 }
+        refundWindowSeconds: { const: 604800, description: How long after the expiry an unspent balance can still be claimed. }
+        minRefund: { const: "5000", description: Less than this is not sent back. }
+        serverTime: { type: string, format: date-time, description: Count the expiry from this. }
+        endpoints:
+          type: object
+          description: The price of one call to each endpoint.
+          required: [edgenet/slot, txv2/size, mldsa44/address]
+          properties: { edgenet/slot: { const: "10000" }, txv2/size: { const: "10000" }, mldsa44/address: { const: "20000" } }
+    SessionOpen:
+      type: object
+      required: [fields, signature]
+      description: Signed with the session's own ML-DSA-65 key. PROTOCOL.md has the signed bytes of all four session messages.
+      properties:
+        fields:
+          type: object
+          additionalProperties: false
+          required: [network, facilitator, sessionPublicKey, depositTransaction, cap, expiresAt]
+          properties:
+            network: { const: solana-edgenet-pq }
+            facilitator: { $ref: "#/components/schemas/Address", description: The `payTo` of the terms. It holds the deposit. }
+            sessionPublicKey: { $ref: "#/components/schemas/MlDsa65PublicKey" }
+            depositTransaction: { $ref: "#/components/schemas/TransactionId" }
+            cap: { $ref: "#/components/schemas/Lamports", description: Exactly the deposit. }
+            expiresAt: { type: string, format: date-time, description: From 60 to 3600 seconds ahead. }
+        signature: { $ref: "#/components/schemas/MlDsa65Signature" }
+    SessionVoucher:
+      type: object
+      required: [fields, signature]
+      description: An off-chain ML-DSA-65 claim, settled against the session's deposit.
+      properties:
+        fields:
+          type: object
+          additionalProperties: false
+          required: [network, sessionId, facilitator, nonce, amount, endpoint, requestHash]
+          properties:
+            network: { const: solana-edgenet-pq }
+            sessionId: { $ref: "#/components/schemas/SessionId" }
+            facilitator: { $ref: "#/components/schemas/Address" }
+            nonce: { type: integer, minimum: 1, description: Higher than in the last accepted voucher. }
+            amount: { $ref: "#/components/schemas/Lamports", description: "Everything spent so far, this call included." }
+            endpoint: { $ref: "#/components/schemas/SessionEndpoint" }
+            requestHash: { type: string, pattern: "^[0-9a-f]{64}$", description: Ties the voucher to the exact endpoint and input. }
+        signature: { $ref: "#/components/schemas/MlDsa65Signature" }
+    SessionClose:
+      type: object
+      required: [fields, signature]
+      properties:
+        fields:
+          type: object
+          additionalProperties: false
+          required: [network, sessionId, facilitator]
+          properties:
+            network: { const: solana-edgenet-pq }
+            sessionId: { $ref: "#/components/schemas/SessionId" }
+            facilitator: { $ref: "#/components/schemas/Address" }
+        signature: { $ref: "#/components/schemas/MlDsa65Signature" }
+    SessionStatement:
+      type: object
+      required: [fields, signature, publicKey]
+      description: The facilitator's final account, signed with its ML-DSA-65 receipt key.
+      properties:
+        fields:
+          type: object
+          required: [network, sessionId, facilitator, payer, cap, calls, spent, refunded, depositTransaction, refundTransaction, finalVoucherHash, closedAt]
+          properties:
+            network: { const: solana-edgenet-pq }
+            sessionId: { $ref: "#/components/schemas/SessionId" }
+            facilitator: { $ref: "#/components/schemas/Address" }
+            payer: { $ref: "#/components/schemas/Address" }
+            cap: { $ref: "#/components/schemas/Lamports" }
+            calls: { type: integer, minimum: 0 }
+            spent: { $ref: "#/components/schemas/Lamports" }
+            refunded: { $ref: "#/components/schemas/Lamports" }
+            depositTransaction: { $ref: "#/components/schemas/TransactionId" }
+            refundTransaction: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Null when less than `minRefund` was left. }
+            finalVoucherHash: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Null when no call was made. }
+            closedAt: { type: string, format: date-time }
+        signature: { $ref: "#/components/schemas/MlDsa65Signature" }
+        publicKey: { $ref: "#/components/schemas/MlDsa65PublicKey" }
+    SessionId: { type: string, pattern: "^[0-9a-f]{64}$", description: The hash of the signed open request. }
+    SessionEndpoint: { enum: [edgenet/slot, txv2/size, mldsa44/address] }
+    Session:
+      type: object
+      description: The session as the server has it. Amounts are in lamports.
+      required: [id, status, payer, facilitator, cap, spent, remaining, nonce, calls, expiresAt, refundableUntil, depositTransaction]
+      properties:
+        id: { $ref: "#/components/schemas/SessionId" }
+        status: { enum: [open, closing, closed], description: "`closing` accepts no calls, and its refund isn't confirmed yet." }
+        payer: { $ref: "#/components/schemas/Address" }
+        facilitator: { $ref: "#/components/schemas/Address" }
+        cap: { $ref: "#/components/schemas/Lamports" }
+        spent: { $ref: "#/components/schemas/Lamports" }
+        remaining: { $ref: "#/components/schemas/Lamports" }
+        nonce: { type: integer, minimum: 0 }
+        calls: { type: integer, minimum: 0 }
+        expiresAt: { type: string, format: date-time }
+        refundableUntil: { type: string, format: date-time }
+        depositTransaction: { $ref: "#/components/schemas/TransactionId" }
+    ServerMs: { type: number, minimum: 0, description: "Measured by the server for this request, in milliseconds." }
+    SessionRefused:
+      type: object
+      required: [ok, error, message, charged, serverMs]
+      properties:
+        ok: { const: false }
+        error: { type: string }
+        message: { type: string }
+        charged: { enum: [false, unknown], description: "`unknown` means that the outcome isn't known. Send the identical request again: it can't pay twice." }
+        serverMs: { $ref: "#/components/schemas/ServerMs" }
+        reason: { $ref: "#/components/schemas/VerifyReason", description: Only with `invalid_deposit`. }
+        transaction: { $ref: "#/components/schemas/TransactionId", description: The deposit. Only with `deposit_not_settled` and `deposit_unconfirmed`. }
+        session: { $ref: "#/components/schemas/Session", description: "With a refusal by the voucher rules, and from a close that isn't finished." }
+        refund:
+          type: object
+          description: Only from a close that isn't finished.
+          required: [transaction, lamports]
+          properties: { transaction: { type: [string, "null"], pattern: "^[0-9a-f]{64}$" }, lamports: { $ref: "#/components/schemas/Lamports" } }
+        missingLamports: { $ref: "#/components/schemas/Lamports", description: Only with `refund_blocked`. }
+
+    BatchExposure:
+      type: object
+      required: [results, totals, duplicates, checkedAt, source, rubric]
+      properties:
+        results:
+          type: array
+          minItems: 1
+          maxItems: 25
+          description: In input order, without repeats.
+          items:
+            type: object
+            required: [address, verdict, grade, reasons, lamports, kind]
+            properties:
+              address: { $ref: "#/components/schemas/Address" }
+              verdict: { enum: [exposed, unused, no_key, not_wallet, unconfirmed], description: The same as in `Exposure`. }
+              grade: { enum: [A, B, C, D, E, F, null] }
+              reasons: { type: array, items: { type: object, required: [term, detail], properties: { term: { type: string }, detail: { type: string } } } }
+              lamports: { type: [integer, "null"], minimum: 0, description: Null when Mainnet's record couldn't be read. }
+              kind: { enum: [wallet, program, token account, token mint, stake account, program account, none, null] }
+        totals:
+          type: object
+          required: [addresses, grades, ungraded, unread, exposed, exposedLamports, complete]
+          properties:
+            addresses: { type: integer, minimum: 1, maximum: 25 }
+            grades: { type: object, required: [A, B, C, D, E, F], properties: { A: { type: integer }, B: { type: integer }, C: { type: integer }, D: { type: integer }, E: { type: integer }, F: { type: integer } } }
+            ungraded: { type: integer, minimum: 0 }
+            unread: { type: integer, minimum: 0, description: Addresses whose verdict or balance couldn't be read. }
+            exposed: { type: integer, minimum: 0 }
+            exposedLamports: { type: integer, minimum: 0, description: On exposed keys only. }
+            complete: { type: boolean, description: "False if any address is unread, so the other totals may be too low." }
+        duplicates:
+          type: array
+          description: Positions in the request, counted from 1.
+          items: { type: object, required: [position, sameAs], properties: { position: { type: integer }, sameAs: { type: integer } } }
+        checkedAt: { type: string, format: date-time }
+        source: { type: string }
+        rubric: { type: object, required: [version, url], properties: { version: { type: integer }, url: { type: string, format: uri } } }
     Feed:
       type: object
       required: [ok, available, count, items]
@@ -1258,6 +1744,7 @@ components:
             authorizationScheme: { const: ml-dsa-65 }
             transferScheme: { const: ed25519 }
             commitment: { const: finalized }
+            session: { $ref: "#/components/schemas/SessionTerms", description: Only from `/sessions/open`. }
             sameAs: { const: 0, description: "Only from paid APIs. This offer has the terms of `accepts[0]`, which also has the public keys." }
 
     PaymentRequired:
@@ -1321,6 +1808,7 @@ components:
                 resource: { type: string }
                 nonce: { type: string }
                 expiresAt: { type: string, format: date-time }
+                qavviCapsuleReview: { type: string, pattern: "^[0-9a-f]{64}$", description: "Optional digest of a review of the terms by `@qavvi/capsules`. The facilitator copies it to the receipt and doesn't check the review." }
             signature: { $ref: "#/components/schemas/MlDsa65Signature" }
             publicKey: { $ref: "#/components/schemas/MlDsa65PublicKey" }
             hash: { type: string, pattern: "^[0-9a-f]{64}$" }
@@ -1481,6 +1969,7 @@ components:
             resource: { type: string, description: "What the caller of `/settle` named. Empty if it named nothing." }
             settledAt: { type: string, format: date-time }
             authorizationHash: { type: string, pattern: "^[0-9a-f]{64}$", description: "Bridge Mode only." }
+            qavviCapsuleReview: { type: string, pattern: "^[0-9a-f]{64}$", description: "Bridge Mode only, if the authorization has it." }
         signature: { $ref: "#/components/schemas/MlDsa65Signature" }
         publicKey: { $ref: "#/components/schemas/MlDsa65PublicKey" }
         hash: { type: string, pattern: "^[0-9a-f]{64}$", description: "BLAKE3 of the signed bytes." }

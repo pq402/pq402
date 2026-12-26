@@ -8,18 +8,29 @@ import {
   base58Encode,
   bridgeFetch,
   bytesToBase64,
+  bytesToUtf8,
   createPaymentPayload,
   createPq402Client,
+  createSessionClient,
   decodeHeaderJson,
+  decryptPaidResponse,
   deriveMlDsa65Keypair,
   encodeHeaderJson,
+  generateKemKeypair,
   MainnetRpc,
   mainnetWalletFromSecretKey,
   nextPaywall,
+  sessionRequestHash,
+  signSessionClose,
+  signSessionOpen,
+  signSessionVoucher,
   verifyDeliveryReceipt,
+  type EncryptedResponse,
   type FacilitatorRequest,
   type PaymentRequired,
+  type SessionVoucherFields,
   type SignedDeliveryReceipt,
+  type SignedSessionOpen,
 } from "@pq402xyz/sdk";
 import { issueCertificate } from "../apps/web/src/lib/agent-policy.js";
 import { FakeMainnet } from "../packages/sdk/test/fake-mainnet.js";
@@ -221,6 +232,19 @@ describe("the document", () => {
   });
 });
 
+it("lists the session codes that PROTOCOL.md explains", () => {
+  const section = readFileSync(resolve(root, "docs/PROTOCOL.md"), "utf8").split("\n### From sessions\n")[1]!.split("\n### ")[0]!;
+  const explained = section.split("\n").filter((line) => line.startsWith("| `")).flatMap((row) => [...row.split("|")[1]!.matchAll(/`(\w+)`/g)].map((match) => match[1]!));
+  const listed = new Set<string>(["rate_limited"]);
+  (function walk(node: unknown): void {
+    if (!node || typeof node !== "object") return;
+    const { allOf, properties } = node as { allOf?: Array<{ $ref?: string }>; properties?: { error?: { enum?: string[]; const?: string } } };
+    if (allOf?.[0]?.$ref?.endsWith("/SessionRefused")) for (const code of properties!.error!.enum ?? [properties!.error!.const!]) listed.add(code);
+    Object.values(node).forEach(walk);
+  })(doc);
+  expect([...listed].sort()).toEqual(explained.sort());
+});
+
 describe("answers from the real handlers match the document", () => {
   it("OPTIONS on every route", async () => {
     for (const path of Object.keys(doc.paths)) await call("OPTIONS", path);
@@ -366,6 +390,107 @@ describe("answers from the real handlers match the document", () => {
     expect(edgenet.sent).toHaveLength(3);
   });
 
+  it("the paid APIs, with an answer encrypted to an ML-KEM-768 key", async () => {
+    const epoch = { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10 };
+    mainnet = (method) => (method === "getEpochInfo" ? epoch : [{ slot: 9, prioritizationFee: 7 }]);
+    const path = "/paid/solana-snapshot", { publicKey, secretKey } = generateKemKeypair();
+    const headers = { "X-PQ402-KEM-Public-Key": bytesToBase64(publicKey) };
+    expectValid("/components/parameters/KemPublicKey/schema", headers["X-PQ402-KEM-Public-Key"], "key");
+    const required = (await call("GET", path, { headers })).body as unknown as PaymentRequired;
+    const paymentPayload = await createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent: wallet(2) } });
+    for (const paid of ["/paid/quantum-audit", "/paid/txv2-inspect", path]) {
+      for (const method of ["GET", "POST"]) {
+        const bad = { headers: { "X-PQ402-KEM-Public-Key": "AAAA" }, ...(method === "POST" && { body: { paymentPayload } }) };
+        expect(await call(method, paid, bad)).toMatchObject({ status: 400, body: { error: "invalid_kem_public_key", charged: false } });
+      }
+    }
+    expect(edgenet.sent).toHaveLength(0);
+    const { body } = await call("POST", path, { headers, body: { paymentPayload } });
+    expect(body).not.toHaveProperty("result");
+    const receiptId = (body.receipt as SignedDeliveryReceipt).hash;
+    const plaintext = await decryptPaidResponse({ secretKey, receiptId, envelope: body.encrypted as EncryptedResponse });
+    expectValid("/components/schemas/SolanaSnapshot", JSON.parse(bytesToUtf8(plaintext)), "decrypted result");
+  });
+
+  it("sessions: open, call and close, with every kind of refusal", async () => {
+    const network = "solana-edgenet-pq", receiptKey = bytesToBase64(deriveMlDsa65Keypair(fill(3)).publicKey);
+    const bodies: Record<string, Json> = {};
+    /** The SDK's own client, against the real handlers. */
+    const hosted = (async (input: string, init: RequestInit) => {
+      const path = input.replace("https://pq402.com/api/v1", ""), body = JSON.parse(String(init.body)) as Json;
+      bodies[path] = body;
+      const pointer = `/paths/${path.replaceAll("/", "~1")}/post/requestBody/content/application~1json/schema`;
+      expectValid(pointer, body, `request to ${path}`);
+      const answer = await call("POST", path, { body });
+      return Response.json(answer.body, { status: answer.status });
+    }) as typeof fetch;
+    const start = async (payer: number, by: number) => {
+      const client = createSessionClient({ wallet: wallet(payer), sessionKey: deriveMlDsa65Keypair(fill(by)), receiptKey, fetch: hosted, retryDelayMs: 0 });
+      return { client, ...(await client.open({ cap: 1_000_000 })) };
+    };
+    const refused = async (path: string, body: unknown, status: number, error: string) =>
+      expect(await call("POST", path, { body }), error).toMatchObject({ status, body: { error, charged: status === 503 && error !== "resource_unavailable" ? "unknown" : false } });
+    const [OPEN, CALL, CLOSE] = ["/sessions/open", "/sessions/call", "/sessions/close"];
+
+    const { client, session } = await start(2, 51);
+    const opened = bodies[OPEN] as { open: SignedSessionOpen; paymentPayload: Json };
+    expect((await call("POST", OPEN, { body: opened })).body).toMatchObject({ repeated: true, session: { id: session.id } });
+    await client.call("edgenet/slot");
+    const first = bodies[CALL]!;
+    expect((await call("POST", CALL, { body: first })).body).toMatchObject({ repeated: true, session: { spent: "10000", calls: 1 } });
+    await client.call("txv2/size", { signers: 2, otherAccounts: 1, instructions: 1, accountRefs: 2, dataBytes: 12 });
+    await client.call("mldsa44/address", { publicKey: bytesToBase64(wallet(2).publicKey) });
+
+    const key = deriveMlDsa65Keypair(fill(51)), endpoint = "edgenet/slot", ids = { network, sessionId: session.id, facilitator: session.facilitator } as const;
+    const voucher = (change: Partial<SessionVoucherFields> = {}, by = key) => ({ endpoint, voucher: signSessionVoucher({ ...ids, nonce: 4, amount: "50000", endpoint, requestHash: sessionRequestHash(endpoint), ...change }, by) });
+    const good = voucher(), stranger = deriveMlDsa65Keypair(fill(52));
+    for (const [body, status, error] of [
+      ["{", 400, "invalid_json"], [{ ...good, more: 1 }, 400, "invalid_request"], [{ ...good, endpoint: "x" }, 400, "unknown_endpoint"], [{ ...good, input: { x: 1 } }, 400, "invalid_input"], [{ endpoint }, 400, "invalid_voucher"],
+      [voucher({}, stranger), 403, "invalid_signature"], [voucher({ requestHash: "0".repeat(64) }), 403, "request_mismatch"], [voucher({ endpoint: "txv2/size" }), 403, "endpoint_mismatch"], [voucher({ network: "local-sim" }), 403, "network_mismatch"], [voucher({ facilitator: address === session.facilitator ? session.payer : address }), 403, "facilitator_mismatch"], [voucher({ amount: "1000001" }), 403, "cap_exceeded"],
+      [voucher({ sessionId: "0".repeat(64) }), 404, "session_not_found"],
+      [first, 409, "voucher_replayed"], [voucher({ nonce: 3 }), 409, "nonce_not_increasing"], [voucher({ amount: "40000" }), 409, "amount_not_increasing"], [voucher({ amount: "50001" }), 409, "amount_mismatch"],
+      ["x".repeat(17_000), 413, "body_too_large"],
+    ] as const) await refused(CALL, body, status, error);
+
+    const closing = (change = {}, by = key) => ({ close: signSessionClose({ ...ids, ...change }, by) });
+    for (const [body, status, error] of [
+      ["{", 400, "invalid_json"], [{ x: 1 }, 400, "invalid_request"], [{}, 400, "invalid_close"], [closing({}, stranger), 403, "invalid_signature"], [closing({ network: "local-sim" }), 403, "network_mismatch"],
+      [closing({ sessionId: "0".repeat(64) }), 404, "session_not_found"], ["x".repeat(17_000), 413, "body_too_large"],
+    ] as const) await refused(CLOSE, body, status, error);
+    edgenet.rentMinimum = 2_000_000_000;
+    expect((await call("POST", CLOSE, { body: closing() })).body).toMatchObject({ error: "refund_blocked", session: { status: "closing" }, missingLamports: "999040000" });
+    edgenet.healthy = false;
+    await refused(CLOSE, closing(), 503, "refund_pending");
+    Object.assign(edgenet, { healthy: true, rentMinimum: 890_880 });
+    expect(await client.close()).toMatchObject({ refunded: "960000", statement: { fields: { calls: 3, spent: "40000" } } });
+    expect(await client.close()).toMatchObject({ refunded: "960000" });
+    expect(edgenet.sent).toHaveLength(2);
+    await refused(CALL, good, 410, "session_closed");
+
+    // The deposit is already used, whoever signs for it.
+    const { open, paymentPayload } = opened;
+    const signed = (change: Partial<SignedSessionOpen["fields"]>, by = stranger) => ({ open: signSessionOpen({ ...open.fields, ...change }, by), paymentPayload });
+    for (const [body, status, error] of [
+      ["{", 400, "invalid_json"], [{ more: 1 }, 400, "invalid_request"], [{ cap: "1" }, 400, "invalid_cap"], [{ open }, 400, "invalid_payment"], [{ paymentPayload }, 400, "invalid_open"],
+      [{ open, paymentPayload: { ...paymentPayload, payload: { ...(paymentPayload.payload as Json), transaction: "AAAA" } } }, 402, "invalid_deposit"],
+      [signed({ depositTransaction: "0".repeat(64) }), 403, "deposit_mismatch"], [signed({ network: "local-sim" }), 403, "network_mismatch"], [signed({}), 409, "deposit_already_used"],
+      ["x".repeat(70_000), 413, "body_too_large"],
+    ] as const) await refused(OPEN, body, status, error);
+    edgenet.healthy = false;
+    await refused(OPEN, signed({}, deriveMlDsa65Keypair(fill(53))), 409, "deposit_already_used");
+
+    // Nothing is charged when the lookup fails. Without the store, nobody can tell.
+    await load();
+    const next = await start(4, 54);
+    edgenet.healthy = false;
+    await expect(next.client.call("edgenet/slot")).rejects.toMatchObject({ code: "resource_unavailable" });
+    await load({ KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "t" });
+    store = () => { throw new Error("The store is down"); };
+    await refused(OPEN, bodies[OPEN], 503, "session_store_unavailable");
+    await refused(CALL, good, 503, "session_store_unavailable");
+    await refused(CLOSE, closing(), 503, "session_store_unavailable");
+  });
+
   it("POST /agent-policy/execute: price, settled, refused and malformed", async () => {
     const path = "/agent-policy/execute", endpoint = "edgenet/epoch";
     const certificate = issueCertificate(wallet(2), { maxPerRequest: 5_000_000, sessionCap: 10_000_000, lifetimeMs: 3_600_000, scope: [endpoint] });
@@ -415,6 +540,26 @@ describe("answers from the real handlers match the document", () => {
     for (const [body, error] of [["{", "invalid_json"], ["null", "invalid_address"], [{ address: "0" }, "invalid_address"]] as const) {
       expect((await call("POST", "/check", { body })).body).toEqual({ error });
     }
+  });
+
+  it("POST /check/batch", async () => {
+    const [used, empty] = [base58Encode(fill(1)), base58Encode(fill(3))];
+    const account = { lamports: 5, owner: "11111111111111111111111111111111", executable: false, data: ["", "base64"], space: 0 };
+    mainnet = (method) => (method === "getMultipleAccounts" ? { value: [account, null] } : []);
+    const { body } = await call("POST", "/check/batch", { body: { addresses: [used, empty, used] } });
+    expect(body).toMatchObject({ results: [{ address: used, lamports: 5 }, { address: empty, kind: "none" }], duplicates: [{ position: 3, sameAs: 1 }], totals: { addresses: 2, complete: true } });
+    mainnet = () => { throw new Error("Mainnet is down"); };
+    expect((await call("POST", "/check/batch", { body: { addresses: [used] } })).body).toMatchObject({ results: [{ lamports: null }], totals: { unread: 1, complete: false } });
+    for (const [sent, status, answer] of [
+      ["{", 400, { error: "invalid_json" }], [{}, 400, { error: "addresses_required" }], [{ addresses: [used, "0"] }, 400, { error: "invalid_addresses", positions: [2] }],
+      [{ addresses: Array(26).fill(used) }, 400, { error: "too_many_addresses", max: 25, received: 26 }], ["x".repeat(17_000), 413, { error: "body_too_large" }],
+    ] as const) expect(await call("POST", "/check/batch", { body: sent })).toMatchObject({ status, body: answer });
+    // 25 addresses count as four checks, and a visitor has 20 a minute.
+    await load();
+    const full = { addresses: Array.from({ length: 25 }, (_, i) => base58Encode(fill(i + 1))) };
+    for (let i = 0; i < 5; i += 1) expect((await call("POST", "/check/batch", { body: full })).status).toBe(200);
+    expect((await call("POST", "/check/batch", { body: full })).status).toBe(429);
+    expect((await call("POST", "/check", { body: { address: used } })).status).toBe(429);
   });
 
   it("GET /feed, with a payment on each network and without a store", async () => {
@@ -472,7 +617,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(14);
+    expect(limited).toHaveLength(18);
 
     // /check also has a limit that all visitors share.
     await load();

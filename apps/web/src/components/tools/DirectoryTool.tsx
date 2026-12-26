@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
-import { curlFor, EXAMPLE_ADDRESS, notes, reads, sampleInput, sdkFor } from '@/content/directory';
+import { curlFor, encryption, EXAMPLE_ADDRESS, notes, reads, sampleInput, sdkFor } from '@/content/directory';
 import { loadSdk } from '@/lib/live-payment';
 import { needsSample, PaidError, payAndRun, probe, sampleTransaction, type Made, type Paid, type Stage } from '@/lib/paid-client';
 import { formatSol, paidEndpoints, type PaidEndpoint } from '@/lib/paid-endpoints';
@@ -20,22 +20,32 @@ const STAGES: { id: Stage; label: string; makes: string; value: (made: Made) => 
   { id: 'settle', label: 'Run and settle', makes: 'The API works first, then settles', value: (m) => m.transaction && `ID ${short(m.transaction, 6)}` },
   { id: 'response', label: 'Response', makes: 'JSON, with its receipt checked here', value: (m) => m.receiptHash && 'Receipt signature valid' },
 ];
+const DECRYPT: (typeof STAGES)[number] = { id: 'decrypt', label: 'Decrypt', makes: 'ML-KEM-768 and AES-256-GCM, in this tab', value: (m) => (m.decrypted ? `Bound to receipt ${short(m.receiptHash!, 6)}` : undefined) };
 const short = (text: string, n: number) => `${text.slice(0, n)}…${text.slice(-n)}`;
 const duration = (ms: number) => (ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : `${(ms / 1000).toFixed(2)} s`);
 
-type Run = { phase: 'idle' | 'running' | 'done' | 'failed'; starts: number[]; end: number; made: Made; paid: Paid | null; error: PaidError | null };
-const IDLE: Run = { phase: 'idle', starts: [], end: 0, made: {}, paid: null, error: null };
+type Run = { phase: 'idle' | 'running' | 'done' | 'failed'; starts: number[]; end: number; made: Made; paid: Paid | null; error: PaidError | null; encrypt: boolean };
+const IDLE: Run = { phase: 'idle', starts: [], end: 0, made: {}, paid: null, error: null, encrypt: false };
 
 export function DirectoryTool() {
+  const id = useId();
+  const [encrypt, setEncrypt] = useState(false);
   return (
     <>
-      <ul className={css.grid}>{paidEndpoints.map((endpoint) => <Card key={endpoint.id} endpoint={endpoint} />)}</ul>
+      <div className={css.encrypt}>
+        <div>
+          <label><input type="checkbox" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} aria-describedby={`${id}-about ${id}-limits`} /><span>{encryption.label}</span></label>
+          <p id={`${id}-about`}>{encryption.about}</p>
+        </div>
+        <ul id={`${id}-limits`}>{encryption.limits.map((limit) => <li key={limit}>{limit}</li>)}</ul>
+      </div>
+      <ul className={css.grid}>{paidEndpoints.map((endpoint) => <Card key={endpoint.id} endpoint={endpoint} encrypt={encrypt} />)}</ul>
       <dl className={css.notes}>{notes.map(({ title, body }) => <div key={title}><dt className="subtitle">{title}</dt><dd>{body}</dd></div>)}</dl>
     </>
   );
 }
 
-function Card({ endpoint }: { endpoint: PaidEndpoint }) {
+function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean }) {
   const id = useId();
   const { input: field, name, method, path, lamports, description } = endpoint;
   const [health, setHealth] = useState<Health>('checking');
@@ -49,7 +59,9 @@ function Card({ endpoint }: { endpoint: PaidEndpoint }) {
   const probedAt = useRef(0);
   const { phase, starts, error, paid } = run;
   const running = phase === 'running';
-  const at = phase === 'idle' ? -1 : phase === 'done' ? STAGES.length : Math.max(0, starts.length - 1);
+  // A run keeps the stages it started with, whatever the checkbox says by then.
+  const stages = (phase === 'idle' ? encrypt : run.encrypt) ? [...STAGES, DECRYPT] : STAGES;
+  const at = phase === 'idle' ? -1 : phase === 'done' ? stages.length : Math.max(0, starts.length - 1);
 
   async function check() {
     probedAt.current = Date.now();
@@ -73,14 +85,14 @@ function Card({ endpoint }: { endpoint: PaidEndpoint }) {
     if (field && text.length > field.maxChars) { setInvalid('That is too long.'); box.current?.focus(); return; }
     busy.current = true;
     setInvalid(''); setView('run');
-    setRun({ ...IDLE, phase: 'running' });
+    setRun({ ...IDLE, phase: 'running', encrypt });
     try {
-      const result = await payAndRun(endpoint, field && text ? { [field.field]: text } : {}, (stage, made) => {
+      const result = await payAndRun(endpoint, field && text ? { [field.field]: text } : {}, encrypt, (stage, made) => {
         const now = performance.now();
         if (stage === 'sign') setHealth('live');
         setRun((r) => ({ ...r, starts: [...r.starts, now], made: { ...r.made, ...made } }));
       });
-      setRun((r) => ({ ...r, phase: 'done', end: performance.now(), paid: result, made: { ...r.made, receiptHash: result.receipt.hash } }));
+      setRun((r) => ({ ...r, phase: 'done', end: performance.now(), paid: result, made: { ...r.made, receiptHash: result.receipt.hash, decrypted: 'decrypted' in result } }));
     } catch (caught) {
       const failure = asPaidError(caught);
       if (failure.code === 'no_terms') setHealth('unavailable');
@@ -97,7 +109,7 @@ function Card({ endpoint }: { endpoint: PaidEndpoint }) {
     finally { setSampling(false); }
   }
 
-  const status = running ? `${STAGES[at]!.label}, step ${at + 1} of ${STAGES.length}` : phase === 'done' ? `Done in ${duration(run.end - starts[0]!)}. The answer is below.` : '';
+  const status = running ? `${stages[at]!.label}, step ${at + 1} of ${stages.length}` : phase === 'done' ? `Done in ${duration(run.end - starts[0]!)}. The answer is below.` : '';
   const price = formatSol(lamports);
   return (
     <li className={css.card}>
@@ -137,11 +149,11 @@ function Card({ endpoint }: { endpoint: PaidEndpoint }) {
         </div>
       </form>
 
-      <div id={`${id}-panel`} className={css.panel} data-idle={(view === 'run' && phase === 'idle') || undefined}>
-        {view === 'code' ? <Snippets endpoint={endpoint} value={value} /> : (
+      <div id={`${id}-panel`} className={css.panel} data-tall={stages.length > STAGES.length || undefined} data-idle={(view === 'run' && phase === 'idle') || undefined}>
+        {view === 'code' ? <Snippets endpoint={endpoint} value={value} encrypt={encrypt} /> : (
           <>
             <ol className={css.stages}>
-              {STAGES.map((stage, i) => {
+              {stages.map((stage, i) => {
                 const state = i < at ? 'done' : i > at ? 'idle' : running ? 'working' : 'failed';
                 const from = starts[i], to = starts[i + 1] ?? run.end, made = stage.value(run.made);
                 return (
@@ -180,23 +192,27 @@ function asPaidError(caught: unknown): PaidError {
 }
 
 function Answer({ paid, name }: { paid: Paid; name: string }) {
-  const text = JSON.stringify(paid.body, null, 2);
+  const sealed = 'decrypted' in paid;
+  const [view, setView] = useState<'decrypted' | 'received'>(sealed ? 'decrypted' : 'received');
+  const text = JSON.stringify(view === 'decrypted' ? paid.decrypted : paid.body, null, 2);
+  const tab = (id: typeof view, label: string) => <button type="button" aria-pressed={view === id} onClick={() => setView(id)}>{label}</button>;
   let proof: string;
   // After the #, so the receipt isn't sent to a server. In a new tab, so this page keeps its wallet and answers.
   try { proof = `/verify#receipt=${encodeReceipt(paid.receipt)}`; } catch { proof = transactionPath(paid.transaction); }
   return (
     <div className={css.answer}>
       <div className={css.answerHead}><a href={proof} target="_blank" rel="noopener">Verify the receipt</a><Copy text={text} label="Copy JSON" /></div>
-      <pre tabIndex={0} role="region" aria-label={`${name}: JSON answer`} data-lenis-prevent><code>{text}</code></pre>
+      {sealed && <div className={css.views}><div className={css.kinds} role="group" aria-label="Answer">{tab('received', 'Encrypted, as received')}{tab('decrypted', 'Decrypted here')}</div></div>}
+      <pre key={view} tabIndex={0} role="region" aria-label={`${name}: ${sealed ? (view === 'decrypted' ? 'decrypted result' : 'encrypted answer') : 'JSON answer'}`} data-lenis-prevent><code>{text}</code></pre>
     </div>
   );
 }
 
-function Snippets({ endpoint, value }: { endpoint: PaidEndpoint; value: string }) {
+function Snippets({ endpoint, value, encrypt }: { endpoint: PaidEndpoint; value: string; encrypt: boolean }) {
   const [kind, setKind] = useState<'sdk' | 'curl'>('sdk');
   const typed = value.trim();
   const input = sampleInput(endpoint, /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(typed) ? typed : undefined);
-  const text = kind === 'sdk' ? sdkFor(endpoint, input) : curlFor(endpoint, input);
+  const text = kind === 'sdk' ? sdkFor(endpoint, input, encrypt) : curlFor(endpoint, input);
   return (
     <div className={css.answer}>
       <div className={css.answerHead}>

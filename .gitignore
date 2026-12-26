@@ -13,6 +13,9 @@ coverage
 *.log
 next-env.d.ts
 
+# Payments saved by scripts/mainnet-bridge-smoke.mjs
+.pq402-smoke/
+
 # Rust
 target/
 coverage/

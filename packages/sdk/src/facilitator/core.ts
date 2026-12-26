@@ -469,6 +469,8 @@ export class Facilitator {
         asset: fields.asset,
         resource: fields.resource,
         authorizationHash,
+        // Copied from the authorization, whose signature and format were checked. The review itself isn't checked here.
+        ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
       }),
     };
   }
@@ -553,6 +555,7 @@ export class Facilitator {
     asset: string;
     resource: string;
     authorizationHash?: string;
+    qavviCapsuleReview?: string;
   }): SignedDeliveryReceipt {
     return signDeliveryReceipt(
       {

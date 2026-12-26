@@ -11,10 +11,11 @@
   "scripts": {
     "start": "tsx src/agent.ts",
     "bridge": "tsx src/bridge.ts",
+    "tool": "tsx src/tool.ts",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@pq402xyz/sdk": "^0.6.0"
+    "@pq402xyz/sdk": "^0.7.0"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

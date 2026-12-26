@@ -36,6 +36,15 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 | Comparison: Coinbase CDP needs an API key and supports MCP payments | [Seller quickstart](https://docs.cdp.coinbase.com/x402/quickstart-for-sellers), [MCP payments](https://docs.cdp.coinbase.com/x402/seller/mcp-payments.md), 25 December 2026 | No Solana transaction version, post-quantum signature, signed receipt or Rust crate mentioned on the four pages read |
 | Comparison: PayAI starts without a key, accepts versions 0 and 1, and has an MCP server | [Introduction](https://docs.payai.network/x402/introduction), [supported list](https://facilitator.payai.network/supported) (`transactionVersions: [0,1]`), [build with AI](https://docs.payai.network/x402/build-with-ai.md), 25 December 2026 | 1,000 free credits for each receiving address |
 | Comparison: Dexter needs no account for its facilitator, and has the OpenDexter MCP server | [Facilitator](https://dexter.cash/facilitator), [OpenDexter](https://docs.dexter.cash/docs/opendexter-tools/access-modes/), 25 December 2026 | Hosted OpenDexter does need sign-in. Its supported list gives no transaction version |
+| Paid answers can be encrypted with ML-KEM-768 and AES-256-GCM, bound to the receipt | `packages/sdk/src/encryption` and its tests; ML-KEM is [FIPS 203](https://csrc.nist.gov/pubs/fips/203/final) | The answer's body only. Never say that the request, payment or receipt is encrypted, or "end-to-end": the server makes the answer |
+| Agent sessions pay with off-chain ML-DSA-65 vouchers against a deposit | `packages/sdk/src/sessions`, `apps/web/src/app/api/v1/sessions` and their tests | Edgenet test SOL only. Always say that vouchers are off-chain ML-DSA-65 claims settled against the session deposit. The facilitator holds the deposit and enforces the cap. Never say trustless, on-chain or escrow. No latency number in copy: only the live measurements on `/agent`, with what they include |
+| Unspent session balances are refunded on close, for up to 7 days after the expiry | `apps/web/src/lib/session.ts`, `session-refund.ts` and `session-store.ts`, `apps/web/test/sessions.test.ts` | Nothing is refunded without a close, which needs the session key |
+| Webhooks are signed with ML-DSA-65 and refused when too old | `packages/sdk/src/webhooks` and its tests | Helpers. The hosted facilitator sends none |
+| Drop-in paywalls for Next.js, Hono and Express, and tools for OpenAI and Anthropic models | `packages/sdk/src/middleware`, `packages/sdk/src/agents` and their tests | They follow those APIs' tool formats. Not endorsed by any of them |
+| A Qavvi review's digest can be bound into the authorization and receipt | `packages/sdk/src/qavvi/binding.ts`, `packages/sdk/test/qavvi-binding.test.ts` | It names a review of the terms through a stand-in. PQ402 doesn't check the review, and it isn't of the signed transaction |
+| Batch checks cover up to 25 Mainnet addresses | `apps/web/src/app/api/v1/check/batch` and its tests | Same rubric as one check. Read-only. Addresses aren't cached, stored or logged by the route |
+| The migration plan on `/check` | `apps/web/src/lib/check-plan.ts` | Steps for today. It must not say that any Mainnet wallet is quantum-safe |
+| Mainnet's minimum balance for an ordinary account is 329,600 lamports, and Edgenet's is 890,880 | `getMinimumBalanceForRentExemption` for 0 bytes on both networks, 26 December 2026 | The Mainnet smoke script reads the live value |
 
 ## Confirmed by the project owner
 
@@ -44,4 +53,4 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 
 ## Only you can confirm
 
-- The contents and order of v0.7 and v1.0 on the homepage roadmap (from the project owner, 25 December 2026). v0.7 was called v0.6 until 0.6.0 shipped with other changes. None of it is built. Move an item to Live only after it ships.
+- The contents and order of v0.8 and v1.0 on the homepage roadmap (from the project owner, 25 December 2026). The v0.8 items were planned as v0.7 until 0.7.0 shipped with other changes. None of them is built. Move an item to Live only after it ships.

@@ -140,3 +140,33 @@
 }
 /* The narrowest phones: the date alone fits beside the site’s name. */
 @media (max-width: 359px) { .card time span { display: none; } }
+
+/* The mode switch, the batch audit and the migration plan. */
+.tool { margin-bottom: 12rem; }
+.modes { margin-bottom: 3.2rem; }
+.list { min-height: 22rem; }
+.summary { display: grid; gap: .8rem; padding: 2.4rem 3.2rem; border: 1px solid var(--color-text); border-radius: var(--card-radius); }
+.summary p { font-size: max(var(--type-caption-size), 12px); line-height: 1.35; color: var(--color-text-quiet); }
+.summary .amount { font-family: var(--font-display); font-weight: 300; font-size: calc(48 * var(--t)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--color-accent); overflow-wrap: anywhere; }
+.batch td[data-grade] { width: 7rem; font-family: var(--font-display); font-weight: 300; font-size: max(calc(28 * var(--t)), 20px); line-height: 1; color: var(--color-accent); }
+.batch td[data-grade='none'] { color: var(--color-text-quiet); }
+.batch th[scope='row'] code { display: block; color: var(--color-text); }
+.batch th[scope='row'] span { display: block; margin-top: .4rem; }
+.batch .detail { padding-block: 1.6rem 3.2rem; }
+.full { margin-bottom: 1.6rem; font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); overflow-wrap: anywhere; }
+.batch button { min-height: 36px; background: var(--color-surface-quiet); }
+.plan > p { max-width: 66rem; font-size: max(var(--type-body-size), 14px); line-height: 1.4; color: var(--color-text-long); }
+.plan > p:last-child { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
+.plan ul { display: grid; gap: 1.2rem; }
+.plan li { color: var(--color-text-quiet); }
+.plan b { display: block; font-weight: 400; color: var(--color-text); }
+.plan a { color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+@media (max-width: 799px) {
+  .tool { margin-bottom: 7.2rem; }
+  .summary { padding: 1.6rem; }
+  .summary .amount { font-size: calc(34 * var(--t)); }
+  .batch td[data-grade] { width: 4.4rem; }
+  .batch th, .batch td { padding-right: 1.2rem; }
+  .batch button { min-height: 44px; }
+  .plan > p { font-size: calc(15 * var(--t)); }
+}

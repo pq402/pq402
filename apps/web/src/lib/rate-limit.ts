@@ -31,17 +31,18 @@ export class SlidingWindowRateLimiter {
     return this.hits.size;
   }
 
-  check(key: string): RateLimitResult {
+  /** `cost` counts one request as several. A refused request counts as none. */
+  check(key: string, cost = 1): RateLimitResult {
     const now = this.now();
     this.prune(now);
     const recent = (this.hits.get(key) ?? []).filter((stamp) => stamp > now - this.windowMs);
-    if (recent.length >= this.limit) {
-      const oldest = recent[0] ?? now;
+    if (recent.length + cost > this.limit) {
+      const oldest = recent[recent.length + cost - this.limit - 1] ?? now;
       const retryAfterSeconds = Math.max(1, Math.ceil((oldest + this.windowMs - now) / 1000));
       this.touch(key, recent);
       return { allowed: false, retryAfterSeconds };
     }
-    recent.push(now);
+    for (let i = 0; i < cost; i++) recent.push(now);
     this.touch(key, recent);
     return { allowed: true, retryAfterSeconds: 0 };
   }
@@ -100,7 +101,15 @@ export const agentRateLimiter = new SlidingWindowRateLimiter({ limit: 30, window
 /** Checking a Mainnet payment uses the same RPC allowance, so it also has a limit for each server. */
 export const bridgeTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
 
+/** A session calls often and cheaply. Opening takes two requests, and both it and closing settle on Edgenet. */
+export const sessionOpenRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
+export const sessionCallRateLimiter = new SlidingWindowRateLimiter({ limit: 300, windowMs: 60_000 });
+export const sessionCloseRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
+
 export function resetRateLimiters(): void {
+  sessionOpenRateLimiter.reset();
+  sessionCallRateLimiter.reset();
+  sessionCloseRateLimiter.reset();
   protectedRateLimiter.reset();
   paidRateLimiter.reset();
   agentRateLimiter.reset();

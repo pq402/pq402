@@ -20,24 +20,44 @@ Quantum-safe Solana transactions. PQ402 is an SDK and a hosted facilitator that 
 
 [Website](https://pq402.com) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Examples](examples) · [Changelog](CHANGELOG.md)
 
-## Try it in the browser
+## Quickstart
 
-| Page | What it does |
-|---|---|
-| [Agent spending limits](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. PQ402's facilitator enforces the limit; it isn't on-chain. Uses Edgenet test SOL |
-| [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
-| [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
-| [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser. Once the page has loaded, it works offline |
-
-## Try it from the command line
-
-With Node.js 20.19 or later:
+Pay for a request on Edgenet, with Node.js 20.19 or later. It makes a temporary wallet, funds it with test SOL, pays, and checks the receipt:
 
 ```bash
 npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 ```
 
-This makes a temporary wallet, funds it with Edgenet test SOL, pays for the page and checks the receipt. `npm install -g @pq402xyz/sdk` installs the command as `pq402`:
+Charge for a route of your own:
+
+```ts
+// app/api/report/route.ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  priceLamports: 1_000_000, // 0.001 SOL
+  payTo: "YOUR_SOLANA_ADDRESS",
+  facilitatorUrl: PQ402_API_BASE,
+});
+
+export const GET = handler;
+export const POST = handler;
+```
+
+[Copy-paste code](https://pq402.com/docs#snippets) covers Next.js, Hono, Express, AI agents, encrypted answers, sessions and webhooks.
+
+## Try it in the browser
+
+| Page | What it does |
+|---|---|
+| [Agent spending limits](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. Or open a prepaid session and pay for each call with a signed voucher. PQ402's facilitator enforces both limits; they aren't on-chain. Uses Edgenet test SOL |
+| [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
+| [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
+| [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser. Once the page has loaded, it works offline |
+
+## Command line
+
+`npm install -g @pq402xyz/sdk` installs the command as `pq402`:
 
 | Command | What it does |
 |---|---|
@@ -45,6 +65,7 @@ This makes a temporary wallet, funds it with Edgenet test SOL, pays for the page
 | `pq402 pay <url> [--max-lamports n] [--key file] [--receipt file]` | Requests a URL and pays if it answers 402. Without `--key` it uses a temporary wallet |
 | `pq402 verify <receipt>` | Checks a receipt file or JSON offline. Exits with 0 if it is valid and the signer is trusted, 1 if it is invalid, 2 for wrong usage, 3 if the signer is unknown |
 | `pq402 check <address> [--json]` | Reports whether a Mainnet address exposes its Ed25519 public key |
+| `pq402 audit <address...> [--json]` | Grades up to 25 Mainnet addresses, for scripts and CI. From 0.7.0 |
 | `pq402 status [--json]` | Shows the health of the hosted facilitator |
 | `pq402 dev [--port n]` | Runs a local simulator, so you can build and test offline |
 
@@ -138,7 +159,7 @@ flowchart LR
 
 - **The payer** signs one exact transfer. Nobody else can change it.
 - **The facilitator** pays the network fee. It signs only that transfer, and each payment is used once.
-- **The seller** is paid directly on-chain. The facilitator never holds the money.
+- **The seller** is paid directly on-chain. The facilitator holds money only for a [session](docs/THREAT-MODEL.md#sessions), whose deposit it keeps until the session closes.
 
 HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functions also work on their own.
 
@@ -146,7 +167,9 @@ HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functio
 |---|---|
 | Dual ML-DSA-44 payments on Edgenet | Quantum-safe transfers on Mainnet, which doesn't accept TransactionV2 |
 | ML-DSA-65 receipts | Tokens other than SOL on Edgenet |
-| Paywalls for Next.js, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
+| [Encrypted answers](docs/PROTOCOL.md#encrypted-responses), with ML-KEM-768 | Encrypted requests or payments |
+| [Agent sessions](docs/PROTOCOL.md#sessions) on Edgenet: off-chain vouchers settled against a deposit | An on-chain program that holds the deposit |
+| Paywalls for Next.js, Hono, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
 | [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |
 
 ## Mainnet Bridge Mode
@@ -158,6 +181,16 @@ It wraps a real SOL or USDC payment in post-quantum proof, so an app can adopt t
 It is off unless you name it: `networks: ["solana-mainnet-bridge"]` for a seller, and `bridgeFetch` with a limit for a buyer. See the [SDK guide](packages/sdk/README.md#mainnet-bridge-mode), the [protocol](docs/PROTOCOL.md#mainnet-bridge-mode) and [what can go wrong](docs/THREAT-MODEL.md#bridge-mode-on-mainnet).
 
 Before the wallet signs, a buyer can add a check of their own, or an [optional review](packages/sdk/README.md#optional-a-review-by-qavvi) by `@qavvi/capsules`, a separate open-source package.
+
+### Test it with one small payment
+
+`scripts/mainnet-bridge-smoke.mjs` pays 0.0005 SOL from your own burner wallet to another wallet of yours, checks the receipt and finds the payment in the public feed. By default it's a dry run: your Mainnet key signs nothing.
+
+```bash
+PQ402_MAINNET_KEYPAIR="$(cat burner.json)" PQ402_SMOKE_RECIPIENT=YOUR_OTHER_WALLET pnpm smoke:mainnet
+```
+
+Add `--send` to pay with real SOL. It refuses more than 0.005 SOL and never pays twice for one run. If the outcome is unknown, it says how to finish with `--resume`.
 
 ## For coding agents
 

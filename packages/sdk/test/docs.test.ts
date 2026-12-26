@@ -127,6 +127,18 @@ describe("PROTOCOL.md", () => {
       [...source.matchAll(/(?:invalidReason:|errorReason:|reason:|fail\(|refuse\()\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!),
     );
     codes.delete("");
+    // The other parts have a section each. Every quoted code in their files counts.
+    const parts = ["encryption", "sessions", "webhooks", "agents"].map((name) => `packages/sdk/src/${name}`);
+    const files = [
+      ...parts.flatMap((dir) => walk(join(root, dir))),
+      ...walk(join(root, "apps/web/src/app/api/v1/sessions")),
+      ...["qavvi/binding", "middleware/charge", "middleware/next", "middleware/hono", "middleware/express"].map((name) => join(root, `packages/sdk/src/${name}.ts`)),
+      ...["session", "session-http", "session-refund", "check-batch"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
+    ];
+    const notCodes = ["pay_and_fetch"];
+    for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/["']([a-z0-9]+(?:_[a-z0-9]+)+)["']/g)) if (!notCodes.includes(m[1]!)) codes.add(m[1]!);
+    for (const m of readFileSync(join(root, "packages/sdk/src/agents/payer.ts"), "utf8").split("const MESSAGES = {")[1]!.split("\n}")[0]!.matchAll(/^ {2}(\w+):/gm)) codes.add(m[1]!);
+    for (const m of readFileSync(join(root, "apps/web/src/lib/session.ts"), "utf8").split("const REFUSALS = {")[1]!.split("\n}")[0]!.matchAll(/^ {2}(\w+):/gm)) codes.add(m[1]!);
     expect(codes.size).toBeGreaterThan(25);
     const documented = new Set(
       [...doc.split("\n## Errors\n")[1]!.split("\n## ")[0]!.matchAll(/`([a-z0-9]+(?:_[a-z0-9]+)+)`/g)].map((m) => m[1]!),

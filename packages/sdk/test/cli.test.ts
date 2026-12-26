@@ -135,7 +135,7 @@ describe("pq402", () => {
   it("shows help for the program and every command, and the version", async () => {
     const help = await cli(["--help"]);
     expect(help.code).toBe(0);
-    for (const name of ["keygen", "check", "pay", "verify", "status", "dev"]) {
+    for (const name of ["keygen", "check", "audit", "pay", "verify", "status", "dev"]) {
       expect(help.stdout).toContain(`  ${name}`);
       const own = await cli([name, "--help"]);
       expect(own.code).toBe(0);
@@ -154,7 +154,7 @@ describe("pq402", () => {
 
   it("exits with 2 on wrong usage", async () => {
     const wrong = [
-      [], ["nope"], ["status", "--nope"], ["check"], ["pay"], ["pay", "not a url"], ["pay", "ftp://example.com"],
+      [], ["nope"], ["status", "--nope"], ["check"], ["audit"], ["pay"], ["pay", "not a url"], ["pay", "ftp://example.com"],
       ["pay", "https://a.test", "--max-lamports", "1.5"], ["pay", "https://a.test", "-H", "no colon"],
       ["pay", "https://a.test", "--key", "/nonexistent/key.json"], ["verify"], ["verify", "nonsense"],
       ["status", "--api", "http://example.com/api"],
@@ -217,6 +217,80 @@ describe("pq402 check", () => {
     expect([limited.code, limited.stderr]).toEqual([1, "pq402 check: Too many checks right now. Try again in 7 seconds.\n"]);
     const down = await cli(["check", ADDRESS], { fetch: offline });
     expect([down.code, down.stderr]).toEqual([1, "pq402 check: fetch failed: connect ECONNREFUSED\n"]);
+  });
+});
+
+describe("pq402 audit", () => {
+  const OTHER = "5Q544fKrFoe6tsEbD7S8EmxGTJYAKtTVhAW5Q5pge4j1";
+  const row = (address: string, over = {}) => ({ address, verdict: "exposed", grade: "D", reasons: [], lamports: 2_500_000_000, kind: "wallet", ...over });
+  const program = row(OTHER, { verdict: "no_key", grade: null, lamports: 9_000_000_001 });
+  const batch = (...results: unknown[]) => ({ results, checkedAt: "2026-12-26T08:00:00.000Z" });
+
+  it("prints a table with totals, and leaves program-controlled SOL out of the exposed sum", async () => {
+    let sent: unknown;
+    const result = await cli(["audit", ADDRESS, OTHER, ADDRESS, "--api", "https://a.test/v1/"], {
+      fetch: async (url, init) => {
+        sent = [url, JSON.parse(String(init?.body))];
+        return Response.json(batch(row(ADDRESS), program));
+      },
+    });
+    expect(sent).toEqual(["https://a.test/v1/check/batch", { addresses: [ADDRESS, OTHER, ADDRESS] }]);
+    expect(result).toEqual({
+      code: 0,
+      stderr: "",
+      stdout: `ADDRESS                                       GRADE  VERDICT                     SOL
+${ADDRESS}   D      Public key exposed          2.5
+${OTHER}  -      No private key      9.000000001
+
+addresses     2 (1 repeated, counted once)
+grades        D 1, not graded 1
+exposed keys  1
+exposed SOL   2.5
+checked       2026-12-26T08:00:00.000Z
+`,
+    });
+  });
+
+  it("prints only the server's answer with --json", async () => {
+    const body = batch(row(ADDRESS), program);
+    const result = await cli(["audit", ADDRESS, OTHER, "--json"], { fetch: answer(body) });
+    expect([result.code, result.stderr, JSON.parse(result.stdout)]).toEqual([0, "", body]);
+  });
+
+  it("exits with 1 when any address couldn't be read, also with --json", async () => {
+    for (const missing of [row(OTHER, { verdict: "unconfirmed", grade: null, lamports: null }), { ...program, lamports: null }]) {
+      const body = batch(row(ADDRESS), missing);
+      const result = await cli(["audit", ADDRESS, OTHER], { fetch: answer(body) });
+      expect(result.code).toBe(1);
+      expect(result.stdout).toContain("2.5 at least, because 1 couldn't be read");
+      const json = await cli(["audit", ADDRESS, OTHER, "--json"], { fetch: answer(body) });
+      expect([json.code, JSON.parse(json.stdout)]).toEqual([1, body]);
+      expect(json.stderr).toContain("1 of 2 couldn't be read");
+    }
+  });
+
+  it("sends nothing when an argument isn't an address, and names its position without repeating it", async () => {
+    const secret = "5".repeat(88);
+    const result = await cli(["audit", ADDRESS, secret, "nope"]);
+    expect([result.code, result.stdout, result.stderr]).toEqual([2, "", "pq402 audit: Not a Solana address: argument 2, 3. Nothing was sent.\n"]);
+    const many = await cli(["audit", ...Array<string>(26).fill(ADDRESS)]);
+    expect([many.code, many.stderr]).toEqual([2, "pq402 audit: Give up to 25 addresses, not 26. Nothing was sent.\n"]);
+    expect(requests).toEqual([]);
+  });
+
+  it("refuses an answer that doesn't cover every address in order", async () => {
+    const bad = [batch(row(ADDRESS)), batch(program, row(ADDRESS)), batch(row(ADDRESS), { ...program, verdict: "fine" }), batch(row(ADDRESS), { ...program, lamports: "5" }), batch(row(ADDRESS), { ...program, grade: "Z" }), {}];
+    for (const body of bad) {
+      const result = await cli(["audit", ADDRESS, OTHER, "--json"], { fetch: answer(body) });
+      expect([result.code, result.stdout, result.stderr]).toEqual([1, "", "pq402 audit: The audit failed (HTTP 200)\n"]);
+    }
+  });
+
+  it("explains rate limits, server errors and network failures", async () => {
+    const limited = await cli(["audit", ADDRESS], { fetch: answer({ error: "rate_limited", retryAfterSeconds: 7 }, 429) });
+    expect([limited.code, limited.stderr]).toEqual([1, "pq402 audit: Too many checks right now. Try again in 7 seconds.\n"]);
+    expect((await cli(["audit", ADDRESS], { fetch: answer({ error: "x" }, 500) })).code).toBe(1);
+    expect((await cli(["audit", ADDRESS], { fetch: offline })).code).toBe(1);
   });
 });
 

@@ -1,6 +1,6 @@
 {
   "name": "@pq402xyz/sdk",
-  "version": "0.6.0",
+  "version": "0.7.0",
   "description": "Quantum-safe Solana transactions: ML-DSA-44 TransactionV2, ML-DSA-65 receipts and HTTP 402 (x402) payments. Runs on Solana Edgenet.",
   "homepage": "https://pq402.com",
   "repository": {
@@ -52,6 +52,46 @@
       "require": {
         "types": "./dist/qavvi.d.cts",
         "default": "./dist/qavvi.cjs"
+      }
+    },
+    "./next": {
+      "import": {
+        "types": "./dist/next.d.ts",
+        "default": "./dist/next.js"
+      },
+      "require": {
+        "types": "./dist/next.d.cts",
+        "default": "./dist/next.cjs"
+      }
+    },
+    "./hono": {
+      "import": {
+        "types": "./dist/hono.d.ts",
+        "default": "./dist/hono.js"
+      },
+      "require": {
+        "types": "./dist/hono.d.cts",
+        "default": "./dist/hono.cjs"
+      }
+    },
+    "./express": {
+      "import": {
+        "types": "./dist/express.d.ts",
+        "default": "./dist/express.js"
+      },
+      "require": {
+        "types": "./dist/express.d.cts",
+        "default": "./dist/express.cjs"
+      }
+    },
+    "./agents": {
+      "import": {
+        "types": "./dist/agents.d.ts",
+        "default": "./dist/agents.js"
+      },
+      "require": {
+        "types": "./dist/agents.d.cts",
+        "default": "./dist/agents.cjs"
       }
     }
   },

@@ -1,0 +1,395 @@
+import { base58Encode } from "../base58.js";
+import { base64ToBytes } from "../bytes.js";
+import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
+import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
+import { assertWithinLimit, createPaymentPayload, readTerms } from "../client/payment.js";
+import { isSecureUrl } from "../client/url.js";
+import { ASSET_SOL, NETWORK_EDGENET_PQ, PQ402_API_BASE } from "../constants.js";
+import { generateMlDsa65Keypair, type MlDsaKeypair } from "../crypto/mldsa.js";
+import type { EdgenetRpc } from "../solana/rpc.js";
+import { computeTransactionId, type TxV2Signer } from "../solana/txv2.js";
+import type { PaymentPayload } from "../x402/types.js";
+import {
+  sessionIdOf,
+  sessionRequestHash,
+  sessionVoucherHash,
+  signSessionClose,
+  signSessionOpen,
+  signSessionVoucher,
+  verifySessionStatement,
+  type SignedSessionOpen,
+  type SignedSessionStatement,
+  type SignedSessionVoucher,
+} from "./messages.js";
+
+/** Longer than a server may take to settle a deposit or a refund. */
+const SETTLE_TIMEOUT_MS = 90_000;
+const CALL_TIMEOUT_MS = 20_000;
+const DEFAULT_LIFETIME_MS = 15 * 60_000;
+/** How often a request with an unknown outcome is sent again. Every repeat is identical, so it can't pay twice. */
+const REPEATS = 3;
+
+/** What a server says about its sessions, in `extra.session` of the 402 terms. Amounts are in lamports. */
+export interface SessionTerms {
+  minCap: string;
+  maxCap: string;
+  maxLifetimeSeconds: number;
+  /** How long after the expiry an unspent balance can still be claimed. */
+  refundWindowSeconds: number;
+  minRefund: string;
+  serverTime: string;
+  /** Price of one call to each endpoint. */
+  endpoints: Record<string, string>;
+}
+
+/** A session as the server reports it. Amounts are in lamports. */
+export interface SessionView {
+  id: string;
+  status: "open" | "closing" | "closed";
+  payer: string;
+  facilitator: string;
+  cap: string;
+  spent: string;
+  remaining: string;
+  nonce: number;
+  calls: number;
+  expiresAt: string;
+  refundableUntil: string;
+  depositTransaction: string;
+}
+
+export interface SessionClientOptions {
+  /** The ML-DSA-44 wallet that pays the deposit. The refund goes back to its address. */
+  wallet: TxV2Signer;
+  /** The ML-DSA-65 key that signs vouchers. By default a new one, which exists only in memory. */
+  sessionKey?: MlDsaKeypair;
+  /** API base of the server that holds the deposit. Defaults to PQ402's own. */
+  api?: string;
+  /** The server's ML-DSA-65 receipt key, base64. PQ402's own is built in; for any other server, get it from a source you trust. */
+  receiptKey?: string;
+  /** Refuse a larger deposit. Defaults to 0.01 SOL. */
+  maxLamports?: bigint;
+  fetch?: typeof fetch;
+  rpc?: EdgenetRpc;
+  /** Pause before a request with an unknown outcome is repeated. */
+  retryDelayMs?: number;
+}
+
+export interface SessionOpenResult {
+  session: SessionView;
+  receipt: SignedDeliveryReceipt;
+  depositTransaction: string;
+  /** Size of the signed deposit transaction. */
+  depositBytes: number;
+  /** Measured here: from sending the signed deposit to the answer. */
+  roundTripMs: number;
+}
+
+export interface SessionCallResult<Result = Record<string, unknown>> {
+  result: Result;
+  lamports: string;
+  voucher: SignedSessionVoucher;
+  /** Measured here: from sending the voucher to the end of the answer. */
+  roundTripMs: number;
+  /** Measured by the server. */
+  serverMs: number;
+  /** The first answer was lost, and this is the same one again. It was charged once. */
+  repeated: boolean;
+}
+
+export interface SessionCloseResult {
+  statement: SignedSessionStatement;
+  /** Lamports. */
+  refunded: string;
+  refundTransaction: string | null;
+  roundTripMs: number;
+}
+
+/** `code` is the server's refusal code, or one of the client's own: `cap_exceeded`, `outcome_unknown`, `invalid_answer`, `not_open`. */
+export class SessionError extends Error {
+  readonly code: string;
+  readonly status: number | null;
+  constructor(code: string, message: string, status: number | null = null) {
+    super(message);
+    this.name = "SessionError";
+    this.code = code;
+    this.status = status;
+  }
+}
+
+export interface SessionClient {
+  /** Pays the deposit once. After `outcome_unknown`, call it again: it sends the same deposit, never a second one. */
+  open(options: { cap: bigint | number | string; lifetimeMs?: number }): Promise<SessionOpenResult>;
+  /** Signs the next voucher and makes one call. Calls run one after another. Never signs above the cap. */
+  call<Result = Record<string, unknown>>(endpoint: string, input?: object): Promise<SessionCallResult<Result>>;
+  /** Ends the session and waits for the refund. Safe to call again. */
+  close(): Promise<SessionCloseResult>;
+  /** This client's own count, not what the server says. Null until the session is open. */
+  readonly state: SessionClientState | null;
+  readonly sessionKey: MlDsaKeypair;
+}
+
+export interface SessionClientState {
+  sessionId: string;
+  facilitator: string;
+  cap: bigint;
+  spent: bigint;
+  nonce: number;
+  calls: number;
+  closed: boolean;
+  /** Price of one call to each endpoint, as agreed when the session was opened. */
+  prices: Readonly<Record<string, string>>;
+}
+
+interface Answer {
+  status: number;
+  body: Record<string, unknown>;
+  ms: number;
+}
+interface Deposit {
+  open: SignedSessionOpen;
+  payment: PaymentPayload;
+  terms: SessionTerms;
+  receiptKey: Uint8Array;
+}
+interface Pending {
+  endpoint: string;
+  input: object;
+  voucher: SignedSessionVoucher;
+  price: bigint;
+}
+
+const LAMPORTS = /^[1-9][0-9]{0,18}$/;
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+
+export function createSessionClient(options: SessionClientOptions): SessionClient {
+  const api = (options.api ?? PQ402_API_BASE).replace(/\/+$/, "");
+  if (!isSecureUrl(new URL(api))) throw new Error("Sessions need https, except on localhost");
+  const fetchImpl: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
+  const sessionKey = options.sessionKey ?? generateMlDsa65Keypair();
+  const payer = base58Encode(options.wallet.address);
+
+  let deposit: Deposit | null = null;
+  let state: SessionClientState | null = null;
+  let pending: Pending | null = null;
+  let queue: Promise<unknown> = Promise.resolve();
+
+  /** One request at a time: each voucher builds on the one before it. */
+  function inTurn<T>(work: () => Promise<T>): Promise<T> {
+    const turn = queue.then(work, work);
+    queue = turn.catch(() => undefined);
+    return turn;
+  }
+
+  async function post(path: "open" | "call" | "close", body: unknown): Promise<Answer> {
+    const text = JSON.stringify(body);
+    const started = performance.now();
+    const response = await fetchImpl(`${api}/sessions/${path}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: text,
+      redirect: "error",
+      signal: AbortSignal.timeout(path === "call" ? CALL_TIMEOUT_MS : SETTLE_TIMEOUT_MS),
+    });
+    const answer: unknown = await response.json();
+    if (!isObject(answer)) throw new Error("The answer is not a JSON object");
+    return { status: response.status, body: answer, ms: performance.now() - started };
+  }
+
+  /**
+   * Repeats the identical request while its outcome is unknown: no answer, or one that says so. The server recognizes
+   * a repeated deposit, voucher or close, so none of them counts twice.
+   */
+  async function settle(path: "open" | "call" | "close", body: unknown): Promise<Answer> {
+    for (let attempt = 0; ; attempt += 1) {
+      const answer = await post(path, body).catch(() => null);
+      if (answer?.status === 200 && answer.body.ok === true) return answer;
+      // A rate limit says nothing about an earlier attempt that got no answer.
+      const refused = answer !== null && (answer.status === 429 ? attempt === 0 : answer.status < 500 || answer.body.charged === false);
+      if (refused) throw refusal(answer);
+      if (attempt >= REPEATS) {
+        throw new SessionError("outcome_unknown", `The server didn't confirm the ${path}. Try it again: the same request is sent, so it can't be charged twice`, answer?.status ?? null);
+      }
+      await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs ?? 1500));
+    }
+  }
+
+  async function prepareDeposit(cap: string, lifetimeMs: number): Promise<Deposit> {
+    const response = await fetchImpl(`${api}/sessions/open`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ cap }),
+      redirect: "error",
+      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
+    });
+    if (response.status !== 402) {
+      const body: unknown = await response.json().catch(() => null);
+      throw refusal({ status: response.status, body: isObject(body) ? body : {}, ms: 0 });
+    }
+    const required = await readTerms(response);
+    const requirements = required.accepts.find((item) => item.network === NETWORK_EDGENET_PQ);
+    const terms = requirements?.extra?.session as SessionTerms | undefined;
+    if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => LAMPORTS.test(String(price)))) {
+      throw new SessionError("invalid_answer", "The server's terms don't describe a session");
+    }
+    assertWithinLimit(requirements, options.maxLamports);
+    // The deposit has to go to the address that pays refunds.
+    if (requirements.amount !== cap || requirements.asset !== ASSET_SOL || requirements.payTo !== requirements.extra?.feePayer) {
+      throw new SessionError("invalid_answer", "The server's terms don't match the deposit that was asked for");
+    }
+    const receiptKey = trustedKey(requirements.extra?.receiptPublicKey);
+    const payment = await createPaymentPayload({ required, requirements, keys: { agent: options.wallet }, rpc: options.rpc });
+    // The server's clock decides when the session ends, so its time counts here too.
+    const now = Date.parse(terms.serverTime);
+    const open = signSessionOpen(
+      {
+        network: NETWORK_EDGENET_PQ,
+        facilitator: requirements.payTo,
+        depositTransaction: computeTransactionId(depositWire(payment)),
+        cap,
+        expiresAt: new Date((Number.isFinite(now) ? now : Date.now()) + Math.min(lifetimeMs, terms.maxLifetimeSeconds * 1000)).toISOString(),
+      },
+      sessionKey,
+    );
+    return { open, payment, terms, receiptKey };
+  }
+
+  function trustedKey(offered: unknown): Uint8Array {
+    const key = decodeReceiptKey(options.receiptKey ?? offered);
+    if (!key) throw new SessionError("invalid_answer", "The server's receipt key is not an ML-DSA-65 key");
+    if (options.receiptKey === undefined && api === PQ402_API_BASE && receiptKeyFingerprint(key) !== HOSTED_RECEIPT_KEY) {
+      throw new SessionError("invalid_answer", "The server doesn't use PQ402's receipt key");
+    }
+    return key;
+  }
+
+  async function open({ cap, lifetimeMs = DEFAULT_LIFETIME_MS }: { cap: bigint | number | string; lifetimeMs?: number }): Promise<SessionOpenResult> {
+    if (state) throw new SessionError("already_open", "This client already has a session. Make a new client for another one");
+    const amount = String(cap);
+    if (!LAMPORTS.test(amount)) throw new Error("cap must be a positive whole number of lamports");
+    // A deposit whose outcome is unknown is finished, never replaced.
+    if (deposit && deposit.open.fields.cap !== amount) throw new SessionError("outcome_unknown", "An earlier deposit is still unconfirmed. Open with the same cap to finish it");
+    deposit ??= await prepareDeposit(amount, lifetimeMs);
+    const { open: signed, payment, terms, receiptKey } = deposit;
+    const { fields } = signed;
+    let answer: Answer;
+    try {
+      answer = await settle("open", { open: signed, paymentPayload: payment });
+    } catch (error) {
+      // The server says that nothing was paid, so the next attempt may sign a new deposit.
+      if (error instanceof SessionError && error.code !== "outcome_unknown" && error.code !== "rate_limited") deposit = null;
+      throw error;
+    }
+    const session = answer.body.session as SessionView | undefined;
+    const receipt = answer.body.receipt as SignedDeliveryReceipt | undefined;
+    const sessionId = sessionIdOf(fields);
+    // From here on the deposit is paid. Set first, so that `close` can ask for the refund whatever else is wrong.
+    state = { sessionId, facilitator: fields.facilitator, cap: BigInt(amount), spent: 0n, nonce: 0, calls: 0, closed: false, prices: { ...terms.endpoints } };
+    if (session?.id !== sessionId || session.payer !== payer || session.cap !== amount) throw new SessionError("invalid_answer", "The server opened a different session");
+    const paid = receipt?.fields;
+    if (!receipt || !verifyDeliveryReceipt(receipt, receiptKey).valid || paid?.transaction !== fields.depositTransaction || paid.payer !== payer || paid.amount !== amount) {
+      throw new SessionError("invalid_answer", "The receipt doesn't prove this deposit");
+    }
+    return { session, receipt, depositTransaction: fields.depositTransaction, depositBytes: depositWire(payment).length, roundTripMs: answer.ms };
+  }
+
+  async function send({ endpoint, input, voucher, price }: Pending): Promise<SessionCallResult> {
+    let answer: Answer;
+    try {
+      answer = await settle("call", { endpoint, input, voucher });
+    } catch (error) {
+      // Refused, so the voucher bought nothing and the next one takes its place.
+      if (error instanceof SessionError && error.code !== "outcome_unknown") pending = null;
+      throw error;
+    }
+    pending = null;
+    state = { ...state!, spent: BigInt(voucher.fields.amount), nonce: voucher.fields.nonce, calls: state!.calls + 1 };
+    if (!isObject(answer.body.result)) throw new SessionError("invalid_answer", "The answer has no result");
+    return {
+      result: answer.body.result,
+      lamports: price.toString(),
+      voucher,
+      roundTripMs: answer.ms,
+      serverMs: Number(answer.body.serverMs),
+      repeated: answer.body.repeated === true,
+    };
+  }
+
+  async function call(endpoint: string, input: object = {}): Promise<SessionCallResult> {
+    if (!state || state.closed) throw new SessionError("not_open", "The session is not open");
+    if (pending) {
+      // The last voucher may have been accepted. Until that is known, nothing can be built on it.
+      const unknown = pending;
+      const same = unknown.voucher.fields.requestHash === sessionRequestHash(endpoint, input);
+      const settled = await send(unknown).catch((error: unknown) => {
+        if (same || pending) throw error;
+        return null;
+      });
+      if (same && settled) return settled;
+    }
+    const price = Object.hasOwn(state.prices, endpoint) ? BigInt(state.prices[endpoint]!) : null;
+    if (price === null) throw new SessionError("unknown_endpoint", `The session has no endpoint ${endpoint}`);
+    const amount = state.spent + price;
+    if (amount > state.cap) throw new SessionError("cap_exceeded", `This call costs ${price} lamports, and ${state.cap - state.spent} are left of the session's cap`);
+    const voucher = signSessionVoucher(
+      {
+        network: NETWORK_EDGENET_PQ,
+        sessionId: state.sessionId,
+        facilitator: state.facilitator,
+        nonce: state.nonce + 1,
+        amount: amount.toString(),
+        endpoint,
+        requestHash: sessionRequestHash(endpoint, input),
+      },
+      sessionKey,
+    );
+    pending = { endpoint, input, voucher, price };
+    return send(pending);
+  }
+
+  async function close(): Promise<SessionCloseResult> {
+    if (!state || !deposit) throw new SessionError("not_open", "The session is not open");
+    const { sessionId, facilitator } = state;
+    const signed = signSessionClose({ network: NETWORK_EDGENET_PQ, sessionId, facilitator }, sessionKey);
+    const answer = await settle("close", { close: signed });
+    state = { ...state, closed: true };
+    const statement = answer.body.statement as SignedSessionStatement;
+    const problem = statementProblem(statement, deposit, state, pending);
+    if (problem) throw new SessionError("invalid_answer", `The closing statement is wrong: ${problem}`);
+    return { statement, refunded: statement.fields.refunded, refundTransaction: statement.fields.refundTransaction, roundTripMs: answer.ms };
+  }
+
+  function statementProblem(statement: SignedSessionStatement, { open: { fields: opened }, terms, receiptKey }: Deposit, own: SessionClientState, unknown: Pending | null): string | null {
+    const checked = verifySessionStatement(statement, receiptKey);
+    if (!checked.valid) return checked.reason ?? "invalid";
+    const { fields } = statement;
+    if (fields.sessionId !== own.sessionId || fields.payer !== payer || fields.cap !== opened.cap || fields.depositTransaction !== opened.depositTransaction) return "it is for another session";
+    // A voucher whose answer was lost may count, because this client signed it.
+    const signedFor = [own.spent, ...(unknown ? [BigInt(unknown.voucher.fields.amount)] : [])];
+    if (!signedFor.includes(BigInt(fields.spent))) return "it charges for something this client didn't sign";
+    if (unknown && BigInt(fields.spent) !== own.spent && fields.finalVoucherHash !== sessionVoucherHash(unknown.voucher.fields)) return "its final voucher is another one";
+    const left = BigInt(fields.cap) - BigInt(fields.spent);
+    if (fields.refundTransaction === null ? BigInt(fields.refunded) !== 0n || left >= BigInt(terms.minRefund) : BigInt(fields.refunded) !== left) {
+      return "the refund is not what was left";
+    }
+    return null;
+  }
+
+  return {
+    open: (request) => inTurn(() => open(request)),
+    call: <Result>(endpoint: string, input?: object) => inTurn(() => call(endpoint, input)) as Promise<SessionCallResult<Result>>,
+    close: () => inTurn(close),
+    get state() {
+      return state && { ...state };
+    },
+    sessionKey,
+  };
+}
+
+const depositWire = (payment: PaymentPayload): Uint8Array => base64ToBytes((payment.payload as { transaction: string }).transaction);
+
+function refusal({ status, body }: Answer): SessionError {
+  const code = typeof body.error === "string" ? body.error : `http_${status}`;
+  return new SessionError(code, typeof body.message === "string" ? body.message : `The server refused: ${code}`, status);
+}

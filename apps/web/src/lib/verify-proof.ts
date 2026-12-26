@@ -1,6 +1,6 @@
 import {
   base64ToBytes, blake3Hash, bytesToHex, canonicalJson, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
-  verifyDeliveryReceipt, type SignedDeliveryReceipt,
+  verifyDeliveryReceipt, verifyQavviReviewBinding, type QavviReviewProblem, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from '@pq402xyz/sdk';
 import { fetchTransaction, inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
 import { PQ402_RECEIPT_KEY } from './receipt-key';
@@ -16,6 +16,8 @@ export type ReceiptProof = {
   kind: 'receipt'; ok: boolean; status: ReceiptStatus; checks: Check[]; receipt: SignedDeliveryReceipt; network: ReceiptNetwork;
   /** The canonical JSON that the signature covers, and the BLAKE3 hash computed from it here. */
   payload: string; hash: string;
+  /** The digest of an optional Qavvi Capsule review, if the signed contents name one. */
+  review?: string;
 };
 export type TransactionProof = { kind: 'transaction'; ok: boolean; title: string; checks: Check[]; inspection?: Inspection };
 export type Proof = ReceiptProof | TransactionProof;
@@ -36,6 +38,35 @@ function networkOf({ network, mode }: SignedDeliveryReceipt['fields']): ReceiptN
   return { id: 'unknown', label: `Not one PQ402 uses: ${network}` };
 }
 
+const isDigest = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{64}$/.test(value);
+
+/** Review evidence holds hardware proofs, so it can be longer than a receipt. */
+const MAX_EVIDENCE_CHARS = 1_000_000;
+const reviewProblems: Record<QavviReviewProblem, string> = {
+  invalid_evidence: 'That is not review evidence. It has to be a JSON object.',
+  invalid_authorization: 'The authorization’s ML-DSA-65 signature is not valid.',
+  invalid_receipt: 'The receipt is not valid.',
+  authorization_mismatch: 'The authorization is not the one this receipt names.',
+  no_review_digest: 'The authorization names no review.',
+  review_digest_mismatch: 'This evidence has another digest, so it is not the review that was named.',
+  review_challenge_mismatch: 'The digest matches, but the review was made for another payment.',
+};
+
+/** Compares private review evidence with a receipt. Runs here, with no request. Takes the evidence, or it and the authorization in one object. */
+export function checkReview(receipt: SignedDeliveryReceipt, input: string): Check[] {
+  if (!input.trim()) throw new Error('Paste the review evidence first.');
+  if (input.length > MAX_EVIDENCE_CHARS) throw new Error('That is too large to be review evidence.');
+  let value: unknown;
+  try { value = JSON.parse(input); } catch { throw new Error('That is not JSON. Paste the evidence exactly as it was saved.'); }
+  const saved = (typeof value === 'object' && value !== null ? value : {}) as { evidence?: unknown; authorization?: SignedBridgeAuthorization };
+  const both = Boolean(saved.evidence && saved.authorization);
+  const result = verifyQavviReviewBinding({ receipt, evidence: both ? saved.evidence : value, authorization: both ? saved.authorization : undefined });
+  if (!result.valid) return [{ label: 'Review evidence', state: 'fail', detail: reviewProblems[result.reason!] }];
+  const checks: Check[] = [{ label: 'Review evidence', state: 'pass', detail: 'Its SHA-256 digest is the one in the receipt.' }];
+  if (result.challengeChecked) checks.push({ label: 'Review challenge', state: 'pass', detail: 'The review was made for this authorization, before its digest was added.' });
+  return checks;
+}
+
 /** Runs entirely here: no fetch, no RPC. */
 export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string = PQ402_RECEIPT_KEY): ReceiptProof {
   const { valid, reason } = verifyDeliveryReceipt(receipt);
@@ -52,6 +83,7 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
   if (valid) checks.push({ label: 'Signed by PQ402', state: ours ? 'pass' : 'fail', detail: ours ? 'The key matches PQ402’s published key, which is built into this page.' : 'The key is not the one PQ402 publishes. Anyone can sign a receipt with a key of their own.' });
 
   return {
+    ...(valid && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
     kind: 'receipt', ok: ours, status: ours ? 'genuine' : valid ? 'foreign' : 'invalid', checks, receipt, network: networkOf(receipt.fields),
     payload: canonicalJson(receipt.fields), hash: bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields))),
   };

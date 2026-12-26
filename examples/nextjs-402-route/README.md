@@ -29,7 +29,8 @@ npm start -- http://localhost:3003/api/report
 
 - **The price is 0.001 SOL.** An address that has never held SOL can't receive less than 890,880 lamports, so a lower price fails until yours is funded.
 - **Accept both `GET` and `POST`.** The payment is too large for a header, so it arrives as a JSON body.
-- **Your code runs after the payment settles.** If it throws, the buyer has still paid. Do anything that can fail first, or be ready to deliver later.
+- **Your code runs after the payment settles.** If it throws, the buyer has still paid. The error response keeps the receipt, so they can prove it. Be ready to deliver later.
+- **Behind a proxy, set `origin`** to the public address, such as `https://example.com`. The receipt names it.
 - **PQ402's hosted facilitator settles the payment.** It never holds your money. Set `FACILITATOR_URL` to use your own.
 
-Uses `@pq402xyz/sdk` 0.6.0 or later. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)
+Uses `@pq402xyz/sdk` 0.7.0 or later. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)

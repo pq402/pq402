@@ -13,7 +13,7 @@ interface Exposure {
   };
 }
 
-const VERDICTS = new Map<string, [title: string, ...body: string[]]>([
+export const VERDICTS = new Map<string, [title: string, ...body: string[]]>([
   ["exposed", [
     "Public key exposed",
     "This address is an Ed25519 public key. A large enough quantum computer could",
@@ -49,12 +49,17 @@ function signedText({ signed, read }: { signed: boolean | null; read: number }):
   return read ? `none in ${read} sampled` : UNREAD;
 }
 
-function isAddress(value: string): boolean {
+export function isAddress(value: string): boolean {
   try {
     return base58Decode(value).length === 32;
   } catch {
     return false;
   }
+}
+
+export function tooMany(body: unknown): CliError {
+  const wait = (body as { retryAfterSeconds?: unknown }).retryAfterSeconds;
+  return new CliError(EXIT.failed, `Too many checks right now. Try again in ${String(wait)} seconds.`);
 }
 
 export const check: Command = {
@@ -87,10 +92,7 @@ couldn't be read.`,
     if (!isAddress(address)) throw new CliError(EXIT.usage, "That isn't a Solana address. Nothing was sent.");
 
     const { status, body } = await callApi(io, `${apiBase(values.api)}/check`, { address, history: true });
-    if (status === 429) {
-      const wait = (body as { retryAfterSeconds?: unknown }).retryAfterSeconds;
-      throw new CliError(EXIT.failed, `Too many checks right now. Try again in ${String(wait)} seconds.`);
-    }
+    if (status === 429) throw tooMany(body);
     const result = body as Exposure;
     const verdict = VERDICTS.get(result.verdict);
     if (status !== 200 || !verdict || result.address !== address) {

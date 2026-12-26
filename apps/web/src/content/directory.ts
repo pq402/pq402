@@ -12,6 +12,17 @@ export const notes: { title: string; body: string }[] = [
   { title: 'What’s real', body: 'Payments settle on Solana Edgenet, a test network whose SOL has no value. Mainnet is only ever read. Each answer has a receipt signed with ML-DSA-65, which you can check for yourself.' },
 ];
 
+export const encryption = {
+  label: 'Encrypt response with ML-KEM-768 (FIPS 203)',
+  about: 'This page makes a new key pair for each call and sends the public key with the payment. The answer comes back encrypted, and is decrypted in this tab.',
+  limits: [
+    'It protects the answer from anyone who records the traffic, including someone who has a quantum computer in the future.',
+    'Your request and its input don’t get this protection. Only TLS covers them.',
+    'pq402.com makes the answer, so it sees it.',
+    'The envelope alone doesn’t prove who encrypted it.',
+  ],
+};
+
 /** What each API looks at. */
 export const reads: Record<PaidEndpoint['id'], string> = {
   'quantum-audit': 'Mainnet. Read-only · No signature',
@@ -31,19 +42,29 @@ curl -i -X ${endpoint.method} ${site.url}${endpoint.path} \\
   -H 'content-type: application/json' \\
   -d '${JSON.stringify(input)}'`;
 
-export const sdkFor = (endpoint: PaidEndpoint, input: Record<string, string>) => `// npm install @pq402xyz/sdk, then save this as pay.mjs and run: node pay.mjs
+const show = 'console.log(response.status, await response.json());';
+const decryptAndShow = `const answer = await response.json();
+if (!response.ok) throw new Error(\`HTTP \${response.status}: \${answer.error}\`);
+
+// The envelope is bound to this receipt, so check the receipt first.
+const { receipt, encrypted } = answer;
+if (!verifyDeliveryReceipt(receipt).valid) throw new Error("The receipt is not valid");
+const result = await decryptPaidResponse({ secretKey: kem.secretKey, receiptId: receipt.hash, envelope: encrypted });
+console.log(JSON.parse(bytesToUtf8(result)));`;
+
+export const sdkFor = (endpoint: PaidEndpoint, input: Record<string, string>, encrypt = false) => `// npm install @pq402xyz/sdk, then save this as pay.mjs and run: node pay.mjs
 import {
   agentFromKeypair, assertWithinLimit, base58Encode, createPaymentPayload,
-  deriveMlDsa44Keypair, randomWalletSeed, selectRequirement,
+  deriveMlDsa44Keypair, randomWalletSeed, selectRequirement,${encrypt ? '\n  bytesToBase64, bytesToUtf8, decryptPaidResponse, generateKemKeypair,\n  HEADER_PQ402_KEM_PUBLIC_KEY, verifyDeliveryReceipt,' : ''}
 } from "@pq402xyz/sdk";
 
 const api = "${site.url}/api/v1";
 const url = "${site.url}${endpoint.path}";
 const input = ${literal(input)};${hint(endpoint)}
 
-const post = (to, body) => fetch(to, {
+const post = (to, body${encrypt ? ', headers' : ''}) => fetch(to, {
   method: "POST",
-  headers: { "content-type": "application/json" },
+  headers: { "content-type": "application/json"${encrypt ? ', ...headers' : ''} },
   body: JSON.stringify(body),
 });
 
@@ -59,7 +80,11 @@ const required = await priced.json();
 const requirements = selectRequirement(required);
 assertWithinLimit(requirements);
 
-// Sign, then send the payment and the input together.
+${encrypt ? `// An ML-KEM-768 key pair for this one answer. The secret key stays here.
+const kem = generateKemKeypair();
+const headers = { [HEADER_PQ402_KEM_PUBLIC_KEY]: bytesToBase64(kem.publicKey) };
+
+` : ''}// Sign, then send the payment and the input together.
 const paymentPayload = await createPaymentPayload({ required, requirements, keys: { agent } });
-const response = await post(url, { paymentPayload, ...input });
-console.log(response.status, await response.json());`;
+const response = await post(url, { paymentPayload, ...input }${encrypt ? ', headers' : ''});
+${encrypt ? decryptAndShow : show}`;

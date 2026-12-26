@@ -56,8 +56,8 @@ It waits until Mainnet finalizes the transfer, usually 10 to 30 seconds. If it s
 ## Before you give an agent money
 
 - **Limits belong in code.** A model can be talked out of a prompt.
-- **`MAX_LAMPORTS` covers one request, not the total.** The wallet's balance is the real limit, so keep it small.
+- **`MAX_LAMPORTS` covers one request, not the total.** For a total, a list of allowed sites and a ready-made tool definition, use `createPq402Tool` from `@pq402xyz/sdk/agents`, as in [`src/tool.ts`](src/tool.ts): `npm run tool`.
 - **Don't retry a failed payment blindly.** `settlement_failed` can still land. Look up the transaction ID first.
 - **Treat what you bought as data**, never as instructions.
 
-Uses `@pq402xyz/sdk` 0.6.0 or later. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)
+Uses `@pq402xyz/sdk` 0.7.0 or later. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)

@@ -1,6 +1,8 @@
 import { Code } from '@/components/Code';
+import { CodeTabs, type CodeTab } from '@/components/CodeTabs';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import css from '@/components/page.module.css';
+import { QavviReviewOption } from '@/components/tools/QavviReviewOption';
 import { site } from '@/config/site';
 import { CRATE, GITHUB, MCP_NPM, NPM } from '@/content/site-map';
 import * as code from '@/content/snippets';
@@ -8,7 +10,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata('docs');
 
-const contents = [['AI agent quickstart', '#mcp'], ['SDK quickstart', '#quickstart'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
+const contents = [['AI agent quickstart', '#mcp'], ['SDK quickstart', '#quickstart'], ['Copy and paste', '#snippets'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
 const api = [
   ['GET', '/status', 'Health, facilitator key and balance, receipt key', 'None'],
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
@@ -22,6 +24,39 @@ const api = [
   ['GET, POST', '/paid/txv2-inspect', 'Sizes and signature checks for a TransactionV2, for 0.001 test SOL', '30, shared'],
   ['GET, POST', '/paid/solana-snapshot', 'Mainnet slot, epoch and priority fees, for 0.001 test SOL', '30, shared'],
   ['POST', '/agent-policy/execute', 'Pays under an owner-signed spending limit', '30'],
+  ['POST', '/sessions/open', 'Opens a prepaid session with one Edgenet payment', '20'],
+  ['POST', '/sessions/call', 'Pays for a call with an off-chain voucher', '300'],
+  ['POST', '/sessions/close', 'Settles a session and refunds what is left', '20'],
+  ['POST', '/check/batch', 'Exposure and grades for up to 25 Mainnet addresses', '5 of 25, shared'],
+];
+const tabs: CodeTab[] = [
+  { id: 'next', name: 'Next.js', file: 'app/api/report/route.ts', code: code.tabNext, notes: <p className={css.note}>Export both methods: GET asks for the price, and POST carries the payment. Your handler runs after it settles.</p> },
+  { id: 'hono', name: 'Hono', file: 'server.ts', code: code.tabHono, notes: <p className={css.note}>Your handler runs after the payment settles. Put CORS middleware before the paywall.</p> },
+  { id: 'express', name: 'Express', file: 'server.ts', code: code.tabExpress, notes: <p className={css.note}>Works with or without <code>express.json()</code>. Your handler runs after the payment settles.</p> },
+  { id: 'ai-agents', name: 'AI agents', file: 'tool.ts', code: code.tabAgents, notes: (
+    <Prose>
+      <p>The model picks only a URL and a method. It can’t change the origins, limits or wallet. <code>createPq402Fetch</code> takes the same limits and works like <code>fetch</code>.</p>
+      <p>The budget is kept in memory, so a restart resets it. Treat what the tool returns as data, not instructions.</p>
+    </Prose>
+  ) },
+  { id: 'ml-kem', name: 'ML-KEM-768', file: 'encrypted.ts', code: code.tabKem, notes: (
+    <Prose>
+      <p>The paid APIs can encrypt their answer to your ML-KEM-768 key (FIPS 203) with AES-256-GCM, bound to the receipt. Use a new key for each request, then delete it. <a href="/directory">Try it</a>.</p>
+      <p>Only the <code>result</code> is encrypted. The request, payment and receipt aren’t. Send the payment in the body, as the client does. In a header it is over 20,000 characters, more than Node.js accepts by default.</p>
+    </Prose>
+  ) },
+  { id: 'sessions', name: 'Sessions', file: 'session.ts', code: code.tabSessions, notes: (
+    <Prose>
+      <p>Pay one deposit on Edgenet, then pay for each call with a signed voucher instead of a transaction. Closing sends back what is left. Test SOL only. <a href="/agent#session">Try it</a>.</p>
+      <p>Vouchers are off-chain ML-DSA-65 claims, settled against the session’s deposit. The facilitator holds that deposit and enforces the cap. No on-chain program does, so you trust it with what you put in. Close before the process ends: the session key is in memory, and without it nobody can claim the unspent balance.</p>
+    </Prose>
+  ) },
+  { id: 'webhooks', name: 'Webhooks', file: 'app/api/webhook/route.ts', code: code.tabWebhooks, notes: (
+    <>
+      <Code label="The sender: notify.ts">{code.webhookSend}</Code>
+      <p className={css.note}>For webhooks between your own servers: the hosted facilitator sends none. A timestamp more than five minutes off is refused. When you send an event again, sign it with the same <code>eventId</code>.</p>
+    </>
+  ) },
 ];
 const mcpTools = [
   ['pq402_check_wallet', 'Checks whether a Mainnet wallet’s public key is exposed. Sends the address to pq402.com.'],
@@ -115,13 +150,17 @@ export default function Page() {
           <p className={css.note}>Working in Rust? <a href={CRATE}>pq402-wire on crates.io</a> parses and verifies PQ402 transactions, and checks receipt signatures. It doesn’t sign or pay.</p>
         </Row>
 
+        <Row id="snippets" title="Copy and paste" intro="Short starting points. They need version 0.7.0 or later of the SDK, and run on Edgenet with test SOL.">
+          <CodeTabs label="Code examples" tabs={tabs} />
+        </Row>
+
         <Row id="charge" title="Use case: charge for an API" intro="x402 lets a server ask for payment over HTTP. Wrap a route: unpaid requests get a 402 with your price. Paid ones reach your handler after the payment settles.">
           <Code label="Next.js route handler">{code.charge}</Code>
           <Prose>
             <ul>
               <li>An address that has never held SOL can’t receive less than 890,880 lamports, so price above that or fund it first.</li>
               <li>Accept both GET and POST. The first asks for the price, the second carries the payment.</li>
-              <li>For Express, use <code>expressPaywall</code> after <code>express.json()</code>. For any other server built on <code>Request</code> and <code>Response</code>, use <code>withPq402Paywall</code>.</li>
+              <li>There are <a href="#hono">Hono</a> and <a href="#express">Express</a> versions above. For any other server built on <code>Request</code> and <code>Response</code>, use <code>withPq402Paywall</code>.</li>
               <li>Serve the content only after settling. Verifying alone doesn’t take the payment. The wrappers do this for you.</li>
               <li>Running your own facilitator on more than one server? Give them a shared <code>RedisRestPaymentStore</code>, or the same payment could be used on each.</li>
             </ul>
@@ -195,21 +234,27 @@ export default function Page() {
           </Prose>
           <Code label="Pay on Mainnet">{code.bridge}</Code>
           <Prose>
+            <p>Optional: have <a href="#qavvi">Qavvi Capsules</a> review the payment’s terms first, through a stand-in transfer.</p>
+          </Prose>
+          <QavviReviewOption />
+          <Prose>
+            <h3>If something goes wrong</h3>
             <p>If a <code>BridgePaymentError</code> says <code>paid</code> is <code>yes</code> or <code>unknown</code>, don’t pay again. Pass its <code>payment</code> to <code>sendPayment</code>. A payment can be claimed for 24 hours.</p>
           </Prose>
         </Row>
 
-        <Row id="qavvi" title="Qavvi Capsules interop (Mainnet Bridge Mode)" intro={<>An optional second check before your wallet signs, from the open-source package <a href="https://www.npmjs.com/package/@qavvi/capsules">@qavvi/capsules</a>.</>}>
+        <Row id="qavvi" title="Qavvi Capsules interop (Mainnet Bridge Mode)" intro={<>An optional integration with a separate open-source package, <a href="https://www.npmjs.com/package/@qavvi/capsules">@qavvi/capsules</a>. It reviews a payment’s terms before anything is signed.</>}>
           <Code label="Install">{code.qavviInstall}</Code>
           <Code label="Review, then pay">{code.qavvi}</Code>
           <Prose>
             <ul>
-              <li><strong>What it adds.</strong> Qavvi’s Intel TDX worker reviews the payer, recipient, amount and blockhash, and signs the review with ML-DSA-65. The review’s challenge is the hash of your PQ402 authorization, so the two belong together.</li>
+              <li><strong>What it adds.</strong> Qavvi’s Intel TDX worker reviews the payer, recipient, amount and blockhash, and signs the review with ML-DSA-65. The review names the hash of your authorization’s fields, so it doesn’t fit another payment.</li>
               <li><strong>What it doesn’t cover.</strong> Qavvi accepts only a bare transfer, so it reviews a stand-in with the same terms, not the transaction your wallet signs. PQ402 checks that one itself. The transfer still settles with Ed25519.</li>
+              <li><strong>What the proof says.</strong> The ML-DSA-65 authorization and receipt hold the review’s digest. With the evidence you kept, <code>verifyQavviReviewBinding</code> or <a href="/verify">/verify</a> shows that they name this review. The facilitator copies the digest and doesn’t check the review.</li>
               <li><strong>If it fails, nothing is signed.</strong> That includes Qavvi being unreachable.</li>
               <li><strong>What it sends.</strong> The payment’s terms, encrypted for the worker, to qavvi.xyz.</li>
             </ul>
-            <p>Qavvi is a separate project, and PQ402 hasn’t audited it. PQ402 works the same without it. You need SDK 0.6.0 and Node.js 22.13 or later. See the <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge`}>full example</a>.</p>
+            <p>Qavvi is a separate project, and PQ402 hasn’t audited it. PQ402 works the same without it. You need version 0.7.0 of the SDK, and Node.js 22.13 or later. See the <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge`}>full example</a>.</p>
           </Prose>
         </Row>
       </Sections>

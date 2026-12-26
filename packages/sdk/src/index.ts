@@ -120,6 +120,7 @@ export {
   BridgePaymentError,
   type BridgePaymentOptions,
   type BridgeResult,
+  type BridgeReviewRequest,
   type BridgeSignRequest,
   type PreparedBridgePayment,
 } from "./client/bridge.js";
@@ -137,6 +138,7 @@ export {
   selectRequirement,
   agentFromKeypair,
   assertWithinLimit,
+  readTerms,
   PaymentLimitError,
   type ClientKeys,
 } from "./client/payment.js";
@@ -179,3 +181,40 @@ export type {
   FacilitatorRequest,
   ResourceInfo,
 } from "./x402/types.js";
+
+export {
+  generateKemKeypair,
+  decodeKemPublicKey,
+  encryptPaidResponse,
+  decryptPaidResponse,
+  ResponseEncryptionError,
+  HEADER_PQ402_KEM_PUBLIC_KEY,
+  KEM_ENVELOPE_VERSION,
+  MAX_ENCRYPTED_BODY_BYTES,
+  ML_KEM768_PUBLIC_KEY_LEN,
+  ML_KEM768_SECRET_KEY_LEN,
+  ML_KEM768_CIPHERTEXT_LEN,
+  type EncryptedResponse,
+  type KemKeypair,
+  type ResponseEncryptionErrorCode,
+} from "./encryption/kem.js";
+export {
+  qavviReviewDigest,
+  qavviReviewChallenge,
+  verifyQavviReviewBinding,
+  type QavviReviewCheck,
+  type QavviReviewProblem,
+} from "./qavvi/binding.js";
+export {
+  signSettlementWebhook,
+  verifySettlementWebhook,
+  HEADER_WEBHOOK_ID,
+  HEADER_WEBHOOK_TIMESTAMP,
+  HEADER_WEBHOOK_SIGNATURE,
+  type SignSettlementWebhookInput,
+  type SignedWebhook,
+  type VerifySettlementWebhookInput,
+  type WebhookProblem,
+  type WebhookVerification,
+} from "./webhooks/index.js";
+export * from "./sessions/index.js";

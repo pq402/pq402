@@ -75,6 +75,16 @@ export const POST = handler;
 
 `withPq402Paywall` does the same for servers that use web-standard requests, and `expressPaywall` for Express.
 
+## From version 0.7.0
+
+Check the installed version first. [Code to copy](https://pq402.com/docs#snippets) for each:
+
+- **Drop-in paywalls:** `withPaywall(options, handler)` from `@pq402xyz/sdk/next`, `paywall(options)` from `@pq402xyz/sdk/hono` or `@pq402xyz/sdk/express`.
+- **Agent tools:** `createPq402Fetch` and `createPq402Tool` from `@pq402xyz/sdk/agents`, for OpenAI and Anthropic tool calling. They need `allowedOrigins`, `maxPerCall` and `budget`, a total that a restart resets.
+- **Encrypted answers:** send an ML-KEM-768 key in `X-PQ402-KEM-Public-Key`, and the payment in the body. Verify `receipt`, then decrypt `encrypted` with `decryptPaidResponse`. Only the result is encrypted.
+- **Sessions:** `createSessionClient({ wallet })`, then `open({ cap })`, `call(endpoint, input)` and `close()`. Edgenet, test SOL only. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit, which the facilitator holds. Always close: without the session key, nobody can claim the unspent balance.
+- **Webhooks:** `signSettlementWebhook` and `await verifySettlementWebhook`. Pin the sender's key, and record each event ID once with `seen`.
+
 ## Check a receipt
 
 ```ts
@@ -117,7 +127,7 @@ const { response, receipt, receiptProblem } = await bridgeFetch(
 console.log(response.status, receipt?.fields.transaction, receiptProblem);
 ```
 
-Optional, and only if the user asks for it: `beforeSign: createQavviBridgeGuard()` from `@pq402xyz/sdk/qavvi` has the separate package `@qavvi/capsules` review the payment's terms before the wallet signs. It needs `npm install @qavvi/capsules` and Node.js 22.13 or later. It doesn't make the transfer quantum-safe. See the [example](https://github.com/pq402/pq402/tree/main/examples/qavvi-capsule-bridge).
+Optional, and only if the user asks for it: `review: createQavviBridgeReview()` from `@pq402xyz/sdk/qavvi` has the separate package `@qavvi/capsules` review the payment's terms before anything is signed. It reviews a stand-in transfer, not the signed transaction, and the receipt names its digest. It needs version 0.7.0, `npm install @qavvi/capsules` and Node.js 22.13 or later. It doesn't make the transfer quantum-safe. See the [example](https://github.com/pq402/pq402/tree/main/examples/qavvi-capsule-bridge).
 
 ## Add the MCP server
 
@@ -164,7 +174,11 @@ Base URL: `https://pq402.com/api/v1`. No key needed. Requests are rate-limited: 
 | `POST /paid/txv2-inspect` | Sizes and signature checks for a TransactionV2. Costs 1,000,000 lamports |
 | `POST /paid/solana-snapshot` | Mainnet's slot, epoch and priority fees, and Edgenet's health. Costs 1,000,000 lamports |
 | `POST /agent-policy/execute` | Pays for an Edgenet lookup under an owner-signed spending limit |
+| `POST /sessions/open` | Opens a prepaid session with one Edgenet payment |
+| `POST /sessions/call` | Pays for a call with a signed, off-chain voucher |
+| `POST /sessions/close` | Settles a session and refunds what is left |
 | `POST /check` | Says whether a Mainnet address exposes its Ed25519 key |
+| `POST /check/batch` | The same for up to 25 addresses, with grades |
 
 The paid APIs charge Edgenet test SOL. Their input goes in the body next to the payment: `{ "paymentPayload": …, "address": "…" }`. `createPq402Client` replaces the body when it pays, so for these build the payment with `createPaymentPayload`. [The directory](https://pq402.com/directory) has code to copy. An answer with `charged: false` cost nothing.
 

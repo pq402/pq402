@@ -66,6 +66,9 @@ export const BRIDGE_AUTH_DOMAIN = "pq402-bridge-auth-v1";
 export const BRIDGE_RECEIPT_DOMAIN = "pq402-delivery-receipt-v1";
 export const BRIDGE_CONTEXT = utf8("pq402-mainnet-bridge");
 export const RECEIPT_CONTEXT = utf8("pq402-archival-receipt");
+export const QAVVI_REVIEW_DOMAIN = "pq402-qavvi-review-v1";
+export const WEBHOOK_DOMAIN = "pq402-settlement-webhook-v1";
+export const WEBHOOK_CONTEXT = utf8("pq402-settlement-webhook");
 
 /** The most a client pays for one request unless `maxLamports` says otherwise: 0.01 SOL. */
 export const DEFAULT_MAX_LAMPORTS = 10_000_000n;

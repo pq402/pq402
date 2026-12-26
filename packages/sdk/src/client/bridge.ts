@@ -1,7 +1,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58Decode, base58Encode } from "../base58.js";
 import { bytesToBase64, randomBytes } from "../bytes.js";
-import { signBridgeAuthorization, type SignedBridgeAuthorization } from "../bridge/authorization.js";
+import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
 import {
   buildBridgeTransaction,
   findBridgeTransfer,
@@ -15,6 +15,7 @@ import { decodeReceiptKey } from "../bridge/trust.js";
 import { ASSET_SOL, ASSET_USDC, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE, U64_MAX } from "../constants.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import type { FacilitatorStatus } from "../facilitator/core.js";
+import { evidenceChallenge, qavviReviewChallenge, qavviReviewDigest } from "../qavvi/binding.js";
 import { RpcError } from "../solana/rpc.js";
 import { X402_VERSION, type PaymentRequirements } from "../x402/types.js";
 import { callJson, refusalReason, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
@@ -48,10 +49,29 @@ export interface BridgePaymentOptions {
   fetch?: typeof fetch;
   /** Priority fee, in millionths of a lamport for each of 100,000 compute units. The default adds 1,000 lamports. */
   computeUnitPrice?: bigint;
+  /**
+   * An optional review by `@qavvi/capsules`, such as `createQavviBridgeReview()`. Called before anything is signed.
+   * The digest of the evidence it returns goes into the authorization and the receipt. If it throws, nothing is signed.
+   */
+  review?: (request: BridgeReviewRequest) => Promise<{ evidence: unknown }> | { evidence: unknown };
   /** Called before the wallet is asked to sign, with what it would sign. If it throws, nothing is signed or sent. */
   beforeSign?: (request: BridgeSignRequest) => Promise<void> | void;
   /** Called with the signed payment before it is broadcast. Save it, and a crash can't cost you what you paid for. */
   onSigned?: (payment: PreparedBridgePayment) => Promise<void> | void;
+}
+
+/** What `review` gets: copies, before anything is signed. */
+export interface BridgeReviewRequest {
+  url: string;
+  terms: PaymentRequirements;
+  /** The Mainnet wallet that pays. */
+  payer: string;
+  /** What the authorization will say, except for the review's digest. */
+  fields: BridgeAuthorizationFields;
+  /** The hash of `fields`. The review has to name it. */
+  challenge: string;
+  recentBlockhash: string;
+  lastValidBlockHeight: number;
 }
 
 /** What `beforeSign` gets: copies, so changing them doesn't change the payment. */
@@ -150,17 +170,32 @@ export async function prepareBridgePayment(
   await rpc.assertMainnet();
   const { blockhash, lastValidBlockHeight } = await rpc.getLatestBlockhash();
 
-  const authorization = signBridgeAuthorization(
-    {
-      payTo: terms.payTo,
-      amount: terms.amount,
-      asset: terms.asset,
-      resource: target.href,
-      nonce: bytesToBase64(randomBytes(16)),
-      expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
-    },
-    options.authorizationKey,
-  );
+  const fields: BridgeAuthorizationFields = {
+    network: NETWORK_MAINNET_BRIDGE,
+    payerPublicKey: bytesToBase64(options.authorizationKey.publicKey),
+    payTo: terms.payTo,
+    amount: terms.amount,
+    asset: terms.asset,
+    resource: target.href,
+    nonce: bytesToBase64(randomBytes(16)),
+    expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
+  };
+  if (options.review) {
+    // The review names the hash without its own digest, which can only be added afterwards.
+    const challenge = qavviReviewChallenge(fields);
+    const review = await options.review({
+      url: target.href,
+      terms: structuredClone(terms),
+      payer: wallet.address,
+      fields: { ...fields },
+      challenge,
+      recentBlockhash: blockhash,
+      lastValidBlockHeight,
+    });
+    if (evidenceChallenge(review?.evidence) !== challenge) throw new Error("The review is for another payment, so nothing was signed");
+    fields.qavviCapsuleReview = qavviReviewDigest(review.evidence);
+  }
+  const authorization = signBridgeAuthorization(fields, options.authorizationKey);
   const unsigned = buildBridgeTransaction({
     payer: wallet.address,
     payTo: terms.payTo,

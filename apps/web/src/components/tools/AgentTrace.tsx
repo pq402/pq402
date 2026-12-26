@@ -12,8 +12,8 @@ export type Run = {
 };
 export const IDLE_RUN: Run = { phase: 'idle', endpoint: 'edgenet/epoch', amount: 0, askMs: null, before: null, checks: null, reply: null, back: null, error: '' };
 
-type State = 'idle' | 'working' | 'pass' | 'fail';
-const duration = (ms: number) => (ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : `${(ms / 1000).toFixed(2)} s`);
+export type State = 'idle' | 'working' | 'pass' | 'fail';
+export const duration = (ms: number) => (ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : `${(ms / 1000).toFixed(2)} s`);
 const WORDS = { idle: 'Not started', working: 'Working', pass: 'Passed', fail: 'Failed' };
 
 /** Every row is laid out from the start, so nothing moves while a run fills it in. */
@@ -64,7 +64,7 @@ export function AgentTrace({ run }: { run: Run }) {
   );
 }
 
-function Step({ n, state, title, time, children }: { n: number; state: State; title: string; time: string; children: ReactNode }) {
+export function Step({ n, state, title, time, children }: { n: number; state: State; title: string; time: string; children: ReactNode }) {
   return (
     <li className={css.step} data-state={state}>
       <Mark state={state} label={WORDS[state]} />
@@ -73,7 +73,7 @@ function Step({ n, state, title, time, children }: { n: number; state: State; ti
     </li>
   );
 }
-const Row = ({ label, children, extra }: { label: string; children: ReactNode; extra?: ReactNode }) => <div><dt>{label}</dt><dd>{children || <i />}</dd>{extra && <dd>{extra}</dd>}</div>;
+export const Row = ({ label, children, extra }: { label: string; children: ReactNode; extra?: ReactNode }) => <div><dt>{label}</dt><dd>{children || <i />}</dd>{extra && <dd>{extra}</dd>}</div>;
 
 /** Real elapsed time since this step began. Writes to one text node, without rendering. */
 function Elapsed() {
@@ -89,7 +89,7 @@ function Elapsed() {
 }
 
 /** Hollow, turning, ticked or crossed: each state has its own shape. */
-const Mark = ({ state, label }: { state: State; label: string }) => (
+export const Mark = ({ state, label }: { state: State; label: string }) => (
   <svg viewBox="0 0 16 16" className={css.mark} data-state={state} role="img" aria-label={label}>
     <rect x=".5" y=".5" width="15" height="15" />
     {state === 'working' && <rect className={css.turn} x="5" y="5" width="6" height="6" />}

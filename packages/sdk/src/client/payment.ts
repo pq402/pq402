@@ -39,7 +39,8 @@ export async function readTerms(response: Response): Promise<PaymentRequired> {
   throw new Error("The 402 answer has no payment terms that PQ402 understands");
 }
 
-async function readShortBody(response: Response): Promise<string> {
+/** Throws if there is no body, or a longer one. */
+export async function readShortBody(response: Response | Request): Promise<string> {
   const reader = response.body!.getReader();
   const chunks: Uint8Array[] = [];
   let size = 0;

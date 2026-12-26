@@ -13,7 +13,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@pq402xyz/sdk": "^0.6.0",
+    "@pq402xyz/sdk": "^0.7.0",
     "express": "5.3.0"
   },
   "devDependencies": {

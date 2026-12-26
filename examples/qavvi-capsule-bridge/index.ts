@@ -10,7 +10,7 @@ import {
   MainnetRpc,
   mainnetWalletFromSecretKey,
 } from "@pq402xyz/sdk";
-import { createQavviBridgeGuard } from "@pq402xyz/sdk/qavvi";
+import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 
 if (existsSync(".env")) process.loadEnvFile(".env");
 
@@ -33,9 +33,9 @@ try {
     rpc: new MainnetRpc({ url: required("MAINNET_RPC_URL") }),
     ...(MAX_USDC ? { maxUsdc: BigInt(MAX_USDC) } : {}),
     ...(MAX_LAMPORTS ? { maxLamports: BigInt(MAX_LAMPORTS) } : {}),
-    // Runs before the wallet signs. If the review fails or Qavvi can't be reached, nothing is signed.
-    beforeSign: createQavviBridgeGuard({
-      // `review.evidence` holds the payment in clear text, so keep it out of logs.
+    // Runs before anything is signed. If the review fails or Qavvi can't be reached, nothing is.
+    review: createQavviBridgeReview({
+      // `review.evidence` holds the payment in clear text, so keep it private. The receipt has only its digest.
       onReview: (review) => console.log("reviewed   ", review.amount, review.asset, "to", review.payTo),
     }),
     // Printed before the payment is sent, so you can look it up if anything goes wrong.
@@ -43,6 +43,7 @@ try {
   });
   console.log("status     ", response.status);
   console.log("receipt    ", receipt ? `${receipt.fields.amount} ${receipt.fields.asset} to ${receipt.fields.payTo}` : "none");
+  if (receipt?.fields.qavviCapsuleReview) console.log("review     ", receipt.fields.qavviCapsuleReview);
   if (receiptProblem) console.log("problem    ", receiptProblem);
   console.log("resource   ", (await response.text()).slice(0, 120));
 } catch (error) {

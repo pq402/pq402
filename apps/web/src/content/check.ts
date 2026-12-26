@@ -3,7 +3,7 @@ import { gradeOf, RUBRIC } from '@/lib/risk-grade';
 import type { SolPrice } from '@/lib/sol-price';
 import { site } from '@/config/site';
 
-export const READ_ONLY = 'Read-only · No signature required';
+export const READ_ONLY = 'Read-only · No signature';
 export const SCORE = 'Quantum Risk Score';
 export const NOT_SAFETY = 'An A isn’t a safety rating.';
 

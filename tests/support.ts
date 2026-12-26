@@ -61,7 +61,7 @@ export function checkTransaction(wire: Uint8Array): WireError | null {
 export function fakeEdgenet() {
   const sent: Uint8Array[] = [];
   const landed = new Set<string>();
-  const state = { sent, healthy: true };
+  const state = { sent, healthy: true, rentMinimum: 890_880, blockhashValid: true };
   const answer = (method: string, params: unknown[]): unknown => {
     switch (method) {
       case "getHealth":
@@ -80,6 +80,10 @@ export function fakeEdgenet() {
         const known = landed.has((params[0] as string[])[0]!);
         return { value: [known ? { slot: 1, confirmations: 1, err: null, confirmationStatus: "confirmed" } : null] };
       }
+      case "isBlockhashValid":
+        return { value: state.blockhashValid };
+      case "getMinimumBalanceForRentExemption":
+        return state.rentMinimum;
       case "requestAirdrop": {
         const signature = base58Encode(new Uint8Array(64).fill(8));
         landed.add(signature);

@@ -3,11 +3,14 @@ import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { Chain, Exposure, Verdict } from '@/lib/exposure';
 import { site } from '@/config/site';
 import { formatAge, formatDay, formatSol, NOT_SAFETY, notGraded, READ_ONLY, reasons, reportPath, SCORE, shortAddress, usdEstimate, verdictTitles, withHistory } from '@/content/check';
+import { bitsOf, looksSecret, SECRET } from '@/lib/check-input';
 import { gradeOf, RUBRIC, type Grade } from '@/lib/risk-grade';
-import { getLenis } from '@/lib/scroll';
 import type { SolPrice } from '@/lib/sol-price';
 import { Chevron, Mark, Wordmark } from '../ui';
 import css from '../page.module.css';
+import { CheckBatch } from './CheckBatch';
+import { CheckPlan } from './CheckPlan';
+import { reveal } from './check-reveal';
 import { ShareReport } from './ShareReport';
 import card from './CheckTool.module.css';
 
@@ -72,17 +75,6 @@ function facts(result: Exposure | null, busy: boolean): [string, Fact][] {
   ];
 }
 
-const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-/** The 256 bits of an address, or null if it isn't 32 bytes of base58. */
-function bitsOf(address: string): string | null {
-  if (!/^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(address)) return null;
-  let value = 0n;
-  for (const c of address) value = value * 58n + BigInt(ALPHABET.indexOf(c));
-  const hex = value ? value.toString(16) : '';
-  const bytes = Math.ceil(hex.length / 2) + /^1*/.exec(address)![0].length;
-  return bytes === 32 ? value.toString(2).padStart(256, '0') : null;
-}
-
 /** Nothing the report shows is missing. Signatures are only shown for wallets. */
 function isWhole({ verdict, chain }: Exposure): boolean {
   const h = chain?.history;
@@ -100,8 +92,30 @@ async function request(address: string, history: boolean): Promise<Exposure> {
 }
 const INVALID = 'That isn’t a Solana address. It should be 32 to 44 letters and numbers.';
 
+const MODES = { single: 'One address', batch: 'Batch audit' };
+type Mode = keyof typeof MODES;
+
 /** `wallet` comes from a shared link and is checked at once. `badLink` means the link's address isn't valid. */
 export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink?: boolean; price: Promise<SolPrice | null> }) {
+  const id = useId();
+  const [mode, setMode] = useState<Mode>('single');
+  // The page doesn't wait for the price. If it never arrives, the report simply has no estimate.
+  const [solPrice, setSolPrice] = useState<SolPrice | null>(null);
+  useEffect(() => { let here = true; price.then((p) => { if (here) setSolPrice(p); }, () => {}); return () => { here = false; }; }, [price]);
+  return (
+    <div className={card.tool}>
+      <fieldset className={`${css.choices} ${card.modes}`}>
+        <legend>What to check</legend>
+        {(Object.keys(MODES) as Mode[]).map((key) => <label key={key}><input type="radio" name={`${id}mode`} checked={mode === key} onChange={() => setMode(key)} /><span>{MODES[key]}</span></label>)}
+      </fieldset>
+      {/* Both stay mounted, so switching never loses an answer. */}
+      <div hidden={mode !== 'single'}><SingleCheck wallet={wallet} badLink={badLink} price={solPrice} /></div>
+      <div hidden={mode !== 'batch'}><CheckBatch examples={EXAMPLES.map(({ address }) => address)} price={solPrice} /></div>
+    </div>
+  );
+}
+
+function SingleCheck({ wallet, badLink, price }: { wallet?: string; badLink?: boolean; price: SolPrice | null }) {
   const id = useId();
   const [input, setInput] = useState(wallet ?? '');
   const [checked, setChecked] = useState(wallet ?? '');
@@ -110,10 +124,6 @@ export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink
   const [error, setError] = useState('');
   const [result, setResult] = useState<Exposure | null>(null);
   const main = useRef<HTMLDivElement>(null);
-
-  // The page doesn't wait for the price. If it never arrives, the report simply has no estimate.
-  const [solPrice, setSolPrice] = useState<SolPrice | null>(null);
-  useEffect(() => { let here = true; price.then((p) => { if (here) setSolPrice(p); }, () => {}); return () => { here = false; }; }, [price]);
 
   // Editing the address or starting another check makes earlier answers stale.
   const run = useRef(0);
@@ -125,20 +135,6 @@ export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink
     setChecked(''); setBusy(false); setInvalid(''); setError(''); setResult(null);
   }
 
-  /** On a phone the report sits below the form. Focus stays put, apart from closing the on-screen keyboard. */
-  function reveal() {
-    if (!window.matchMedia('(max-width: 799px)').matches) return;
-    if (window.matchMedia('(pointer: coarse)').matches && document.activeElement?.id === id) (document.activeElement as HTMLElement).blur();
-    requestAnimationFrame(() => {
-      const target = main.current;
-      if (!target) return;
-      // Lenis only runs when motion is allowed. Both use the scroll margin from the stylesheet.
-      const lenis = getLenis();
-      if (lenis) lenis.scrollTo(target);
-      else target.scrollIntoView({ block: 'start' });
-    });
-  }
-
   const open = useEffectEvent(() => { if (wallet) void check(wallet, true); });
   useEffect(() => open(), []);
 
@@ -146,12 +142,12 @@ export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink
     const address = value.trim();
     if (busy && address === checked && !fromLink) return;
     clear();
-    if (!bitsOf(address)) { setInvalid(address ? INVALID : 'Paste a wallet address first.'); return; }
+    if (!bitsOf(address)) { setInvalid(looksSecret(address) ? SECRET : address ? INVALID : 'Paste a wallet address first.'); return; }
     // The report's own link, so it can be reloaded, bookmarked and copied. The page itself doesn't reload.
     if (location.pathname !== reportPath(address)) history.replaceState(null, '', reportPath(address));
     const mine = run.current;
     setChecked(address);
-    reveal();
+    reveal(main.current, id);
     const known = seen.current.get(address);
     if (known && Date.now() - Date.parse(known.checkedAt) < KEEP_MS) { setResult(known); return; }
 
@@ -208,7 +204,7 @@ export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink
             <p className={css.error} role="alert">{error}</p>
             <button type="button" className={css.button} data-quiet onClick={() => void check(checked)}>Try again</button>
           </div>
-        ) : checked ? <Report address={checked} result={result} busy={busy} price={solPrice} retry={() => void check(checked)} /> : <Guide />}
+        ) : checked ? <Report address={checked} result={result} busy={busy} price={price} retry={() => void check(checked)} /> : <Guide />}
       </div>
     </div>
   );
@@ -258,6 +254,7 @@ function Report({ address, result, busy, price, retry }: ReportProps) {
           <dl className={css.rows}>{reasons(result).map(([term, detail]) => <div key={term}><dt>{term}</dt><dd>{detail}</dd></div>)}</dl>
         </section>
       )}
+      {result && <CheckPlan verdict={result.verdict} />}
       <Rubric grade={grade} />
       <NextSteps />
     </>

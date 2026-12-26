@@ -1,5 +1,6 @@
 import {
-  ASSET_SOL, createPaywall, decodeHeaderJson, encodeHeaderJson, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_SIGNATURE, SCHEME_EXACT, X402_VERSION,
+  ASSET_SOL, createPaywall, decodeHeaderJson, decodeKemPublicKey, encodeHeaderJson, encryptPaidResponse, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_SIGNATURE,
+  HEADER_PQ402_KEM_PUBLIC_KEY, SCHEME_EXACT, X402_VERSION,
   type PaymentPayload, type PaymentRequired,
 } from '@pq402xyz/sdk';
 import { json, withCors } from './cors';
@@ -29,6 +30,8 @@ const isObject = (value: unknown): value is Fields => typeof value === 'object' 
  * The order protects the payer: the input is checked, then the payment, then the work is done, and only then
  * is the payment settled. Whatever goes wrong before that costs nothing. The SDK's paywall settles before it
  * calls its handler, so the handler here only hands over a result that already exists.
+ *
+ * With an ML-KEM-768 public key in `X-PQ402-KEM-Public-Key`, the answer has `encrypted` in place of `result`.
  */
 export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown) => Input, work: (input: Input) => Promise<object>) {
   return async (request: Request): Promise<Response> => {
@@ -38,6 +41,12 @@ export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown)
       return json({ ...body, charged: false }, 429, headers, request);
     }
     const refuse = (error: string, status: number, headers?: HeadersInit) => json({ ok: false, error, charged: false }, status, headers, request);
+
+    let kemKey: Uint8Array | null = null;
+    const kemHeader = request.headers.get(HEADER_PQ402_KEM_PUBLIC_KEY);
+    if (kemHeader !== null) {
+      try { kemKey = decodeKemPublicKey(kemHeader); } catch { return refuse('invalid_kem_public_key', 400); }
+    }
 
     const text = await readBody(request);
     if (text === null) return refuse('body_too_large', 413);
@@ -69,16 +78,21 @@ export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown)
     if (!verified.isValid) return unpaid(verified.invalidReason ?? 'invalid_payload');
 
     let result: object;
-    try { result = await work(input); } catch (error) {
+    const encrypt = (publicKey: Uint8Array, receiptId: string) => encryptPaidResponse({ publicKey, receiptId, body: JSON.stringify(result) });
+    try {
+      result = await work(input);
+      // The receipt that the envelope is bound to exists only after settling. This rehearsal finds anything that could go wrong while it still costs nothing.
+      if (kemKey) await encrypt(kemKey, '0'.repeat(64));
+    } catch (error) {
       if (error instanceof Unavailable) return refuse(error.code, 503, { 'Retry-After': String(error.retryAfterSeconds) });
       // The error itself could name an RPC server.
       console.error(`[pq402] ${endpoint.id} failed before settling.`);
       return refuse('service_unavailable', 503, { 'Retry-After': '15' });
     }
 
-    const response = await paywall(bare(request, payment), (_, { settle }) =>
+    const response = await paywall(bare(request, payment), async (_, { settle }) =>
       Response.json(
-        { ok: true, endpoint: endpoint.id, result, transaction: settle.transaction, network: settle.network, receipt: settle.receipt },
+        { ok: true, endpoint: endpoint.id, ...(kemKey ? { encrypted: await encrypt(kemKey, settle.receipt!.hash) } : { result }), transaction: settle.transaction, network: settle.network, receipt: settle.receipt },
         { headers: { 'Cache-Control': 'no-store' } },
       ));
     return withCors(response.status === 402 ? await nameByAddress(response) : response, request);

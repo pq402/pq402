@@ -8,6 +8,8 @@ import type { Exposure } from './exposure';
  */
 export type Grade = 'A' | 'B' | 'C' | 'D' | 'E' | 'F';
 const SOL = 1_000_000_000;
+/** Goes into every exported report. Raise the version whenever a limit below changes. */
+export const RUBRIC_REF = { version: 1, url: 'https://pq402.com/check' } as const;
 
 /** From the lowest balance up. Each `from` is in lamports, and the last one that fits decides. */
 export const RUBRIC: readonly { grade: Grade; from: number | null; rule: string }[] = [

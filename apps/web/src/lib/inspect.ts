@@ -11,9 +11,13 @@ export function decodeWire(input: string): Uint8Array {
   const text = input.replace(/\s+/g, '').replace(/^"|"$/g, '');
   if (!text) throw new Error('Paste a transaction first.');
   const hex = text.replace(/^0x/i, '');
-  if (/^[0-9a-f]+$/i.test(hex) && hex.length % 2 === 0) return hexToBytes(hex.toLowerCase());
+  if (/^[0-9a-f]+$/i.test(hex)) {
+    if (hex.length % 2 === 0) return hexToBytes(hex.toLowerCase());
+    // Long text that is all hex digits is not base64 by chance.
+    if (hex.length > 40) throw new Error('That hex has an odd number of digits, so part of it is missing.');
+  }
   if (!/^[A-Za-z0-9+/_-]+=*$/.test(text)) throw new Error('That is not base64 or hex.');
-  return base64ToBytes(text.replace(/-/g, '+').replace(/_/g, '/'));
+  try { return base64ToBytes(text.replace(/-/g, '+').replace(/_/g, '/')); } catch { throw new Error('That base64 is damaged or cut short.'); }
 }
 
 export type Segment = { label: string; offset: number; length: number; value: string; group: 'message' | 'signature' };
@@ -26,8 +30,8 @@ export type Inspection = {
 const u32 = (b: Uint8Array, at: number) => new DataView(b.buffer, b.byteOffset, b.byteLength).getUint32(at, true);
 const short = (b: Uint8Array) => { const hex = bytesToHex(b); return hex.length > 40 ? `${hex.slice(0, 24)}…${hex.slice(-12)}` : hex; };
 
-/** Every byte of a TransactionV2, in wire order. The segment lengths always add up to the total. */
-export function inspectTransaction(wire: Uint8Array): Inspection {
+/** Every byte of a TransactionV2, in wire order. The segment lengths always add up to the total. With `verify` off, a signature that is present is "unchecked". */
+export function inspectTransaction(wire: Uint8Array, { verify = true } = {}): Inspection {
   const parsed = parseTransactionV2(wire);
   if (parsed.addresses.some((a) => a.length !== 32) || parsed.addresses.length < parsed.numRequiredSignatures) throw new Error('The address list is incomplete.');
   const segments: Segment[] = [];
@@ -56,7 +60,7 @@ export function inspectTransaction(wire: Uint8Array): Inspection {
   const transfer = move && from && to ? { from: base58Encode(from), to: base58Encode(to), lamports: move.lamports.toString() } : null;
   parsed.instructions.forEach((ix, i) => {
     const isTransfer = transfer && parsed.instructions.length === 1;
-    add(`Instruction ${i} payload`, ix.accountIndexes.length + ix.data.length, isTransfer ? `transfer ${Number(transfer.lamports).toLocaleString('en-US')} lamports` : short(ix.data));
+    add(`Instruction ${i} payload`, ix.accountIndexes.length + ix.data.length, isTransfer ? `transfer ${BigInt(transfer.lamports).toLocaleString('en-US')} lamports` : short(ix.data));
   });
   const messageBytes = offset;
 
@@ -67,7 +71,7 @@ export function inspectTransaction(wire: Uint8Array): Inspection {
       add(`Signature ${i} · bump`, 1, String(sig.bump), 'signature');
       add(`Signature ${i} · public key`, ML_DSA44_PUBLIC_KEY_LEN, short(sig.publicKey), 'signature');
       add(`Signature ${i} · signature`, ML_DSA44_SIGNATURE_LEN, short(sig.signature), 'signature');
-      const state = sig.signature.every((b) => b === 0) ? 'unsigned' : verifyTypedSignature(parsed, i) ? 'valid' : 'invalid';
+      const state = sig.signature.every((b) => b === 0) ? 'unsigned' : !verify ? 'unchecked' : verifyTypedSignature(parsed, i) ? 'valid' : 'invalid';
       return { scheme: 'ML-DSA-44', address, bytes: 2 + ML_DSA44_PUBLIC_KEY_LEN + ML_DSA44_SIGNATURE_LEN, state };
     }
     add(`Signature ${i} · scheme`, 1, '0x00 (Ed25519)', 'signature');

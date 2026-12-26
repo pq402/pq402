@@ -199,6 +199,7 @@ function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: Prepared
     if (fields.asset !== payment.terms.asset) return "for another asset";
     if (fields.resource !== payment.url) return "for another URL";
     if (fields.authorizationHash !== body.authorization.hash) return "for another authorization";
+    if (fields.qavviCapsuleReview !== body.authorization.fields.qavviCapsuleReview) return "for another review";
   }
   return null;
 }

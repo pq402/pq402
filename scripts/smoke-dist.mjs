@@ -31,10 +31,21 @@ for (const sdk of [esm, cjs]) {
   assert.equal(sdk.computeTransactionId(wire), "0394e583e821b82502eed80d47d37d49e793c8688455239ac29f1ef760b3a061");
 }
 
+// The subpaths load the library next to them, in the same module format.
+for (const [path, ...names] of [["next", "withPaywall"], ["hono", "paywall"], ["express", "paywall"], ["agents", "Pq402AgentError", "createPq402Fetch", "createPq402Tool"]]) {
+  for (const module of [await import(`@pq402xyz/sdk/${path}`), createRequire(import.meta.url)(`@pq402xyz/sdk/${path}`)]) {
+    assert.deepEqual(Object.keys(module).filter((name) => name !== "default" && name !== "module.exports").sort(), names, path);
+  }
+  for (const extension of [".js", ".cjs"]) {
+    const code = readFileSync(new URL(`../packages/sdk/dist/${path}${extension}`, import.meta.url), "utf8");
+    assert.ok(code.includes(`./index${extension}`) && !code.includes("@noble/"), `${path}${extension} carries its own copy of the library`);
+  }
+}
+
 // The Qavvi module loads without its optional peer, and says what is missing only when it is used.
 const alone = mkdtempSync(join(tmpdir(), "pq402-"));
 try {
-  const names = ["createQavviBridgeGuard", "reviewBridgeSolPaymentWithQavvi", "reviewBridgeUsdcPaymentWithQavvi"];
+  const names = ["createQavviBridgeGuard", "createQavviBridgeReview", "reviewBridgeSolPaymentWithQavvi", "reviewBridgeUsdcPaymentWithQavvi"];
   for (const extension of [".js", ".cjs"]) {
     const file = join(alone, `qavvi${extension === ".js" ? ".mjs" : ".cjs"}`);
     copyFileSync(new URL(`../packages/sdk/dist/qavvi${extension}`, import.meta.url), file);

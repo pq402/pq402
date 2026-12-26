@@ -1,0 +1,325 @@
+import { describe, expect, it } from "vitest";
+import {
+  agentFromKeypair,
+  applySessionVoucher,
+  base58Encode,
+  bytesToBase64,
+  createSessionClient,
+  deriveMlDsa44Keypair,
+  deriveMlDsa65Keypair,
+  encodeHeaderJson,
+  newSessionLedger,
+  PaymentLimitError,
+  sessionIdOf,
+  sessionRequestHash,
+  sessionVoucherHash,
+  signBridgeAuthorization,
+  signDeliveryReceipt,
+  signSessionClose,
+  signSessionOpen,
+  signSessionStatement,
+  signSessionVoucher,
+  verifySessionClose,
+  verifySessionOpen,
+  verifySessionStatement,
+  verifySessionVoucher,
+  type SessionLedger,
+  type SessionStatementFields,
+  type SessionVoucherFields,
+  type SignedSessionOpen,
+  type SignedSessionVoucher,
+} from "../src/index.js";
+
+const seed = (n: number) => new Uint8Array(32).fill(n);
+const key = deriveMlDsa65Keypair(seed(1));
+const other = deriveMlDsa65Keypair(seed(2));
+const receiptKey = deriveMlDsa65Keypair(seed(3));
+const holder = agentFromKeypair(deriveMlDsa44Keypair(seed(4)));
+const wallet = agentFromKeypair(deriveMlDsa44Keypair(seed(5)));
+const facilitator = base58Encode(holder.address);
+const network = "solana-edgenet-pq" as const;
+const LATER = "2099-01-01T00:00:00.000Z";
+
+const open = signSessionOpen({ network, facilitator, depositTransaction: "ab".repeat(32), cap: "1000000", expiresAt: LATER }, key);
+const sessionId = sessionIdOf(open.fields);
+const input = { signers: 2 };
+const voucherFields = (change: Partial<SessionVoucherFields> = {}): SessionVoucherFields => ({
+  network, sessionId, facilitator, nonce: 1, amount: "10000", endpoint: "txv2/size", requestHash: sessionRequestHash("txv2/size", input), ...change,
+});
+const expected = { publicKey: open.fields.sessionPublicKey, network, sessionId, facilitator, endpoint: "txv2/size", input };
+const statementFields: SessionStatementFields = {
+  network, sessionId, facilitator, payer: base58Encode(wallet.address), cap: "1000000", calls: 1, spent: "10000", refunded: "990000",
+  depositTransaction: "ab".repeat(32), refundTransaction: "cd".repeat(32), finalVoucherHash: "ef".repeat(32), closedAt: LATER,
+};
+
+describe("session messages", () => {
+  it("verify as signed, also after JSON", () => {
+    const again = <T>(value: T) => JSON.parse(JSON.stringify(value)) as T;
+    expect(verifySessionOpen(again(open), { network, facilitator })).toEqual({ valid: true });
+    expect(verifySessionVoucher(again(signSessionVoucher(voucherFields(), key)), expected)).toEqual({ valid: true });
+    expect(verifySessionClose(again(signSessionClose({ network, sessionId, facilitator }, key)), expected)).toEqual({ valid: true });
+    expect(verifySessionStatement(again(signSessionStatement(statementFields, receiptKey)), receiptKey.publicKey)).toEqual({ valid: true });
+  });
+
+  it("refuse a voucher for anything but this session, key and call", () => {
+    const check = (fields: Partial<SessionVoucherFields>, signer = key, now = {}) => verifySessionVoucher(signSessionVoucher(voucherFields(fields), signer), { ...expected, ...now }).reason;
+    expect(check({}, other)).toBe("invalid_signature");
+    expect(check({ sessionId: "00".repeat(32) })).toBe("session_mismatch");
+    expect(check({ facilitator: base58Encode(wallet.address) })).toBe("facilitator_mismatch");
+    expect(check({ network: "local-sim" })).toBe("network_mismatch");
+    expect(check({ endpoint: "edgenet/slot" })).toBe("endpoint_mismatch");
+    expect(check({}, key, { input: { signers: 3 } })).toBe("request_mismatch");
+    expect(check({}, key, { publicKey: other.publicKey })).toBe("invalid_signature");
+  });
+
+  it("refuse changed fields and signatures", () => {
+    const voucher = signSessionVoucher(voucherFields(), key);
+    expect(verifySessionVoucher({ ...voucher, fields: { ...voucher.fields, amount: "10001" } }, expected).reason).toBe("invalid_signature");
+    const bytes = Uint8Array.from(atob(voucher.signature), (c) => c.charCodeAt(0));
+    bytes[100]! ^= 1;
+    expect(verifySessionVoucher({ ...voucher, signature: bytesToBase64(bytes) }, expected).reason).toBe("invalid_signature");
+    const statement = signSessionStatement(statementFields, receiptKey);
+    expect(verifySessionStatement({ ...statement, fields: { ...statement.fields, refunded: "0" } }).reason).toBe("invalid_signature");
+    expect(verifySessionStatement(statement, other.publicKey).reason).toBe("facilitator_key_mismatch");
+    expect(verifySessionOpen({ ...open, fields: { ...open.fields, depositTransaction: "00".repeat(32) } }).reason).toBe("invalid_signature");
+    expect(verifySessionOpen({ ...open, fields: { ...open.fields, sessionPublicKey: bytesToBase64(other.publicKey) } }).reason).toBe("invalid_signature");
+  });
+
+  it("refuse malformed input without throwing", () => {
+    const voucher = signSessionVoucher(voucherFields(), key);
+    const change = (fields: object) => ({ ...voucher, fields: { ...voucher.fields, ...fields } });
+    const bad: unknown[] = [
+      null, 1, "x", [], {}, { ...voucher, extra: 1 }, { fields: voucher.fields }, { ...voucher, signature: `${voucher.signature} ` }, { ...voucher, signature: "AAAA" },
+      change({ nonce: -1 }), change({ nonce: 1.5 }), change({ nonce: "1" }), change({ nonce: 2 ** 53 }), change({ amount: 10000 }), change({ amount: "010000" }), change({ amount: "-1" }), change({ amount: "1e4" }),
+      change({ amount: "9".repeat(20) }), change({ sessionId: sessionId.toUpperCase() }), change({ facilitator: "x" }), change({ endpoint: "../x" }), change({ note: 1 }), change({ network: "solana-mainnet-bridge" }),
+    ];
+    for (const value of bad) expect(verifySessionVoucher(value, expected), JSON.stringify(value)?.slice(0, 80)).toEqual({ valid: false, reason: "invalid_voucher" });
+    expect(verifySessionOpen({ ...open, fields: { ...open.fields, expiresAt: "2099-01-01" } }).reason).toBe("invalid_open");
+    expect(verifySessionClose({}, expected).reason).toBe("invalid_close");
+    expect(verifySessionStatement({ ...signSessionStatement(statementFields, receiptKey), publicKey: "AAAA" }).reason).toBe("invalid_statement");
+    expect(() => signSessionVoucher(voucherFields({ amount: "x" }), key)).toThrow();
+  });
+
+  it("a signature for one kind of message is never valid for another", () => {
+    const close = signSessionClose({ network, sessionId, facilitator }, key);
+    expect(verifySessionVoucher({ fields: voucherFields(), signature: close.signature }, expected).reason).toBe("invalid_signature");
+    const bridge = signBridgeAuthorization({ payTo: facilitator, amount: "1", asset: "SOL", resource: "https://example.com", nonce: "n", expiresAt: LATER }, key);
+    expect(verifySessionClose({ fields: close.fields, signature: bridge.signature }, expected).reason).toBe("invalid_signature");
+  });
+
+  it("the ID and hashes depend on every field", () => {
+    expect(sessionIdOf({ ...open.fields, cap: "1000001" })).not.toBe(sessionId);
+    expect(sessionVoucherHash(voucherFields())).not.toBe(sessionVoucherHash(voucherFields({ nonce: 2 })));
+    expect(sessionRequestHash("a", { x: 1, y: 2 })).toBe(sessionRequestHash("a", { y: 2, x: 1 }));
+    expect(sessionRequestHash("a")).toBe(sessionRequestHash("a", {}));
+    expect(sessionRequestHash("a", { x: 1 })).not.toBe(sessionRequestHash("a", { x: "1" }));
+  });
+});
+
+describe("applySessionVoucher", () => {
+  const NOW = Date.parse("2026-12-26T00:00:00.000Z");
+  const ledger = newSessionLedger("30000", "2026-12-26T00:10:00.000Z");
+  const apply = (from: SessionLedger, nonce: number, amount: string, now = NOW) => applySessionVoucher(from, voucherFields({ nonce, amount }), 10_000, now);
+  const accept = (from: SessionLedger, nonce: number, amount: string) => {
+    const decision = apply(from, nonce, amount);
+    if (decision.outcome !== "accept") throw new Error(JSON.stringify(decision));
+    return decision.ledger;
+  };
+  const code = (from: SessionLedger, nonce: number, amount: string, now = NOW) => {
+    const decision = apply(from, nonce, amount, now);
+    return decision.outcome === "refuse" ? decision.code : decision.outcome;
+  };
+  const one = accept(ledger, 1, "10000");
+  const two = accept(one, 2, "20000");
+
+  it("counts up to the cap and no further", () => {
+    const three = accept(two, 3, "30000");
+    expect(three).toMatchObject({ nonce: 3, spent: "30000", calls: 3 });
+    expect(code(three, 4, "40000")).toBe("cap_exceeded");
+    expect(ledger).toEqual(newSessionLedger("30000", "2026-12-26T00:10:00.000Z"));
+  });
+  it("needs a higher nonce and exactly the next amount", () => {
+    expect(code(two, 2, "30000")).toBe("nonce_not_increasing");
+    expect(code(two, 1, "30000")).toBe("nonce_not_increasing");
+    expect(code(two, 0, "30000")).toBe("nonce_not_increasing");
+    expect(code(two, 3, "20000")).toBe("amount_not_increasing");
+    expect(code(two, 3, "10000")).toBe("amount_not_increasing");
+    expect(code(two, 3, "29999")).toBe("amount_mismatch");
+    expect(code(one, 3, "30000")).toBe("amount_mismatch");
+    expect(code(two, 9, "30000")).toBe("accept");
+  });
+  it("tells a repeat of the last voucher from a replay of an older one", () => {
+    expect(code(two, 2, "20000")).toBe("repeat");
+    expect(code(two, 1, "10000")).toBe("voucher_replayed");
+  });
+  it("stops at the expiry and when closed", () => {
+    const end = Date.parse(ledger.expiresAt);
+    expect(code(two, 3, "30000", end - 1)).toBe("accept");
+    expect(code(two, 3, "30000", end)).toBe("session_expired");
+    expect(code(two, 2, "20000", end)).toBe("repeat");
+    for (const status of ["closing", "closed"] as const) expect(code({ ...two, status }, 3, "30000")).toBe("session_closed");
+  });
+  it("keeps its record small, and still refuses the oldest replay", () => {
+    let long = newSessionLedger("10000000", LATER);
+    for (let i = 1; i <= 100; i += 1) long = accept(long, i, String(i * 10_000));
+    expect(long.recent).toHaveLength(32);
+    expect(code(long, 1, "10000")).toBe("nonce_not_increasing");
+  });
+  it("refuses a price that isn't positive", () => {
+    expect(() => applySessionVoucher(ledger, voucherFields(), 0)).toThrow();
+  });
+});
+
+/** A small honest server. `lose` drops that many answers after the work is done. */
+function server(change: { terms?: object; statement?: Partial<SessionStatementFields>; receipt?: object } = {}) {
+  const seen: { path: string; body: Record<string, unknown> }[] = [];
+  let ledger: SessionLedger | null = null, id = "", deposit = "";
+  const self = {
+    seen, lose: 0, refuse: null as null | { status: number; body: object },
+    fetch: (async (url: string, init: RequestInit) => {
+      const path = new URL(url).pathname.split("/").pop()!;
+      const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+      seen.push({ path, body });
+      if (self.refuse) return Response.json(self.refuse.body, { status: self.refuse.status });
+      const answer = handle(path, body);
+      if (self.lose > 0 && answer.status !== 402) { self.lose -= 1; throw new TypeError("fetch failed"); }
+      return answer;
+    }) as unknown as typeof fetch,
+  };
+  function handle(path: string, body: Record<string, unknown>): Response {
+    if (path === "open" && !body.open) {
+      const required = {
+        x402Version: 2, resource: { url: "http://localhost/x" }, accepts: [{
+          scheme: "exact", network, amount: body.cap, asset: "SOL", payTo: facilitator, maxTimeoutSeconds: 60, ...change.terms,
+          extra: {
+            feePayer: facilitator, feePayerPublicKey: bytesToBase64(holder.publicKey), feePayerBump: holder.bump, recentBlockhash: base58Encode(seed(9)), receiptPublicKey: bytesToBase64(receiptKey.publicKey),
+            session: { minCap: "1", maxCap: "99999999", maxLifetimeSeconds: 3600, refundWindowSeconds: 60, minRefund: "5000", serverTime: new Date().toISOString(), endpoints: { "txv2/size": "10000" } },
+          },
+        }],
+      };
+      return Response.json(required, { status: 402, headers: { "PAYMENT-REQUIRED": encodeHeaderJson(required) } });
+    }
+    if (path === "open") {
+      const { fields } = body.open as SignedSessionOpen;
+      id = sessionIdOf(fields); deposit = fields.depositTransaction;
+      ledger ??= newSessionLedger(fields.cap, fields.expiresAt);
+      const receipt = signDeliveryReceipt({ mode: network, network, transaction: deposit, payer: base58Encode(wallet.address), payTo: facilitator, amount: fields.cap, asset: "SOL", resource: "x", settledAt: LATER, ...change.receipt }, receiptKey);
+      return Response.json({ ok: true, session: { id, payer: base58Encode(wallet.address), cap: fields.cap }, receipt });
+    }
+    if (path === "call") {
+      const { fields } = body.voucher as SignedSessionVoucher;
+      const decision = applySessionVoucher(ledger!, fields, 10_000);
+      if (decision.outcome === "refuse") return Response.json({ ok: false, error: decision.code, charged: false }, { status: 409 });
+      if (decision.outcome === "accept") ledger = decision.ledger;
+      return Response.json({ ok: true, result: { nonce: fields.nonce }, serverMs: 1, repeated: decision.outcome === "repeat" });
+    }
+    const left = BigInt(ledger!.cap) - BigInt(ledger!.spent);
+    return Response.json({
+      ok: true, statement: signSessionStatement({ ...statementFields, sessionId: id, cap: ledger!.cap, calls: ledger!.calls, spent: ledger!.spent, refunded: String(left), depositTransaction: deposit, finalVoucherHash: ledger!.lastVoucherHash, ...change.statement }, receiptKey),
+    });
+  }
+  return self;
+}
+const client = (to: ReturnType<typeof server>, options = {}) => createSessionClient({ wallet, sessionKey: key, api: "http://localhost/api/v1", fetch: to.fetch, retryDelayMs: 0, ...options });
+
+describe("createSessionClient", () => {
+  it("opens, calls and closes", async () => {
+    const to = server(), session = client(to);
+    const opened = await session.open({ cap: 1_000_000 });
+    expect(opened.depositBytes).toBe(7632);
+    const answers = await Promise.all([1, 2, 3].map(() => session.call("txv2/size", input)));
+    expect(answers.map(({ result }) => result.nonce)).toEqual([1, 2, 3]);
+    expect(session.state).toMatchObject({ spent: 30_000n, nonce: 3, calls: 3, closed: false });
+    expect(await session.close()).toMatchObject({ refunded: "970000" });
+    await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "not_open" });
+    expect(await session.close()).toMatchObject({ refunded: "970000" });
+  });
+
+  it("never signs above the cap, or for an unknown endpoint", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 25_000 });
+    await session.call("txv2/size", input);
+    await session.call("txv2/size", input);
+    const before = to.seen.length;
+    await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "cap_exceeded" });
+    await expect(session.call("toString")).rejects.toMatchObject({ code: "unknown_endpoint" });
+    expect(to.seen).toHaveLength(before);
+  });
+
+  it("repeats the identical voucher when an answer is lost, and pays once", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    to.lose = 1;
+    expect(await session.call("txv2/size", input)).toMatchObject({ repeated: true, result: { nonce: 1 } });
+    const [first, second] = to.seen.slice(-2);
+    expect(second).toEqual(first);
+    expect(session.state).toMatchObject({ spent: 10_000n, calls: 1 });
+  });
+
+  it("settles an unknown call before it signs the next", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    to.lose = 4;
+    await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "outcome_unknown" });
+    expect(await session.call("txv2/size", { signers: 1 })).toMatchObject({ result: { nonce: 2 } });
+    expect(session.state).toMatchObject({ spent: 20_000n, calls: 2 });
+    to.lose = 4;
+    await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "outcome_unknown" });
+    // The server counted it, and this client did sign it.
+    expect((await session.close()).statement.fields.spent).toBe("30000");
+  });
+
+  it("reuses the voucher's place after a refusal, but not after a rate limit that follows a lost answer", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    to.refuse = { status: 503, body: { ok: false, error: "resource_unavailable", charged: false } };
+    await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "resource_unavailable" });
+    to.refuse = null;
+    expect(await session.call("txv2/size", input)).toMatchObject({ result: { nonce: 1 } });
+    const real = to.fetch;
+    let n = 0;
+    const flaky = client(to, { fetch: (async (url: string, init: RequestInit) => {
+      n += 1;
+      if (n === 3) { await real(url, init); throw new TypeError("lost"); }
+      return n > 3 ? Response.json({ ok: false, error: "rate_limited", charged: false }, { status: 429 }) : real(url, init);
+    }) as unknown as typeof fetch });
+    await flaky.open({ cap: 1_000_000 });
+    await expect(flaky.call("txv2/size", input)).rejects.toMatchObject({ code: "outcome_unknown" });
+  });
+
+  it("sends the same deposit again after an unknown outcome, never a second one", async () => {
+    const to = server(), session = client(to);
+    to.lose = 4;
+    await expect(session.open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "outcome_unknown" });
+    await expect(session.open({ cap: 2_000_000 })).rejects.toMatchObject({ code: "outcome_unknown" });
+    await session.open({ cap: 1_000_000 });
+    const paid = to.seen.filter(({ body }) => body.open);
+    expect(paid).toHaveLength(5);
+    expect(new Set(paid.map(({ body }) => JSON.stringify(body))).size).toBe(1);
+    await expect(session.open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "already_open" });
+  });
+
+  it("refuses bad terms before it signs", async () => {
+    for (const terms of [{ amount: "2000000" }, { payTo: base58Encode(wallet.address) }, { asset: "USDC" }, { network: "solana-mainnet-bridge" }]) {
+      const to = server({ terms });
+      await expect(client(to).open({ cap: 1_000_000 }), JSON.stringify(terms)).rejects.toThrow();
+      expect(to.seen).toHaveLength(1);
+    }
+    await expect(client(server()).open({ cap: 10_000_001 })).rejects.toBeInstanceOf(PaymentLimitError);
+    await expect(client(server()).open({ cap: "1.5" })).rejects.toThrow("whole number");
+    expect(() => createSessionClient({ wallet, api: "http://example.com/api/v1" })).toThrow("https");
+    // PQ402's own server has to use PQ402's own key.
+    await expect(client(server(), { api: undefined }).open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "invalid_answer" });
+  });
+
+  it("doesn't accept a wrong receipt or closing statement", async () => {
+    await expect(client(server({ receipt: { amount: "1" } })).open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "invalid_answer" });
+    await expect(client(server(), { receiptKey: bytesToBase64(other.publicKey) }).open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "invalid_answer" });
+    for (const statement of [{ spent: "20000", refunded: "980000" }, { refunded: "1" }, { refundTransaction: null, refunded: "0" }, { sessionId: "00".repeat(32) }]) {
+      const session = client(server({ statement }));
+      await session.open({ cap: 1_000_000 });
+      await session.call("txv2/size", input);
+      await expect(session.close(), JSON.stringify(statement)).rejects.toMatchObject({ code: "invalid_answer" });
+    }
+  });
+});

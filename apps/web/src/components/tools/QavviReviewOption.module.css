@@ -1,0 +1,5 @@
+.option { display: grid; gap: 1.6rem; min-width: 0; }
+.toggle { gap: .8rem; }
+.toggle i { flex: none; width: 1rem; height: 1rem; border: 1px solid currentColor; }
+input:checked + .toggle i { background: currentColor; }
+@media (prefers-reduced-motion: reduce) { .toggle { transition: none; } }

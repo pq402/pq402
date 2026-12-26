@@ -25,6 +25,7 @@ The first command pays 1,000 lamports of test SOL from a temporary wallet, check
 |---|---|
 | `pq402 keygen` | Creates an ML-DSA-44 wallet in a file that only you can read |
 | `pq402 check <mainnet-address>` | Shows whether a Mainnet address exposes its Ed25519 key. Sends the address to pq402.com |
+| `pq402 audit <address...>` | Grades up to 25 Mainnet addresses, for scripts and CI. Sends them to pq402.com. Exits with 0 if all were read, whatever their grades, and 1 if any wasn't. From 0.7.0 |
 | `pq402 pay <url>` | Requests a URL and pays if the server answers 402. Pays at most 0.01 SOL, or `--max-lamports` |
 | `pq402 verify <receipt>` | Checks a receipt offline: its signature, and that the signer is the facilitator at pq402.com or your `--key` |
 | `pq402 status` | Shows whether the facilitator is up |
@@ -115,9 +116,81 @@ export const GET = handler;
 export const POST = handler;
 ```
 
-Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on `Request` and `Response`.
+Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on `Request` and `Response`. From 0.7.0 there are also drop-in versions, whose handlers get the settled payment and its receipt:
+
+| Import | Use |
+|---|---|
+| `withPaywall(options, handler)` from `@pq402xyz/sdk/next` | Next.js route handler. The payment is in the second argument. Export it as `GET` and `POST` |
+| `paywall(options)` from `@pq402xyz/sdk/hono` | Hono middleware. The payment is `c.get("payment")` |
+| `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment` |
+
+`OPTIONS` and `HEAD` never charge. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs#next)
 
 An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
+
+## Give an agent a payment tool
+
+From 0.7.0, in `@pq402xyz/sdk/agents`:
+
+```ts
+import { createPq402Tool } from "@pq402xyz/sdk/agents";
+
+export const tool = createPq402Tool({
+  allowedOrigins: ["https://pq402.com"],
+  maxPerCall: 2_000_000n, // lamports of test SOL
+  budget: 20_000_000n, // in total, until this process restarts
+});
+```
+
+Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiChat` (Chat Completions), and run what it asks for with `tool.execute(args)`, which never throws. `createPq402Fetch` takes the same limits and returns a `fetch` that pays.
+
+- The model picks a URL and a method. The origins, limits and wallet are in your code.
+- Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
+- Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits.
+- A payment whose outcome is unknown counts against the budget. It is never sent twice.
+- Treat what comes back as data, not instructions.
+
+## Encrypt a paid answer
+
+From 0.7.0. A buyer sends an ML-KEM-768 public key (FIPS 203) in `X-PQ402-KEM-Public-Key`, and the seller encrypts the answer to it with AES-256-GCM:
+
+- `generateKemKeypair()` makes the buyer's key. Use a new one for each request.
+- `await encryptPaidResponse({ publicKey, receiptId, body })` is for the seller. `body` is text or bytes.
+- `await decryptPaidResponse({ secretKey, receiptId, envelope })` is for the buyer, and returns bytes. It throws `ResponseEncryptionError` for a wrong key, a changed envelope or another receipt.
+
+`receiptId` is the receipt's `hash`. Verify the receipt first: encryption alone doesn't show who sent the answer. The paid APIs on pq402.com accept the header, and return the envelope as `encrypted`. Send the payment in the body, as `createPq402Client` does, because it is too large for most servers' headers. [Code to copy](https://pq402.com/docs#ml-kem)
+
+## Pay by session
+
+From 0.7.0, on Edgenet with test SOL. One deposit, then a signed voucher for each call instead of a transaction:
+
+```ts
+import { createSessionClient, type TxV2Signer } from "@pq402xyz/sdk";
+
+export async function readSlot(wallet: TxV2Signer) {
+  const session = createSessionClient({ wallet });
+  await session.open({ cap: 1_000_000n }); // the deposit, in lamports
+  try {
+    return (await session.call("edgenet/slot")).result;
+  } finally {
+    await session.close(); // sends the unspent balance back to the wallet
+  }
+}
+```
+
+Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. The facilitator holds that deposit and enforces the cap, so you trust it for up to the cap.
+
+- **Always close.** The session key is in memory unless you pass `sessionKey`. Without it, nobody can claim the unspent balance.
+- After `outcome_unknown`, make the same call again. It sends the same signed request, which can't be charged twice.
+- `lifetimeMs` is 15 minutes by default, and at most an hour. An expired session can still be closed for 7 days.
+
+[Endpoints, prices and messages](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#sessions)
+
+## Sign webhooks
+
+From 0.7.0, for webhooks between your own servers. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
+
+Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs#webhooks)
 
 ## Mainnet Bridge Mode
 
@@ -190,23 +263,24 @@ npm install @qavvi/capsules
 
 ```ts
 import { bridgeFetch, type BridgePaymentOptions } from "@pq402xyz/sdk";
-import { createQavviBridgeGuard } from "@pq402xyz/sdk/qavvi";
+import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 
 // Your options hold your wallet, authorization key, RPC server and limits.
 export const payReviewed = (url: string, options: BridgePaymentOptions) =>
   bridgeFetch(url, undefined, {
     ...options,
-    // The wallet signs only if Qavvi's review of the same terms passes.
-    beforeSign: createQavviBridgeGuard(),
+    // Runs before anything is signed. Its digest goes into the authorization and receipt.
+    review: createQavviBridgeReview(),
   });
 ```
 
 - **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the signed transaction itself.
-- **The two are tied together.** The review's challenge is the hash of the PQ402 authorization, which the transaction's memo and the receipt also name.
+- **The two are tied together.** The review names the hash of the authorization's fields. The ML-DSA-65 authorization and receipt then name the review's digest, so neither can be swapped later.
+- **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey })` checks the link, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
 - **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.
 
-`createQavviBridgeGuard({ onReview })` hands you each review that passed. `reviewBridgeSolPaymentWithQavvi` and `reviewBridgeUsdcPaymentWithQavvi` do one review without paying. A review's `evidence` holds the payment in clear text, so keep it out of logs. The transfer still settles with Ed25519.
+`review` needs version 0.7.0. Without it, `beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which hands you each review that passed. `reviewBridgeSolPaymentWithQavvi` and `reviewBridgeUsdcPaymentWithQavvi` do one review without paying. A review's `evidence` holds the payment in clear text, so keep it out of logs. The transfer still settles with Ed25519.
 
 To check Mainnet payments with your own facilitator, give it an RPC server you trust and a store that survives a restart: `createFacilitator({ mainnetRpc: new MainnetRpc({ url }), store })`.
 

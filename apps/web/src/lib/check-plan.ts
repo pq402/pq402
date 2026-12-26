@@ -1,0 +1,62 @@
+import type { Verdict } from './exposure';
+
+/** The "Solana 3.0 Migration Plan". Sources for every fact: CLAIMS.md. It tells the reader what they can do, and never that they must hurry. */
+export type Step = { title: string; body: string; link?: { href: string; text: string } };
+export type Plan = { summary: string; stages: { when: string; steps: Step[] }[] };
+
+export const PLAN_TITLE = 'Solana 3.0 Migration Plan';
+export const OFFICIAL = 'https://solana.com/upgrades/post-quantum-transaction-signing';
+
+const NOTHING_TODAY = 'Nothing a holder can do on Mainnet today makes a wallet quantum-safe. Moving to a fresh Ed25519 address doesn’t fix it, because that address is a public key too.';
+
+const list: Step = { title: 'List your wallets and who controls them', body: 'Include hardware wallets, multisig members, and any wallet that controls stake, tokens or a program.' };
+const able: Step = { title: 'Keep every key and signer able to act', body: 'Moving funds later will take a signature from today’s key. Test your backups, and don’t lock funds where you couldn’t move them.' };
+const practice: Step = { title: 'Try an ML-DSA-44 wallet on Edgenet', body: 'Solana Edgenet · Test SOL. It’s practice, and doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Make a test wallet' } };
+const watch: Step = { title: 'Watch Solana’s official page', body: 'Solana targets February 2027 for Solana 3.0. That’s a target, not a promise, and the Mainnet feature gate isn’t assigned yet.', link: { href: OFFICIAL, text: 'Post-quantum signing on solana.com' } };
+const move: Step = { title: 'Move funds to an ML-DSA address', body: 'Create it in a wallet you trust, back it up, and send a small test first. Check that you can spend from it before you move the rest.' };
+const retire: Step = { title: 'Stop using the old address', body: 'Its key stays public, so anything sent there later would be exposed again.' };
+const beware: Step = { title: 'Beware of anyone selling a “quantum-safe upgrade” today', body: 'Mainnet can’t do that yet. Never share a seed phrase or secret key, and don’t sign a “migration” that someone sends you.' };
+
+const ACTIVATED = 'When Mainnet activates it';
+const always = { when: 'At any time', steps: [beware] };
+const wallet = (first: Step[], after: Step[]) => [{ when: 'Now', steps: [...first, list, able, practice, watch] }, { when: ACTIVATED, steps: after }, always];
+
+const plans: Record<Verdict, Plan> = {
+  exposed: { summary: `This wallet’s Ed25519 key is public. ${NOTHING_TODAY}`, stages: wallet([], [move, retire]) },
+  unused: {
+    summary: `Mainnet has no record of this address, but it’s still an Ed25519 public key. ${NOTHING_TODAY}`,
+    stages: wallet(
+      [{ title: 'Know what the first transaction does', body: 'Sending or receiving anything publishes the key. Anyone you gave the address to has the key already.' }],
+      [{ title: 'Start with an ML-DSA address instead', body: 'If this address is still unused, there’s nothing to move. If you’ve used it by then, move its funds, with a small test first.' }],
+    ),
+  },
+  no_key: {
+    summary: 'This address has no private key, so there’s nothing to migrate here. The wallets behind the program that controls it are ordinary wallets, and nothing a holder can do on Mainnet today makes those quantum-safe.',
+    stages: [
+      { when: 'Now', steps: [
+        { title: 'Find who controls it', body: 'Look up the program, then its multisig members or upgrade authority. Check each of those wallets here.' },
+        { title: 'Ask how the program will migrate', body: 'Its developers decide that. You can’t move these funds with a wallet key.' },
+        able, watch,
+      ] },
+      { when: ACTIVATED, steps: [{ title: 'Follow the program’s own process', body: 'Replace each controlling wallet with an ML-DSA one if the program supports it. Test with a small amount first.' }] },
+      always,
+    ],
+  },
+  not_wallet: {
+    summary: 'This isn’t an ordinary wallet, so the plan is for the wallet that controls it. Nothing a holder can do on Mainnet today makes that wallet quantum-safe.',
+    stages: [
+      { when: 'Now', steps: [
+        { title: 'Find the wallet that controls it', body: 'That’s the owner of a token account, the authority of a stake account or mint, or the upgrade authority of a program. Check that wallet here.' },
+        able, practice, watch,
+      ] },
+      { when: ACTIVATED, steps: [{ title: 'Hand control to an ML-DSA address', body: 'Change the owner or authority, or move the contents to a new account, whichever the program allows. Test with a small amount first.' }] },
+      always,
+    ],
+  },
+  unconfirmed: {
+    summary: `Mainnet’s record couldn’t be read, so check again before you rely on this plan. ${NOTHING_TODAY}`,
+    stages: wallet([{ title: 'Check this address again', body: 'It’s an Ed25519 public key. Until its record is read, assume that the key is public.' }], [move, retire]),
+  },
+};
+
+export const planFor = (verdict: Verdict): Plan => plans[verdict];

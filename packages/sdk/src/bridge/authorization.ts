@@ -16,6 +16,13 @@ export interface BridgeAuthorizationFields {
   resource: string;
   nonce: string;
   expiresAt: string;
+  /** Digest of an optional `@qavvi/capsules` review, as 64 lowercase hex characters. Absent without one. */
+  qavviCapsuleReview?: string;
+}
+
+/** Checks the format only. Whether a review with this digest exists is between the payer and whoever they show it to. */
+export function isReviewDigest(value: unknown): value is string {
+  return typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 }
 
 export interface SignedBridgeAuthorization {
@@ -36,6 +43,10 @@ export function signBridgeAuthorization(
   keypair: MlDsaKeypair,
   options?: { deterministic?: boolean },
 ): SignedBridgeAuthorization {
+  const { qavviCapsuleReview } = fields;
+  if (qavviCapsuleReview !== undefined && !isReviewDigest(qavviCapsuleReview)) {
+    throw new Error("qavviCapsuleReview must be 64 lowercase hex characters");
+  }
   const complete: BridgeAuthorizationFields = {
     network: NETWORK_MAINNET_BRIDGE,
     payerPublicKey: bytesToBase64(keypair.publicKey),
@@ -45,6 +56,7 @@ export function signBridgeAuthorization(
     resource: fields.resource,
     nonce: fields.nonce,
     expiresAt: fields.expiresAt,
+    ...(qavviCapsuleReview !== undefined && { qavviCapsuleReview }),
   };
   const message = bridgeAuthorizationBytes(complete);
   const signature = signMlDsa65(message, keypair.secretKey, {
@@ -71,6 +83,8 @@ export function verifyBridgeAuthorization(
     if (auth.publicKey !== auth.fields.payerPublicKey) {
       return { valid: false, reason: "payer_key_mismatch" };
     }
+    const review: unknown = auth.fields.qavviCapsuleReview;
+    if (review !== undefined && !isReviewDigest(review)) return { valid: false, reason: "invalid_authorization" };
     const expires = Date.parse(auth.fields.expiresAt);
     if (!Number.isFinite(expires) || expires <= at) {
       return { valid: false, reason: "authorization_expired" };

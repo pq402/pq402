@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   agentFromKeypair, base58Encode, base64ToBytes, buildDualSignedPaymentMessage, bytesToBase64, bytesToHex, computeTransactionId, createPaymentPayload,
-  decodeHeaderJson, deriveMlDsa44Keypair, HEADER_PAYMENT_REQUIRED, signTransactionV2Message, verifyDeliveryReceipt, type PaymentRequired,
+  bytesToUtf8, decodeHeaderJson, decryptPaidResponse, deriveMlDsa44Keypair, encodeHeaderJson, generateKemKeypair, HEADER_PAYMENT_REQUIRED, signTransactionV2Message, verifyDeliveryReceipt, type PaymentRequired,
 } from '@pq402xyz/sdk';
 import { GET as getSnapshot, POST as postSnapshot } from '@/app/api/v1/paid/solana-snapshot/route';
 import { POST as postAudit } from '@/app/api/v1/paid/quantum-audit/route';
@@ -149,6 +149,45 @@ describe('every paid API', () => {
 
   it('shows the price to GET', async () => {
     expect((await getSnapshot(new Request(`https://pq402.com${solanaSnapshot.path}`))).status).toBe(402);
+  });
+});
+
+describe('encrypted answers', () => {
+  const kem = generateKemKeypair();
+  const send = ({ id, path }: PaidEndpoint, body: object, publicKey: string, headers: Record<string, string> = {}) =>
+    routes[id](new Request(`https://pq402.com${path}`, { method: 'POST', headers: { 'x-pq402-kem-public-key': publicKey, ...headers }, body: JSON.stringify(body) }));
+
+  it.each(paidEndpoints)('$id encrypts its result to the key, and binds it to the receipt', async (endpoint) => {
+    const { paymentPayload, id } = await payFor(endpoint);
+    const input = endpoint.id === 'txv2-inspect' ? { transaction: bytesToBase64(wire) } : sampleInput(endpoint, newAddress());
+    const response = await send(endpoint, { paymentPayload, ...input }, bytesToBase64(kem.publicKey));
+    const body = await response.json();
+    expect([response.status, sent.length, body.ok, body.endpoint, body.transaction]).toEqual([200, 1, true, endpoint.id, id]);
+    expect(Object.keys(body)).toEqual(['ok', 'endpoint', 'encrypted', 'transaction', 'network', 'receipt']);
+    expect([verifyDeliveryReceipt(body.receipt).valid, body.receipt.fields.transaction, body.encrypted.receiptId]).toEqual([true, id, body.receipt.hash]);
+    const opened = await decryptPaidResponse({ secretKey: kem.secretKey, receiptId: body.receipt.hash, envelope: body.encrypted });
+    expect(Object.keys(JSON.parse(bytesToUtf8(opened))).length).toBeGreaterThan(2);
+    await expect(decryptPaidResponse({ secretKey: generateKemKeypair().secretKey, receiptId: body.receipt.hash, envelope: body.encrypted })).rejects.toMatchObject({ code: 'decryption_failed' });
+  });
+
+  it('refuses a bad key without charging, and the payment still works afterwards', async () => {
+    const { paymentPayload } = await payFor(solanaSnapshot);
+    const outOfRange = kem.publicKey.slice();
+    outOfRange.fill(0xff, 0, 3);
+    for (const key of ['', 'nope', bytesToBase64(kem.publicKey.slice(1)), bytesToBase64(outOfRange), bytesToBase64(kem.secretKey)]) {
+      const response = await send(solanaSnapshot, { paymentPayload }, key);
+      expect([response.status, await response.json()]).toEqual([400, { ok: false, error: 'invalid_kem_public_key', charged: false }]);
+    }
+    expect([sent.length, mainnetCalls]).toEqual([0, 0]);
+    expect((await send(solanaSnapshot, { paymentPayload }, bytesToBase64(kem.publicKey))).status).toBe(200);
+    expect(sent.length).toBe(1);
+  });
+
+  it('works with the payment in a header too, and browsers may send the key', async () => {
+    const { paymentPayload } = await payFor(solanaSnapshot);
+    const response = await send(solanaSnapshot, {}, bytesToBase64(kem.publicKey), { 'payment-signature': encodeHeaderJson(paymentPayload) });
+    expect([response.status, (await response.json()).encrypted.v]).toEqual([200, 'pq402-kem1']);
+    expect(response.headers.get('access-control-allow-headers')).toContain('X-PQ402-KEM-Public-Key');
   });
 });
 

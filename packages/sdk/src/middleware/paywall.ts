@@ -20,6 +20,7 @@ import {
 } from "../constants.js";
 import { createFacilitator, type Facilitator, type FacilitatorStatus } from "../facilitator/core.js";
 import { isMainnetWallet } from "../bridge/mainnet.js";
+import { readShortBody } from "../client/payment.js";
 import { isLoopback, isSecureUrl } from "../client/url.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import { decodeHeaderJson, encodeHeaderJson } from "../x402/codec.js";
@@ -263,7 +264,7 @@ async function readPaymentPayload(request: Request): Promise<PaymentPayload | nu
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return null;
   try {
-    const body = (await request.clone().json()) as PaymentPayload | { paymentPayload?: PaymentPayload };
+    const body = JSON.parse(await readShortBody(request.clone())) as PaymentPayload | { paymentPayload?: PaymentPayload };
     if (body && typeof body === "object" && "paymentPayload" in body && body.paymentPayload) {
       return body.paymentPayload;
     }

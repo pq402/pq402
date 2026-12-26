@@ -4,12 +4,24 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
-Changes to pq402.com and the repository only. The packages and the crate are the same as 0.6.0.
+## [0.7.0] - 2026-12-26
+
+Encrypted answers, prepaid sessions, drop-in paywalls, agent tools and signed webhooks. The Rust crate has no API changes.
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
 ### Added
 
+- **Encrypted answers** with ML-KEM-768 (FIPS 203) and AES-256-GCM: `generateKemKeypair`, `encryptPaidResponse` and `decryptPaidResponse`. The paid APIs encrypt their `result` to the key in `X-PQ402-KEM-Public-Key`, bound to the receipt. Try it at [`/directory`](https://pq402.com/directory).
+- **Agent sessions** on Edgenet: one deposit, then an ML-DSA-65 voucher for each call. `createSessionClient`, `signSessionVoucher`, `verifySessionVoucher`, `applySessionVoucher`, and `POST /api/v1/sessions/open`, `/call` and `/close`. Vouchers are off-chain claims settled against the session deposit, which the facilitator holds. Closing refunds what is left. Try it at [`/agent`](https://pq402.com/agent).
+- **Drop-in paywalls**: `withPaywall` in `@pq402xyz/sdk/next`, and `paywall` in `/hono` and `/express`. Handlers get the settled payment and its receipt.
+- **Agent tools**: `createPq402Fetch` and `createPq402Tool` in `@pq402xyz/sdk/agents`, for OpenAI and Anthropic tool calling, with an origin allowlist, a limit for each call and a total budget.
+- **Signed webhooks**: `signSettlementWebhook` and `verifySettlementWebhook`, with ML-DSA-65, a limit on age and a check for duplicates.
+- **Review digests**: a `review` option for `bridgeFetch` and `prepareBridgePayment`. With the optional integration with `@qavvi/capsules`, `createQavviBridgeReview` puts the digest of its review of the payment's terms into the ML-DSA-65 authorization and receipt. `verifyQavviReviewBinding` and [`/verify`](https://pq402.com/verify) check it. `createQavviBridgeGuard` still works.
+- **Batch checks**: up to 25 Mainnet addresses at [`/check`](https://pq402.com/check), with JSON and CSV reports and a migration plan. Also `POST /api/v1/check/batch`, and `pq402 audit` on the command line.
+- **Transaction dissector** at [`/inspector`](https://pq402.com/inspector): every byte of a TransactionV2, with both ML-DSA-44 signatures checked in the browser.
+- `pnpm smoke:mainnet`: a script that makes one small Mainnet Bridge payment from your own burner wallet. It is a dry run unless you add `--send`.
+- [Copy-paste code](https://pq402.com/docs#snippets) in the docs for each of these.
 - **Agent spending limits**, at [`/agent`](https://pq402.com/agent). An owner signs a certificate with ML-DSA-65: the agent's key, a maximum for each request, a session cap, an expiry and the allowed endpoints. `POST /api/v1/agent-policy/execute` checks it before the facilitator co-signs, then settles the payment on Edgenet or refuses it. The agent's key isn't limited on-chain.
 - **Three paid APIs**, at [`/directory`](https://pq402.com/directory): a wallet exposure audit, a TransactionV2 inspector and a Solana snapshot. They cost Edgenet test SOL and need no account or key. A failed lookup isn't charged. They are listed in `GET /api/v1/discovery/resources`. Their 402 answers also name SOL by its mint address, for directories that require one.
 - **Quantum risk score**, A to F, on [`/check`](https://pq402.com/check). It rests on two facts: whether Mainnet shows the key, and how much SOL it holds. Signing history doesn't count, because a Solana address is its public key. The page shows the whole rubric, and a dollar estimate when Coinbase's price can be read.
@@ -137,6 +149,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.7.0]: https://github.com/pq402/pq402/releases/tag/v0.7.0
 [0.6.0]: https://github.com/pq402/pq402/releases/tag/v0.6.0
 [0.5.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.5.0
 [0.4.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.4.0

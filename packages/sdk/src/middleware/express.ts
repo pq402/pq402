@@ -1,0 +1,129 @@
+import { bytesToUtf8, concatBytes, HEADER_PAYMENT_SIGNATURE, type PaywallOptions } from "../index.js";
+import { createCharge, PAID_CACHE_CONTROL, refusal, unreadablePayment, type Payment } from "./charge.js";
+
+export type { Payment, PaywallOptions };
+
+/** A payment is about 25 KB. `express.json()` stops at 100 KB too. */
+const MAX_BODY_BYTES = 102_400;
+
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- as Node.js types it, or its requests wouldn't fit
+type Listener = (...args: any[]) => void;
+
+/** The parts of Express's request that are used here. */
+export interface ExpressRequest {
+  method: string;
+  url: string;
+  originalUrl?: string;
+  protocol?: string;
+  headers: Record<string, string | string[] | undefined>;
+  body?: unknown;
+  readableEnded: boolean;
+  on(event: string, listener: Listener): unknown;
+  off(event: string, listener: Listener): unknown;
+  resume(): unknown;
+}
+
+/** The parts of Express's response that are used here. */
+export interface ExpressResponse {
+  statusCode: number;
+  locals: Record<string, unknown>;
+  setHeader(name: string, value: string): unknown;
+  end(body?: Uint8Array): unknown;
+}
+
+/**
+ * Express middleware that charges for the routes after it. Use it for `GET`, which returns the price, and for `POST`,
+ * which carries the payment. It works with or without `express.json()`. Handlers find the payment in
+ * `res.locals.payment`. If one fails, Express's error response still has the receipt. Put CORS middleware before this one.
+ */
+export function paywall(options: PaywallOptions) {
+  const charge = createCharge(options);
+  return async (req: ExpressRequest, res: ExpressResponse, next: (error?: unknown) => void): Promise<void> => {
+    let paid: boolean;
+    try {
+      const request = await toRequest(req);
+      const result = request instanceof Response ? { answer: request } : await charge(request);
+      paid = "payment" in result;
+      if ("answer" in result) {
+        res.statusCode = result.answer.status;
+        result.answer.headers.forEach((value, name) => res.setHeader(name, value));
+        res.end(new Uint8Array(await result.answer.arrayBuffer()));
+      } else {
+        // Set before the handler runs, so streams and error pages carry them as well.
+        for (const [name, value] of result.headers) res.setHeader(name, value);
+        res.setHeader("cache-control", PAID_CACHE_CONTROL);
+        res.locals.payment = result.payment;
+      }
+    } catch (error) {
+      return next(error);
+    }
+    if (paid) next();
+  };
+}
+
+/** Returns a response instead if the request can't be used. */
+async function toRequest(req: ExpressRequest): Promise<Request | Response> {
+  const headers = new Headers();
+  for (const [name, value] of Object.entries(req.headers)) {
+    // HTTP/2 lists its pseudo-headers here too.
+    if (value !== undefined && !name.startsWith(":")) headers.set(name, Array.isArray(value) ? value.join(", ") : value);
+  }
+  let body: string | undefined;
+  if (!/^(GET|HEAD|OPTIONS)$/.test(req.method)) {
+    if (req.body === undefined && !req.readableEnded && headers.get("content-type")?.includes("application/json")) {
+      const read = await readBody(req);
+      if (read === null) return refusal(413, "payment_too_large", "The request body is too long to be a payment. Nothing was charged.");
+      body = read;
+      // The stream is used up, so whoever comes next gets what a body parser would have left.
+      try {
+        req.body = JSON.parse(read);
+      } catch {
+        req.body = undefined;
+      }
+    } else if (req.body !== undefined && req.body !== null) {
+      const { body: parsed } = req;
+      body = typeof parsed === "string" ? parsed : parsed instanceof Uint8Array ? bytesToUtf8(parsed) : JSON.stringify(parsed);
+    } else if (headers.get(HEADER_PAYMENT_SIGNATURE) === "body") return unreadablePayment();
+  }
+  headers.delete("content-length");
+  const host = req.headers.host ?? req.headers[":authority"];
+  try {
+    return new Request(`${req.protocol ?? "http"}://${String(host ?? "localhost")}${req.originalUrl ?? req.url}`, { method: req.method, headers, body });
+  } catch {
+    return refusal(400, "invalid_request", "The request has an invalid address or method.");
+  }
+}
+
+/** Null if it is too long. The rest is then read and dropped, so the connection can still carry the answer. */
+function readBody(req: ExpressRequest): Promise<string | null> {
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let size = 0;
+    const stop = () => {
+      req.off("data", onData);
+      req.off("end", onEnd);
+      req.off("error", onError);
+      req.off("close", onClose);
+    };
+    const onData = (chunk: Uint8Array) => {
+      size += chunk.length;
+      if (size <= MAX_BODY_BYTES) return void chunks.push(chunk);
+      stop();
+      req.resume();
+      resolve(null);
+    };
+    const onEnd = () => {
+      stop();
+      resolve(bytesToUtf8(concatBytes(...chunks)));
+    };
+    const onError = (error: Error) => {
+      stop();
+      reject(error);
+    };
+    const onClose = () => onError(new Error("The client disconnected"));
+    req.on("data", onData);
+    req.on("end", onEnd);
+    req.on("error", onError);
+    req.on("close", onClose);
+  });
+}

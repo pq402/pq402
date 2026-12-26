@@ -61,6 +61,7 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 | `X-PAYMENT` | Request | Accepted as another name for `PAYMENT-SIGNATURE` |
 | `PAYMENT-RESPONSE` | Response, paid | Base64 of the JSON settlement summary |
 | `X-PQ402-RECEIPT` | Response, paid | Base64 of the JSON signed receipt |
+| `X-PQ402-KEM-Public-Key` | Request, optional | Base64 of an ML-KEM-768 public key, 1,184 bytes. The paid APIs then [encrypt their answer](#encrypted-responses) |
 | `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID, 64 hex characters. Also sent when settling fails, so the payer can look it up |
 
 **Why payments go in the body.** As a base64 header, one payment is about 16.7 KB, more than Node.js accepts by default. The client sends `PAYMENT-SIGNATURE: body` and puts `{ "paymentPayload": … }` in a JSON body whenever the encoded payment is over 6,000 characters. A `GET` becomes a `POST`, so a paid route has to accept both. The payment replaces any body the original request had.
@@ -216,6 +217,120 @@ What a receipt proves: this facilitator saw this payment confirmed. What it does
 - The exact amount sent. `amount` is the price, and a payer may send more.
 - The `resource`, beyond the word of whoever called `/settle`. The SDK's paywalls fill it in themselves and ignore what the payer wrote.
 
+## Encrypted responses
+
+From 0.7.0. A buyer can ask for a paid answer that only the holder of one key can read. The buyer sends an ML-KEM-768 public key (FIPS 203), in base64, in `X-PQ402-KEM-Public-Key`. The seller settles the payment, encrypts the answer and returns this envelope:
+
+```json
+{
+  "v": "pq402-kem1",
+  "receiptId": "<the receipt's hash, 64 hex characters>",
+  "kemCiphertext": "<base64, 1,088 bytes>",
+  "iv": "<base64, 12 random bytes>",
+  "ciphertext": "<base64, AES-256-GCM output with its 16-byte tag at the end>"
+}
+```
+
+```text
+shared_secret, kemCiphertext = ML-KEM-768.Encaps(publicKey)
+key = HKDF-SHA256(ikm = shared_secret, salt = "pq402-kem1",
+                  info = "aes-256-gcm" || SHA-256(kemCiphertext || publicKey), 32 bytes)
+aad = "pq402-kem1" || 0x00 || receiptId
+```
+
+The key is bound to the KEM exchange, and the ciphertext to the receipt, so an envelope can't be moved to another one. Other fields, and base64 that isn't in its standard padded form, are refused.
+
+**On the hosted API,** the answer keeps its shape, with `encrypted` in place of `result`. The plaintext is the JSON of `result`. Settle reasons and refusals aren't encrypted. A key that isn't valid is refused before anything is charged.
+
+**Verify the receipt first,** then decrypt with its `hash`. Anyone who knows the public key can make an envelope, so the receipt is what ties the answer to a payment and a signer.
+
+**Send the payment in the body.** The key fits in a header, at 1,580 characters. A payment in a header is over 20,000, and Node.js accepts 16 KiB for all headers together by default.
+
+The request, headers, payment and receipt aren't encrypted, and the length of the answer shows.
+
+## Sessions
+
+From 0.7.0, on Edgenet with test SOL. A session replaces one transaction per call with one deposit and many signed vouchers.
+
+**Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit.** Solana doesn't see them, and no on-chain program holds the deposit or enforces the cap. The facilitator does both. See the [threat model](THREAT-MODEL.md#sessions).
+
+1. **Ask.** `POST /sessions/open` with `{ "cap": "1000000" }` answers 402. `extra.session` in the terms has the limits, the server's time and the price of each endpoint.
+2. **Open.** The agent signs an ordinary Edgenet payment of exactly `cap` to `payTo`, and an open request with the session's own ML-DSA-65 key. It sends both to `/sessions/open` as `{ "open": …, "paymentPayload": … }`.
+3. **Call.** `POST /sessions/call` with `{ "endpoint": …, "input": …, "voucher": … }`.
+4. **Close.** `POST /sessions/close` with `{ "close": … }` sends the unspent balance back to the address that paid the deposit, and returns a signed statement.
+
+### Session messages
+
+Each message is `{ "fields": …, "signature": … }`. The signed bytes are `domain || 0x00 || canonical_json(fields)`, signed with ML-DSA-65 and the message's own context. Missing and unknown fields are refused. Amounts are lamports, as strings.
+
+| Message | Domain | Context | Signed by |
+|---|---|---|---|
+| Open | `pq402-session-open-v1` | `pq402-session-open` | Session key |
+| Voucher | `pq402-session-voucher-v1` | `pq402-session-voucher` | Session key |
+| Close | `pq402-session-close-v1` | `pq402-session-close` | Session key |
+| Statement | `pq402-session-statement-v1` | `pq402-session-statement` | Facilitator's receipt key |
+
+| Message | Fields |
+|---|---|
+| Open | `network`, `facilitator`, `sessionPublicKey`, `depositTransaction`, `cap`, `expiresAt` |
+| Voucher | `network`, `sessionId`, `facilitator`, `nonce` (a number), `amount`, `endpoint`, `requestHash` |
+| Close | `network`, `sessionId`, `facilitator` |
+| Statement | `network`, `sessionId`, `facilitator`, `payer`, `cap`, `calls` (a number), `spent`, `refunded`, `depositTransaction`, `refundTransaction` or null, `finalVoucherHash` or null, `closedAt` |
+
+- `sessionId` is BLAKE3 of the open request's signed bytes, in hex. So it can't be chosen, and only the holder of that key can use the deposit.
+- `requestHash` is BLAKE3 of `"pq402-session-request-v1" || 0x00 || canonical_json({ "endpoint": …, "input": … })`. Without an input, `input` is `{}`.
+- `amount` is everything spent so far, this call included. The newest voucher replaces all the others.
+
+### Which vouchers are accepted
+
+The signature, session and request are checked first. Then, in this order:
+
+1. The session is open.
+2. The last accepted voucher, sent again, returns the same answer and isn't charged. This works after the expiry too, until the session closes.
+3. The session hasn't expired.
+4. `nonce` is higher than the last accepted one.
+5. `amount` is at most the cap, and exactly the last accepted amount plus the price of this call.
+
+The work is done before the voucher is accepted, so a failed lookup costs nothing. Accepting it is one atomic step in the store, and it works only if the session hasn't changed since it was read. So calls that arrive together can't spend the same balance.
+
+### When an answer is lost
+
+Every refusal has `charged`. `false` means that this request cost nothing. `"unknown"` means that the server can't tell: **send the identical request again.** The same deposit, voucher or close never counts twice. `createSessionClient` does this itself.
+
+### Refunds
+
+- Closing stops new calls at once. The refund is signed and stored before it is sent, so sending the close again finishes the same refund. A new one is signed only when the first can no longer land.
+- The facilitator pays the network fee. Less than 5,000 lamports isn't sent back.
+- An expired session makes no more calls, but can be closed for 7 days after it expires. **After that it is deleted, and nobody can claim the balance.** Nothing is refunded without a close.
+- If the refund would leave the payer's account below Solana's minimum balance, the answer is `refund_blocked`, with the lamports to add in `missingLamports`.
+
+### Limits and prices
+
+A cap is 1,000,000 to 10,000,000 lamports. A session lasts 60 seconds to an hour.
+
+| Endpoint | Input | Lamports |
+|---|---|---:|
+| `edgenet/slot` | None | 10,000 |
+| `txv2/size` | `signers`, `otherAccounts`, `instructions`, `accountRefs`, `dataBytes` | 10,000 |
+| `mldsa44/address` | `publicKey`, in base64 | 20,000 |
+
+## Signed webhooks
+
+From 0.7.0, for webhooks between your own servers. The hosted facilitator doesn't send any.
+
+| Header | Value |
+|---|---|
+| `PQ402-WEBHOOK-ID` | The event's ID: 1 to 128 letters, digits or `._:-` |
+| `PQ402-WEBHOOK-TIMESTAMP` | Unix seconds |
+| `PQ402-WEBHOOK-SIGNATURE` | `v1=` and the base64 of an ML-DSA-65 signature, 4,415 characters together |
+
+The signed bytes are `"pq402-settlement-webhook-v1" || 0x00 || id || 0x00 || timestamp || 0x00 || body`, with the context `pq402-settlement-webhook`. `body` is the exact bytes that were sent, before any JSON parser.
+
+- Get the sender's key once, over a channel you trust. A key that comes with the webhook proves nothing.
+- A timestamp more than 300 seconds from now is refused, unless you set `toleranceSeconds`.
+- Within that window, a copied webhook is still valid. Pass `seen` to refuse an event ID you already have, and keep the IDs for longer than twice the tolerance.
+- When you send an event again, keep its ID and sign it with a new timestamp.
+
 ## Mainnet Bridge Mode
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
@@ -277,6 +392,19 @@ An ordinary Solana transaction with:
 
 It may also set compute limits and fees. The payer pays the network fee. A transaction signature is public, so the memo is what stops other people from using it: a stranger can't make another authorization with the same hash.
 
+### An optional review digest
+
+From 0.7.0. With the optional integration with `@qavvi/capsules`, the authorization can carry `qavviCapsuleReview`, the digest of a review that passed. The authorization's signature covers it, and the receipt repeats it.
+
+```text
+challenge = the authorization's hash, computed without qavviCapsuleReview
+digest    = SHA-256("pq402-qavvi-review-v1" || 0x00 || canonical_json(evidence)), in hex
+```
+
+The review names the challenge, and the authorization then names the review. So the final `hash`, which the memo and receipt hold, isn't the challenge. `verifyQavviReviewBinding` checks both links with the evidence, which the buyer keeps private because it holds the payment in clear text.
+
+The digest shows which review the buyer relied on. The facilitator copies it, and doesn't run or check the review. Qavvi reviews the payment's terms through a stand-in transfer, not the exact signed transaction. A facilitator older than 0.7.0 leaves the digest out of its receipt, and the client then reports a receipt problem.
+
 ### What the facilitator checks
 
 In this order, and it stops at the first failure:
@@ -298,7 +426,7 @@ The receipt has the network `solana-mainnet-bridge`, the Mainnet signature as `t
 - It pays on Mainnet only through `bridgeFetch` or `prepareBridgePayment`. The ordinary client refuses Bridge Mode terms.
 - `maxLamports` and `maxUsdc` are separate, and have no default. Without a limit, that asset is refused. Network fees come on top.
 - Before anything is signed, it checks that the terms name the URL it requested, that the seller uses the facilitator it trusts, and that this facilitator can check Mainnet now.
-- `beforeSign` runs next, if there is one, with the terms, the authorization and the unsigned transaction. If it throws, nothing is signed. The [Qavvi guard](../packages/sdk/README.md#optional-a-review-by-qavvi) is one, and changes nothing in this protocol.
+- `review` runs next, if there is one, and returns the [review digest](#an-optional-review-digest) for the authorization. Then `beforeSign` gets the terms, the authorization and the unsigned transaction. If either throws, nothing is signed.
 - After the wallet signs, it checks that the transfer and memo are unchanged. Only then does it send the transaction.
 - It accepts a receipt only for this transaction, payer, seller, amount, asset, URL and authorization.
 
@@ -349,6 +477,66 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 
 `verifyDeliveryReceipt` returns `invalid_receipt` for a malformed receipt, or `facilitator_key_mismatch`, `invalid_receipt_signature` or `receipt_hash_mismatch`.
 
+### From sessions
+
+| Code | Meaning |
+|---|---|
+| `invalid_json`, `invalid_request`, `body_too_large` | The body can't be read, has an unknown field or is too long |
+| `invalid_cap`, `invalid_expiry` | Outside the [limits](#limits-and-prices) |
+| `invalid_open`, `invalid_payment`, `invalid_voucher`, `invalid_close` | A missing or malformed message |
+| `invalid_deposit` | The payment fails [verify](#from-verify). `reason` says why |
+| `deposit_mismatch` | The open request names another deposit or amount |
+| `deposit_not_settled`, `deposit_expired`, `deposit_failed` | Edgenet refused the deposit, its blockhash is too old, or it failed on-chain. Nothing was paid |
+| `deposit_already_used` | It paid for something else, or was sent outside this session |
+| `deposit_unconfirmed` | Not confirmed yet. Send the identical request again |
+| `network_mismatch`, `facilitator_mismatch`, `session_mismatch`, `endpoint_mismatch`, `request_mismatch` | Signed for something else |
+| `invalid_signature` | Not signed by this session's key |
+| `unknown_endpoint`, `invalid_input` | No such endpoint, or a wrong input for it |
+| `session_not_found` | No such session, or it is no longer kept |
+| `session_closed`, `session_expired` | It makes no more calls. An expired one can still be closed |
+| `cap_exceeded` | The voucher claims more than the deposit |
+| `voucher_replayed`, `nonce_not_increasing`, `amount_not_increasing`, `amount_mismatch` | The voucher isn't [next in line](#which-vouchers-are-accepted) |
+| `resource_unavailable` | The lookup failed. The voucher wasn't used |
+| `refund_blocked` | The payer's account needs more SOL first. See [refunds](#refunds) |
+| `refund_pending` | The session is closed, and its refund isn't confirmed. Send the identical request again |
+| `session_busy`, `session_store_unavailable`, `edgenet_unavailable`, `service_unavailable` | Send the identical request again |
+| `rate_limited` | Too many requests. This one cost nothing |
+
+`verifySessionStatement` returns `invalid_statement`, `facilitator_key_mismatch` or `invalid_signature`. `SessionError` also uses `outcome_unknown`, `invalid_answer`, `not_open` and `already_open`.
+
+### From encrypted responses
+
+The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseEncryptionError` has one of these codes: `invalid_kem_seed`, `invalid_kem_public_key`, `invalid_kem_secret_key`, `invalid_receipt_id`, `invalid_body`, `body_too_large` (over 16 MiB), `invalid_envelope`, `receipt_mismatch`, `webcrypto_unavailable`, or `decryption_failed` for a wrong key or changed data.
+
+### From webhooks
+
+`verifySettlementWebhook` returns `body_too_large`, `missing_header`, `invalid_header`, `timestamp_too_old`, `timestamp_in_future`, `invalid_signature`, `duplicate_event`, or `duplicate_check_failed` if `seen` throws.
+
+### From the drop-in paywalls
+
+| Status and code | Meaning |
+|---|---|
+| 502 `facilitator_unreachable` | No answer from the facilitator. The payment may have settled, so look it up before paying again |
+| 500 `handler_failed` | Next.js only: your handler threw after the payment settled. The answer has the receipt |
+| 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall |
+| 413 `payment_too_large`, 400 `invalid_request` | Express only: the body is too long or can't be read |
+
+### From the agent tools
+
+`Pq402AgentError` and the tool's result use these codes. `paid` says whether money moved.
+
+- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `mainnet_not_enabled`, `over_call_limit`, `over_budget`.
+- **Failed without a payment:** `request_failed`, `payment_not_made`.
+- **After a payment was sent:** `payment_outcome_unknown`, which still counts against the budget, and `paid_without_answer`.
+
+### From a review check
+
+`verifyQavviReviewBinding` returns `invalid_evidence`, `invalid_authorization`, `invalid_receipt`, `authorization_mismatch`, `no_review_digest`, `review_digest_mismatch` or `review_challenge_mismatch`.
+
+### From batch checks
+
+`/check/batch` answers `invalid_json`, `addresses_required`, `too_many_addresses` with `max` and `received`, `invalid_addresses` with their `positions`, or 413 `body_too_large`.
+
 ## Hosted API
 
 Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description](../spec/openapi.yaml), also served as [JSON](https://pq402.com/openapi.json), has every field and answer. Limits apply to each IP address, on each server. A 429 response says when to retry.
@@ -367,6 +555,8 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /paid/txv2-inspect` | Sizes and signature checks, for 1,000,000 lamports: `{ "paymentPayload": …, "transaction": "…" }` | Shared, as above |
 | `POST /paid/solana-snapshot` | Mainnet's slot, epoch and priority fees, and Edgenet's health, for 1,000,000 lamports | Shared, as above |
 | `POST /agent-policy/execute` | A payment under an owner-signed spending limit | 30 |
+| `POST /sessions/open`, `/sessions/call`, `/sessions/close` | A [prepaid session](#sessions) on Edgenet | 20, 300 and 20 |
+| `POST /check/batch` | Exposure and grades for up to 25 Mainnet addresses: `{ "addresses": […] }` | 5 full batches, shared with `/check` |
 | `POST /check` | Whether a Mainnet address exposes its Ed25519 key: `{ "address": "…", "history": true }` | 20, and 120 for all visitors together |
 
 - **`/status`:** `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only.
@@ -374,6 +564,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 - **`/agent-policy/execute`:** the owner signs a delegation certificate with ML-DSA-65: the agent's ML-DSA-44 key, a maximum for each request, a session cap, an expiry and the allowed endpoints. The facilitator checks it against the signed transaction before it co-signs, and counts the session in the shared store. A payment refused for breaking a limit can't be settled on any other route here. The agent's key isn't limited on-chain: a new payment sent to `/settle` without the certificate isn't covered.
 - **`/feed`:** lists every payment settled through this API, on Edgenet and Mainnet, newest first. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.
 - **`/check`:** returns a `verdict` of `exposed`, `unused`, `no_key`, `not_wallet` or `unconfirmed`. `chain` holds the balance, account kind and history, or `null` when Mainnet can't be read. An ordinary Solana address is its public key, so a wallet counts as exposed whether or not it has ever signed.
+- **`/check/batch`:** a batch counts against the limits of `/check` as `ceil((1 + addresses) / 7)` checks, repeats left out. If Mainnet can't be read, the answer is still 200, with `complete: false`. The addresses aren't cached, stored or logged.
 - **Browsers:** every origin may call the API. The payment and receipt headers are listed in `Access-Control-Expose-Headers`, so scripts can read them.
 
 ## Compatibility with x402

@@ -16,7 +16,7 @@ cd my-app && npm install
 | [agent-client](agent-client) | An agent that pays, and checks the receipt. Also has a Mainnet Bridge Mode script |
 | [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms |
 
-They need `@pq402xyz/sdk` 0.6.0 or later. To run them against the SDK in this repository instead:
+They need `@pq402xyz/sdk` 0.7.0 or later. To run them against the SDK in this repository instead:
 
 ```bash
 pnpm install

@@ -144,14 +144,21 @@ const { response, receipt, receiptProblem } = await bridgeFetch(
 console.log(response.status, receipt?.fields.transaction, receiptProblem);`;
 
 export const qavvi = `import { bridgeFetch, type BridgePaymentOptions } from "@pq402xyz/sdk";
-import { createQavviBridgeGuard } from "@pq402xyz/sdk/qavvi";
+import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 
 // Your options hold your wallet, authorization key, RPC server and limits.
-export const payReviewed = (url: string, options: BridgePaymentOptions) =>
+export const payReviewed = (
+  url: string,
+  options: BridgePaymentOptions,
+  save: (evidence: unknown) => Promise<void>,
+) =>
   bridgeFetch(url, undefined, {
     ...options,
-    // The wallet signs only if Qavvi's review of the same terms passes.
-    beforeSign: createQavviBridgeGuard(),
+    // Runs before anything is signed. Its digest goes into the authorization and receipt.
+    review: createQavviBridgeReview({
+      // Keep the evidence private. It proves which review the receipt names.
+      onReview: ({ evidence }) => save(evidence),
+    }),
   });`;
 export const qavviInstall = `npm install @pq402xyz/sdk @qavvi/capsules`;
 
@@ -226,3 +233,154 @@ export const report = withPq402Paywall(
     facilitatorUrl: "http://localhost:4020/api/v1",
   },
 );`;
+
+
+/** The tabs on /docs, from version 0.7.0. tests/docs-snippets.test.ts runs them. */
+export const tabNext = `// app/api/report/route.ts
+import { PQ402_API_BASE } from "@pq402xyz/sdk";
+import { withPaywall } from "@pq402xyz/sdk/next";
+
+const handler = withPaywall({
+  priceLamports: 1_000_000, // 0.001 SOL
+  payTo: "YOUR_SOLANA_ADDRESS",
+  facilitatorUrl: PQ402_API_BASE,
+}, async (_request, { payment }) =>
+  Response.json({ report: "paid content", transaction: payment.settle.transaction }));
+
+export const GET = handler;
+export const POST = handler;`;
+
+export const tabHono = `import { Hono } from "hono";
+import { PQ402_API_BASE } from "@pq402xyz/sdk";
+import { paywall, type PaywallVariables } from "@pq402xyz/sdk/hono";
+
+const app = new Hono<{ Variables: PaywallVariables }>();
+
+app.use("/report", paywall({
+  priceLamports: 1_000_000, // 0.001 SOL
+  payTo: "YOUR_SOLANA_ADDRESS",
+  facilitatorUrl: PQ402_API_BASE,
+}));
+app.all("/report", (c) =>
+  c.json({ report: "paid content", transaction: c.get("payment").settle.transaction }));
+
+export default app;`;
+
+export const tabExpress = `import express from "express";
+import { PQ402_API_BASE } from "@pq402xyz/sdk";
+import { paywall } from "@pq402xyz/sdk/express";
+
+const app = express();
+
+app.use("/report", paywall({
+  priceLamports: 1_000_000, // 0.001 SOL
+  payTo: "YOUR_SOLANA_ADDRESS",
+  facilitatorUrl: PQ402_API_BASE,
+}));
+app.all("/report", (_req, res) => {
+  res.json({ report: "paid content", transaction: res.locals.payment.settle.transaction });
+});
+
+app.listen(3000);`;
+
+export const tabAgents = `import { agentFromKeypair, deriveMlDsa44Keypair, hexToBytes } from "@pq402xyz/sdk";
+import { createPq402Tool } from "@pq402xyz/sdk/agents";
+
+const seed = hexToBytes(process.env.AGENT_SEED!);
+
+export const tool = createPq402Tool({
+  signer: agentFromKeypair(deriveMlDsa44Keypair(seed)),
+  allowedOrigins: ["https://pq402.com"],
+  maxPerCall: 2_000_000n, // lamports of test SOL
+  budget: 20_000_000n, // in total, until this process restarts
+});
+
+// Give the model the definition that its API expects:
+//   Anthropic Messages        tools: [tool.anthropic]
+//   OpenAI Responses          tools: [tool.openai]
+//   OpenAI Chat Completions   tools: [tool.openaiChat]
+
+// When the model calls the tool, pass on its arguments and return the text.
+export async function runTool(args: unknown) {
+  return JSON.stringify(await tool.execute(args));
+}`;
+
+export const tabKem = `import {
+  agentFromKeypair, base64ToBytes, bytesToBase64, bytesToUtf8, createPq402Client,
+  decryptPaidResponse, deriveMlDsa44Keypair, generateKemKeypair,
+  HEADER_PQ402_KEM_PUBLIC_KEY, hexToBytes, PQ402_API_BASE, verifyDeliveryReceipt,
+} from "@pq402xyz/sdk";
+
+const agent = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
+const client = createPq402Client({ keys: { agent } });
+
+// A new ML-KEM-768 key for each request. The key goes in a header,
+// and the client sends the payment in the body.
+const { publicKey, secretKey } = generateKemKeypair();
+const response = await client.fetch(\`\${PQ402_API_BASE}/paid/solana-snapshot\`, {
+  headers: { [HEADER_PQ402_KEM_PUBLIC_KEY]: bytesToBase64(publicKey) },
+});
+if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
+const { encrypted, receipt } = await response.json();
+
+// First check that pq402.com signed the receipt. Then decrypt what is bound to it.
+const status = await (await fetch(\`\${PQ402_API_BASE}/status\`)).json();
+const { valid } = verifyDeliveryReceipt(receipt, base64ToBytes(status.receiptPublicKey));
+if (!valid) throw new Error("The receipt isn't from pq402.com");
+
+const plaintext = await decryptPaidResponse({
+  secretKey, receiptId: receipt.hash, envelope: encrypted,
+});
+console.log(JSON.parse(bytesToUtf8(plaintext)));`;
+
+export const tabSessions = `import {
+  agentFromKeypair, createSessionClient, deriveMlDsa44Keypair, hexToBytes,
+} from "@pq402xyz/sdk";
+
+const wallet = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
+
+// One Edgenet payment is the deposit, and the most the session can spend.
+const session = createSessionClient({ wallet });
+await session.open({ cap: 1_000_000n }); // 0.001 test SOL
+
+try {
+  // Each call carries an ML-DSA-65 voucher for the total spent so far.
+  const slot = await session.call("edgenet/slot");
+  console.log(slot.result, \`\${slot.lamports} lamports, \${slot.roundTripMs} ms\`);
+} finally {
+  // Sends the unspent balance back to the wallet.
+  const { refunded, refundTransaction } = await session.close();
+  console.log(\`\${refunded} lamports refunded\`, refundTransaction);
+}`;
+
+export const tabWebhooks = `import { verifySettlementWebhook } from "@pq402xyz/sdk";
+
+const received = new Set<string>(); // In production, use your database.
+
+export async function POST(request: Request) {
+  const body = await request.text(); // The exact text that was signed.
+  const result = await verifySettlementWebhook({
+    body,
+    headers: request.headers,
+    // The sender's ML-DSA-65 key in base64, from your settings. Never from the request.
+    publicKey: process.env.WEBHOOK_PUBLIC_KEY!,
+    // Records the ID and says whether it was already there, so an event counts once.
+    seen: (eventId) => received.size === received.add(eventId).size,
+  });
+  if (!result.valid) return Response.json({ error: result.reason }, { status: 400 });
+
+  console.log(result.eventId, JSON.parse(body));
+  return new Response(null, { status: 204 });
+}`;
+
+export const webhookSend = `import { base64ToBytes, signSettlementWebhook } from "@pq402xyz/sdk";
+
+export async function notify(url: string, event: object) {
+  const body = JSON.stringify(event);
+  const { headers } = signSettlementWebhook({
+    body, secretKey: base64ToBytes(process.env.WEBHOOK_SECRET_KEY!),
+  });
+  return fetch(url, {
+    method: "POST", headers: { "content-type": "application/json", ...headers }, body,
+  });
+}`;

@@ -1,11 +1,12 @@
-import type { PaymentRequired, PaymentRequirements, SignedDeliveryReceipt, TxV2Signer } from '@pq402xyz/sdk';
+import type { EncryptedResponse, PaymentRequired, PaymentRequirements, SignedDeliveryReceipt, TxV2Signer } from '@pq402xyz/sdk';
 import { loadSdk, newAgent, requestFaucet } from './live-payment';
 import { formatSol, type PaidEndpoint } from './paid-endpoints';
 
 /** Browser side of /directory: real Edgenet payments, from one wallet that lasts as long as the page. */
-export type Stage = 'challenge' | 'sign' | 'settle' | 'response';
-export type Made = { status?: number; price?: string; payer?: string; transaction?: string; receiptHash?: string };
-export type Paid = { transaction: string; receipt: SignedDeliveryReceipt; body: object };
+export type Stage = 'challenge' | 'sign' | 'settle' | 'response' | 'decrypt';
+export type Made = { status?: number; price?: string; payer?: string; transaction?: string; receiptHash?: string; decrypted?: boolean };
+/** `body` is the answer as it arrived. `decrypted` is the result that was inside its envelope, if it had one. */
+export type Paid = { transaction: string; receipt: SignedDeliveryReceipt; body: object; decrypted?: unknown };
 
 /** `transaction` is set when the payment was sent and may have settled all the same. */
 export class PaidError extends Error {
@@ -70,7 +71,8 @@ function getWallet(): Promise<Wallet> {
 const signed = new Set<string>();
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-export async function payAndRun(endpoint: PaidEndpoint, input: object, onStage: (stage: Stage, made: Made) => void): Promise<Paid> {
+/** With `encrypt`, the answer comes back encrypted to an ML-KEM-768 key that is made here for this one call. */
+export async function payAndRun(endpoint: PaidEndpoint, input: object, encrypt: boolean, onStage: (stage: Stage, made: Made) => void): Promise<Paid> {
   onStage('challenge', {});
   let terms = await challenge(endpoint, input);
   onStage('sign', { status: 402, price: `${formatSol(terms.requirements.amount)} SOL` });
@@ -87,15 +89,16 @@ export async function payAndRun(endpoint: PaidEndpoint, input: object, onStage: 
   }
   const { required, requirements } = terms;
   const paymentPayload = await sdk.createPaymentPayload({ required, requirements, keys: { agent } });
+  const kem = encrypt ? sdk.generateKemKeypair() : null;
   const transaction = sdk.computeTransactionId(sdk.base64ToBytes((paymentPayload.payload as { transaction: string }).transaction));
 
   onStage('settle', { payer: address });
   let response: Response;
-  try { response = await post(endpoint.path, { paymentPayload, ...input }, { 'PAYMENT-SIGNATURE': 'body' }); } catch {
+  try { response = await post(endpoint.path, { paymentPayload, ...input }, { 'PAYMENT-SIGNATURE': 'body', ...(kem && { [sdk.HEADER_PQ402_KEM_PUBLIC_KEY]: sdk.bytesToBase64(kem.publicKey) }) }); } catch {
     throw new PaidError('The connection dropped after the payment was sent, so it may have settled.', 'no_answer', transaction);
   }
   if (response.status === 429) throw await limited(response);
-  const body = (await response.json().catch(() => null)) as { error?: string; charged?: boolean; transaction?: string; receipt?: SignedDeliveryReceipt } | null;
+  const body = (await response.json().catch(() => null)) as { error?: string; charged?: boolean; transaction?: string; receipt?: SignedDeliveryReceipt; encrypted?: EncryptedResponse } | null;
   if (response.status === 402) {
     const sent = response.headers.get('X-PQ402-TRANSACTION') ?? undefined;
     throw new PaidError(`The payment didn’t settle: ${body?.error ?? 'no reason given'}.${sent ? '' : ' You weren’t charged.'}`, 'not_settled', sent);
@@ -104,10 +107,19 @@ export async function payAndRun(endpoint: PaidEndpoint, input: object, onStage: 
   if (!response.ok || !body?.receipt) throw new PaidError(`The API answered with HTTP ${response.status}. The payment may have settled.`, 'failed', transaction);
   onStage('response', { transaction });
   const checked = sdk.verifyDeliveryReceipt(body.receipt);
-  if (!checked.valid || body.transaction !== transaction || body.receipt.fields.transaction !== transaction) {
+  const key = sdk.decodeReceiptKey(body.receipt.publicKey);
+  // A server run locally makes its own key. pq402.com has one published key.
+  const known = window.location.hostname !== 'pq402.com' || (key !== null && sdk.receiptKeyFingerprint(key) === sdk.HOSTED_RECEIPT_KEY);
+  if (!checked.valid || !known || body.transaction !== transaction || body.receipt.fields.transaction !== transaction) {
     throw new PaidError('The answer came back, but its receipt doesn’t match this payment.', 'bad_receipt', transaction);
   }
-  return { transaction, receipt: body.receipt, body };
+  if (!kem) return { transaction, receipt: body.receipt, body };
+
+  onStage('decrypt', { receiptHash: body.receipt.hash });
+  try {
+    const plaintext = await sdk.decryptPaidResponse({ secretKey: kem.secretKey, receiptId: body.receipt.hash, envelope: body.encrypted! });
+    return { transaction, receipt: body.receipt, body, decrypted: JSON.parse(sdk.bytesToUtf8(plaintext)) };
+  } catch { throw new PaidError('The payment settled and its receipt is valid, but the answer couldn’t be decrypted.', 'not_decrypted', transaction); }
 }
 
 /** The latest PQ402 payment that Edgenet itself has on record, in base64. */

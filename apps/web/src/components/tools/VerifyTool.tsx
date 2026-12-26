@@ -213,8 +213,36 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
       </div>
       {network.id === 'bridge' && <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. This page doesn’t read Mainnet. Look the transaction up on Solana Explorer to see the transfer.</p>}
       {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered, and checking it offline doesn’t look at the chain again.</p>}
+      {proof.review && <ReviewCheck receipt={proof.receipt} digest={proof.review} />}
       {status !== 'invalid' && network.id === 'edgenet' && <EdgenetCheck receipt={proof.receipt} />}
     </>
+  );
+}
+
+function ReviewCheck({ receipt, digest }: { receipt: SignedDeliveryReceipt; digest: string }) {
+  const id = useId();
+  const [input, setInput] = useState('');
+  const [error, setError] = useState('');
+  const [checks, setChecks] = useState<Check[] | null>(null);
+  async function check() {
+    setError(''); setChecks(null);
+    try { setChecks((await loadVerifier()).checkReview(receipt, input)); }
+    catch (e) { setError(message(e, 'Could not check that evidence.')); }
+  }
+  return (
+    <form className={own.group} onSubmit={(e) => { e.preventDefault(); void check(); }}>
+      <h3 className="subtitle">Qavvi Capsule review</h3>
+      <dl className={css.rows}><div><dt>Review digest</dt><dd data-mono>{digest}</dd></div></dl>
+      <p className={css.note}>The payer’s authorization names this review digest. The facilitator copied it and didn’t check the review. This is an optional integration with @qavvi/capsules, a separate project that reviews a payment’s terms through a stand-in transfer, not the exact transaction the wallet signed.</p>
+      <div className={css.field}>
+        <label htmlFor={id}>Review evidence as JSON, if you have it</label>
+        <textarea id={id} className={`${css.input} ${own.evidence}`} value={input} onChange={(e) => { setInput(e.target.value); setChecks(null); setError(''); }} aria-describedby={`${id}-note`} spellCheck={false} autoCapitalize="off" autoCorrect="off" data-lenis-prevent />
+      </div>
+      <div className={css.actions}><button className={css.button} data-quiet>Check the evidence</button></div>
+      <p id={`${id}-note`} className={css.note}>Compared in this browser and never sent. To check which payment the review was for as well, paste <code>{'{ "evidence": …, "authorization": … }'}</code>. Qavvi’s own signature isn’t checked here. Use @qavvi/capsules for that.</p>
+      {error && <p className={css.error} role="alert">{error}</p>}
+      <div role="status">{checks && <Checks checks={checks} />}</div>
+    </form>
   );
 }
 

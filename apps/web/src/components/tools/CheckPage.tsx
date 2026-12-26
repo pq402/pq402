@@ -7,7 +7,7 @@ import { CheckTool } from './CheckTool';
 export function CheckPage({ wallet, badLink, price }: { wallet?: string; badLink?: boolean; price: Promise<SolPrice | null> }) {
   return (
     <>
-      <PageIntro page="check" eyebrow="Tool">Paste a Solana Mainnet address to get its Quantum Risk Score, A to F: whether its Ed25519 public key is public, and how much SOL that key holds.</PageIntro>
+      <PageIntro page="check" eyebrow="Tool">Paste a Solana Mainnet address, or up to 25 at once, to get its Quantum Risk Score, A to F: whether its Ed25519 public key is public, and how much SOL that key holds.</PageIntro>
       <Sections>
         <CheckTool key={wallet} wallet={wallet} badLink={badLink} price={price} />
         <Row title="Why almost every wallet is exposed">

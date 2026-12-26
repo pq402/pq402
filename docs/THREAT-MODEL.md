@@ -61,6 +61,7 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 | Get an ordinary client or the MCP server to spend real money | Refused. Only `bridgeFetch` and `prepareBridgePayment` do | `bridge-mainnet.test.ts` |
 | Have the wallet change the payment while signing | Not sent | `bridge-mainnet.test.ts` |
 | Fail the optional Qavvi review, or answer it for another payment | Nothing is signed | `qavvi.test.ts` |
+| Change or remove the review's digest in an authorization or receipt | The signature fails, or the client reports the receipt | `qavvi-binding.test.ts` |
 | Answer with a receipt for something else | Reported, by URL, asset, amount and authorization | `bridge-mainnet.test.ts` |
 
 **What you still trust, and what can go wrong:**
@@ -70,14 +71,42 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 - **The seller can lie about the facilitator.** So the client compares the terms with the facilitator it trusts, before it pays.
 - **The Ed25519 key is yours to protect.** `mainnetWalletFromSecretKey` keeps it in memory. Use a wallet with only what you are willing to spend, or pass a signer of your own.
 - **Redis has to keep its data.** If it is wiped, a transaction from the last 24 hours could be used again by the buyer who made it.
-- **The optional Qavvi review covers the terms, not the signed transaction.** Its worker sees a stand-in with the same payer, recipient, amount and blockhash. Using it means trusting `@qavvi/capsules` and running it in the same process as your wallet key. PQ402 hasn't audited it, and never loads it unless you use the guard.
+- **The optional Qavvi review covers the terms, not the signed transaction.** Its worker sees a stand-in with the same payer, recipient, amount and blockhash. Using it means trusting `@qavvi/capsules` and running it in the same process as your wallet key. PQ402 hasn't audited it, and never loads it unless you use the guard. A review digest in a receipt shows which review the buyer named, not that PQ402 checked it.
 - **The hosted API has a shared limit on Mainnet checks.** Someone could use it up and delay other payments. The proofs stay good.
+
+## Encrypted responses
+
+ML-KEM-768 and AES-256-GCM protect the body of a paid answer between the server that encrypts it and whoever holds the secret key.
+
+- **Protects against** someone who records the traffic now and breaks today's TLS key exchange later, and against proxies and logs in between.
+- **Doesn't hide** the request, the address you asked about, the payment, the receipt, or the length and time of the answer. The server that encrypts sees everything.
+- **Doesn't say who sent it.** Anyone who knows your public key can encrypt to it. Verify the receipt with a pinned key, then decrypt with its hash.
+- **One key for many requests puts them all at risk** if it leaks. Make a key for each request and delete it. There is no other forward secrecy.
+- **The page you decrypt in can read the answer.** In a browser, you trust the site's code.
+
+## Sessions
+
+A session trades on-chain settlement of each call for speed. That adds trust. Sessions run on Edgenet, with test SOL only.
+
+- **The facilitator holds the deposit, so you trust it for up to the cap.** It could keep it. Nothing on-chain forces a refund or a correct settlement, and it alone enforces the cap.
+- **Losing the session key strands the unspent balance.** Only that key can close the session, and nothing is refunded without a close. By default the key exists only in memory. Seven days after the session expires, nothing can claim the balance any more, and it stays with the facilitator. Close every session, or save the key.
+- **Anyone who gets the session key can spend up to the cap.** They can't redirect the refund: it goes only to the address that paid the deposit.
+- **A voucher can't be forged, raised or used twice** without the session's key. It is tied to one session, facilitator, endpoint and input, and has to claim exactly one more call than the last.
+- **A voucher is a claim, not a payment.** To anyone but this facilitator, it shows what the agent signed, not that money moved. The closing statement is the facilitator's own account, checked by the client against what it signed.
+- **Sessions need the shared store.** If it is down, requests are refused with `charged: "unknown"`, and sending the same one again is safe. If it loses its data, open sessions and their refunds are lost.
+- **Rate limits count on each server instance**, so the real limit can be higher. The cap is the same on all of them.
+
+## Webhooks
+
+- **A valid signature shows** that the holder of the key sent this body at this time. It doesn't show that the transaction is final: look it up if it matters.
+- **Replay is limited, not gone.** Within the time window, a copied webhook is still valid. Pass `seen`, and record each event ID in one atomic step.
+- **The key has to be pinned.** Checking against a key that came with the webhook checks nothing.
 
 ## Who you trust
 
 **As a payer, you trust the seller to deliver.** Payment comes first, and there is no refund. You don't have to trust the seller or the facilitator with your keys, and neither can change what you signed.
 
-**As a seller using a hosted facilitator, you trust it to tell the truth.** It reports whether a payment settled. You can check any transaction ID on Edgenet yourself, or run your own facilitator. It never holds your money: payments go straight to your address.
+**As a seller using a hosted facilitator, you trust it to tell the truth.** It reports whether a payment settled. You can check any transaction ID on Edgenet yourself, or run your own facilitator. Except for a [session's deposit](#sessions), it never holds money: payments go straight to your address.
 
 **As a facilitator, you trust your RPC server.** "Confirmed" means one RPC server said so. Use one you control for anything that matters.
 
@@ -86,8 +115,8 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 ## Known limits
 
 1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. The seller has to resolve it by hand.
-2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands, and the error response has no receipt.
-3. **The spending limit is per request.** A server can charge repeatedly. Keep only what an agent may spend in its wallet.
+2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands. Only `@pq402xyz/sdk/next` then answers with the receipt.
+3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. Keep only what an agent may spend in its wallet.
 4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. On a network with real money, this would need its own defense.
 5. **Rate limits are counted on each server**, so the real limit can be higher than the published one.
 6. **`confirmed` isn't `finalized`.** This applies to Edgenet. In principle a confirmed transaction could still be dropped.

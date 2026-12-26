@@ -1,5 +1,5 @@
 import { ASSET_SOL, ASSET_USDC, USDC_MINT } from "../constants.js";
-import type { BridgeSignRequest } from "../client/bridge.js";
+import type { BridgeReviewRequest, BridgeSignRequest } from "../client/bridge.js";
 import { loadQavvi } from "./load.js";
 
 /**
@@ -15,7 +15,7 @@ interface QavviPayment {
   payer: string;
   /** The seller's Mainnet wallet. For USDC, its owner address rather than its token account. */
   payTo: string;
-  /** 32 bytes as lowercase hex. For a PQ402 payment, the authorization's `hash`. */
+  /** 32 bytes as lowercase hex. For a PQ402 payment, the authorization's hash, without the review's digest. */
   challenge: string;
   recentBlockhash: string;
 }
@@ -104,27 +104,46 @@ function accept(
 }
 
 export interface QavviBridgeGuardOptions {
-  /** Called with a review that passed, before the wallet signs. If it throws, nothing is signed. */
+  /** Called with a review that passed, before the wallet signs. If it throws, nothing more is signed or sent. */
   onReview?: (review: QavviBridgeReview) => Promise<void> | void;
 }
 
 /**
- * A `beforeSign` hook for `bridgeFetch` and `prepareBridgePayment`. The wallet is asked to sign only if
- * Qavvi's review of the same terms passes. If Qavvi can't be reached, the payment is refused.
+ * A `review` option for `bridgeFetch` and `prepareBridgePayment`. Qavvi reviews the terms before anything is signed,
+ * and the digest of its evidence is then bound inside the ML-DSA-65 authorization and the archival receipt. If the
+ * review fails or Qavvi can't be reached, the payment is refused. Keep the evidence from `onReview` private:
+ * `verifyQavviReviewBinding` needs it later.
+ */
+export function createQavviBridgeReview(options: QavviBridgeGuardOptions = {}): (request: BridgeReviewRequest) => Promise<QavviBridgeReview> {
+  return async ({ payer, terms, fields, challenge, recentBlockhash }) => {
+    const review = await reviewTerms({ payer, challenge, recentBlockhash }, terms, fields);
+    await options.onReview?.(review);
+    return review;
+  };
+}
+
+/**
+ * A `beforeSign` hook that asks for the same review, but binds nothing: the authorization is already signed, and the
+ * receipt won't name the review. Use `createQavviBridgeReview` for that.
  */
 export function createQavviBridgeGuard(options: QavviBridgeGuardOptions = {}): (request: BridgeSignRequest) => Promise<void> {
   return async ({ payer, terms, authorization, recentBlockhash }) => {
-    const { payTo, amount, asset } = authorization.fields;
-    if (terms.payTo !== payTo || terms.amount !== amount || terms.asset !== asset) {
-      throw new Error("The authorization doesn't match the payment terms, so nothing was signed");
-    }
-    const payment = { payer, payTo, challenge: authorization.hash, recentBlockhash };
-    let review: QavviBridgeReview;
-    if (asset === ASSET_SOL) review = await reviewBridgeSolPaymentWithQavvi({ ...payment, lamports: amount });
-    else if (asset === ASSET_USDC) review = await reviewBridgeUsdcPaymentWithQavvi({ ...payment, amount });
-    else throw new Error(`Qavvi can't review a payment in ${asset}`);
+    const review = await reviewTerms({ payer, challenge: authorization.hash, recentBlockhash }, terms, authorization.fields);
     await options.onReview?.(review);
   };
 }
 
-export type { BridgeSignRequest };
+async function reviewTerms(
+  rest: Omit<QavviPayment, "payTo">,
+  terms: BridgeSignRequest["terms"],
+  { payTo, amount, asset }: BridgeReviewRequest["fields"],
+): Promise<QavviBridgeReview> {
+  if (terms.payTo !== payTo || terms.amount !== amount || terms.asset !== asset) {
+    throw new Error("The authorization doesn't match the payment terms, so nothing was signed");
+  }
+  if (asset === ASSET_SOL) return reviewBridgeSolPaymentWithQavvi({ ...rest, payTo, lamports: amount });
+  if (asset === ASSET_USDC) return reviewBridgeUsdcPaymentWithQavvi({ ...rest, payTo, amount });
+  throw new Error(`Qavvi can't review a payment in ${asset}`);
+}
+
+export type { BridgeReviewRequest, BridgeSignRequest };

@@ -18,7 +18,7 @@ export default defineConfig(
   },
   {
     files: ["**/*.mjs"],
-    languageOptions: { globals: { console: "readonly", process: "readonly", Buffer: "readonly", URL: "readonly" } },
+    languageOptions: { globals: { console: "readonly", process: "readonly", Buffer: "readonly", URL: "readonly", fetch: "readonly", Response: "readonly", setTimeout: "readonly" } },
   },
   {
     // Payment code: an unhandled promise or a wrongly used one can lose a payment.

@@ -14,6 +14,11 @@ export interface DeliveryReceiptFields {
   resource: string;
   settledAt: string;
   authorizationHash?: string;
+  /**
+   * The payer's authorization names this review digest. The facilitator copies it and doesn't check the review.
+   * Absent without one.
+   */
+  qavviCapsuleReview?: string;
 }
 
 export interface SignedDeliveryReceipt {

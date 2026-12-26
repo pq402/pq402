@@ -32,7 +32,7 @@ const STAKE = 'Stake11111111111111111111111111111111111111';
 const TOKEN = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const LIMIT = 1000, SAMPLE = 5;
 
-type Account = { lamports: number; owner: string; executable: boolean; data?: unknown };
+export type Account = { lamports: number; owner: string; executable: boolean; data?: unknown };
 /** One entry of getSignaturesForAddress, newest first. */
 type Seen = { signature: string; blockTime?: number | null };
 const timeOf = (seen: Seen | undefined) => (seen?.blockTime ? new Date(seen.blockTime * 1000).toISOString() : null);
@@ -55,13 +55,15 @@ export async function checkExposure(address: string, rpc: Rpc, history = true): 
     lamports: account.value?.lamports ?? 0, kind,
     history: list && { transactions: list.length, capped: list.length >= LIMIT, ...(await findSigned(address, list, rpc)), oldestAt: timeOf(list.at(-1)), newestAt: timeOf(list[0]) },
   } : null;
-  const seen = kind === 'wallet' || Boolean(list?.length);
-  const verdict: Verdict = !onCurve ? 'no_key'
-    : kind && kind !== 'wallet' && kind !== 'none' ? 'not_wallet'
-    : seen ? 'exposed'
-    : kind === 'none' && list ? 'unused'
-    : 'unconfirmed';
-  return { address, verdict, chain, checkedAt: new Date().toISOString() };
+  return { address, verdict: verdictOf(onCurve, kind, list && list.length > 0), chain, checkedAt: new Date().toISOString() };
+}
+
+/** `kind` and `used` (does Mainnet have a transaction that names the address?) are null when they couldn't be read. */
+export function verdictOf(onCurve: boolean, kind: Chain['kind'] | null, used: boolean | null): Verdict {
+  if (!onCurve) return 'no_key';
+  if (kind && kind !== 'wallet' && kind !== 'none') return 'not_wallet';
+  if (kind === 'wallet' || used) return 'exposed';
+  return kind === 'none' && used === false ? 'unused' : 'unconfirmed';
 }
 
 /** Reads every transaction of a quiet address, or a few spread from newest to oldest for a busy one. */
@@ -79,7 +81,7 @@ export function signedBy(tx: Tx, address: string): boolean {
   return (message?.accountKeys ?? []).slice(0, message?.header?.numRequiredSignatures ?? 0).includes(address);
 }
 
-function kindOf(account: Account | null): Chain['kind'] {
+export function kindOf(account: Account | null): Chain['kind'] {
   if (!account) return 'none';
   if (account.executable) return 'program';
   if (account.owner === SYSTEM) return 'wallet';

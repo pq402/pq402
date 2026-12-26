@@ -111,13 +111,15 @@ describe("links", () => {
     const files = ["content/home.ts", "content/site-map.ts", ...Object.keys(pages).map((p) => `app/${p}/page.tsx`), "components/Footer.tsx", "components/Demo.tsx", "components/LiveFeed.tsx", "components/tools/StatusTool.tsx"];
     const homeIds = ["Hero", "Questions", "Services", "Features", "Flow", "Demo", "Budget", "Networks", "LiveFeed", "Benchmarks", "Roadmap", "Compare", "TryIt"].map((c) => read(`components/${c}.tsx`)).join("") + read("app/layout.tsx");
     const problems: string[] = [];
+    // A tab's id is in the page's data, not in its markup.
+    const anchored = (source: string, hash: string) => source.includes(`id="${hash}"`) || source.includes(`{ id: '${hash}', name:`) || source.includes(`{ id: '${hash}', label:`);
     for (const file of files) {
       for (const [, href] of read(file).matchAll(/(?:href="|'|")((?:\/|#)[a-z][a-z0-9/-]*(?:#[a-z0-9-]+)?|\/#[a-z0-9-]+)["']/g)) {
-        if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy)\b/.test(href)) continue;
+        if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|check\/batch)\b/.test(href)) continue;
         const [path = "", hash] = href.split("#");
         const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : `app${path}/page.tsx`;
         if (own !== "home" && !existsSync(resolve(src, own))) problems.push(`${file}: ${href}`);
-        else if (hash && hash !== "top" && !(own === "home" ? homeIds : read(own) + (read(own).includes("<LiveFeed") ? read("components/LiveFeed.tsx") : "")).includes(`id="${hash}"`)) problems.push(`${file}: ${href}`);
+        else if (hash && hash !== "top" && !anchored(own === "home" ? homeIds : read(own) + (read(own).includes("<LiveFeed") ? read("components/LiveFeed.tsx") : "") + (read(own).includes("<AgentTabs") ? read("components/tools/AgentTabs.tsx") : ""), hash)) problems.push(`${file}: ${href}`);
       }
     }
     expect(problems).toEqual([]);

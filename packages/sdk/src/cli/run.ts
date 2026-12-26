@@ -1,4 +1,5 @@
 import { version } from "../../package.json";
+import { audit } from "./audit.js";
 import { check } from "./check.js";
 import { dev } from "./dev.js";
 import { CliError, errorText, EXIT, say, type Command, type Io } from "./io.js";
@@ -7,7 +8,7 @@ import { pay } from "./pay.js";
 import { status } from "./status.js";
 import { verify } from "./verify.js";
 
-const COMMANDS = new Map<string, Command>(Object.entries({ keygen, check, pay, verify, status, dev }));
+const COMMANDS = new Map<string, Command>(Object.entries({ keygen, check, audit, pay, verify, status, dev }));
 
 export const HELP = `Usage: pq402 <command> [options]
 
