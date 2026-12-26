@@ -117,10 +117,10 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
-[0.6.0]: https://github.com/pq402/pq402/compare/v0.5.0...v0.6.0
-[0.5.0]: https://github.com/pq402/pq402/compare/v0.4.0...v0.5.0
-[0.4.0]: https://github.com/pq402/pq402/compare/v0.3.1...v0.4.0
-[0.3.1]: https://github.com/pq402/pq402/compare/v0.3.0...v0.3.1
-[0.3.0]: https://github.com/pq402/pq402/releases/tag/v0.3.0
+[0.6.0]: https://github.com/pq402/pq402/releases/tag/v0.6.0
+[0.5.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.5.0
+[0.4.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.4.0
+[0.3.1]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.3.1
+[0.3.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.3.0
 [0.2.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.2.0
 [0.1.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.1.0
