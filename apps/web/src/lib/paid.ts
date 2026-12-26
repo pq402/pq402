@@ -8,6 +8,8 @@ import type { PaidEndpoint } from './paid-endpoints';
 import { clientIp, paidRateLimiter, rateLimitExceeded } from './rate-limit';
 
 export const MAX_BODY_BYTES = 65_536;
+/** Solana's native mint: the address that stands for SOL where a directory or client expects an address. */
+export const NATIVE_MINT = 'So11111111111111111111111111111111111111112';
 
 /** The input is wrong: 400. */
 export class BadInput extends Error {
@@ -48,7 +50,8 @@ export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown)
     const facilitator = getFacilitator();
     const paywall = createPaywall({ priceLamports: endpoint.lamports, description: endpoint.name, facilitator });
     const { payment, fields } = readPayment(request, body as Fields);
-    if (!payment) return withCors(await paywall(bare(request), nothing), request);
+    const unpaid = async (reason?: string) => withCors(await nameByAddress(await paywall(bare(request), nothing), reason), request);
+    if (!payment) return unpaid();
 
     let input: Input;
     try { input = readInput(endpoint, fields, parse); } catch (error) {
@@ -56,19 +59,14 @@ export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown)
       throw error;
     }
 
-    const denied = async (reason: string) => {
-      const terms = (await (await paywall(bare(request), nothing)).json()) as PaymentRequired;
-      const required = { ...terms, error: reason };
-      return json(required, 402, { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(required) }, request);
-    };
     // The payer writes this field and doesn't sign it, so it catches mistakes and not much else.
-    if (!isForThis(payment, endpoint)) return denied('resource_mismatch');
+    if (!isForThis(payment, endpoint)) return unpaid('resource_mismatch');
     const verified = await facilitator.verify({
       x402Version: X402_VERSION,
       paymentPayload: payment,
       paymentRequirements: { scheme: SCHEME_EXACT, network: facilitator.network, amount: endpoint.lamports, asset: ASSET_SOL, payTo: facilitator.payTo, maxTimeoutSeconds: 60 },
     });
-    if (!verified.isValid) return denied(verified.invalidReason ?? 'invalid_payload');
+    if (!verified.isValid) return unpaid(verified.invalidReason ?? 'invalid_payload');
 
     let result: object;
     try { result = await work(input); } catch (error) {
@@ -83,8 +81,25 @@ export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown)
         { ok: true, endpoint: endpoint.id, result, transaction: settle.transaction, network: settle.network, receipt: settle.receipt },
         { headers: { 'Cache-Control': 'no-store' } },
       ));
-    return withCors(response, request);
+    return withCors(response.status === 402 ? await nameByAddress(response) : response, request);
   };
+}
+
+/**
+ * Offers the same terms twice in a 402: first with the asset as `SOL`, which PQ402 clients read, then with its mint address,
+ * which directories such as 402 Index require. Either way the payment is one native SOL transfer, and that is what gets checked.
+ * The second offer leaves out the public keys, because the header has to stay under the 16 KB that many clients accept.
+ */
+async function nameByAddress(response: Response, reason?: string): Promise<Response> {
+  const terms = (await response.json()) as PaymentRequired;
+  const first = terms.accepts[0]!;
+  const { feePayer, feePayerBump, recentBlockhash, transactionVersion, signatureScheme } = first.extra as Record<string, unknown>;
+  const extra = { asset: ASSET_SOL, sameAs: 0, feePayer, feePayerBump, recentBlockhash, transactionVersion, signatureScheme };
+  const required = { ...terms, ...(reason && { error: reason }), accepts: [first, { ...first, asset: NATIVE_MINT, extra }] };
+  const headers = new Headers(response.headers);
+  headers.delete('content-length');
+  headers.set(HEADER_PAYMENT_REQUIRED, encodeHeaderJson(required));
+  return Response.json(required, { status: 402, headers });
 }
 
 /** Never reached: without a payment, the paywall answers 402 by itself. */

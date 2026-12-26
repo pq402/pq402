@@ -8,6 +8,7 @@ import { POST as postAudit } from '@/app/api/v1/paid/quantum-audit/route';
 import { POST as postInspect } from '@/app/api/v1/paid/txv2-inspect/route';
 import { curlFor, sampleInput, sdkFor } from '@/content/directory';
 import type { Exposure } from '@/lib/exposure';
+import { NATIVE_MINT } from '@/lib/paid';
 import { auditReport } from '@/lib/paid-audit';
 import { formatSol, paidEndpoints, quantumAudit, solanaSnapshot, txv2Inspect, type PaidEndpoint } from '@/lib/paid-endpoints';
 import { feeStats, resetSnapshot } from '@/lib/paid-snapshot';
@@ -74,7 +75,12 @@ describe('every paid API', () => {
     const response = await routes[endpoint.id](new Request(`https://pq402.com${endpoint.path}`, { method: 'POST' }));
     expect(response.status).toBe(402);
     const required = decodeHeaderJson<PaymentRequired>(response.headers.get(HEADER_PAYMENT_REQUIRED)!);
-    expect(required.accepts.map(({ amount, network }) => [amount, network])).toEqual([[endpoint.lamports, 'solana-edgenet-pq']]);
+    expect(required.accepts.map(({ amount, network, asset }) => [amount, network, asset])).toEqual([
+      [endpoint.lamports, 'solana-edgenet-pq', 'SOL'], [endpoint.lamports, 'solana-edgenet-pq', NATIVE_MINT],
+    ]);
+    expect(await response.json()).toEqual(required);
+    // Node.js refuses a response with more than 16 KB of headers, and Vercel adds some of its own.
+    expect(response.headers.get(HEADER_PAYMENT_REQUIRED)!.length).toBeLessThan(9_000);
     expect(required.resource.url).toBe(`https://pq402.com${endpoint.path}`);
   });
 
@@ -87,6 +93,14 @@ describe('every paid API', () => {
     expect(body.receipt.fields.resource).toBe('https://pq402.com/api/v1/paid/solana-snapshot');
     const again = await call(solanaSnapshot, { paymentPayload });
     expect([again.status, (await again.json()).error, sent.length]).toEqual([402, 'transaction_replayed', 1]);
+  });
+
+  it('takes a payment for the offer that names SOL by its address', async () => {
+    const required = (await (await call(solanaSnapshot, {})).json()) as PaymentRequired;
+    const [first, second] = required.accepts;
+    const paymentPayload = await createPaymentPayload({ required, requirements: { ...second!, extra: { ...first!.extra, ...second!.extra } }, keys: { agent } });
+    expect(paymentPayload.accepted.asset).toBe(NATIVE_MINT);
+    expect([(await call(solanaSnapshot, { paymentPayload })).status, sent.length]).toEqual([200, 1]);
   });
 
   it('refuses a payment made out to another API, or too small for this one', async () => {

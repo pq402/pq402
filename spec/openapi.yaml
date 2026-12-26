@@ -1237,7 +1237,7 @@ components:
         scheme: { type: string, examples: [exact] }
         network: { type: string, description: "`solana-edgenet-pq`, or `solana-mainnet-bridge` for real money." }
         amount: { $ref: "#/components/schemas/Lamports" }
-        asset: { type: string, examples: [SOL], description: "`SOL`, with `amount` in lamports. In Bridge Mode also `USDC`, with `amount` in millionths." }
+        asset: { type: string, examples: [SOL], description: "`SOL`, with `amount` in lamports. In Bridge Mode also `USDC`, with `amount` in millionths. Paid APIs repeat their offer with the address of the native mint." }
         payTo: { $ref: "#/components/schemas/Address" }
         maxTimeoutSeconds: { type: integer, description: "Advisory on Edgenet. The blockhash limits a payment's life." }
         extra:
@@ -1258,6 +1258,7 @@ components:
             authorizationScheme: { const: ml-dsa-65 }
             transferScheme: { const: ed25519 }
             commitment: { const: finalized }
+            sameAs: { const: 0, description: "Only from paid APIs. This offer has the terms of `accepts[0]`, which also has the public keys." }
 
     PaymentRequired:
       type: object
