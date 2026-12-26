@@ -11,7 +11,7 @@ export function OPTIONS(request: Request) {
   return optionsResponse(request);
 }
 
-/** The address arrives in the body, so an ordinary check stays out of URLs and access logs. Only a shared link has it. */
+/** The address arrives in the body, so a check stays out of access logs. Opening a report's own link, /check/<address>, doesn't. */
 export async function POST(request: Request) {
   const mine = checkRateLimiter.check(clientIp(request));
   if (!mine.allowed) return limited(mine.retryAfterSeconds, request);

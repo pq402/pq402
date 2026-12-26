@@ -7,7 +7,7 @@ export const metadata = pageMetadata('privacy');
 export default function Page() {
   return (
     <>
-      <PageIntro page="privacy" eyebrow="Legal">What pq402.com handles, where it goes and how long it stays. Last updated 25 December 2026.</PageIntro>
+      <PageIntro page="privacy" eyebrow="Legal">What pq402.com handles, where it goes and how long it stays. Last updated 26 December 2026.</PageIntro>
       <Sections>
         <Row title="The short version">
           <Prose>
@@ -23,7 +23,7 @@ export default function Page() {
           <Prose>
             <p>When you use the <a href="/check">exposure checker</a>, the address goes to our server. The server looks up its public record through Helius or Solana’s public Mainnet server. These lookups are read-only: they can’t move funds or change anything.</p>
             <p>To make repeat checks faster, the result is cached for up to five minutes in our server’s memory and in a Redis database. It’s stored under a scrambled key made from the address and a secret on our server. The address itself isn’t stored with it.</p>
-            <p>An ordinary check doesn’t put the address in the page’s link. “Share on X” does: the link in the post contains the full address, so X, and anyone who sees or opens it, can read the address and look it up. Our host’s request logs can include it too. The post’s preview picture shows a shortened address and the result, never the balance. We ask search engines not to list these links.</p>
+            <p>Each report has its own link, which contains the full address. It appears in your address bar and browser history after a check. If you reload, copy or share it, the link reaches our host, whose request logs can include it. Anyone you share it with, including X, can read the address and look it up. The preview picture shows a shortened address, the result, the number of transactions and whether the wallet has signed one, never the balance. We ask search engines not to list these links.</p>
           </Prose>
         </Row>
         <Row title="Wallets and test transactions">
@@ -33,6 +33,7 @@ export default function Page() {
             <p>If a seller uses our API for a Bridge Mode payment on Mainnet, the seller sends us the buyer’s authorization and transaction signature. We look up that public transaction through Helius, and store its signature in Redis for 48 hours to stop it being used twice.</p>
             <p>The <a href="/status#feed">live feed</a> lists the last 25 payments settled through our API, on Edgenet and Mainnet. It shows each one’s public transaction ID, network, asset, size and time. It doesn’t show the payer, recipient, amount or what was bought, though anyone can look the first three up on the public network. An entry is deleted once 25 newer ones arrive.</p>
             <p>The demo can keep its latest receipt in your browser’s session storage, to open it in the verifier. It’s removed when the verifier reads it or you close the tab.</p>
+            <p>The <a href="/verify">verifier</a> checks receipts in your browser. A receipt you paste or upload isn’t sent to us. A link with a receipt in it is different: the receipt names the payer, the recipient, the amount and what was bought, and our host receives it when the link is opened. “Verify” in the live feed makes such a link only for payments made on that page.</p>
           </Prose>
         </Row>
         <Row title="Your IP address">

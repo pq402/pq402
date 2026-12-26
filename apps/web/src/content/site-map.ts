@@ -29,7 +29,7 @@ export const legal: NavLink[] = [link('Privacy', '/privacy'), link('Terms', '/te
 
 export const pages = {
   check: { path: '/check', title: 'Quantum exposure checker', description: 'Check whether a Solana Mainnet wallet’s Ed25519 public key is exposed to future quantum attacks. Read-only, with no wallet connection.' },
-  verify: { path: '/verify', title: 'Verify a receipt', description: 'Check a quantum-safe Solana transaction in your browser: its ML-DSA-65 receipt, its BLAKE3 ID and its record on Edgenet.' },
+  verify: { path: '/verify', title: 'Verify a receipt', description: 'Check a PQ402 receipt’s ML-DSA-65 signature in your browser, even offline. You can also look up its transaction on Edgenet.' },
   wallet: { path: '/wallet', title: 'PQ wallet generator', description: 'Generate a quantum-safe Solana wallet in your browser: an ML-DSA-44 key, its address, and Edgenet test SOL to try it with.' },
   inspector: { path: '/inspector', title: 'TxV2 inspector', description: 'Decode a Solana TransactionV2 (0x82) byte by byte: header, addresses, instructions and ML-DSA-44 signatures.' },
   playground: { path: '/playground', title: 'API playground', description: 'Build, verify and settle a quantum-safe Solana transaction through the live PQ402 API, and copy each request as curl.' },

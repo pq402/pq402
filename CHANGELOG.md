@@ -4,6 +4,22 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+Changes to pq402.com and the repository only. The packages and the crate are the same as 0.6.0.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Added
+
+- **Offline receipts**: [`/verify`](https://pq402.com/verify) checks a receipt in the browser with no network requests. Paste one, upload a file, open a `/verify?receipt=…` link or load a real sample. Checking Edgenet's own record is now a separate step.
+- **A page for each wallet report**, at `/check/<address>`, with a link to copy. Its picture also shows the number of transactions. Links to `/check?wallet=…` still work.
+- An [AI agent quickstart](https://pq402.com/docs#mcp) for `@pq402xyz/mcp`, with the setup for Claude Desktop, Claude Code and Cursor.
+- `cargo run --example verify_txv2` verifies a real Edgenet settlement with [`pq402-wire`](crates/pq402-wire), offline.
+- A “Verify” link on Edgenet rows in the live feed.
+
+### Changed
+
+- Checking a wallet puts its address in the page's link. The [privacy page](https://pq402.com/privacy) says what that means.
+
 ## [0.6.0] - 2026-12-25
 
 An optional check before a Mainnet payment is signed. The MCP server and the Rust crate have no changes of their own. Nothing changes for code that doesn't use the new options.

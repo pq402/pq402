@@ -1,0 +1,28 @@
+.form { justify-items: stretch; }
+.ready { display: flex; align-items: center; gap: .8rem; }
+.ready::before { content: ''; flex: none; width: .8rem; height: .8rem; border: 1px solid var(--color-accent); }
+.ready[data-state='ready']::before { background: var(--color-accent); }
+.second { display: grid; gap: 1.2rem; justify-items: start; padding-top: 1.6rem; border-top: 1px solid var(--color-line); }
+
+.main { scroll-margin-top: 8rem; }
+.verdict { display: grid; gap: 1.6rem; justify-items: start; }
+/* Still in the page while empty, so screen readers announce what appears. This takes back the gap. */
+.verdict:empty { margin-bottom: -3.2rem; }
+.verdict p:not(.badge) { max-width: 66rem; font-size: max(var(--type-body-size), 14px); line-height: 1.45; color: var(--color-text-long); }
+/* The words and the mark differ in each state, as well as the fill. */
+.badge { display: inline-flex; align-items: center; gap: .8rem; min-height: 3.6rem; padding: .4em 1.1em; border: 1px solid var(--color-accent); border-radius: var(--radius-pill); font-size: max(var(--type-body-size), 14px); line-height: 1.2; }
+.badge svg { flex: none; width: 1.2rem; height: 1.2rem; fill: none; stroke: currentColor; stroke-width: 1.6; }
+.badge[data-status='genuine'] { background: var(--color-accent); color: var(--color-text-on-accent); }
+.badge[data-status='foreign'] { border-style: dashed; border-color: var(--color-text); background: var(--color-surface); color: var(--color-text); }
+.badge[data-status='invalid'] { border-color: var(--color-text); background: var(--color-text); color: var(--color-surface); }
+
+.copyRow { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.6rem; }
+.group { display: grid; gap: 1.6rem; min-width: 0; }
+.online { display: grid; gap: 1.6rem; justify-items: start; min-width: 0; }
+.online .verdict:empty { margin-bottom: -1.6rem; }
+.online > dl, .online > p[role='alert'] { width: 100%; }
+
+@media (max-width: 799px) {
+  .verdict p:not(.badge), .badge { font-size: calc(15 * var(--t)); }
+  .form button { width: 100%; }
+}

@@ -42,7 +42,8 @@ export function pageMetadata(key: PageKey): Metadata {
 }
 
 /**
- * A shared report, /check?wallet=…, with a card drawn for that address. It states no result, because it isn't looked up here.
+ * A shared report, /check/<address>, with a card drawn for that address. It states no result, because it isn't looked up here.
+ * The card is named outright: a page's own `images` replace the tags Next would add for opengraph-image.ts, so both tags hold one plain URL.
  * Search engines are asked not to index these pages, so an address someone shares isn't found by searching for it.
  */
 export function reportMetadata(address: string): Metadata {

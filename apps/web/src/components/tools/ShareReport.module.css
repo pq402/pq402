@@ -1,0 +1,4 @@
+/* A grid, so the button fills the row when the actions stack on a phone. */
+.copy { display: grid; }
+/* The actions row sizes every icon for the X mark. The tick keeps its own look. */
+.copy button svg { width: .9em; height: .9em; margin-right: 0; fill: none; }

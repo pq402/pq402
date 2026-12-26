@@ -8,7 +8,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata('docs');
 
-const contents = [['Quickstart', '#quickstart'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['MCP server', '#mcp'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
+const contents = [['AI agent quickstart', '#mcp'], ['SDK quickstart', '#quickstart'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
 const api = [
   ['GET', '/status', 'Health, facilitator key and balance, receipt key', 'None'],
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
@@ -25,6 +25,11 @@ const mcpTools = [
   ['pq402_keygen', 'Makes an ML-DSA-44 wallet and returns its public address.'],
   ['pq402_verify_receipt', 'Checks a receipt’s ML-DSA-65 signature offline.'],
   ['pq402_pay_edgenet', 'Pays for a URL that answers 402, then checks the receipt.'],
+];
+const mcpSettings = [
+  ['PQ402_MAX_LAMPORTS', 'The most one payment can cost. The default is 10000000, which is 0.01 SOL.'],
+  ['PQ402_KEY_DIR', 'Where wallets are saved, as an absolute path. The default is ~/.pq402/keys.'],
+  ['PQ402_API', 'The facilitator to trust. The default is https://pq402.com/api/v1.'],
 ];
 const errors = [
   ['transaction_replayed', 'This payment was already used. Sign a new one.'],
@@ -49,7 +54,51 @@ export default function Page() {
           {contents.map(([label, href]) => <a key={href} href={href} className={css.button} data-quiet>{label}</a>)}
         </nav>
 
-        <Row id="quickstart" title="Quickstart" intro="Make an ML-DSA-44 wallet, fund it and settle a TransactionV2 by paying for a live endpoint. This runs on Edgenet, where SOL has no value.">
+        <Row id="mcp" title="AI Agent Quickstart (MCP)" intro={<>Give Claude, Cursor or another MCP client five PQ402 tools. Add the server, then ask your agent to pay. You don’t need a wallet or an account.</>}>
+          <Prose>
+            <p><strong>Beta.</strong> Payments run on Solana Edgenet, a temporary test network whose SOL has no value. The server doesn’t pay on Mainnet. You need Node.js 20.19 or later.</p>
+            <h3>Add the server to one client</h3>
+          </Prose>
+          <Code label="Claude Desktop: claude_desktop_config.json">{code.mcpConfig}</Code>
+          <p className={css.note}>Open Settings, Developer, Edit Config. Add this, then quit and reopen the app.</p>
+          <Code label="Claude Code: run in your project">{code.mcpClaudeCode}</Code>
+          <Code label="Claude Code, or share it with your team: .mcp.json">{code.mcpConfig}</Code>
+          <p className={css.note}>Use the command or the file, not both. The file goes in your project’s root folder, and Claude Code asks you to approve the server.</p>
+          <Code label="Cursor: ~/.cursor/mcp.json">{code.mcpConfigCursor}</Code>
+          <p className={css.note}>For one project, use <code>.cursor/mcp.json</code> in its root folder. Restart Cursor after saving.</p>
+          <Prose>
+            <h3>1. Ask your agent to pay</h3>
+            <p>The URL answers HTTP 402 with a price of 1,000 lamports.</p>
+          </Prose>
+          <Code label="Prompt" wrap>{code.mcpPrompt}</Code>
+          <Prose>
+            <h3>2. It pays on Edgenet</h3>
+            <p><code>pq402_pay_edgenet</code> makes a temporary wallet and funds it with test SOL. It then settles one TransactionV2 with two ML-DSA-44 signatures, the payer’s and the facilitator’s.</p>
+          </Prose>
+          <Code label="pq402_pay_edgenet input">{code.mcpPayInput}</Code>
+          <Code label="pq402_pay_edgenet result, shortened">{code.mcpPayResult}</Code>
+          <Prose>
+            <h3>3. It verifies the receipt</h3>
+            <p>The agent passes the full <code>receipt</code> to <code>pq402_verify_receipt</code>, which checks its ML-DSA-65 signature and signer on your computer. <code>trusted</code> means that pq402.com signed it. It shows that the payment was confirmed, not what the seller delivered.</p>
+          </Prose>
+          <Code label="pq402_verify_receipt result, shortened">{code.mcpVerifyResult}</Code>
+          <Prose><h3>Tools</h3></Prose>
+          <dl className={css.rows}>{mcpTools.map(([name, what]) => <div key={name}><dt><code style={{ fontFamily: 'var(--font-mono)', fontSize: '.88em', overflowWrap: 'anywhere' }}>{name}</code></dt><dd>{what}</dd></div>)}</dl>
+          <Prose>
+            <h3>Settings</h3>
+            <p>All optional. Set them under <code>env</code>, next to <code>args</code>. A model can’t change them.</p>
+          </Prose>
+          <dl className={css.rows}>{mcpSettings.map(([name, what]) => <div key={name}><dt><code style={{ fontFamily: 'var(--font-mono)', fontSize: '.88em', overflowWrap: 'anywhere' }}>{name}</code></dt><dd>{what}</dd></div>)}</dl>
+          <Prose>
+            <ul>
+              <li>The cap is for each payment, not the total. The model can lower it but not raise it.</li>
+              <li>Secret keys stay in a private file on your computer and never appear in the chat. The file isn’t encrypted.</li>
+            </ul>
+          </Prose>
+          <p className={css.note}><a href={MCP_NPM}>@pq402xyz/mcp on npm</a> has the full guide.</p>
+        </Row>
+
+        <Row id="quickstart" title="SDK quickstart" intro="Make an ML-DSA-44 wallet, fund it and settle a TransactionV2 by paying for a live endpoint. This runs on Edgenet, where SOL has no value.">
           {site.npmPublished
             ? <><Code label="Install">{code.install}</Code><p className={css.note}>See <a href={NPM}>@pq402xyz/sdk on npm</a> for versions and release dates, or read the <a href={GITHUB}>source on GitHub</a>.</p></>
             : <><Code label="Install from source">{code.installSource}</Code><p className={css.note}>The npm package is coming soon. Until then, build it from <a href={GITHUB}>GitHub</a>. You need Node.js 20.19 or later, and pnpm.</p></>}
@@ -83,19 +132,6 @@ export default function Page() {
               <li>Make a seed with the <a href="/wallet">wallet generator</a> and store it as <code>AGENT_SEED</code>. Keep only what the agent may spend in that wallet.</li>
               <li><code>maxLamports</code> caps each request, and the check runs on the price that gets signed. It doesn’t cap the total, so the wallet’s balance is the hard limit.</li>
               <li>Treat paid content like any other web page: it’s data, not instructions.</li>
-            </ul>
-          </Prose>
-        </Row>
-
-        <Row id="mcp" title="MCP server" intro="Give Claude Desktop, Cursor or another MCP client five PQ402 tools. It runs on your computer and pays with Edgenet test SOL, which has no value.">
-          <Code label="claude_desktop_config.json, or ~/.cursor/mcp.json">{code.mcpConfig}</Code>
-          <p className={css.note}>In Claude Desktop, open Settings, Developer, Edit Config. Add this, then restart the app. You need Node.js 20.19 or later. <a href={MCP_NPM}>@pq402xyz/mcp on npm</a> has the full guide.</p>
-          <dl className={css.rows}>{mcpTools.map(([name, what]) => <div key={name}><dt><code style={{ fontFamily: 'var(--font-mono)', fontSize: '.88em', overflowWrap: 'anywhere' }}>{name}</code></dt><dd>{what}</dd></div>)}</dl>
-          <Prose>
-            <ul>
-              <li>Each payment is capped at 0.01 SOL. The model can lower the cap but not raise it. Only you can, with <code>PQ402_MAX_LAMPORTS</code>.</li>
-              <li>The cap is for each payment, not the total.</li>
-              <li>Secret keys stay in a private file on your computer and never appear in the chat.</li>
             </ul>
           </Prose>
         </Row>

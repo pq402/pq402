@@ -21,18 +21,22 @@
 .list { min-height: calc(var(--row) * min(var(--rows), 6)); }
 .list li + li { border-top: 1px solid var(--color-line); }
 .list li:last-child { border-bottom: 1px solid var(--color-line); margin-bottom: -1px; }
-.list a { display: grid; grid-template-columns: 16rem minmax(0, 1.2fr) minmax(0, 1.4fr) 14rem 7rem; align-items: center; gap: 1.6rem; min-height: var(--row); padding: .8rem 3.2rem; transition: background .2s; }
+.list li { position: relative; display: grid; grid-template-columns: 16rem minmax(0, 1.2fr) minmax(0, 1.4fr) 14rem 13rem; align-items: center; gap: 1.6rem; min-height: var(--row); padding: .8rem 3.2rem; transition: background .2s; }
 .list code { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: -.02em; }
 .badge { width: fit-content; padding: .3em .8em; border: 1px solid var(--color-line); border-radius: var(--radius-pill); font-size: max(var(--type-caption-size), 12px); white-space: nowrap; }
 .badge[data-edgenet] { border-color: var(--color-accent); color: var(--color-accent); }
 .size { font-variant-numeric: tabular-nums; }
 .list time { color: var(--color-text-quiet); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .list time b { margin-right: .8rem; font-weight: 400; color: var(--color-accent); }
-.go { text-align: right; color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
-.list li[data-mine] { animation: arrive .7s var(--ease-out-expo); }
-.list li[data-mine] a { background: var(--color-surface-quiet); box-shadow: inset 3px 0 var(--color-accent); }
-@media (hover: hover) { .list a:hover { background: var(--color-surface-quiet); } }
-.list a:focus-visible { outline-offset: -3px; }
+.go { display: flex; justify-content: flex-end; gap: 1.6rem; }
+.go a { position: relative; z-index: 1; padding-block: .8rem; color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+/* The second link covers the row, underneath the first. */
+.go .open { position: static; }
+.open::after { content: ''; position: absolute; inset: 0; }
+.list li[data-mine] { animation: arrive .7s var(--ease-out-expo); background: var(--color-surface-quiet); box-shadow: inset 3px 0 var(--color-accent); }
+@media (hover: hover) { .list li:hover { background: var(--color-surface-quiet); } }
+.go .open:focus-visible { outline: none; }
+.open:focus-visible::after { outline: 2px solid var(--color-accent); outline-offset: -3px; }
 .empty { display: grid; place-content: center; justify-items: center; gap: 1.2rem; min-height: calc(var(--row) * min(var(--rows), 6)); padding: 3.2rem; text-align: center; line-height: 1.4; text-wrap: balance; }
 .empty p:not(:global(.title)) { max-width: 44rem; color: var(--color-text-quiet); }
 .note { margin-top: 2.4rem; max-width: 84rem; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); text-wrap: pretty; }
@@ -50,14 +54,14 @@
   .progress:empty, .state:has(+ .progress:not(:empty)) { display: none; }
   .action { min-height: 44px; font-size: max(calc(15 * var(--t)), 13px); text-align: center; }
   .error { padding-inline: 2rem; }
-  .list, .empty { --row: 8.8rem; }
-  /* Two lines a row: what and when, then the ID and its size. */
-  .list a { grid-template-columns: auto minmax(0, 1fr); gap: .6rem 1.2rem; align-content: center; padding: 1.2rem 2rem; }
+  .list, .empty { --row: 12.4rem; }
+  /* Three lines a row: what and when, the ID and its size, then the links. */
+  .list li { grid-template-columns: auto minmax(0, 1fr); gap: .6rem 1.2rem; align-content: center; padding: 1.2rem 2rem; }
   .list time { justify-self: end; font-size: max(var(--type-caption-size), 12px); }
   .badge { grid-area: 1 / 1; }
   .list time { grid-area: 1 / 2; }
   .list code { grid-area: 2 / 1; font-size: max(calc(13 * var(--t)), 12px); }
   .size { grid-area: 2 / 2; justify-self: end; font-size: max(var(--type-caption-size), 12px); }
-  .go { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .go { grid-area: 3 / 1 / auto / -1; justify-content: flex-start; gap: 2.4rem; }
   .note { font-size: max(calc(13 * var(--t)), 12px); }
 }

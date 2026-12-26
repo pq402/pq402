@@ -163,6 +163,54 @@ export const mcpConfig = `{
     }
   }
 }`;
+/** Cursor's field reference lists "type" as required. The other two clients don't need it. */
+export const mcpConfigCursor = `{
+  "mcpServers": {
+    "pq402": {
+      "type": "stdio",
+      "command": "npx",
+      "args": ["-y", "@pq402xyz/mcp"]
+    }
+  }
+}`;
+export const mcpClaudeCode = `claude mcp add pq402 -- npx -y @pq402xyz/mcp`;
+export const mcpPrompt = `Pay for https://pq402.com/api/v1/demo/protected and verify the receipt.`;
+/** The results are from a live run of @pq402xyz/mcp 0.6.0 on 26 December 2026. "…" marks what was cut. */
+export const mcpPayInput = `{
+  "url": "https://pq402.com/api/v1/demo/protected"
+}`;
+export const mcpPayResult = `{
+  "outcome": "paid",
+  "httpStatus": 200,
+  "payment": {
+    "transaction": "d28d55309d2baeb6…",
+    "network": "solana-edgenet-pq",
+    "simulated": false,
+    "amount": "1000",
+    …
+  },
+  "receiptValid": true,
+  "receipt": {
+    "fields": { "transaction": "d28d55309d2baeb6…", "amount": "1000", … },
+    "signature": "Sx+H8NbqFB95YM7J…",
+    "publicKey": "WzdrncrxH5tWTCE5…",
+    "hash": "012f58b0759e72a7…"
+  },
+  …
+}`;
+export const mcpVerifyResult = `{
+  "result": "trusted",
+  "reason": null,
+  "simulated": false,
+  "signer": "f127eaf78b1c22ab…",
+  "fields": {
+    "transaction": "d28d55309d2baeb6…",
+    "amount": "1000",
+    "resource": "https://pq402.com/api/v1/demo/protected",
+    "settledAt": "2026-12-26T19:00:02.030Z",
+    …
+  }
+}`;
 
 export const devServer = `npx @pq402xyz/sdk dev`;
 export const devPay = `npx @pq402xyz/sdk pay http://localhost:4020/protected`;

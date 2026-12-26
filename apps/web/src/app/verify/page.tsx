@@ -7,7 +7,7 @@ export const metadata = pageMetadata('verify');
 export default function Page() {
   return (
     <>
-      <PageIntro page="verify" eyebrow="Tool">Paste a receipt or a transaction ID. Your browser checks the post-quantum signatures itself, then looks for the transaction on Edgenet.</PageIntro>
+      <PageIntro page="verify" eyebrow="Tool">Your browser checks the ML-DSA-65 signature on a PQ402 receipt by itself. Once this page has loaded, that works offline.</PageIntro>
       <Sections><VerifyTool /></Sections>
     </>
   );

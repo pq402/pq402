@@ -28,8 +28,8 @@ const posts: Record<Verdict, string> = {
 };
 
 export const shortAddress = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;
-export const reportPath = (address: string) => `/check?${new URLSearchParams({ wallet: address })}`;
-export const cardPath = (address: string) => `/api/og/check?${new URLSearchParams({ wallet: address })}`;
+export const reportPath = (address: string) => `/check/${address}`;
+export const cardPath = (address: string) => `${reportPath(address)}/opengraph-image`;
 
 /** The text never holds an address, a balance or a count. The link holds the address, because it opens the report. */
 export const sharePost = (address: string, verdict: Verdict) =>

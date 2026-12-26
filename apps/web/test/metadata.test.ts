@@ -50,9 +50,9 @@ it("every page has its own title, description, canonical and card", () => {
   for (const pick of ["title", "description"] as const) expect(new Set(keys.map((k) => pages[k][pick])).size).toBe(keys.length);
 });
 
-it("the sitemap lists every page once", () => {
+it("the sitemap lists every page once, and no wallet reports", () => {
   const routes = readdirSync(resolve(web, "src/app"), { recursive: true, encoding: "utf8" })
-    .filter((f) => /(^|[\\/])page\.tsx$/.test(f)).map((f) => f.replace(/\\/g, "/").replace(/\/?page\.tsx$/, "")).map((r) => (r ? `${site.url}/${r}` : site.url));
+    .filter((f) => /(^|[\\/])page\.tsx$/.test(f) && !f.includes("[")).map((f) => f.replace(/\\/g, "/").replace(/\/?page\.tsx$/, "")).map((r) => (r ? `${site.url}/${r}` : site.url));
   expect(sitemap().map((entry) => entry.url).sort()).toEqual(routes.sort());
 });
 

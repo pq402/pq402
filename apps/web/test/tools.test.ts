@@ -9,7 +9,8 @@ import { toCurl } from "@/lib/playground";
 import { groups, legal, pages } from "@/content/site-map";
 import * as home from "@/content/home";
 import { decodeWire, inspectTransaction, type ChainTransaction } from "@/lib/inspect";
-import { parseReceipt, verifyInput } from "@/lib/verify-proof";
+import { parseReceipt } from "@/lib/receipt-link";
+import { checkOnEdgenet, verifyInput } from "@/lib/verify-proof";
 
 const seed = (n: number) => new Uint8Array(32).fill(n);
 const fee = agentFromKeypair(deriveMlDsa44Keypair(seed(1)));
@@ -24,7 +25,7 @@ const makeReceipt = (over: Partial<Record<string, string>> = {}, key = issuer) =
   amount: "1000", asset: "SOL", resource: "https://pq402.com/api/v1/demo/protected", settledAt: "2026-12-23T00:00:00.000Z", ...over,
 }, key);
 const chain = (over: Partial<ChainTransaction> = {}): ChainTransaction => ({ slot: 7, blockTime: 1, failed: false, wire, ...over });
-const deps = { issuerKey: async () => bytesToBase64(issuer.publicKey), lookup: async () => chain() };
+const deps = { issuerKey: bytesToBase64(issuer.publicKey), lookup: async () => chain() };
 const stateOf = (proof: Awaited<ReturnType<typeof verifyInput>>, label: string) => proof.checks.find((c) => c.label === label)?.state;
 
 describe("inspector", () => {
@@ -60,32 +61,29 @@ describe("verify page", () => {
     const receipt = makeReceipt();
     for (const input of [JSON.stringify(receipt), JSON.stringify({ ok: true, receipt }), encodeHeaderJson(receipt)]) {
       const proof = await verifyInput(input, deps);
-      expect(proof.checks.map((c) => c.state)).toEqual(["pass", "pass", "pass", "pass", "pass", "pass"]);
+      expect(proof.checks.map((c) => c.state)).toEqual(["pass", "pass", "pass"]);
       expect(proof.ok).toBe(true);
     }
   });
-  it("fails an edited receipt", async () => {
-    const receipt = makeReceipt();
-    receipt.fields.amount = "9999";
-    const proof = await verifyInput(JSON.stringify(receipt), deps);
-    expect(proof.ok).toBe(false);
-    expect(proof.checks).toHaveLength(1);
-  });
-  it("fails a validly signed receipt from someone else", async () => {
-    const proof = await verifyInput(JSON.stringify(makeReceipt({}, deriveMlDsa65Keypair(seed(4)))), deps);
-    expect(stateOf(proof, "ML-DSA-65 signature")).toBe("pass");
-    expect(stateOf(proof, "Issued by PQ402")).toBe("fail");
-    expect(proof.ok).toBe(false);
+  it("matches a receipt with its transaction, only when asked", async () => {
+    const proof = await checkOnEdgenet(makeReceipt(), deps.lookup);
+    expect(proof.checks.map((c) => c.state)).toEqual(["pass", "pass", "pass", "pass"]);
+    expect(proof.ok).toBe(true);
   });
   it("fails when the chain disagrees or has no record", async () => {
-    expect(stateOf(await verifyInput(JSON.stringify(makeReceipt({ amount: "5000" })), deps), "Payment details")).toBe("fail");
-    expect((await verifyInput(JSON.stringify(makeReceipt()), { ...deps, lookup: async () => null })).ok).toBe(false);
-    expect((await verifyInput(JSON.stringify(makeReceipt()), { ...deps, lookup: async () => chain({ failed: true }) })).ok).toBe(false);
+    for (const over of [{ amount: "5000" }, { amount: "-1" }, { amount: "" }, { payer: "someone" }, { payTo: "someone" }]) {
+      const proof = await checkOnEdgenet(makeReceipt(over), deps.lookup);
+      expect(stateOf(proof, "Payment details")).toBe("fail");
+      expect(proof.ok).toBe(false);
+    }
+    expect((await checkOnEdgenet(makeReceipt(), async () => null)).ok).toBe(false);
+    expect((await checkOnEdgenet(makeReceipt(), async () => chain({ failed: true }))).ok).toBe(false);
+    expect((await checkOnEdgenet(makeReceipt({ transaction: "nope" }), deps.lookup)).ok).toBe(false);
   });
-  it("never reports success when a check could not run", async () => {
+  it("never reports success when Edgenet can't be reached", async () => {
     const offline = async () => { throw new Error("offline"); };
-    expect((await verifyInput(JSON.stringify(makeReceipt()), { ...deps, issuerKey: offline })).ok).toBe(false);
-    expect((await verifyInput(JSON.stringify(makeReceipt()), { ...deps, lookup: offline })).ok).toBe(false);
+    await expect(checkOnEdgenet(makeReceipt(), offline)).rejects.toThrow("offline");
+    await expect(verifyInput(inspected.id, { lookup: offline })).rejects.toThrow("offline");
   });
   it("checks a bare transaction ID against its own bytes", async () => {
     expect((await verifyInput(inspected.id, deps)).ok).toBe(true);

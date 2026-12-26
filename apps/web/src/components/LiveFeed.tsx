@@ -2,7 +2,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { feed as words } from '@/content/home';
 import type { Feed, FeedItem } from '@/lib/feed';
-import { loadSdk, runLivePayment, SETTLED_EVENT, type PaymentStep } from '@/lib/live-payment';
+import { loadSdk, runLivePayment, SETTLED_EVENT, type PaymentStep, type Settled } from '@/lib/live-payment';
+import { receiptPath, transactionPath } from '@/lib/receipt-link';
 import { useLive } from './tools/use-live';
 import { Heading, Unbroken } from './ui';
 import css from './LiveFeed.module.css';
@@ -22,6 +23,8 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
   const [error, setError] = useState('');
   /** The last settlement made on this page, by the button or the demo above. */
   const [mine, setMine] = useState('');
+  /** Links to the receipts of payments made on this page. The feed itself holds no receipts, because they name the payer and what was bought. */
+  const [receipts, setReceipts] = useState<Record<string, string>>({});
   const [late, setLate] = useState(false);
   const [now, setNow] = useState(0);
   const busy = useRef(false);
@@ -40,7 +43,11 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
     return () => clearInterval(timer);
   }, [near, data]);
   useEffect(() => {
-    const settled = (event: Event) => { setMine((event as CustomEvent<string>).detail); setLate(false); };
+    const settled = (event: Event) => {
+      const { transaction, receipt } = (event as CustomEvent<Settled>).detail;
+      setMine(transaction); setLate(false);
+      setReceipts((all) => ({ ...all, [transaction]: receiptPath(receipt) }));
+    };
     window.addEventListener(SETTLED_EVENT, settled);
     return () => window.removeEventListener(SETTLED_EVENT, settled);
   }, []);
@@ -88,7 +95,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
         {error && <p className={css.error} role="alert">{error}</p>}
         {items.length ? (
           <ul className={css.list} style={{ '--rows': rows } as React.CSSProperties}>
-            {items.map((item) => <Item key={item.id} item={item} now={now} mine={item.id === mine} />)}
+            {items.map((item) => <Item key={item.id} item={item} now={now} mine={item.id === mine} receipt={receipts[item.id]} />)}
           </ul>
         ) : (
           <div className={css.empty} style={{ '--rows': rows } as React.CSSProperties}>
@@ -115,17 +122,20 @@ function ago(iso: string, now: number): string {
   return `${Math.floor(seconds / 86_400)} d ago`;
 }
 
-function Item({ item, now, mine }: { item: FeedItem; now: number; mine: boolean }) {
+/** The whole row opens the transaction. “Verify” opens the receipt for a payment made here, or else checks the transaction's own signatures. */
+function Item({ item, now, mine, receipt }: { item: FeedItem; now: number; mine: boolean; receipt?: string }) {
   const edgenet = item.mode === 'solana-edgenet-pq';
+  const id = cut(item.id);
   return (
     <li data-mine={mine || undefined}>
-      <a href={item.link} {...(!edgenet && { target: '_blank', rel: 'noopener' })}>
-        <span className={css.badge} data-edgenet={edgenet || undefined}>{edgenet ? 'Edgenet' : 'Mainnet Bridge'}</span>
-        <code>{cut(item.id)}</code>
-        <span className={css.size}>{edgenet ? `${item.bytes!.toLocaleString('en-US')} B · Zero Ed25519` : `${item.asset} · Ed25519 transfer`}</span>
-        <time dateTime={item.settledAt} title={item.settledAt}>{mine && <b>Yours</b>}{now ? ago(item.settledAt, now) : ''}</time>
-        <span className={css.go}>{edgenet ? 'Inspect' : <>Explorer<span className="sr-only"> (opens in a new tab)</span></>}</span>
-      </a>
+      <span className={css.badge} data-edgenet={edgenet || undefined}>{edgenet ? 'Edgenet' : 'Mainnet Bridge'}</span>
+      <code>{id}</code>
+      <span className={css.size}>{edgenet ? `${item.bytes!.toLocaleString('en-US')} B · Zero Ed25519` : `${item.asset} · Ed25519 transfer`}</span>
+      <time dateTime={item.settledAt} title={item.settledAt}>{mine && <b>Yours</b>}{now ? ago(item.settledAt, now) : ''}</time>
+      <span className={css.go}>
+        {edgenet && <a href={receipt ?? transactionPath(item.id)}>Verify<span className="sr-only"> {receipt ? 'the receipt for' : 'the signatures on'} {id}</span></a>}
+        <a className={css.open} href={item.link} {...(!edgenet && { target: '_blank', rel: 'noopener' })}>{edgenet ? 'Inspect' : 'Explorer'}<span className="sr-only"> {id}{!edgenet && ' (opens in a new tab)'}</span></a>
+      </span>
     </li>
   );
 }

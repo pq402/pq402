@@ -2,11 +2,11 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { Chain, Exposure, Verdict } from '@/lib/exposure';
 import { site } from '@/config/site';
-import { sharePost, shortAddress, verdictTitles } from '@/content/check';
+import { reportPath, shortAddress, verdictTitles } from '@/content/check';
 import { getLenis } from '@/lib/scroll';
-import { icons } from '../social-icons';
 import { Mark, Wordmark } from '../ui';
 import css from '../page.module.css';
+import { ShareReport } from './ShareReport';
 import card from './CheckTool.module.css';
 
 /** Public addresses from Solana's docs and two large programs. None belongs to a private person. */
@@ -141,9 +141,9 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
     const address = value.trim();
     if (busy && address === checked && !fromLink) return;
     clear();
-    // An address is only in the URL if it came from a shared link. A new check takes that one out.
-    if (address !== wallet && location.search) history.replaceState(null, '', location.pathname);
     if (!bitsOf(address)) { setInvalid(address ? INVALID : 'Paste a wallet address first.'); return; }
+    // The report's own link, so it can be reloaded, bookmarked and copied. The page itself doesn't reload.
+    if (location.pathname !== reportPath(address)) history.replaceState(null, '', reportPath(address));
     const mine = run.current;
     setChecked(address);
     reveal();
@@ -191,7 +191,7 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
             </button>
           ))}
         </div>
-        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 sends the address to a Solana Mainnet server to read its public record. The result is cached for up to five minutes under a scrambled key, without the address.</p>
+        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 sends the address to a Solana Mainnet server to read its public record. The result is cached for up to five minutes under a scrambled key, without the address. The address is also added to this page’s link.</p>
       </form>
       <div ref={main} className={`${css.main} ${card.main}`}>
         <p className="sr-only" role="status">{status}</p>
@@ -227,12 +227,12 @@ function Report({ address, result, busy, retry }: { address: string; result: Exp
       </article>
       <div className={card.after} data-hidden={!result || undefined}>
         <div className={`${css.actions} ${card.actions}`}>
-          <a className={css.button} href={sharePost(address, result?.verdict ?? 'unconfirmed')} target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 16 16" aria-hidden><path d={icons.x} /></svg>Share on X</a>
+          <ShareReport address={address} verdict={result?.verdict ?? 'unconfirmed'} />
           {partial && <button type="button" className={css.button} data-quiet onClick={retry}>Check again</button>}
           <a className={css.button} data-quiet href="/#demo">Try a zero-Ed25519 transaction</a>
           <a className={css.button} data-quiet href="/wallet">Generate a quantum-safe wallet</a>
         </div>
-        <p className={css.note}>Sharing opens a draft on X, and you choose whether to post it. Its link contains the full address, so anyone who sees the post can look the wallet up. The transaction runs on Solana Edgenet with a new ML-DSA-44 wallet and test SOL. It doesn’t touch or protect the wallet above.</p>
+        <p className={css.note}>Sharing opens a draft on X, and you choose whether to post it. The link contains the full address, so anyone who sees it can look the wallet up. The transaction runs on Solana Edgenet with a new ML-DSA-44 wallet and test SOL. It doesn’t touch or protect the wallet above.</p>
       </div>
     </>
   );

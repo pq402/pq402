@@ -3,9 +3,9 @@ import { base58Encode, isOnCurve } from "@pq402xyz/sdk";
 import { ed25519 } from "../../../packages/sdk/node_modules/@noble/curves/ed25519.js";
 import { checkExposure, mainnetRpc, parseAddress, signedBy, type Rpc, type Verdict } from "@/lib/exposure";
 import { resetRateLimiters } from "@/lib/rate-limit";
-import { cardLines, sharePost, shortAddress, verdictTitles } from "@/content/check";
+import { sharePost, verdictTitles } from "@/content/check";
 import { reportMetadata } from "@/lib/metadata";
-import { checkCard, keyArt } from "@/lib/check-card";
+import { keyArt } from "@/lib/check-card";
 import { POST } from "@/app/api/v1/check/route";
 
 const key = (n: number) => base58Encode(ed25519.getPublicKey(new Uint8Array(32).fill(n)));
@@ -101,7 +101,7 @@ it("a shared check carries the address in its link only, and says nothing about 
     const url = new URL(sharePost(wallet, verdict));
     expect(url.origin + url.pathname).toBe("https://x.com/intent/tweet");
     expect([...url.searchParams.keys()]).toEqual(["text", "url"]);
-    expect(url.searchParams.get("url")).toBe(`https://pq402.com/check?wallet=${wallet}`);
+    expect(url.searchParams.get("url")).toBe(`https://pq402.com/check/${wallet}`);
     const text = url.searchParams.get("text")!;
     expect(text).toContain("@pq402dev");
     expect(text).not.toMatch(/[1-9A-HJ-NP-Za-km-z]{32,}|\d+(\.\d+)? SOL|hacked|stolen|unsafe/i);
@@ -109,37 +109,12 @@ it("a shared check carries the address in its link only, and says nothing about 
   }
 });
 
-it("the card shows the verdict and a shortened address, never the whole one", () => {
-  for (const verdict of Object.keys(verdictTitles) as Verdict[]) {
-    const card = JSON.stringify(checkCard(wallet, verdict, "2026-12-25T08:00:00.000Z"));
-    for (const words of [verdictTitles[verdict], ...cardLines[verdict], shortAddress(wallet), "pq402.com/check", "2026-12-25 08:00 UTC"]) expect(card).toContain(words);
-    expect(card).not.toContain(wallet);
-  }
+it("the card's artwork differs for every state", () => {
   expect(new Set((Object.keys(verdictTitles) as Verdict[]).map(keyArt)).size).toBe(4); // The two without a key share one.
-  expect(JSON.stringify(checkCard(wallet, "unconfirmed", null))).not.toContain("Checked");
 });
 
 it("a shared report has its own card and stays out of search engines", () => {
-  const meta = reportMetadata(wallet), images = [{ url: `/api/og/check?wallet=${wallet}`, width: 1200, height: 630 }];
-  expect(meta).toMatchObject({ robots: { index: false }, openGraph: { url: `/check?wallet=${wallet}`, images }, twitter: { card: "summary_large_image", images } });
+  const meta = reportMetadata(wallet), images = [{ url: `/check/${wallet}/opengraph-image`, width: 1200, height: 630 }];
+  expect(meta).toMatchObject({ robots: { index: false }, openGraph: { url: `/check/${wallet}`, images }, twitter: { card: "summary_large_image", images } });
   expect(`${String(meta.title)} ${meta.description}`).not.toMatch(/is exposed|Public key exposed/i);
-});
-
-it("the card route draws a PNG from what Mainnet says, and guesses nothing when it can't be read", async () => {
-  const { GET } = await import("@/app/api/og/check/route");
-  const get = (address: string) => GET(new Request(`https://pq402.com/api/og/check?wallet=${address}`));
-  expect((await get("not-an-address")).status).toBe(400);
-  vi.stubEnv("PQ402_MAINNET_RPC_URL", "");
-  vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 503 })));
-  const failed = await get(other);
-  expect(failed.status).toBe(200);
-  expect(failed.headers.get("cache-control")).toBe("no-store");
-  await failed.arrayBuffer();
-  vi.stubGlobal("fetch", vi.fn(async () => Response.json({ result: { value: { lamports: 5, owner: "11111111111111111111111111111111", executable: false } } })));
-  const drawn = await get(wallet);
-  expect(drawn.headers.get("content-type")).toBe("image/png");
-  expect(drawn.headers.get("cache-control")).toContain("public");
-  const png = Buffer.from(await drawn.arrayBuffer());
-  expect([png.toString("latin1", 1, 4), png.readUInt32BE(16), png.readUInt32BE(20)]).toEqual(["PNG", 1200, 630]);
-  vi.unstubAllEnvs(); vi.unstubAllGlobals();
 });

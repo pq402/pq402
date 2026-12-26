@@ -43,8 +43,9 @@ export type PaymentResult = { address: string; faucetSignature: string; transact
 /** What each step produced, reported as the next one starts. */
 export type PaymentProgress = Partial<Pick<PaymentResult, 'address' | 'faucetSignature' | 'transaction'>> & { amount?: string; payTo?: string };
 
-/** Sent on `window` with the transaction ID when a payment made on this page settles. The live feed listens for it. */
+/** Sent on `window` when a payment made on this page settles. The live feed listens for it. */
 export const SETTLED_EVENT = 'pq402:settled';
+export type Settled = Pick<PaymentResult, 'transaction' | 'receipt'>;
 
 /** The whole loop: key, faucet, 402, settle, receipt. `onStep` reports the step that is starting and what the one before it made. */
 export async function runLivePayment(onStep: (step: PaymentStep, made: PaymentProgress) => void = () => {}): Promise<PaymentResult> {
@@ -63,7 +64,7 @@ export async function runLivePayment(onStep: (step: PaymentStep, made: PaymentPr
   onStep('proof', { transaction: body.transaction });
   const checked = sdk.verifyDeliveryReceipt(body.receipt);
   if (!checked.valid) throw new Error(checked.reason ?? 'Receipt verification failed');
-  window.dispatchEvent(new CustomEvent(SETTLED_EVENT, { detail: body.transaction }));
+  window.dispatchEvent(new CustomEvent<Settled>(SETTLED_EVENT, { detail: { transaction: body.transaction, receipt: body.receipt } }));
   return { address, faucetSignature, transaction: body.transaction, receipt: body.receipt, network: body.network ?? requirements.network, scheme: String(requirements.extra?.signatureScheme ?? 'ml-dsa-44') };
 }
 
