@@ -1,8 +1,8 @@
 <p align="center">
   <a href="https://pq402.com">
     <picture>
-      <source media="(prefers-color-scheme: light)" srcset="docs/assets/pq402-github-banner-light.svg">
-      <img src="docs/assets/pq402-github-banner.svg" width="100%" alt="PQ402. Post-quantum payment rails for Solana. ML-DSA (FIPS 204).">
+      <source media="(prefers-color-scheme: light)" srcset="docs/assets/pq402-github-banner-light.png">
+      <img src="docs/assets/pq402-github-banner.png" width="100%" alt="PQ402. Post-quantum payment rails for Solana. ML-DSA (FIPS 204).">
     </picture>
   </a>
 </p>
