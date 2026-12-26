@@ -35,9 +35,37 @@ let transfer = tx.transfer().ok_or("not a plain transfer")?;
 println!("{} lamports, {}", transfer.lamports, tx.index_key());
 ```
 
+## Example
+
+The example verifies a real Edgenet settlement on your machine. Its bytes are stored in the repository, so it makes no network requests. It is not in the published crate, so run it from the [repository](https://github.com/pq402/pq402):
+
+```sh
+git clone https://github.com/pq402/pq402
+cd pq402
+cargo run --example verify_txv2
+```
+
+```text
+Size            7,632 of 8,192 bytes
+  Message       164 bytes: header, blockhash, 3 addresses, limits and instructions
+  Signatures    2 x 3,734 = 7,468 bytes: scheme, bump, 1,312-byte key, 2,420-byte signature
+Signer 0        DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV (facilitator, fee payer)
+  ML-DSA-44     valid
+Signer 1        4WNhp1mydpDVZjt2HRkYQPBFv3C4yDSmihfcF8D4JVor (payer)
+  ML-DSA-44     valid
+Transfer        1,000 lamports to the fee payer
+Transaction ID  c665b43b0729f5755fa06d8672084c9c8de635b7b4837ead3a275d0ce758d5b6 (BLAKE3)
+```
+
+To check another signed transaction, pass it as hex or base64, or use `-` to read it from stdin:
+
+```sh
+cargo run --example verify_txv2 -- - < payment.txt
+```
+
 ## Test
 
-The tests and their vectors are in the [repository](https://github.com/pq402/pq402), not in the published crate.
+The tests, their vectors and the example are in the [repository](https://github.com/pq402/pq402), not in the published crate.
 
 ```sh
 cargo test --workspace --locked
