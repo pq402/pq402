@@ -19,6 +19,9 @@ export type Chain = {
     /** true: found a transaction signed by this address. false: read them all, none. null: only a sample was read. */
     signed: boolean | null;
     read: number;
+    /** Times of the oldest and newest transaction counted, or null if unknown. When capped, the wallet is older than `oldestAt`. */
+    oldestAt: string | null;
+    newestAt: string | null;
   };
 };
 export type Exposure = { address: string; verdict: Verdict; chain: Chain | null; checkedAt: string };
@@ -30,6 +33,9 @@ const TOKEN = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VE
 const LIMIT = 1000, SAMPLE = 5;
 
 type Account = { lamports: number; owner: string; executable: boolean; data?: unknown };
+/** One entry of getSignaturesForAddress, newest first. */
+type Seen = { signature: string; blockTime?: number | null };
+const timeOf = (seen: Seen | undefined) => (seen?.blockTime ? new Date(seen.blockTime * 1000).toISOString() : null);
 type Tx = { transaction?: { message?: { accountKeys?: unknown[]; header?: { numRequiredSignatures?: number } } } } | null;
 
 export function parseAddress(value: unknown): string | null {
@@ -42,12 +48,12 @@ export async function checkExposure(address: string, rpc: Rpc, history = true): 
   const onCurve = isOnCurve(base58Decode(address));
   const [account, list] = await Promise.all([
     (rpc('getAccountInfo', [address, { encoding: 'jsonParsed', commitment: 'confirmed' }]) as Promise<{ value: Account | null }>).catch(() => null),
-    history ? (rpc('getSignaturesForAddress', [address, { limit: LIMIT, commitment: 'confirmed' }]) as Promise<{ signature: string }[]>).catch(() => null) : null,
+    history ? (rpc('getSignaturesForAddress', [address, { limit: LIMIT, commitment: 'confirmed' }]) as Promise<Seen[]>).catch(() => null) : null,
   ]);
   const kind = account && kindOf(account.value);
   const chain: Chain | null = account && kind ? {
     lamports: account.value?.lamports ?? 0, kind,
-    history: list && { transactions: list.length, capped: list.length >= LIMIT, ...(await findSigned(address, list, rpc)) },
+    history: list && { transactions: list.length, capped: list.length >= LIMIT, ...(await findSigned(address, list, rpc)), oldestAt: timeOf(list.at(-1)), newestAt: timeOf(list[0]) },
   } : null;
   const seen = kind === 'wallet' || Boolean(list?.length);
   const verdict: Verdict = !onCurve ? 'no_key'

@@ -8,6 +8,7 @@ import {
   base58Encode,
   bridgeFetch,
   bytesToBase64,
+  createPaymentPayload,
   createPq402Client,
   decodeHeaderJson,
   deriveMlDsa65Keypair,
@@ -17,8 +18,10 @@ import {
   nextPaywall,
   verifyDeliveryReceipt,
   type FacilitatorRequest,
+  type PaymentRequired,
   type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
+import { issueCertificate } from "../apps/web/src/lib/agent-policy.js";
 import { FakeMainnet } from "../packages/sdk/test/fake-mainnet.js";
 import { fakeEdgenet, fill, readVectors, wallet } from "./support.js";
 
@@ -205,7 +208,7 @@ describe("the document", () => {
       }
       for (const [key, value] of Object.entries(node)) walk(value, `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
     })(closed, "");
-    expect(count).toBe(text.match(/\bvalue:/g)!.length);
+    expect(count).toBe(text.match(/\bvalue:(?! \{ (?:type|\$ref):)/g)!.length);
   });
 
   it("lists the reason codes that PROTOCOL.md explains", () => {
@@ -321,6 +324,76 @@ describe("answers from the real handlers match the document", () => {
     expect((await call("POST", "/demo/faucet", { body: { address } })).status).toBe(400);
   });
 
+  it("the paid APIs: price, paid answer and refusals", async () => {
+    const pay = async (path: string, input: Json = {}, signer = wallet(2)) => {
+      const required = (await call("POST", path, { body: input })).body as unknown as PaymentRequired;
+      const paymentPayload = await createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent: signer } });
+      return { paymentPayload, ...input };
+    };
+    const target = base58Encode(fill(3));
+    // Mainnet is down, so nothing is charged and the payment still works later.
+    const audit = await pay("/paid/quantum-audit", { address: target });
+    expect(await call("POST", "/paid/quantum-audit", { body: audit })).toMatchObject({ status: 503, body: { charged: false } });
+    expect((await call("POST", "/paid/solana-snapshot", { body: await pay("/paid/solana-snapshot") })).body.error).toBe("mainnet_unavailable");
+    expect((await call("POST", "/paid/txv2-inspect", { body: await pay("/paid/txv2-inspect") })).body.error).toBe("feed_unavailable");
+    expect(edgenet.sent).toHaveLength(0);
+    const answers: Record<string, unknown> = {
+      getAccountInfo: { value: { lamports: 5, owner: "11111111111111111111111111111111", executable: false } },
+      getSignaturesForAddress: [{ signature: "5".repeat(88), blockTime: 1_790_000_000 }],
+      getTransaction: { transaction: { message: { accountKeys: [target], header: { numRequiredSignatures: 1 } } } },
+      getEpochInfo: { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10 },
+      getRecentPrioritizationFees: [{ slot: 8, prioritizationFee: 0 }, { slot: 9, prioritizationFee: 7 }],
+    };
+    mainnet = (method) => answers[method];
+    expect((await call("POST", "/paid/quantum-audit", { body: audit })).body.result).toMatchObject({ exposure: { status: "exposed", grade: { letter: "B" } } });
+    expect((await call("POST", "/paid/solana-snapshot", { body: await pay("/paid/solana-snapshot") })).status).toBe(200);
+    // Another payer: with the same blockhash, an equal payment would be the same transaction.
+    const transaction = bytesToBase64(edgenet.sent[0]!);
+    expect((await call("POST", "/paid/txv2-inspect", { body: await pay("/paid/txv2-inspect", { transaction }, wallet(4)) })).body.result).toMatchObject({ signatures: { allValid: true, ed25519Signers: 0 } });
+    expect(edgenet.sent).toHaveLength(3);
+
+    expect((await call("POST", "/paid/quantum-audit", { body: audit })).body.error).toBe("transaction_replayed");
+    expect((await call("POST", "/paid/txv2-inspect", { body: { paymentPayload: audit.paymentPayload } })).body.error).toBe("resource_mismatch");
+    for (const [body, status, error] of [
+      ["{", 400, "invalid_json"], [{ ...audit, address: undefined }, 400, "address_required"], [{ ...audit, address: "0" }, 400, "invalid_address"],
+      [{ ...audit, adress: "x" }, 400, "unknown_field"],
+    ] as const) {
+      expect(await call("POST", "/paid/quantum-audit", { body })).toMatchObject({ status, body: { error, charged: false } });
+    }
+    for (const path of ["/paid/quantum-audit", "/paid/txv2-inspect", "/paid/solana-snapshot"]) {
+      expect(await call("POST", path, { body: "x".repeat(70_000) })).toMatchObject({ status: 413, body: { error: "body_too_large", charged: false } });
+    }
+    expect(edgenet.sent).toHaveLength(3);
+  });
+
+  it("POST /agent-policy/execute: price, settled, refused and malformed", async () => {
+    const path = "/agent-policy/execute", endpoint = "edgenet/epoch";
+    const certificate = issueCertificate(wallet(2), { maxPerRequest: 5_000_000, sessionCap: 10_000_000, lifetimeMs: 3_600_000, scope: [endpoint] });
+    const order = async (amount: string) => {
+      const required = (await call("POST", path, { body: { endpoint, amount } })).body as unknown as PaymentRequired;
+      return { endpoint, amount, certificate, paymentPayload: await createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent: wallet(2) } }) };
+    };
+    const within = await order("2000000");
+    expectValid("/components/schemas/AgentPolicyRequest", within, "request");
+    expect((await call("POST", path, { body: within })).body.session).toEqual({ cap: "10000000", spent: "2000000", remaining: "8000000" });
+    expect((await call("POST", path, { body: within })).body.error).toBe("payment_already_used");
+    const over = await order("6000000");
+    expect(await call("POST", path, { body: over })).toMatchObject({ status: 403, body: { error: "over_max_per_request" } });
+    // The open route won't settle what the policy refused.
+    const direct = { x402Version: 2, paymentPayload: over.paymentPayload, paymentRequirements: over.paymentPayload.accepted };
+    expect((await call("POST", "/settle", { body: direct })).body.errorReason).toBe("transaction_replayed");
+    expect(edgenet.sent).toHaveLength(1);
+
+    for (const [body, status, error] of [
+      ["{", 400, "invalid_json"], [{ endpoint: "x", amount: "1" }, 400, "unknown_endpoint"], [{ endpoint, amount: "0" }, 400, "invalid_amount"], ["x".repeat(70_000), 413, "body_too_large"],
+    ] as const) {
+      expect(await call("POST", path, { body })).toMatchObject({ status, body: { error } });
+    }
+    const third = await order("3000000");
+    edgenet.healthy = false;
+    expect(await call("POST", path, { body: third })).toMatchObject({ status: 503, body: { error: "resource_unavailable" } });
+  });
+
   it("POST /check", async () => {
     const onCurve = base58Encode(fill(1));
     const signature = "5".repeat(88);
@@ -356,25 +429,27 @@ describe("answers from the real handlers match the document", () => {
     expect(feed).toMatchObject({ count: 2, items: [{ bytes: null }, { id: body.transaction, bytes: edgenet.sent[0]!.length }] });
   });
 
-  it("GET /discovery/resources lists the demo on the terms that its 402 answer asks for", async () => {
+  it("GET /discovery/resources lists each paid resource on the terms that its 402 answer asks for", async () => {
     const list = async (query = "") => {
       const response = await routes["/discovery/resources"]!.GET!(new Request(`https://pq402.com/api/v1/discovery/resources${query}`));
       return (await response.json()) as { items: Array<{ resource: string; accepts: Json[] }>; pagination: Json };
     };
     const { body } = await call("GET", "/discovery/resources");
-    expect(body).toMatchObject({ pagination: { limit: 20, offset: 0, total: 1 }, facilitator: { kinds: (await call("GET", "/supported")).body.kinds } });
+    expect(body).toMatchObject({ pagination: { limit: 20, offset: 0, total: 4 }, facilitator: { kinds: (await call("GET", "/supported")).body.kinds } });
     const { items } = await list();
-    const unpaid = (await call("GET", "/demo/protected")).body as { resource: { url: string }; accepts: Json[] };
-    expect(items[0]!.resource).toBe(unpaid.resource.url);
-    expect(unpaid.accepts[0]).toMatchObject(items[0]!.accepts[0]!);
+    for (const [i, path] of ["/demo/protected", "/paid/quantum-audit", "/paid/txv2-inspect", "/paid/solana-snapshot"].entries()) {
+      const unpaid = (await call("GET", path)).body as { resource: { url: string }; accepts: Json[] };
+      expect(items[i]!.resource).toBe(unpaid.resource.url);
+      expect(unpaid.accepts[0]).toMatchObject(items[i]!.accepts[0]!);
+    }
 
     const payTo = items[0]!.accepts[0]!.payTo as string;
-    for (const query of ["type=http", `payTo=${payTo}`, "scheme=exact", "network=solana-edgenet-pq", "extensions=pq402"]) expect((await list(`?${query}`)).items, query).toHaveLength(1);
+    for (const query of ["type=http", `payTo=${payTo}`, "scheme=exact", "network=solana-edgenet-pq", "extensions=pq402"]) expect((await list(`?${query}`)).items, query).toHaveLength(4);
     for (const query of ["type=mcp", "payTo=x", "scheme=upto", "network=solana-mainnet-bridge", "extensions=bazaar"]) {
       expect(await list(`?${query}`), query).toMatchObject({ items: [], pagination: { total: 0 } });
     }
-    expect(await list("?limit=500&offset=1")).toMatchObject({ items: [], pagination: { limit: 100, offset: 1, total: 1 } });
-    expect((await list("?limit=0&offset=-1")).pagination).toEqual({ limit: 1, offset: 0, total: 1 });
+    expect(await list("?limit=500&offset=4")).toMatchObject({ items: [], pagination: { limit: 100, offset: 4, total: 4 } });
+    expect((await list("?limit=0&offset=-1")).pagination).toEqual({ limit: 1, offset: 0, total: 4 });
   });
 
   it("the documented rate limits are the real ones", async () => {
@@ -397,7 +472,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(7);
+    expect(limited).toHaveLength(14);
 
     // /check also has a limit that all visitors share.
     await load();

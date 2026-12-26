@@ -1,7 +1,7 @@
-import { createFacilitator, MainnetRpc, RedisRestPaymentStore, type Facilitator, type PaymentStore } from "@pq402xyz/sdk";
+import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type PaymentStore } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 
-const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator };
+const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator; __pq402Payments?: PaymentStore };
 
 /** Vercel runs several instances, so production needs a store they all share. */
 function sharedPaymentStore(): PaymentStore | undefined {
@@ -39,7 +39,8 @@ export function getFacilitator(): Facilitator {
     const mainnetUrl = process.env.PQ402_MAINNET_RPC_URL?.trim();
     // Real money needs a record of used payments that every server shares, and an RPC server of our own choice.
     const mainnetRpc = store && mainnetUrl ? new MainnetRpc({ url: mainnetUrl, timeoutMs: 5_000 }) : undefined;
-    const facilitator = createFacilitator({ store, mainnetRpc });
+    const payments = (globalState.__pq402Payments = store ?? new MemoryPaymentStore());
+    const facilitator = createFacilitator({ store: payments, mainnetRpc });
     // Every route settles through this one method, so the public feed misses nothing and holds only real settlements.
     const settle = facilitator.settle.bind(facilitator);
     facilitator.settle = async (request) => {
@@ -50,6 +51,15 @@ export function getFacilitator(): Facilitator {
     globalState.__pq402Facilitator = facilitator;
   }
   return globalState.__pq402Facilitator;
+}
+
+/**
+ * Marks an Edgenet payment as used without settling it, so no route here will co-sign it. A fresh payment needs a new ID.
+ * If the store is down this does nothing, but then nothing settles either.
+ */
+export async function neverSettle(transaction: string): Promise<void> {
+  getFacilitator();
+  await globalState.__pq402Payments!.claim(transaction, 86_400).catch(() => false);
 }
 
 export function demoPriceLamports(): string {

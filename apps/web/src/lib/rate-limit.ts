@@ -93,11 +93,17 @@ export const checkTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, wind
 /** Social cards for shared checks. A card costs more to draw than a check, and crawlers share addresses. */
 export const cardRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 
+/** Paid APIs do their work before they take the payment, and the agent playground signs and settles, so both have their own limit. */
+export const paidRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+export const agentRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+
 /** Checking a Mainnet payment uses the same RPC allowance, so it also has a limit for each server. */
 export const bridgeTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
 
 export function resetRateLimiters(): void {
   protectedRateLimiter.reset();
+  paidRateLimiter.reset();
+  agentRateLimiter.reset();
   checkRateLimiter.reset();
   checkTotalLimiter.reset();
   cardRateLimiter.reset();

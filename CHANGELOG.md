@@ -10,8 +10,12 @@ Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authori
 
 ### Added
 
+- **Agent spending limits**, at [`/agent`](https://pq402.com/agent). An owner signs a certificate with ML-DSA-65: the agent's key, a maximum for each request, a session cap, an expiry and the allowed endpoints. `POST /api/v1/agent-policy/execute` checks it before the facilitator co-signs, then settles the payment on Edgenet or refuses it. The agent's key isn't limited on-chain.
+- **Three paid APIs**, at [`/directory`](https://pq402.com/directory): a wallet exposure audit, a TransactionV2 inspector and a Solana snapshot. They cost Edgenet test SOL and need no account or key. A failed lookup isn't charged. They are listed in `GET /api/v1/discovery/resources`.
+- **Quantum risk score**, A to F, on [`/check`](https://pq402.com/check). It rests on two facts: whether Mainnet shows the key, and how much SOL it holds. Signing history doesn't count, because a Solana address is its public key. The page shows the whole rubric, and a dollar estimate when Coinbase's price can be read.
+- `oldestAt` and `newestAt` in the history from `POST /api/v1/check`.
 - **Offline receipts**: [`/verify`](https://pq402.com/verify) checks a receipt in the browser with no network requests. Paste one, upload a file, open a `/verify?receipt=…` link or load a real sample. Checking Edgenet's own record is now a separate step.
-- **A page for each wallet report**, at `/check/<address>`, with a link to copy. Its picture also shows the number of transactions. Links to `/check?wallet=…` still work.
+- **A page for each wallet report**, at `/check/<address>`, with a link to copy. Its picture also shows the grade, the SOL balance and the number of transactions. Links to `/check?wallet=…` still work.
 - An [AI agent quickstart](https://pq402.com/docs#mcp) for `@pq402xyz/mcp`, with the setup for Claude Desktop, Claude Code and Cursor.
 - `cargo run --example verify_txv2` verifies a real Edgenet settlement with [`pq402-wire`](crates/pq402-wire), offline.
 - A “Verify” link on Edgenet rows in the live feed.

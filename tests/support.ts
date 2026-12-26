@@ -70,6 +70,8 @@ export function fakeEdgenet() {
         return { "solana-core": "5.0.0-alpha.2", "feature-set": 1495167912 };
       case "getSlot":
         return 675454;
+      case "getEpochInfo":
+        return { absoluteSlot: 675454, blockHeight: 675000, epoch: 75, slotIndex: 454, slotsInEpoch: 9000, transactionCount: 12 };
       case "getBalance":
         return { value: 1_000_000_000 };
       case "getLatestBlockhash":

@@ -1,0 +1,81 @@
+import { RpcError, type EdgenetRpc } from '@pq402xyz/sdk';
+import { mainnetRpc, type Rpc } from './exposure';
+import { getFacilitator } from './facilitator';
+import { Unavailable } from './paid';
+
+export const SNAPSHOT_CACHE_MS = 5_000;
+/** What Solana answers to getHealth when a node has fallen behind. */
+const NODE_UNHEALTHY = -32005;
+
+const whole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+type Fee = { slot: number; prioritizationFee: number };
+
+/** The nearest-rank percentile of sorted numbers: always one that was seen, never an average of two. */
+const rank = (sorted: number[], share: number) => sorted[Math.max(0, Math.ceil(share * sorted.length) - 1)]!;
+
+export function feeStats(fees: Fee[]) {
+  const values = fees.map((fee) => fee.prioritizationFee).sort((a, b) => a - b);
+  const slots = fees.map((fee) => fee.slot);
+  return {
+    unit: 'micro-lamports per compute unit',
+    meaning: 'One value per slot, as getRecentPrioritizationFees reports it with no accounts named: the lowest priority fee that landed in the block. A typical transaction can pay more.',
+    sampledSlots: values.length,
+    firstSlot: slots.reduce((a, b) => Math.min(a, b)),
+    lastSlot: slots.reduce((a, b) => Math.max(a, b)),
+    zerosIncluded: true,
+    zeroSlots: values.filter((value) => value === 0).length,
+    median: rank(values, 0.5),
+    p90: rank(values, 0.9),
+    max: values.at(-1)!,
+  };
+}
+
+async function readMainnet(rpc: Rpc) {
+  try {
+    const [epoch, fees] = await Promise.all([
+      rpc('getEpochInfo', [{ commitment: 'confirmed' }]) as Promise<Record<string, unknown>>,
+      rpc('getRecentPrioritizationFees', [[]]) as Promise<Fee[]>,
+    ]);
+    const { absoluteSlot, blockHeight, epoch: number, slotIndex, slotsInEpoch } = epoch;
+    if (!whole(absoluteSlot) || !whole(blockHeight) || !whole(number) || !whole(slotIndex) || !whole(slotsInEpoch) || slotsInEpoch === 0) throw new Error('Unexpected epoch');
+    if (!Array.isArray(fees) || fees.length === 0 || !fees.every((fee) => whole(fee?.slot) && whole(fee.prioritizationFee))) throw new Error('Unexpected fees');
+    return {
+      network: 'solana-mainnet',
+      access: 'Read-only · No signature',
+      commitment: 'confirmed',
+      slot: absoluteSlot,
+      blockHeight,
+      epoch: { number, slotIndex, slotsInEpoch, slotsRemaining: slotsInEpoch - slotIndex, percentComplete: Math.floor((slotIndex / slotsInEpoch) * 10_000) / 100 },
+      priorityFees: feeStats(fees),
+    };
+  } catch { throw new Unavailable('mainnet_unavailable'); }
+}
+
+async function readEdgenet(rpc: EdgenetRpc) {
+  try {
+    const [health, slot, version] = await Promise.all([
+      rpc.getHealth().catch((error: unknown) => { if (error instanceof RpcError && error.code === NODE_UNHEALTHY) return 'behind'; throw error; }),
+      rpc.getSlot(),
+      rpc.getVersion(),
+    ]);
+    return { network: 'solana-edgenet', label: 'Solana Edgenet · Test SOL', health, slot, solanaCore: version['solana-core'] };
+  } catch { throw new Unavailable('edgenet_unavailable'); }
+}
+
+async function read() {
+  const [mainnet, edgenet] = await Promise.all([readMainnet(mainnetRpc), readEdgenet(getFacilitator().rpc)]);
+  return { readAt: new Date().toISOString(), sharedForSeconds: SNAPSHOT_CACHE_MS / 1000, mainnet, edgenet };
+}
+
+let saved: { until: number; result: ReturnType<typeof read> } | null = null;
+
+/** Buyers within a few seconds of each other share one reading. `readAt` says when it was taken. A failure isn't kept. */
+export function snapshot(): ReturnType<typeof read> {
+  if (saved && Date.now() < saved.until) return saved.result;
+  const mine = { until: Infinity, result: read() };
+  saved = mine;
+  mine.result.then(() => { mine.until = Date.now() + SNAPSHOT_CACHE_MS; }, () => { if (saved === mine) saved = null; });
+  return mine.result;
+}
+export const resetSnapshot = () => { saved = null; };

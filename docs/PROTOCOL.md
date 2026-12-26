@@ -363,9 +363,15 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `GET /discovery/resources` | The paid resources on pq402.com, in the format of x402 v2's discovery API | No set limit |
 | `GET`, `POST /demo/protected` | A resource that costs 1,000 lamports | 60 |
 | `POST /demo/faucet` | Edgenet test SOL: `{ "address": "…", "lamports": 1000000000 }` | 10 |
+| `POST /paid/quantum-audit` | A Mainnet address's exposure, for 2,000,000 lamports: `{ "paymentPayload": …, "address": "…" }` | 30 for all three paid APIs |
+| `POST /paid/txv2-inspect` | Sizes and signature checks, for 1,000,000 lamports: `{ "paymentPayload": …, "transaction": "…" }` | Shared, as above |
+| `POST /paid/solana-snapshot` | Mainnet's slot, epoch and priority fees, and Edgenet's health, for 1,000,000 lamports | Shared, as above |
+| `POST /agent-policy/execute` | A payment under an owner-signed spending limit | 30 |
 | `POST /check` | Whether a Mainnet address exposes its Ed25519 key: `{ "address": "…", "history": true }` | 20, and 120 for all visitors together |
 
 - **`/status`:** `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only.
+- **`/paid/…`:** the order is input, payment, work, settlement, so a wrong input or a failed lookup isn't charged. `GET` answers with the price. Two equal payments from one wallet with the same blockhash are the same transaction, so ask for new terms before each call.
+- **`/agent-policy/execute`:** the owner signs a delegation certificate with ML-DSA-65: the agent's ML-DSA-44 key, a maximum for each request, a session cap, an expiry and the allowed endpoints. The facilitator checks it against the signed transaction before it co-signs, and counts the session in the shared store. A payment refused for breaking a limit can't be settled on any other route here. The agent's key isn't limited on-chain: a new payment sent to `/settle` without the certificate isn't covered.
 - **`/feed`:** lists every payment settled through this API, on Edgenet and Mainnet, newest first. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.
 - **`/check`:** returns a `verdict` of `exposed`, `unused`, `no_key`, `not_wallet` or `unconfirmed`. `chain` holds the balance, account kind and history, or `null` when Mainnet can't be read. An ordinary Solana address is its public key, so a wallet counts as exposed whether or not it has ever signed.
 - **Browsers:** every origin may call the API. The payment and receipt headers are listed in `Access-Control-Expose-Headers`, so scripts can read them.

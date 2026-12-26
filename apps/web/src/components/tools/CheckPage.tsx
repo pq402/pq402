@@ -1,14 +1,15 @@
+import type { SolPrice } from '@/lib/sol-price';
 import { PageIntro, Prose, Row, Sections } from '../Page';
 import css from '../page.module.css';
 import { CheckTool } from './CheckTool';
 
-/** The whole of /check and /check/<address>. `wallet` must already be valid. `badLink` means the link's address wasn't. */
-export function CheckPage({ wallet, badLink }: { wallet?: string; badLink?: boolean }) {
+/** The whole of /check and /check/<address>. `wallet` must already be valid. `badLink` means the link's address wasn't. `price` isn't awaited, so a slow one never holds the page up. */
+export function CheckPage({ wallet, badLink, price }: { wallet?: string; badLink?: boolean; price: Promise<SolPrice | null> }) {
   return (
     <>
-      <PageIntro page="check" eyebrow="Tool">Paste a Solana Mainnet address to see whether its Ed25519 public key is visible to a future quantum attacker. Read-only: no wallet connection, no signature.</PageIntro>
+      <PageIntro page="check" eyebrow="Tool">Paste a Solana Mainnet address to get its Quantum Risk Score, A to F: whether its Ed25519 public key is public, and how much SOL that key holds.</PageIntro>
       <Sections>
-        <CheckTool key={wallet} wallet={wallet} badLink={badLink} />
+        <CheckTool key={wallet} wallet={wallet} badLink={badLink} price={price} />
         <Row title="Why almost every wallet is exposed">
           <Prose>
             <p>An ordinary Solana address is its Ed25519 public key. A large enough quantum computer could turn that public key into the secret key. No such machine is publicly known to exist, so an exposed key is a long-term risk, not a sign that your wallet has been compromised.</p>

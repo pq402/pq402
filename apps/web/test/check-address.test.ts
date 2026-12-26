@@ -1,11 +1,11 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { base58Encode, isOnCurve } from "@pq402xyz/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { sharePost, cardLines, shortAddress, verdictTitles } from "@/content/check";
+import { cardLines, NOT_SAFETY, READ_ONLY, SCORE, sharePost, shortAddress, verdictTitles } from "@/content/check";
 import { lookupExposure } from "@/lib/check-lookup";
 import type { Exposure, Verdict } from "@/lib/exposure";
 import { cardRateLimiter, resetRateLimiters } from "@/lib/rate-limit";
-import { addressFromPath, cardFacts, LOOKUP_MS, lookupForCard, reportCard, sharedReportMetadata } from "@/lib/report-card";
+import { addressFromPath, cardBalance, cardFacts, LOOKUP_MS, lookupForCard, reportCard, sharedReportMetadata } from "@/lib/report-card";
 import Image from "@/app/check/[address]/opengraph-image";
 
 vi.mock("@/lib/check-lookup", () => ({ lookupExposure: vi.fn() }));
@@ -16,9 +16,10 @@ const wallet = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
 const LAMPORTS = 123_456_789_012;
 const never = () => new Promise<never>(() => {});
 type History = NonNullable<NonNullable<Exposure["chain"]>["history"]>;
-const history = (over: Partial<History> = {}): History => ({ transactions: 1000, capped: true, signed: true, read: 5, ...over });
+const history = (over: Partial<History> = {}): History => ({ transactions: 1000, capped: true, signed: true, read: 5, oldestAt: "2026-09-01T08:00:00.000Z", newestAt: "2026-12-24T08:00:00.000Z", ...over });
 const report = (verdict: Verdict, h: History | null = history()): Exposure =>
-  ({ address: wallet, verdict, checkedAt: "2026-12-26T08:00:00.000Z", chain: { lamports: LAMPORTS, kind: "wallet", history: h } });
+  ({ address: wallet, verdict, checkedAt: "2026-12-26T08:00:00.000Z", chain: { lamports: verdict === "unused" ? 0 : LAMPORTS, kind: verdict === "unused" ? "none" : verdict === "not_wallet" ? "token mint" : "wallet", history: h } });
+const holding = (lamports: number): Exposure => { const r = report("exposed"); return { ...r, chain: { ...r.chain!, lamports } }; };
 const verdicts = Object.keys(verdictTitles) as Verdict[];
 const bad = ["hello", "%", "%E0%A4%A", "%2525", "", wallet.slice(0, 20), `${wallet}%2F..`, "1".repeat(200), "<script>"];
 
@@ -60,12 +61,37 @@ it("both image tags point at this address's card, and the page states no result"
 });
 
 describe("the card", () => {
-  it("shows the verdict, a short address and no balance", () => {
+  it("shows the verdict, a short address, the score's name and that nothing was signed", () => {
     for (const verdict of verdicts) {
       const card = JSON.stringify(reportCard(wallet, report(verdict)));
-      for (const words of [verdictTitles[verdict], ...cardLines[verdict], shortAddress(wallet), "pq402.com/check", "1,000+ transactions", "2026-12-26 08:00 UTC"]) expect(card).toContain(words);
+      for (const words of [verdictTitles[verdict], ...cardLines[verdict], shortAddress(wallet), SCORE, READ_ONLY, "pq402.com/check", "1,000+ transactions", "2026-12-26 08:00 UTC"]) expect(card).toContain(words);
       expect(card).not.toContain(wallet);
-      expect(card).not.toMatch(/123[.,]?45|balance|\bSOL\b/i);
+    }
+  });
+  it("shows the balance when it was read, and never a dollar value", () => {
+    expect(cardBalance(report("exposed"))).toEqual({ label: "SOL on this exposed key", value: "123.4567 SOL" });
+    for (const verdict of ["no_key", "not_wallet"] as const) expect(cardBalance(report(verdict))).toEqual({ label: "SOL held by this address", value: "123.4567 SOL" });
+    for (const verdict of ["unused", "unconfirmed"] as const) expect(cardBalance(report(verdict))).toBeNull();
+    expect(cardBalance({ ...report("exposed"), chain: null })?.value).toBe("Couldn’t be read");
+    expect(JSON.stringify(reportCard(wallet, report("exposed")))).toContain("123.4567 SOL");
+    for (const verdict of verdicts) expect(JSON.stringify(reportCard(wallet, report(verdict)))).not.toMatch(/\$|USD/);
+    expect(JSON.stringify(reportCard(wallet, null))).not.toMatch(/\d SOL/);
+  });
+  it("shows a letter only when there is a grade", () => {
+    const letter = (r: Exposure | null) => /"children":"([A-F])"/.exec(JSON.stringify(reportCard(wallet, r)))?.[1] ?? null;
+    expect(letter(report("unused"))).toBe("A");
+    expect(JSON.stringify(reportCard(wallet, report("unused")))).toContain(NOT_SAFETY);
+    expect(letter(holding(0))).toBe("B");
+    expect(letter(report("exposed"))).toBe("F");
+    for (const r of [report("no_key"), report("not_wallet"), report("unconfirmed"), { ...report("exposed"), chain: null }, null]) {
+      expect(letter(r)).toBeNull();
+      expect(JSON.stringify(reportCard(wallet, r))).toContain("graded");
+    }
+  });
+  it("is drawn for every grade, from dust to more SOL than exists", async () => {
+    for (const [name, lamports] of Object.entries({ "b-empty": 0, "b-dust": 1, c: 999_999_999, d: 9_876_543_210, e: 45e9, "f-large": Number("612345678123456789") })) {
+      lookup.mockResolvedValue(holding(lamports));
+      expect(await draw(wallet, `grade-${name}`)).toMatch(/^public/);
     }
   });
   it("counts transactions exactly, and only mentions signing when it is known", () => {
@@ -87,6 +113,8 @@ describe("the card", () => {
     await draw(wallet, "exposed-unsigned");
     lookup.mockResolvedValue(report("exposed", null));
     await draw(wallet, "exposed-quick");
+    lookup.mockResolvedValue({ ...report("exposed"), chain: null });
+    expect(await draw(wallet, "exposed-no-balance")).toBe("no-store");
   });
 });
 
@@ -133,6 +161,11 @@ describe("the lookup", () => {
     lookup.mockImplementation(async (_, h) => (h ? unused : report("unconfirmed", null)));
     expect(await lookupForCard(wallet)).toBe(unused);
   });
+  it("keeps the first balance when the history arrives with another, so the grade can't flip", async () => {
+    const quick = { ...holding(10e9), chain: { ...holding(10e9).chain!, history: null } };
+    lookup.mockImplementation(async (_, h) => (h ? new Promise((resolve) => setTimeout(resolve, 20, holding(9e9))) : quick));
+    expect((await lookupForCard(wallet))?.chain).toMatchObject({ lamports: 10e9, history: { transactions: 1000 } });
+  });
   it("gives up at the deadline", async () => {
     vi.useFakeTimers();
     lookup.mockImplementation(never);
@@ -143,11 +176,12 @@ describe("the lookup", () => {
   });
 });
 
-it("the post's text leaves the address out for every verdict", () => {
+it("the post's text leaves out the address, any balance and the letter for every verdict", () => {
   const offCurve = (() => { for (let i = 0; ; i++) { const b = new Uint8Array(32).fill(7); b[0] = i; if (!isOnCurve(b)) return base58Encode(b); } })();
   for (const address of [wallet, offCurve]) for (const verdict of verdicts) {
     const params = new URL(sharePost(address, verdict)).searchParams;
     expect(params.get("url")).toContain(address);
     for (const part of [address, address.slice(0, 4), address.slice(-4)]) expect(params.get("text")).not.toContain(part);
+    expect(params.get("text")).not.toMatch(/\bSOL\b|\$|grade|score of|\b[B-E]\b/i);
   }
 });

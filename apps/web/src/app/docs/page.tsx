@@ -14,10 +14,14 @@ const api = [
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
   ['POST', '/verify', 'Checks a payment without taking it', '60'],
   ['POST', '/settle', 'Settles a payment and returns a receipt', '30'],
-  ['GET', '/discovery/resources', 'Lists the paid demo, for x402 clients and agents', 'None'],
+  ['GET', '/discovery/resources', 'Lists the paid resources, for x402 clients and agents', 'None'],
   ['GET', '/feed', 'The last 25 settlements: ID, network, size and time', '60'],
   ['POST', '/demo/faucet', 'Sends Edgenet test SOL to an address', '10'],
   ['GET, POST', '/demo/protected', 'A resource that costs 1,000 lamports', '60'],
+  ['GET, POST', '/paid/quantum-audit', 'Exposure report for a Mainnet address, for 0.002 test SOL', '30, shared'],
+  ['GET, POST', '/paid/txv2-inspect', 'Sizes and signature checks for a TransactionV2, for 0.001 test SOL', '30, shared'],
+  ['GET, POST', '/paid/solana-snapshot', 'Mainnet slot, epoch and priority fees, for 0.001 test SOL', '30, shared'],
+  ['POST', '/agent-policy/execute', 'Pays under an owner-signed spending limit', '30'],
 ];
 const mcpTools = [
   ['pq402_check_wallet', 'Checks whether a Mainnet wallet’s public key is exposed. Sends the address to pq402.com.'],

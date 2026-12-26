@@ -20,6 +20,10 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 | An Ed25519 signer takes 65 bytes in v2 | SIMD-0759 | 1 scheme + 64 signature |
 | An unprotected Ed25519 fee payer can be drained or blocked | SIMD-0759, "Attacks against Ed25519 fee payers" | |
 | An ordinary Solana address is its Ed25519 public key, exposed even if the wallet has never signed | [Solana docs, accounts](https://solana.com/docs/core/accounts) and `isOnCurve` in the SDK | `/check` decides this from the address. Signing history is shown as context only |
+| The risk score, A to F | `src/lib/risk-grade.ts`, `test/risk-grade.test.ts` | Our own rubric: key on Mainnet, and SOL held. Tokens don't count. Signing doesn't count either, since the address is the key. An A means Mainnet has no record, never "safe" |
+| The dollar estimate on `/check` | Coinbase's public SOL-USD spot price, read by the server | An estimate, with its source and time. Left out when it can't be read |
+| An overspend is blocked before co-signing | `src/app/api/v1/agent-policy/execute/route.ts`, `test/agent-policy.test.ts`, `tests/openapi.test.ts` | The facilitator enforces the owner-signed certificate. Never say that the limit is on-chain, or that the agent's key can't spend elsewhere: a new payment without the certificate isn't covered |
+| Paid APIs don't charge for a failed lookup | `src/lib/paid.ts` does the work before it settles; `test/paid.test.ts` | Edgenet test SOL only |
 | ML-DSA is NIST FIPS 204, published 2024 | [NIST](https://csrc.nist.gov/pubs/fips/204/final) | |
 | Replay protection reserves in Redis, checks the chain, and refuses when Redis is down | `packages/sdk/src/facilitator/core.ts` | Also tested on the live site |
 | Every row in the live feed is a real settlement | `apps/web/src/lib/facilitator.ts` records only what `settle` accepted; `apps/web/test/feed.test.ts` | Nothing is seeded. An outage reads as unavailable, not empty |

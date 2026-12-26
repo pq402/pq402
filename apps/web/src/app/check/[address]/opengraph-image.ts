@@ -24,7 +24,7 @@ let loading: ReturnType<typeof loadFonts> | undefined;
 
 /**
  * The picture X shows for a shared report. Always an image with status 200: crawlers drop anything else.
- * A bad address, a refused visitor and a failed or slow lookup each get a card that states no result.
+ * A bad address, a refused visitor and a failed or slow lookup each get a card that states no result. A result without its balance isn't cached, because the next read may have it.
  */
 export default async function Image({ params }: { params: Promise<{ address: string }> }) {
   const address = addressFromPath((await params).address);
@@ -35,7 +35,7 @@ export default async function Image({ params }: { params: Promise<{ address: str
     ...size,
     fonts,
     headers: {
-      'Cache-Control': result ? 'public, max-age=300, s-maxage=300' : 'no-store',
+      'Cache-Control': result?.chain ? 'public, max-age=300, s-maxage=300' : 'no-store',
       'X-Robots-Tag': 'noindex',
     },
   });

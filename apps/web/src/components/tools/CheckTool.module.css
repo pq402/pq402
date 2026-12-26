@@ -2,6 +2,7 @@
 .input { display: block; min-height: max(5.2rem, 48px); padding-block: 1.6rem; line-height: 1.5; resize: none; field-sizing: content; }
 .input[aria-invalid='true'] { border-color: var(--color-accent); }
 .submit { justify-self: start; }
+.readOnly { max-width: none; font-size: max(var(--type-body-size), 14px); }
 .submit[aria-disabled] { cursor: progress; }
 
 .examples { margin-block: 1.6rem .8rem; border-bottom: 1px solid var(--color-line); }
@@ -40,9 +41,22 @@
 .scan { fill: var(--color-accent); animation: scan 1.6s var(--ease-out-quad) infinite alternate; }
 @keyframes scan { to { transform: translateX(319px); } }
 
-.verdict { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 1.6rem 3.2rem; align-items: start; padding-block: 2.4rem; }
-.verdict h2 { font-size: var(--type-title-size); line-height: 1.1; letter-spacing: -.03em; }
-.verdict p { min-height: 4.05em; text-wrap: pretty; font-size: max(var(--type-body-size), 14px); line-height: 1.35; color: var(--color-text-long); }
+.score { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 3.2rem; align-items: center; padding-block: 2.4rem; }
+.badge { display: grid; gap: .8rem; align-content: space-between; aspect-ratio: 1; padding: 1.2rem; border: 1px solid var(--color-accent); border-radius: var(--radius-s); background: var(--color-accent); color: var(--color-text-on-accent); }
+.badge > span { font-size: max(var(--type-caption-size), 12px); line-height: 1.15; }
+.badge b { font-family: var(--font-display); font-weight: 300; font-size: calc(104 * var(--t)); line-height: .8; letter-spacing: -.04em; }
+/* The key isn't public, so the tile isn't filled either. */
+.badge[data-grade='A'] { background: var(--color-surface); color: var(--color-accent); }
+.badge[data-grade='none'] { border: 1px dashed var(--color-text-quiet); background: var(--color-surface); color: var(--color-text); }
+.badge[data-grade='none'] b { font-size: calc(28 * var(--t)); line-height: 1; letter-spacing: -.03em; }
+.score h2 { margin-bottom: 1rem; font-size: var(--type-title-size); line-height: 1.1; letter-spacing: -.03em; }
+.score div > p { min-height: 5.4em; text-wrap: pretty; font-size: max(var(--type-body-size), 14px); line-height: 1.35; color: var(--color-text-long); }
+.balance { display: grid; gap: .8rem; padding-block: 2rem; border-top: 1px solid var(--color-line); }
+.balance p { font-size: max(var(--type-caption-size), 12px); line-height: 1.35; color: var(--color-text-quiet); }
+.balance .amount { font-family: var(--font-display); font-weight: 300; font-size: calc(48 * var(--t)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--color-text); overflow-wrap: anywhere; }
+.card[data-verdict='exposed'] .amount { color: var(--color-accent); }
+.balance .usd { min-height: 1.35em; }
+.usd b { font-weight: 400; color: var(--color-text); }
 .address { padding-block: 1.4rem; border-top: 1px solid var(--color-line); font-family: var(--font-mono); font-size: max(calc(16 * var(--t)), 12px); line-height: 1.4; letter-spacing: 0; overflow-wrap: anywhere; }
 .card dl { display: grid; grid-template-columns: calc(25% + 1.6rem) repeat(3, minmax(0, 1fr)); padding-inline: 0; border-block: 1px solid var(--color-line); }
 .card dl > div { display: grid; gap: 1rem; align-content: start; padding: 1.6rem .8rem 1.6rem 3.2rem; }
@@ -56,6 +70,25 @@
 .after[data-hidden] { visibility: hidden; }
 .actions svg { width: 1.6rem; height: 1.6rem; margin-right: .8rem; fill: currentColor; }
 
+.part { display: grid; gap: 1.6rem; margin-top: 3.2rem; }
+.part h3 { font-family: var(--font-display); font-weight: 300; font-size: var(--type-subtitle-size); line-height: 1.2; letter-spacing: -.03em; color: var(--color-text); }
+.rubric { border-top: 1px solid var(--color-line); }
+.rubric th, .rubric td { padding-block: 1.1rem; }
+.rubric th { width: 5.6rem; padding-left: 1.6rem; font-family: var(--font-display); font-weight: 300; font-size: max(calc(22 * var(--t)), 16px); line-height: 1; color: var(--color-text); }
+.rubric td span { float: right; margin-left: 1.6rem; color: var(--color-accent); }
+.rubric td:last-child { padding-right: 1.6rem; }
+.rubric tr[data-current] { background: var(--color-surface-quiet); }
+.rubric tr[data-current] th { color: var(--color-accent); box-shadow: inset .3rem 0 var(--color-accent); }
+.limits { display: grid; gap: .8rem; font-size: max(var(--type-body-size), 14px); line-height: 1.4; color: var(--color-text-quiet); }
+.limits li { max-width: 72rem; text-wrap: pretty; }
+.limits b { font-weight: 400; color: var(--color-text); }
+.steps { border-top: 1px solid var(--color-line); }
+.steps a { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; min-height: 48px; padding-block: 1.2rem; border-bottom: 1px solid var(--color-line); font-size: max(var(--type-body-size), 14px); line-height: 1.35; color: var(--color-text-quiet); }
+.steps a > span { display: grid; gap: .3rem; }
+.steps svg { flex: none; width: 2rem; height: 2rem; }
+.steps b { font-weight: 400; color: var(--color-text); transition: color .3s; }
+@media (hover: hover) { .steps a:hover b { color: var(--color-accent); } }
+
 .states { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-gap); }
 .states .key { padding: 2.4rem; border-radius: var(--radius-s); }
 .states figcaption { display: grid; gap: .4rem; margin-top: 1.2rem; font-size: max(var(--type-body-size), 14px); line-height: 1.35; color: var(--color-text-quiet); }
@@ -63,7 +96,10 @@
 
 /* Small tablets: four facts don't fit in one row beside the form. */
 @media (min-width: 800px) and (max-width: 1199px) {
-  .verdict p { min-height: 6.75em; }
+  .score { grid-template-columns: 13rem minmax(0, 1fr); gap: 2.4rem; }
+  .badge b { font-size: 6.4rem; }
+  .badge[data-grade='none'] b { font-size: 16px; }
+  .score div > p { min-height: 8.1em; }
   .card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card dl > div, .card dl > div + div { padding: 1.6rem 3.2rem; }
   .card dd { font-size: 17px; }
@@ -80,9 +116,16 @@
   .logo svg { width: 2rem; height: 2rem; }
   .key { gap: 1.4rem; padding-block: 1.2rem 1.6rem; }
   .key b { min-height: 3.6rem; padding: 0 1.2rem; font-size: max(calc(17 * var(--t)), 14px); }
-  .verdict { grid-template-columns: minmax(0, 1fr); gap: 1rem; padding-block: 1.6rem; }
-  .verdict h2 { font-size: calc(28 * var(--t)); }
-  .verdict p { min-height: 5.4em; font-size: max(calc(14 * var(--t)), 13px); }
+  .score { grid-template-columns: 11.2rem minmax(0, 1fr); gap: 1.6rem; align-items: start; padding-block: 1.6rem; }
+  .badge { padding: 1rem; }
+  .badge b { font-size: calc(72 * var(--t)); }
+  .badge[data-grade='none'] b { font-size: calc(20 * var(--t)); }
+  .score h2 { margin-bottom: .8rem; font-size: calc(21 * var(--t)); white-space: nowrap; }
+  .score div > p { min-height: 9.45em; font-size: max(calc(14 * var(--t)), 13px); }
+  .balance { padding-block: 1.4rem; }
+  .balance .amount { font-size: calc(34 * var(--t)); }
+  .balance .usd { min-height: 2.7em; }
+  .limits, .steps a { font-size: calc(15 * var(--t)); }
   .address { padding-block: 1.1rem; font-size: max(calc(12 * var(--t)), 12px); }
   .card dl { grid-template-columns: repeat(2, minmax(0, 1fr)); padding-inline: 0; }
   .card dl > div, .card dl > div + div { gap: .6rem; padding: 1.1rem 1.6rem; }

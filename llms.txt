@@ -160,7 +160,13 @@ Base URL: `https://pq402.com/api/v1`. No key needed. Requests are rate-limited: 
 | `GET /discovery/resources` | Lists paid resources, prices and the facilitator, in x402 v2 format |
 | `GET /demo/protected` | A test resource that costs 1,000 lamports. Pay with `POST` |
 | `POST /demo/faucet` | Sends Edgenet test SOL to a new wallet |
+| `POST /paid/quantum-audit` | Exposure, balance, activity and grade of a Mainnet address. Costs 2,000,000 lamports |
+| `POST /paid/txv2-inspect` | Sizes and signature checks for a TransactionV2. Costs 1,000,000 lamports |
+| `POST /paid/solana-snapshot` | Mainnet's slot, epoch and priority fees, and Edgenet's health. Costs 1,000,000 lamports |
+| `POST /agent-policy/execute` | Pays for an Edgenet lookup under an owner-signed spending limit |
 | `POST /check` | Says whether a Mainnet address exposes its Ed25519 key |
+
+The paid APIs charge Edgenet test SOL. Their input goes in the body next to the payment: `{ "paymentPayload": …, "address": "…" }`. `createPq402Client` replaces the body when it pays, so for these build the payment with `createPaymentPayload`. [The directory](https://pq402.com/directory) has code to copy. An answer with `charged: false` cost nothing.
 
 ## Docs
 

@@ -37,6 +37,8 @@ tags:
     description: Check and settle payments.
   - name: Demo
     description: Try a payment on Edgenet.
+  - name: Paid APIs
+    description: Real APIs that charge test SOL for each call. No account and no key.
   - name: Mainnet reads
     description: Read-only lookups on Solana Mainnet. They move no money.
 
@@ -270,7 +272,8 @@ paths:
       description: |
         For x402 clients and agents that look for something to pay for. The answer follows
         [x402 version 2, section 8](https://github.com/x402-foundation/x402/blob/main/specs/x402-specification-v2.md),
-        and adds `facilitator`. The only resource is the Edgenet demo. Bridge Mode has none, because it takes real money.
+        and adds `facilitator`. The resources are the Edgenet demo and the three paid
+        APIs. All cost test SOL. Bridge Mode has none, because it takes real money.
 
         `accepts` gives the price and the signature scheme. The resource's own 402 answer adds the keys and the recent
         blockhash that a client needs to pay. No rate limit is set.
@@ -512,6 +515,341 @@ paths:
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
 
+  /agent-policy/execute:
+    post:
+      operationId: executeWithinAgentPolicy
+      tags: [Demo]
+      summary: Buy an Edgenet lookup under an owner-signed spending limit
+      description: |
+        Send only `endpoint` and `amount`, and the answer is 402 with that amount as the price. Send the signed payment
+        and the owner's delegation certificate too, and the facilitator checks both before it co-signs.
+
+        The checks run in the order listed in `PolicyCheck` and stop at the first that fails. The payer and the amount
+        come from the signed transaction. A refused payment is not co-signed.
+
+        The payment goes in the body. One in a header is ignored, because it has no certificate.
+
+        **What enforces the limit.** This endpoint does, before it co-signs. Once the agent's own payment
+        is refused, no other route here settles it either. The agent's key is not limited on-chain, and `/settle` doesn't
+        check certificates, so a new payment sent there isn't limited.
+
+        A certificate's budget counts each payment once, from before it settles. If a settlement's outcome is unknown,
+        its amount stays reserved.
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      requestBody:
+        required: true
+        description: At most 64 KiB.
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentPolicyRequest" }
+            examples:
+              price:
+                summary: Ask for the price
+                value: { endpoint: "edgenet/epoch", amount: "2000000" }
+      responses:
+        "200":
+          description: |
+            Every check passed and the payment settled. The receipt is also in `X-PQ402-RECEIPT`, and a summary in
+            `PAYMENT-RESPONSE`.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentPolicySettled" }
+        "400":
+          description: The request is malformed. Nothing was co-signed.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, error]
+                properties:
+                  ok: { const: false }
+                  error: { enum: [invalid_json, invalid_request, unknown_endpoint, invalid_amount, invalid_payment] }
+        "402":
+          description: |
+            No payment was sent, or the payment passed every check and then did not settle. The second kind also has
+            `checks`, `session`, `policyMs` and `reservationHeld`.
+          headers:
+            PAYMENT-REQUIRED:
+              description: The terms, as base64 JSON.
+              schema: { type: string }
+            X-PQ402-TRANSACTION:
+              description: The transaction ID of a payment that did not settle. After `settlement_failed` it may still land.
+              schema: { type: string }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [x402Version, error, resource, accepts]
+                properties:
+                  x402Version: { const: 2 }
+                  error:
+                    oneOf:
+                      - const: PAYMENT-SIGNATURE header is required
+                      - $ref: "#/components/schemas/VerifyReason"
+                      - $ref: "#/components/schemas/SettleReason"
+                  resource: { $ref: "#/components/schemas/Resource" }
+                  accepts: { type: array, minItems: 1, items: { $ref: "#/components/schemas/PaymentRequirements" } }
+                  checks: { type: array, items: { $ref: "#/components/schemas/PolicyCheck" } }
+                  session: { $ref: "#/components/schemas/AgentSession" }
+                  policyMs: { type: number }
+                  reservationHeld: { type: boolean, description: False only when nothing was broadcast and the amount is back in the budget. }
+        "403":
+          description: The policy refused the payment. It was not co-signed, and if it was the agent's own, it never will be.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentPolicyRefused" }
+        "413":
+          description: The body is larger than 64 KiB.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, error]
+                properties:
+                  ok: { const: false }
+                  error: { const: body_too_large }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: A lookup, the budget store or the facilitator is unavailable. For the first two, nothing was co-signed.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, error]
+                properties:
+                  ok: { const: false }
+                  error: { enum: [resource_unavailable, policy_store_unavailable, service_unavailable] }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /paid/quantum-audit:
+    get:
+      operationId: priceQuantumAudit
+      tags: [Paid APIs]
+      summary: The price of a quantum exposure audit
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      responses:
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: payQuantumAudit
+      tags: [Paid APIs]
+      summary: A quantum exposure audit, for 2,000,000 lamports
+      description: |
+        Looks up any Mainnet address, read-only. `address` is required once a payment is sent.
+
+        Without a payment, the answer is 402 with the terms. To pay, send the payment and the input together. The input
+        and the payment are checked, then the work is done, and only then does the payment settle. An answer with
+        `charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
+                address: { $ref: "#/components/schemas/Address" }
+      responses:
+        "200":
+          description: Paid. The receipt is in the body and in a header.
+          headers:
+            PAYMENT-RESPONSE:
+              required: true
+              description: Base64 of a JSON summary of the settlement.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/SettlementSummary" } }
+            X-PQ402-RECEIPT:
+              required: true
+              description: Base64 of the JSON receipt.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/Receipt" } }
+            X-PQ402-TRANSACTION: { required: true, schema: { $ref: "#/components/schemas/TransactionId" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, endpoint, result, transaction, network, receipt]
+                properties:
+                  ok: { const: true }
+                  endpoint: { const: quantum-audit }
+                  result: { $ref: "#/components/schemas/QuantumAudit" }
+                  transaction: { $ref: "#/components/schemas/TransactionId" }
+                  network: { const: solana-edgenet-pq }
+                  receipt: { $ref: "#/components/schemas/Receipt" }
+        "400":
+          description: The input is wrong. Not charged.
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_json, unknown_field, address_required, invalid_address] }, charged: { const: false } } } } }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "413":
+          description: The body is longer than 64 KiB. Not charged.
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: body_too_large }, charged: { const: false } } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: The work couldn't be done now. Not charged.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [mainnet_unavailable, lookup_busy, service_unavailable] }, charged: { const: false } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /paid/txv2-inspect:
+    get:
+      operationId: priceTxv2Inspect
+      tags: [Paid APIs]
+      summary: The price of a TransactionV2 inspection
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      responses:
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: payTxv2Inspect
+      tags: [Paid APIs]
+      summary: A TransactionV2 inspection, for 1,000,000 lamports
+      description: |
+        Measures every field of a TransactionV2 and checks its ML-DSA-44 signatures.
+
+        Without a payment, the answer is 402 with the terms. To pay, send the payment and the input together. The input
+        and the payment are checked, then the work is done, and only then does the payment settle. An answer with
+        `charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
+                transaction: { type: string, minLength: 1, maxLength: 40000, description: "A TransactionV2 in base64 or hex. Without it, the latest PQ402 settlement on Edgenet." }
+      responses:
+        "200":
+          description: Paid. The receipt is in the body and in a header.
+          headers:
+            PAYMENT-RESPONSE:
+              required: true
+              description: Base64 of a JSON summary of the settlement.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/SettlementSummary" } }
+            X-PQ402-RECEIPT:
+              required: true
+              description: Base64 of the JSON receipt.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/Receipt" } }
+            X-PQ402-TRANSACTION: { required: true, schema: { $ref: "#/components/schemas/TransactionId" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, endpoint, result, transaction, network, receipt]
+                properties:
+                  ok: { const: true }
+                  endpoint: { const: txv2-inspect }
+                  result: { $ref: "#/components/schemas/Txv2Inspection" }
+                  transaction: { $ref: "#/components/schemas/TransactionId" }
+                  network: { const: solana-edgenet-pq }
+                  receipt: { $ref: "#/components/schemas/Receipt" }
+        "400":
+          description: The input is wrong. Not charged.
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_json, unknown_field, invalid_transaction] }, charged: { const: false } } } } }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "413":
+          description: The body is longer than 64 KiB. Not charged.
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: body_too_large }, charged: { const: false } } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: The work couldn't be done now. Not charged.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [feed_unavailable, no_settlement, edgenet_unavailable, service_unavailable] }, charged: { const: false } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /paid/solana-snapshot:
+    get:
+      operationId: priceSolanaSnapshot
+      tags: [Paid APIs]
+      summary: The price of a Solana snapshot
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      responses:
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    post:
+      operationId: paySolanaSnapshot
+      tags: [Paid APIs]
+      summary: A Solana snapshot, for 1,000,000 lamports
+      description: |
+        Reads Mainnet and Edgenet. Requests within about five seconds share one reading. `readAt` says when it was taken.
+
+        Without a payment, the answer is 402 with the terms. To pay, send the payment and the input together. The input
+        and the payment are checked, then the work is done, and only then does the payment settle. An answer with
+        `charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
+      responses:
+        "200":
+          description: Paid. The receipt is in the body and in a header.
+          headers:
+            PAYMENT-RESPONSE:
+              required: true
+              description: Base64 of a JSON summary of the settlement.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/SettlementSummary" } }
+            X-PQ402-RECEIPT:
+              required: true
+              description: Base64 of the JSON receipt.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/Receipt" } }
+            X-PQ402-TRANSACTION: { required: true, schema: { $ref: "#/components/schemas/TransactionId" } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, endpoint, result, transaction, network, receipt]
+                properties:
+                  ok: { const: true }
+                  endpoint: { const: solana-snapshot }
+                  result: { $ref: "#/components/schemas/SolanaSnapshot" }
+                  transaction: { $ref: "#/components/schemas/TransactionId" }
+                  network: { const: solana-edgenet-pq }
+                  receipt: { $ref: "#/components/schemas/Receipt" }
+        "400":
+          description: The input is wrong. Not charged.
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_json, unknown_field] }, charged: { const: false } } } } }
+        "402": { $ref: "#/components/responses/PaymentRequired" }
+        "413":
+          description: The body is longer than 64 KiB. Not charged.
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: body_too_large }, charged: { const: false } } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: The work couldn't be done now. Not charged.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [mainnet_unavailable, edgenet_unavailable, service_unavailable] }, charged: { const: false } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
 components:
   parameters:
     PaymentSignature:
@@ -595,6 +933,7 @@ components:
               errorReason: { const: rate_limited }
               transaction: { const: "" }
               network: { const: "" }
+              charged: { const: false, description: Only from paid APIs. }
           examples:
             limited: { value: { ok: false, error: rate_limited, retryAfterSeconds: 60 } }
     PaymentRequired:
@@ -874,6 +1213,14 @@ components:
                 testnet: { type: boolean, description: True when the payment uses test SOL. }
                 receiptScheme: { const: ml-dsa-65 }
                 docs: { type: string, format: uri }
+                input:
+                  type: object
+                  description: The JSON field to send next to `paymentPayload`. Absent when the resource takes none.
+                  required: [field, required, description]
+                  properties:
+                    field: { type: string }
+                    required: { type: boolean }
+                    description: { type: string }
 
     Resource:
       type: object
@@ -1164,10 +1511,283 @@ components:
                   oneOf:
                     - type: "null"
                     - type: object
-                      required: [transactions, capped, signed, read]
+                      required: [transactions, capped, signed, read, oldestAt, newestAt]
                       properties:
                         transactions: { type: integer, minimum: 0, maximum: 1000 }
                         capped: { type: boolean, description: "True at 1,000 transactions, where counting stops." }
                         signed: { type: [boolean, "null"], description: "True if a transaction signed by the address was found, false if all were read and none was, null if only some were read." }
                         read: { type: integer, minimum: 0, maximum: 5 }
+                        oldestAt: { type: [string, "null"], format: date-time, description: "When the oldest counted transaction landed, or null if unknown. If `capped`, the address has older ones." }
+                        newestAt: { type: [string, "null"], format: date-time, description: "When the newest transaction landed, or null if unknown." }
         checkedAt: { type: string, format: date-time }
+
+    AgentEndpoint:
+      type: string
+      enum: [edgenet/blockhash, edgenet/epoch, edgenet/performance]
+      description: |
+        `edgenet/blockhash`: a fresh blockhash, its last valid block height, the block height and the fee for two ML-DSA-44 signatures.
+        `edgenet/epoch`: slot, block height, epoch progress and transaction count.
+        `edgenet/performance`: the last five performance samples.
+    AgentPolicyRequest:
+      type: object
+      additionalProperties: false
+      required: [endpoint, amount]
+      properties:
+        endpoint: { $ref: "#/components/schemas/AgentEndpoint" }
+        amount:
+          type: string
+          pattern: "^[1-9][0-9]{0,9}$"
+          description: The price in lamports, from 1 to 1000000000. The signed transfer must move exactly this.
+        paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
+        certificate: { $ref: "#/components/schemas/DelegationCertificate" }
+    DelegationCertificate:
+      type: object
+      additionalProperties: false
+      required: [fields, signature, id]
+      description: |
+        The signed bytes are the UTF-8 text `pq402-agent-delegation-v1`, a zero byte, then `fields` as canonical JSON
+        (keys sorted, no spaces). The ML-DSA-65 context is `pq402-agent-delegation`.
+      properties:
+        fields:
+          type: object
+          additionalProperties: false
+          required: [type, version, network, ownerPublicKey, agentPublicKey, agentAddress, maxPerRequest, sessionCap, scope, issuedAt, expiresAt, nonce]
+          properties:
+            type: { const: PQ402 Delegation Certificate }
+            version: { const: 1 }
+            network: { const: solana-edgenet-pq }
+            ownerPublicKey: { type: string, description: ML-DSA-65 public key in base64. }
+            agentPublicKey: { type: string, description: ML-DSA-44 public key in base64. }
+            agentAddress: { type: string, description: The Solana address of agentPublicKey. }
+            maxPerRequest: { type: string, description: "Lamports, from 1000000 to 100000000, and not above sessionCap." }
+            sessionCap: { type: string, description: "Lamports, from 10000000 to 250000000." }
+            scope:
+              type: array
+              minItems: 1
+              uniqueItems: true
+              description: Sorted.
+              items: { $ref: "#/components/schemas/AgentEndpoint" }
+            issuedAt: { type: string, format: date-time, description: "UTC with milliseconds. At most 60 seconds ahead of the server's clock." }
+            expiresAt: { type: string, format: date-time, description: At most 24 hours after issuedAt. }
+            nonce: { type: string, pattern: "^[0-9a-f]{32}$" }
+        signature: { type: string, description: The owner's ML-DSA-65 signature in base64. }
+        id: { type: string, pattern: "^[0-9a-f]{64}$", description: BLAKE3 of the signed bytes. The session budget is counted under it. }
+    PolicyCheck:
+      type: object
+      required: [id, outcome]
+      properties:
+        id: { enum: [certificate, owner_signature, payment, agent, validity, scope, amount, per_request, replay, session_cap] }
+        outcome: { enum: [pass, fail, not_run] }
+        detail: { type: string }
+    AgentSession:
+      type: object
+      required: [cap, spent, remaining]
+      description: Lamports. `spent` includes payments that are settling or whose outcome is unknown.
+      properties:
+        cap: { type: string }
+        spent: { type: string }
+        remaining: { type: string }
+    AgentPolicySettled:
+      type: object
+      required: [ok, endpoint, data, transaction, network, amount, receipt, checks, session, policyMs]
+      properties:
+        ok: { const: true }
+        endpoint: { $ref: "#/components/schemas/AgentEndpoint" }
+        data: { type: object, description: The lookup's answer. }
+        transaction: { type: string, pattern: "^[0-9a-f]{64}$" }
+        network: { const: solana-edgenet-pq }
+        amount: { type: string }
+        receipt: { $ref: "#/components/schemas/Receipt" }
+        checks: { type: array, items: { $ref: "#/components/schemas/PolicyCheck" } }
+        session: { $ref: "#/components/schemas/AgentSession" }
+        policyMs: { type: number, description: Server time spent on the checks alone. }
+    AgentPolicyRefused:
+      type: object
+      required: [ok, error, message, checks, policyMs]
+      properties:
+        ok: { const: false }
+        error:
+          enum:
+            - certificate_invalid
+            - owner_signature_invalid
+            - certificate_not_yet_valid
+            - certificate_expired
+            - endpoint_out_of_scope
+            - payment_invalid
+            - agent_mismatch
+            - amount_mismatch
+            - over_max_per_request
+            - payment_already_used
+            - session_cap_reached
+        message: { type: string }
+        checks: { type: array, items: { $ref: "#/components/schemas/PolicyCheck" } }
+        policyMs: { type: number }
+        session: { $ref: "#/components/schemas/AgentSession" }
+
+    QuantumAudit:
+      type: object
+      required: [address, network, access, checkedAt, exposure, account, activity, readiness]
+      properties:
+        address: { $ref: "#/components/schemas/Address" }
+        network: { const: solana-mainnet }
+        access: { const: "Read-only · No signature" }
+        checkedAt: { type: string, format: date-time }
+        exposure:
+          type: object
+          required: [status, keyScheme, publicKeyOnMainnet, meaning, grade]
+          properties:
+            status: { enum: [exposed, unused, no_key, not_wallet] }
+            keyScheme: { enum: [ed25519, null] }
+            publicKeyOnMainnet: { type: [boolean, "null"], description: "Null when the address has no key, or isn't a wallet." }
+            meaning: { type: string }
+            grade:
+              type: [object, "null"]
+              required: [letter, rule]
+              properties:
+                letter: { enum: [A, B, C, D, E, F] }
+                rule: { type: string }
+        account:
+          type: object
+          required: [kind, lamports, sol]
+          properties:
+            kind: { enum: [wallet, program, token account, token mint, stake account, program account, none] }
+            lamports: { $ref: "#/components/schemas/Lamports" }
+            sol: { type: string }
+        activity:
+          type: object
+          required: [transactions, capped, firstSeenAt, oldestCountedAt, lastSeenAt, hasSigned, transactionsReadForSigning, note]
+          properties:
+            transactions: { type: integer, minimum: 0, maximum: 1000 }
+            capped: { type: boolean, description: "Only the newest 1,000 were counted, so `transactions` is a minimum." }
+            firstSeenAt: { type: [string, "null"], format: date-time, description: "Null when `capped`, or when the time isn't recorded." }
+            oldestCountedAt: { type: [string, "null"], format: date-time }
+            lastSeenAt: { type: [string, "null"], format: date-time }
+            hasSigned: { type: [boolean, "null"], description: "Null when only a sample was read and none was signed by the address. It doesn't affect the exposure." }
+            transactionsReadForSigning: { type: integer, minimum: 0 }
+            note: { type: string }
+        readiness:
+          type: object
+          required: [mainnetMigrationAvailable, thisAddress, generalGuidance]
+          properties:
+            mainnetMigrationAvailable: { const: false, description: "Solana Mainnet has no quantum-safe wallets today." }
+            thisAddress:
+              type: array
+              items:
+                type: object
+                required: [id, state, finding]
+                properties:
+                  id: { enum: [public_key, sol_at_stake, last_activity] }
+                  state: { enum: [ok, attention, info, not_applicable] }
+                  finding: { type: string }
+            generalGuidance: { type: array, items: { type: string }, description: The same for every address. }
+
+    Txv2Inspection:
+      type: object
+      required: [source, transactionId, size, signatures, transfer, fields]
+      properties:
+        source: { enum: [request, latest_settlement] }
+        slot: { type: integer, description: Only for the latest settlement. }
+        settledAt: { type: string, format: date-time, description: Only for the latest settlement. }
+        transactionId:
+          type: object
+          required: [algorithm, value]
+          properties:
+            algorithm: { const: blake3 }
+            value: { $ref: "#/components/schemas/TransactionId" }
+        size:
+          type: object
+          description: Measured from this transaction.
+          required: [totalBytes, limitBytes, headroomBytes, messageBytes, headerBytes, restOfMessageBytes, signatureBytes]
+          properties:
+            totalBytes: { type: integer }
+            limitBytes: { const: 8192 }
+            headroomBytes: { type: integer }
+            messageBytes: { type: integer }
+            headerBytes: { type: integer, description: "Version, signer header, config mask, blockhash and counts." }
+            restOfMessageBytes: { type: integer }
+            signatureBytes: { type: integer }
+        signatures:
+          type: object
+          required: [allValid, ed25519Signers, signers]
+          properties:
+            allValid: { type: boolean, description: "False if any is invalid, unsigned or unchecked." }
+            ed25519Signers: { type: integer }
+            signers:
+              type: array
+              items:
+                type: object
+                required: [role, address, scheme, bytes, state]
+                properties:
+                  role: { enum: [fee_payer, signer] }
+                  address: { $ref: "#/components/schemas/Address" }
+                  scheme: { enum: [ML-DSA-44, Ed25519] }
+                  bytes: { type: integer, description: "3,734 for ML-DSA-44, with its public key." }
+                  state: { enum: [valid, invalid, unsigned, unchecked], description: "Ed25519 signatures are `unchecked`." }
+        transfer:
+          type: [object, "null"]
+          required: [from, to, lamports]
+          properties:
+            from: { $ref: "#/components/schemas/Address" }
+            to: { $ref: "#/components/schemas/Address" }
+            lamports: { $ref: "#/components/schemas/Lamports" }
+        fields:
+          type: array
+          description: Every byte, in wire order.
+          items:
+            type: object
+            required: [field, part, offset, bytes, value]
+            properties:
+              field: { type: string }
+              part: { enum: [message, signature] }
+              offset: { type: integer }
+              bytes: { type: integer }
+              value: { type: string }
+
+    SolanaSnapshot:
+      type: object
+      required: [readAt, sharedForSeconds, mainnet, edgenet]
+      properties:
+        readAt: { type: string, format: date-time }
+        sharedForSeconds: { type: integer }
+        mainnet:
+          type: object
+          required: [network, access, commitment, slot, blockHeight, epoch, priorityFees]
+          properties:
+            network: { const: solana-mainnet }
+            access: { const: "Read-only · No signature" }
+            commitment: { const: confirmed }
+            slot: { type: integer }
+            blockHeight: { type: integer }
+            epoch:
+              type: object
+              required: [number, slotIndex, slotsInEpoch, slotsRemaining, percentComplete]
+              properties:
+                number: { type: integer }
+                slotIndex: { type: integer }
+                slotsInEpoch: { type: integer }
+                slotsRemaining: { type: integer }
+                percentComplete: { type: number, minimum: 0, maximum: 100 }
+            priorityFees:
+              type: object
+              description: One value per slot, the lowest priority fee that landed. Often zero.
+              required: [unit, meaning, sampledSlots, firstSlot, lastSlot, zerosIncluded, zeroSlots, median, p90, max]
+              properties:
+                unit: { const: micro-lamports per compute unit }
+                meaning: { type: string }
+                sampledSlots: { type: integer, minimum: 1 }
+                firstSlot: { type: integer }
+                lastSlot: { type: integer }
+                zerosIncluded: { const: true }
+                zeroSlots: { type: integer }
+                median: { type: integer }
+                p90: { type: integer }
+                max: { type: integer }
+        edgenet:
+          type: object
+          required: [network, label, health, slot, solanaCore]
+          properties:
+            network: { const: solana-edgenet }
+            label: { const: "Solana Edgenet · Test SOL" }
+            health: { type: string, description: "`ok`, or `behind` when the node has fallen behind." }
+            slot: { type: integer }
+            solanaCore: { type: string }

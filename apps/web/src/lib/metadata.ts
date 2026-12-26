@@ -47,9 +47,9 @@ export function pageMetadata(key: PageKey): Metadata {
  * Search engines are asked not to index these pages, so an address someone shares isn't found by searching for it.
  */
 export function reportMetadata(address: string): Metadata {
-  const title = `Quantum exposure of ${shortAddress(address)} | ${site.name}`;
-  const description = 'What Solana Mainnet shows about this address’s Ed25519 public key. Read-only, with no wallet connection.';
-  const images = [{ url: cardPath(address), width: 1200, height: 630, type: 'image/png', alt: `Quantum exposure report for ${shortAddress(address)}, from ${site.domain}/check.` }];
+  const title = `Quantum risk score for ${shortAddress(address)} | ${site.name}`;
+  const description = 'An A to F grade from two facts: whether Mainnet shows this address’s Ed25519 key, and how much SOL it holds. Read-only, with no wallet connection.';
+  const images = [{ url: cardPath(address), width: 1200, height: 630, type: 'image/png', alt: `Quantum risk score for ${shortAddress(address)}, from ${site.domain}/check.` }];
   return {
     title,
     description,

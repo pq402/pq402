@@ -45,7 +45,7 @@ export function toMemory({ address, ...saved }: Exposure): void {
 
 function keyFor(address: string): string | null {
   const config = redisConfig();
-  return config && `pq402:check:v1:${hash(config.token, address)}`;
+  return config && `pq402:check:v2:${hash(config.token, address)}`;
 }
 
 /** After a failure Redis is left alone for a few seconds, so an outage doesn't slow every check. */
@@ -70,20 +70,22 @@ const VERDICTS: readonly Verdict[] = ['exposed', 'unused', 'no_key', 'not_wallet
 const KINDS: readonly Chain['kind'][] = ['wallet', 'program', 'token account', 'token mint', 'stake account', 'program account', 'none'];
 const count = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
+const isTime = (value: unknown) => typeof value === 'string' && new Date(value).toISOString() === value;
+
 /** Rebuilds the result from checked fields only. Anything unexpected, partial or old is a miss. */
 function parse(value: unknown, address: string): Exposure | null {
   if (typeof value !== 'string') return null;
   try {
     const { verdict, chain, checkedAt } = JSON.parse(value) as Exposure;
     const { lamports, kind, history } = chain!;
-    const { transactions, capped, signed, read } = history!;
+    const { transactions, capped, signed, read, oldestAt, newestAt } = history!;
     if (!VERDICTS.includes(verdict) || !KINDS.includes(kind)) return null;
     // Lamports can pass 2^53, where JSON has already rounded them.
     if (typeof lamports !== 'number' || !Number.isFinite(lamports) || lamports < 0) return null;
     if (!count(transactions) || !count(read) || read > transactions) return null;
     if (typeof capped !== 'boolean' || (signed !== null && typeof signed !== 'boolean')) return null;
-    if (typeof checkedAt !== 'string' || new Date(checkedAt).toISOString() !== checkedAt) return null;
-    const result: Exposure = { address, verdict, chain: { lamports, kind, history: { transactions, capped, signed, read } }, checkedAt };
+    if (!isTime(checkedAt) || (oldestAt !== null && !isTime(oldestAt)) || (newestAt !== null && !isTime(newestAt))) return null;
+    const result: Exposure = { address, verdict, chain: { lamports, kind, history: { transactions, capped, signed, read, oldestAt, newestAt } }, checkedAt };
     return isComplete(result) && fresh(result, TTL_MS) ? result : null;
   } catch { return null; }
 }

@@ -2,9 +2,11 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { Chain, Exposure, Verdict } from '@/lib/exposure';
 import { site } from '@/config/site';
-import { reportPath, shortAddress, verdictTitles } from '@/content/check';
+import { formatAge, formatDay, formatSol, NOT_SAFETY, notGraded, READ_ONLY, reasons, reportPath, SCORE, shortAddress, usdEstimate, verdictTitles, withHistory } from '@/content/check';
+import { gradeOf, RUBRIC, type Grade } from '@/lib/risk-grade';
 import { getLenis } from '@/lib/scroll';
-import { Mark, Wordmark } from '../ui';
+import type { SolPrice } from '@/lib/sol-price';
+import { Chevron, Mark, Wordmark } from '../ui';
 import css from '../page.module.css';
 import { ShareReport } from './ShareReport';
 import card from './CheckTool.module.css';
@@ -18,11 +20,6 @@ const EXAMPLES = [
 const KEEP_MS = 300_000;
 
 const n = (value: number) => value.toLocaleString('en-US');
-function sol(lamports: number): string {
-  const value = lamports / 1e9;
-  if (value > 0 && value < 0.0001) return '<0.0001';
-  return value.toLocaleString('en-US', { maximumFractionDigits: value < 1000 ? 4 : 2 });
-}
 
 type Art = 'open' | 'closed' | 'outline' | 'none' | 'empty' | 'reading';
 type View = { title: string; body: string; badge: string; art: Art };
@@ -30,7 +27,7 @@ const verdicts: Record<Verdict, View> = {
   exposed: { title: verdictTitles.exposed, badge: 'Exposed', art: 'open',
     body: 'This address is an Ed25519 public key, and Mainnet already shows it, even if the wallet has only received. That’s a risk for the long term, not a sign of compromise.' },
   unused: { title: verdictTitles.unused, badge: 'Not exposed yet', art: 'closed',
-    body: 'Mainnet has no record of this address. It’s still an Ed25519 public key, so its first transaction, sent or received, will publish the key.' },
+    body: 'Mainnet has no record of this address. It’s still an Ed25519 public key, so its first transaction, sent or received, will publish the key. ' + NOT_SAFETY },
   no_key: { title: verdictTitles.no_key, badge: 'No key to expose', art: 'none',
     body: 'This address isn’t an Ed25519 public key, so there’s no secret key to work out. Only a program can control it. The wallets behind that program may still be exposed.' },
   not_wallet: { title: verdictTitles.not_wallet, badge: 'Not assessed', art: 'empty',
@@ -45,7 +42,7 @@ const unread: Fact = { value: 'Couldn’t be read', detail: 'Try again soon' };
 const waiting: Fact = { value: 'Reading', detail: 'From Mainnet' };
 
 function transactions(h: NonNullable<Chain['history']>): Fact {
-  return { value: `${n(h.transactions)}${h.capped ? '+' : ''}`, detail: h.capped ? `Latest ${n(h.transactions)} counted` : 'Sent or received' };
+  return { value: `${n(h.transactions)}${h.capped ? '+' : ''}`, detail: h.capped ? `Latest ${n(h.transactions)} counted` : h.transactions ? 'Sent or received' : 'None on Mainnet' };
 }
 function signatures({ signed, read, transactions: found, capped }: NonNullable<Chain['history']>): Fact {
   if (found === 0) return { value: 'None', detail: 'No transactions found' };
@@ -54,20 +51,24 @@ function signatures({ signed, read, transactions: found, capped }: NonNullable<C
   const detail = all ? `Read ${found === 1 ? 'the only one' : `all ${n(found)}`}` : `Sampled ${n(read)} of ${n(found)}${capped ? '+' : ''}`;
   return { value: signed ? 'Has signed' : all ? 'None found' : 'None in sample', detail };
 }
-function account(kind: Chain['kind'], verdict: Verdict): Fact {
-  if (kind === 'none') return { value: 'None', detail: 'Empty or not created' };
-  // The System Program also owns plain accounts that only a program can sign for.
-  if (kind === 'wallet' && verdict === 'no_key') return { value: 'System account', detail: 'Program-controlled' };
-  return { value: kind[0]!.toUpperCase() + kind.slice(1), detail: 'On Mainnet' };
+/** The oldest and newest transaction counted. A capped list starts partway through the wallet's life, so its oldest isn't the first. */
+function activity({ transactions: found, capped, oldestAt, newestAt }: NonNullable<Chain['history']>, checkedAt: string): [Fact, Fact] {
+  const none: Fact = { value: 'None', detail: 'No transactions found' }, unknown: Fact = { value: 'Unknown', detail: 'Mainnet gave no time' };
+  if (!found) return [none, none];
+  return [
+    oldestAt ? { value: formatDay(oldestAt), detail: capped ? `Oldest of the ${n(found)} counted` : formatAge(oldestAt, checkedAt) } : unknown,
+    newestAt ? { value: formatDay(newestAt), detail: formatAge(newestAt, checkedAt) } : unknown,
+  ];
 }
 function facts(result: Exposure | null, busy: boolean): [string, Fact][] {
-  const chain = result?.chain, missing = busy ? waiting : unread, history = chain?.history;
+  const missing = busy ? waiting : unread, history = result?.chain?.history;
   const wallet = !result || result.verdict === 'exposed' || result.verdict === 'unused' || result.verdict === 'unconfirmed';
+  const [oldest, newest] = history ? activity(history, result!.checkedAt) : [missing, missing];
   return [
-    ['Signatures', !wallet ? { value: 'Not assessed', detail: 'Wallets only' } : history ? signatures(history) : missing],
     ['Transactions', history ? transactions(history) : missing],
-    ['SOL balance', chain ? { value: sol(chain.lamports), detail: 'Held by this address' } : missing],
-    ['Account', chain ? account(chain.kind, result!.verdict) : missing],
+    ['Signatures', !wallet ? { value: 'Not assessed', detail: 'Wallets only' } : history ? signatures(history) : missing],
+    [history?.capped ? 'Oldest counted' : 'First activity', oldest],
+    ['Latest activity', newest],
   ];
 }
 
@@ -100,7 +101,7 @@ async function request(address: string, history: boolean): Promise<Exposure> {
 const INVALID = 'That isn’t a Solana address. It should be 32 to 44 letters and numbers.';
 
 /** `wallet` comes from a shared link and is checked at once. `badLink` means the link's address isn't valid. */
-export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: boolean }) {
+export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink?: boolean; price: Promise<SolPrice | null> }) {
   const id = useId();
   const [input, setInput] = useState(wallet ?? '');
   const [checked, setChecked] = useState(wallet ?? '');
@@ -109,6 +110,10 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
   const [error, setError] = useState('');
   const [result, setResult] = useState<Exposure | null>(null);
   const main = useRef<HTMLDivElement>(null);
+
+  // The page doesn't wait for the price. If it never arrives, the report simply has no estimate.
+  const [solPrice, setSolPrice] = useState<SolPrice | null>(null);
+  useEffect(() => { let here = true; price.then((p) => { if (here) setSolPrice(p); }, () => {}); return () => { here = false; }; }, [price]);
 
   // Editing the address or starting another check makes earlier answers stale.
   const run = useRef(0);
@@ -151,12 +156,13 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
     if (known && Date.now() - Date.parse(known.checkedAt) < KEEP_MS) { setResult(known); return; }
 
     setBusy(true);
-    let done = false;
+    let done = false, shown: Exposure | null = null;
     // The account loads quickly and settles most cases. Its history follows.
     const quick = request(address, false).then((r) => (r.verdict === 'unconfirmed' ? null : r), () => null);
-    void quick.then((r) => { if (r && mine === run.current && !done) setResult(r); });
+    void quick.then((r) => { if (r && mine === run.current && !done) { shown = r; setResult(r); } });
     try {
-      const r = await request(address, true);
+      const full = await request(address, true);
+      const r = withHistory(full.chain ? shown : await quick, full);
       if (isWhole(r)) seen.current.set(address, r);
       if (mine === run.current) setResult(r);
     } catch (e) {
@@ -171,7 +177,8 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
     }
   }
 
-  const status = busy && !result ? 'Checking the address.' : result ? `${verdicts[result.verdict].title}. ${busy ? 'Reading its history.' : 'The report is ready.'}` : '';
+  const grade = result && gradeOf(result);
+  const status = busy && !result ? 'Checking the address.' : result ? `${grade ? `Grade ${grade}` : 'Not graded'}. ${verdicts[result.verdict].title}. ${busy ? 'Reading its history.' : 'The report is ready.'}` : '';
   return (
     <div className={css.row}>
       <form className={`${css.side} ${card.form}`} noValidate onSubmit={(e) => { e.preventDefault(); void check(input); }}>
@@ -182,7 +189,8 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
             aria-invalid={Boolean(invalid)} aria-describedby={invalid ? `${id}-error` : `${id}-note`} enterKeyHint="go" spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" placeholder="Paste a wallet address" maxLength={100} />
           {invalid && <p id={`${id}-error`} className={css.error} role="alert">{invalid}</p>}
         </div>
-        <button className={`${css.button} ${card.submit}`} aria-disabled={busy || undefined}>{busy ? 'Checking' : 'Check exposure'}</button>
+        <button className={`${css.button} ${card.submit}`} aria-disabled={busy || undefined}>{busy ? 'Checking' : 'Get the score'}</button>
+        <p className={card.readOnly}>{READ_ONLY}</p>
         <div className={card.examples} role="group" aria-labelledby={`${id}-examples`}>
           <p id={`${id}-examples`}>Or try a public address</p>
           {EXAMPLES.map(({ name, address }) => (
@@ -191,7 +199,7 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
             </button>
           ))}
         </div>
-        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 sends the address to a Solana Mainnet server to read its public record. The result is cached for up to five minutes under a scrambled key, without the address. The address is also added to this page’s link.</p>
+        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 sends the address to a Solana Mainnet server to read its public record. The result is cached for up to five minutes under a scrambled key, without the address. The address is also added to this page’s link. The USD estimate uses a SOL price that PQ402 asks Coinbase for, without the address.</p>
       </form>
       <div ref={main} className={`${css.main} ${card.main}`}>
         <p className="sr-only" role="status">{status}</p>
@@ -200,24 +208,36 @@ export function CheckTool({ wallet, badLink }: { wallet?: string; badLink?: bool
             <p className={css.error} role="alert">{error}</p>
             <button type="button" className={css.button} data-quiet onClick={() => void check(checked)}>Try again</button>
           </div>
-        ) : checked ? <Report address={checked} result={result} busy={busy} retry={() => void check(checked)} /> : <Guide />}
+        ) : checked ? <Report address={checked} result={result} busy={busy} price={solPrice} retry={() => void check(checked)} /> : <Guide />}
       </div>
     </div>
   );
 }
 
-function Report({ address, result, busy, retry }: { address: string; result: Exposure | null; busy: boolean; retry: () => void }) {
+type ReportProps = { address: string; result: Exposure | null; busy: boolean; price: SolPrice | null; retry: () => void };
+function Report({ address, result, busy, price, retry }: ReportProps) {
   const view = result ? verdicts[result.verdict] : reading;
-  const partial = result && !busy && !isWhole(result);
+  const partial = result && !busy && !(isWhole(result) && result.chain);
+  const grade = result && gradeOf(result), chain = result?.chain;
+  const usd = chain && usdEstimate(chain.lamports, price, result.checkedAt);
+  const none = result && notGraded(result);
   return (
     <>
-      <article className={card.card} data-verdict={result?.verdict ?? 'reading'} aria-label="Quantum exposure report" aria-busy={busy}>
-        <header><span className={card.logo}><Mark /><Wordmark /></span><span>Quantum exposure report</span></header>
+      <article className={card.card} data-verdict={result?.verdict ?? 'reading'} data-grade={grade ?? undefined} aria-label="Quantum exposure report" aria-busy={busy}>
+        <header><span className={card.logo}><Mark /><Wordmark /></span><span>{READ_ONLY}</span></header>
         <div className={card.key} data-art={view.art}>
           <p><span>Public key</span><b>{view.badge}</b></p>
           <KeyArt bits={bitsOf(address)!} art={view.art} />
         </div>
-        <div className={card.verdict}><h2>{view.title}</h2><p>{view.body}</p></div>
+        <div className={card.score}>
+          <Badge grade={grade} waiting={!result} />
+          <div><h2>{view.title}</h2><p>{view.body}</p></div>
+        </div>
+        <div className={card.balance}>
+          <p>{result?.verdict === 'exposed' ? 'SOL on this exposed key' : 'SOL held by this address'}</p>
+          <p className={card.amount}>{chain ? `${formatSol(chain.lamports)} SOL` : result ? 'Couldn’t be read' : 'Reading'}</p>
+          <p className={card.usd}>{usd && <><b>{usd.value}</b> {usd.source}</>}</p>
+        </div>
         <p className={card.address}><span className="sr-only">Address: </span>{address.slice(0, 22)}<wbr />{address.slice(22)}</p>
         <dl>{facts(result, busy).map(([name, fact]) => <div key={name}><dt>{name}</dt><dd>{fact.value}<small>{fact.detail}</small></dd></div>)}</dl>
         <footer>
@@ -229,16 +249,74 @@ function Report({ address, result, busy, retry }: { address: string; result: Exp
         <div className={`${css.actions} ${card.actions}`}>
           <ShareReport address={address} verdict={result?.verdict ?? 'unconfirmed'} />
           {partial && <button type="button" className={css.button} data-quiet onClick={retry}>Check again</button>}
-          <a className={css.button} data-quiet href="/#demo">Try a zero-Ed25519 transaction</a>
-          <a className={css.button} data-quiet href="/wallet">Generate a quantum-safe wallet</a>
         </div>
-        <p className={css.note}>Sharing opens a draft on X, and you choose whether to post it. The link contains the full address, so anyone who sees it can look the wallet up. The transaction runs on Solana Edgenet with a new ML-DSA-44 wallet and test SOL. It doesn’t touch or protect the wallet above.</p>
+        <p className={css.note}>Sharing opens a draft on X, and you choose whether to post it. The link contains the full address, so anyone who sees it can look the wallet up. The post’s picture shows the grade and the SOL balance.</p>
       </div>
+      {result && (
+        <section className={card.part}>
+          <h3>{none ? 'Why there’s no grade' : `Why it’s ${grade === 'A' || grade === 'E' || grade === 'F' ? 'an' : 'a'} ${grade}`}</h3>
+          <dl className={css.rows}>{reasons(result).map(([term, detail]) => <div key={term}><dt>{term}</dt><dd>{detail}</dd></div>)}</dl>
+        </section>
+      )}
+      <Rubric grade={grade} />
+      <NextSteps />
     </>
   );
 }
 
-/** What the page shows before the first check: the two states of the artwork, then the rest of the report. */
+function Badge({ grade, waiting: pending }: { grade: Grade | null; waiting: boolean }) {
+  return (
+    <div className={card.badge} data-grade={grade ?? 'none'}>
+      <span>{SCORE}</span>
+      <b>{grade ? <><span className="sr-only">Grade </span>{grade}</> : pending ? 'Reading' : 'Not graded'}</b>
+    </div>
+  );
+}
+
+/** The whole scale, with this address's step marked. */
+function Rubric({ grade }: { grade?: Grade | null }) {
+  return (
+    <section className={card.part}>
+      <h3>How the score works</h3>
+      <table className={`${css.table} ${card.rubric}`}>
+        <thead className="sr-only"><tr><th scope="col">Grade</th><th scope="col">Rule</th></tr></thead>
+        <tbody>
+          {RUBRIC.map((step) => (
+            <tr key={step.grade} data-current={step.grade === grade || undefined}>
+              <th scope="row">{step.grade}</th><td>{step.rule}{step.grade === grade && <span>This address</span>}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className={card.limits}>
+        <li><b>{NOT_SAFETY}</b> It means only that Mainnet has no record of the address. The first transaction publishes the key.</li>
+        <li><b>Signing history and activity don’t change the grade.</b> A Solana address is its public key, so a wallet that has only received is exposed too.</li>
+        <li><b>Only SOL counts.</b> Tokens and NFTs aren’t read, so a wallet can hold more than its grade suggests.</li>
+        <li><b>Only ordinary wallets are graded.</b> Programs, token accounts, stake accounts and program-controlled addresses aren’t.</li>
+      </ul>
+    </section>
+  );
+}
+
+const STEPS = [
+  { href: '/agent', name: 'Set a spending limit for an AI agent', detail: 'Sign the limit with ML-DSA-65. See a payment inside it settle, and one above it refused.' },
+  { href: '/directory', name: 'Browse the paid API directory', detail: 'Pay for a single call over HTTP 402 and get a signed receipt.' },
+  { href: '/#demo', name: 'Try a zero-Ed25519 transaction', detail: 'Send one with a new ML-DSA-44 wallet.' },
+  { href: '/wallet', name: 'Generate a quantum-safe wallet', detail: 'Make an ML-DSA-44 key in your browser.' },
+];
+function NextSteps() {
+  return (
+    <section className={card.part}>
+      <h3>Next steps</h3>
+      <ul className={card.steps}>
+        {STEPS.map(({ href, name, detail }) => <li key={href}><a href={href}><span><b>{name}</b>{detail}</span><Chevron /></a></li>)}
+      </ul>
+      <p className={css.note}>Solana Edgenet · Test SOL. None of these touch or protect a Mainnet wallet.</p>
+    </section>
+  );
+}
+
+/** What the page shows before the first check: the two states of the artwork, then the scale. */
 function Guide() {
   const bits = bitsOf(EXAMPLES[0]!.address)!;
   return (
@@ -249,9 +327,10 @@ function Guide() {
         <figure><div className={card.key} data-art="closed"><KeyArt bits={bits} art="closed" /></div><figcaption><b>Not exposed yet</b>The address has never been used on Mainnet.</figcaption></figure>
       </div>
       <dl className={css.rows}>
-        <div><dt>Signatures</dt><dd>Whether the wallet has signed a transaction. On Solana this doesn’t change the exposure</dd></div>
-        <div><dt>Activity</dt><dd>SOL balance and number of transactions, read from Mainnet</dd></div>
+        <div><dt>Score</dt><dd>One letter, from whether the key is public and how much SOL it holds</dd></div>
+        <div><dt>Context</dt><dd>Number of transactions, signing history, and first and latest activity, read from Mainnet</dd></div>
       </dl>
+      <Rubric />
     </>
   );
 }

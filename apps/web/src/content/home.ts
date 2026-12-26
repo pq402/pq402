@@ -33,6 +33,17 @@ export const hero = {
   partners: ['ML-DSA-44', 'TransactionV2', 'Solana Edgenet', 'BLAKE3', 'ML-DSA-65'],
 };
 
+/** Three things to try, below the first screen. Each one runs for real when opened. */
+export const tryIt = {
+  eyebrow: 'Try it',
+  title: 'Three things you can run right now',
+  items: [
+    { ...link('Set an agent’s spending limit', '/agent'), figure: 'limit', tag: 'Solana Edgenet · Test SOL', body: 'Sign a limit with ML-DSA-65. Then watch one payment settle and an overspend get refused.' },
+    { ...link('Pay for an API call', '/directory'), figure: 'price', tag: 'Solana Edgenet · Test SOL', body: 'Three working APIs behind HTTP 402. No account or API key, just a payment for each call.' },
+    { ...link('Get your wallet’s risk score', '/check'), figure: 'grade', tag: 'Read-only · No signature', body: 'Paste a Mainnet address. The grade, A to F, shows how much SOL sits on an exposed key.' },
+  ],
+} as const;
+
 export const help = {
   eyebrow: 'Who it is for',
   title: 'For teams whose Solana keys have to last',
@@ -126,7 +137,7 @@ export const roadmap = {
       'pq402-wire, the Rust crate, on crates.io',
       'Optional review of Mainnet payments by @qavvi/capsules, before signing',
       'Live settlement feed, backed by Redis',
-      'Wallet exposure checker, with shareable cards',
+      'Wallet risk score, A to F, with shareable cards',
     ] },
     { state: 'planned', label: 'Planned', when: 'Not built yet', version: 'v0.7', lead: 'More ways to hold keys, settle and connect agents.', points: [
       'Winternitz (WOTS+) vault for post-quantum custody on Mainnet',
