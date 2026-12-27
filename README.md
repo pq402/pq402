@@ -11,6 +11,7 @@
   <a href="https://www.npmjs.com/package/@pq402xyz/sdk"><img src="https://img.shields.io/npm/v/@pq402xyz/sdk?label=%40pq402xyz%2Fsdk&color=594ce9" alt="@pq402xyz/sdk on npm"></a>
   <a href="https://crates.io/crates/pq402-wire"><img src="https://img.shields.io/crates/v/pq402-wire?label=pq402-wire&color=594ce9" alt="pq402-wire on crates.io"></a>
   <a href="https://github.com/pq402/pq402/actions/workflows/ci.yml"><img src="https://github.com/pq402/pq402/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
+  <a href="https://scorecard.dev/viewer/?uri=github.com/pq402/pq402"><img src="https://api.scorecard.dev/projects/github.com/pq402/pq402/badge" alt="OpenSSF Scorecard"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-594ce9" alt="MIT license"></a>
 </p>
 
