@@ -114,7 +114,7 @@ describe('the three-line examples on /pay', () => {
 
   it('are on the page, with what a reader has to know', () => {
     const read = (path: string) => readFileSync(resolve(root, 'apps/web/src', path), 'utf8');
-    expect(read('app/pay/page.tsx')).toContain('<Builder /><DropIn />');
+    expect(read('app/pay/page.tsx')).toContain('<Sections><DropIn /></Sections>');
     const source = read('components/pay/DropIn.tsx');
     for (const text of ['Coming after SDK 0.8.0', 'dropInNext', 'dropInHono', 'dropInExpress', 'where SOL has no value', sdk.BRIDGE_NOTICE, 'optional integration with @qavvi/capsules', 'PQ402 doesn’t check Qavvi’s signature']) expect(source).toContain(text);
     expect(source).not.toContain('—');
