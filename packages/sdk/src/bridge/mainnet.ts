@@ -1,18 +1,21 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58Decode, base58Encode } from "../base58.js";
 import { base64ToBytes, bytesToHex, bytesToUtf8, concatBytes, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
-import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
+import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, MAINNET_GENESIS_HASH, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
 import { blake3Hash, sha256Hash } from "../crypto/hash.js";
 import { createProgramAddress, isOnCurve } from "../solana/address.js";
 import { EdgenetRpc, type RpcClientOptions, type SignatureStatus } from "../solana/rpc.js";
+import { checkQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
+import type { SplitPayment } from "../checkout/types.js";
+import { checkBridgeInstructions } from "./instructions.js";
 
-const GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
-const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
+export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
-const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
-const MEMO_PREFIX = "pq402:";
-const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
+export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+export const MEMO_PREFIX = "pq402:";
+export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const COMPUTE_UNITS = 100_000;
+export const DEFAULT_COMPUTE_UNIT_PRICE = 10_000n;
 /** What Mainnet takes. */
 const MAX_LEGACY_BYTES = 1_232;
 const READY_CACHE_MS = 15_000;
@@ -75,7 +78,7 @@ export class MainnetRpc extends EdgenetRpc {
   assertMainnet(): Promise<void> {
     this.genesis ??= this.call<string>("getGenesisHash").then(
       (hash) => {
-        if (hash !== GENESIS_HASH) throw new Error("The RPC server is not on Solana Mainnet");
+        if (hash !== MAINNET_GENESIS_HASH) throw new Error("The RPC server is not on Solana Mainnet");
       },
     );
     this.genesis.catch(() => (this.genesis = null));
@@ -222,7 +225,7 @@ export function buildBridgeTransaction(input: {
     concatBytes(Uint8Array.of(keys.indexOf(program), accounts.length, ...accounts, data.length), data);
   const instructions = [
     instruction(COMPUTE_BUDGET_PROGRAM, [], concatBytes(Uint8Array.of(2), u32Le(COMPUTE_UNITS))),
-    instruction(COMPUTE_BUDGET_PROGRAM, [], concatBytes(Uint8Array.of(3), u64Le(input.computeUnitPrice ?? 10_000n))),
+    instruction(COMPUTE_BUDGET_PROGRAM, [], concatBytes(Uint8Array.of(3), u64Le(input.computeUnitPrice ?? DEFAULT_COMPUTE_UNIT_PRICE))),
     ...shares.map((share, index) => {
       const to = keys.indexOf(recipients[index]!);
       const amount = u64Le(BigInt(share.amount));
@@ -315,24 +318,31 @@ export interface BridgeTransactionDigests {
  */
 export function digestBridgeTransaction(transaction: Uint8Array): BridgeTransactionDigests & { authorizationHash: string } {
   const { messageBytes, message } = parseLegacyTransaction(transaction);
-  const memos = message.instructions.filter(
-    ({ programIdIndex, data }) => message.accountKeys[programIdIndex] === MEMO_PROGRAM && bytesToUtf8(data).startsWith(MEMO_PREFIX),
-  );
-  const memo = memos[0]?.data;
-  const authorizationHash = memo ? bytesToUtf8(memo).slice(MEMO_PREFIX.length) : "";
-  if (memos.length !== 1 || memo!.length !== MEMO_PREFIX.length + 64 || !/^[0-9a-f]{64}$/.test(authorizationHash)) {
-    throw new Error("The transaction needs exactly one PQ402 memo");
-  }
-  // A copy, also of a Node.js Buffer, whose slice() would share the caller's memory.
-  const open = Uint8Array.from(messageBytes);
-  const slot = memo!.byteOffset - messageBytes.byteOffset + MEMO_PREFIX.length;
-  open.fill(0x30, slot, slot + 64);
+  const memo = pq402Memo(message);
   return {
-    transactionDigest: bytesToHex(sha256Hash(concatBytes(utf8ToBytes(`${BRIDGE_TRANSACTION_DOMAIN}\0`), open))),
+    transactionDigest: bytesToHex(sha256Hash(concatBytes(utf8ToBytes(`${BRIDGE_TRANSACTION_DOMAIN}\0`), openMessage(messageBytes, message)))),
     messageSha256: bytesToHex(sha256Hash(messageBytes)),
     messageBlake3: bytesToHex(blake3Hash(messageBytes)),
-    authorizationHash,
+    authorizationHash: bytesToUtf8(memo).slice(MEMO_PREFIX.length),
   };
+}
+
+/** The data of the one PQ402 memo. */
+function pq402Memo({ accountKeys, instructions }: MainnetMessage): Uint8Array {
+  const memos = instructions.filter(({ programIdIndex, data }) => accountKeys[programIdIndex] === MEMO_PROGRAM && bytesToUtf8(data).startsWith(MEMO_PREFIX));
+  const memo = memos[0]?.data;
+  if (memos.length !== 1 || memo!.length !== MEMO_PREFIX.length + 64 || !/^[0-9a-f]{64}$/.test(bytesToUtf8(memo!).slice(MEMO_PREFIX.length))) {
+    throw new Error("The transaction needs exactly one PQ402 memo");
+  }
+  return memo!;
+}
+
+/** The message with the authorization's hash in its memo set to zeros, which is what the digests cover. `message` has to be read from these bytes. */
+export function openMessage(messageBytes: Uint8Array, message: MainnetMessage): Uint8Array {
+  // A copy, also of a Node.js Buffer, whose slice() would share the caller's memory.
+  const open = Uint8Array.from(messageBytes);
+  const slot = pq402Memo(message).byteOffset - messageBytes.byteOffset + MEMO_PREFIX.length;
+  return open.fill(0x30, slot, slot + 64);
 }
 
 /** `amount` is the total. `destination` is the account of the first recipient, and `destinations` has all of them. */
@@ -443,11 +453,13 @@ export function checkBridgeTransaction(
 /**
  * Checks a signed transaction before anyone sends it: the payment in it is exactly the expected one, and the Ed25519
  * signature is valid. Wallets may add instructions of their own, such as a priority fee, unless `transactionDigest` is
- * given: then every byte of the message has to be the authorized one, and `digests` is in the answer. Takes untrusted bytes.
+ * given: then every byte of the message has to be the authorized one, and `digests` is in the answer. With the verdict of
+ * an optional Qavvi review, the transaction may also hold nothing but this payment, and the verdict has to fit it. Takes
+ * untrusted bytes.
  */
 export function checkSignedBridgeTransaction(
   signed: Uint8Array,
-  expected: ExpectedTransfer & { amount: bigint; payer?: string; transactionDigest?: string },
+  expected: ExpectedTransfer & { amount: bigint; payer?: string; transactionDigest?: string; qavviCapsuleReview?: string; qavviVerdict?: QavviVerdict },
 ): { payer: string; transaction: string; recentBlockhash: string; digests?: BridgeTransactionDigests } | Refusal {
   let parsed: ReturnType<typeof parseLegacyTransaction>;
   try {
@@ -470,6 +482,12 @@ export function checkSignedBridgeTransaction(
       // Another PQ402 memo. Without a digest, nothing says which bytes were authorized.
     }
     if (digests?.transactionDigest !== expected.transactionDigest) return { reason: "transaction_digest_mismatch" };
+  }
+  if (expected.qavviVerdict !== undefined) {
+    const terms = { ...expected, payer: found.payer, amount: String(found.amount), splits: expected.splits as SplitPayment[] | undefined };
+    if (checkQavviVerdict(terms) !== null) return { reason: "qavvi_verdict_mismatch" };
+    const whole = checkBridgeInstructions(signed, terms);
+    if (!whole.ok) return { reason: whole.reason };
   }
   if (!ed25519.verify(parsed.signature, parsed.messageBytes, base58Decode(found.payer))) return { reason: "invalid_transfer_signature" };
   return { payer: found.payer, transaction: base58Encode(parsed.signature), recentBlockhash: parsed.recentBlockhash, ...(digests && { digests }) };

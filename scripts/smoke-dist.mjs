@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -46,15 +46,20 @@ for (const [path, ...names] of [["next", "requireReceipt", "withPaywall"], ["hon
 // The Qavvi module loads without its optional peer, and says what is missing only when it is used.
 const alone = mkdtempSync(join(tmpdir(), "pq402-"));
 try {
-  const names = ["createQavviBridgeGuard", "createQavviBridgeReview", "reviewBridgeSolPaymentWithQavvi", "reviewBridgeUsdcPaymentWithQavvi"];
+  const names = ["QavviPolicyError", "createQavviBridgeGuard", "createQavviBridgeReview", "createQavviEdgenetGuard", "requireQavvi", "reviewBridgeSolPaymentWithQavvi", "reviewBridgeUsdcPaymentWithQavvi"];
+  // The library's own dependencies are there, and @qavvi/capsules isn't.
+  mkdirSync(join(alone, "node_modules"));
+  symlinkSync(fileURLToPath(new URL("../packages/sdk/node_modules/@noble", import.meta.url)), join(alone, "node_modules/@noble"), "dir");
+  writeFileSync(join(alone, "package.json"), '{ "type": "module" }');
   for (const extension of [".js", ".cjs"]) {
-    const file = join(alone, `qavvi${extension === ".js" ? ".mjs" : ".cjs"}`);
-    copyFileSync(new URL(`../packages/sdk/dist/qavvi${extension}`, import.meta.url), file);
+    const file = join(alone, `qavvi${extension}`);
+    for (const name of ["index", "qavvi"]) copyFileSync(new URL(`../packages/sdk/dist/${name}${extension}`, import.meta.url), join(alone, `${name}${extension}`));
     const module = await import(pathToFileURL(file).href);
     for (const name of names) assert.equal(typeof module[name], "function", name);
     for (const review of [module.reviewBridgeSolPaymentWithQavvi, module.reviewBridgeUsdcPaymentWithQavvi]) {
       await assert.rejects(review({ lamports: 1n, amount: 1n }), /npm install @qavvi\/capsules/);
     }
+    await assert.rejects(module.requireQavvi(), /npm install @qavvi\/capsules/);
   }
   assert.deepEqual(Object.keys(await import("@pq402xyz/sdk/qavvi")).sort(), names);
   assert.equal(typeof createRequire(import.meta.url)("@pq402xyz/sdk/qavvi").createQavviBridgeGuard, "function");

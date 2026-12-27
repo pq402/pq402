@@ -1,6 +1,6 @@
 import {
-  blake3Hash, bytesToHex, canonicalJson, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
-  verifyQavviReviewBinding, verifyReceipt as checkReceipt, type CheckoutOrder, type QavviReviewProblem, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
+  blake3Hash, bytesToHex, canonicalJson, checkQavviVerdict, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
+  verifyQavviReviewBinding, verifyReceipt as checkReceipt, type CheckoutOrder, type QavviReviewProblem, type QavviVerdict, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from '@pq402xyz/sdk';
 import { fetchTransaction, inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
 import { PQ402_RECEIPT_KEY } from './receipt-key';
@@ -19,9 +19,13 @@ export type ReceiptProof = {
   payload: string; hash: string;
   /** The digest of an optional Qavvi Capsule review, if the signed contents name one. */
   review?: string;
+  /** The verdict of that review, compared with the signed contents. Receipts from before it existed don't have one. */
+  verdict?: VerdictProof;
   /** The order that came with the receipt, if it is the one that was signed for. */
   order?: CheckoutOrder;
 };
+/** `verified` needs a receipt that passed every check, with PQ402's key. `fits` is the same for a receipt that didn't. */
+export type VerdictProof = { status: 'verified' | 'fits' | 'mismatch'; checks: Check[]; /** Only if it is well-formed. */ value?: QavviVerdict };
 export type TransactionProof = { kind: 'transaction'; ok: boolean; title: string; checks: Check[]; inspection?: Inspection };
 export type Proof = ReceiptProof | TransactionProof;
 
@@ -57,6 +61,7 @@ const reviewProblems: Record<QavviReviewProblem, string> = {
   review_challenge_mismatch: 'The digest matches, but the review was made for another payment.',
   no_transaction_digest: 'The authorization and the receipt don’t both name the exact transaction.',
   transaction_digest_mismatch: 'The authorization and the receipt name different transactions.',
+  verdict_mismatch: 'The evidence is the review that was named, but the verdict next to it says something else.',
 };
 
 /** Compares private review evidence with a receipt. Runs here, with no request. Takes the evidence, or it and the authorization in one object. */
@@ -72,7 +77,25 @@ export function checkReview(receipt: SignedDeliveryReceipt, input: string): Chec
   const checks: Check[] = [{ label: 'Review evidence', state: 'pass', detail: 'Its SHA-256 digest is the one in the receipt.' }];
   if (result.challengeChecked) checks.push({ label: 'Review challenge', state: 'pass', detail: 'The review was made for this authorization, before its digest was added.' });
   if (result.challengeChecked && result.transactionDigest) checks.push({ label: 'Transaction digest', state: 'pass', detail: 'No transaction was compared here. The review’s challenge commits to the digest of the exact transaction, so the review can’t be used for another one. Qavvi itself reviewed a stand-in with the same terms.' });
+  if (result.verdict) checks.push({ label: 'Verdict', state: 'pass', detail: 'The ID, policy hash and time in the receipt are those in this evidence.' });
   return checks;
+}
+
+/** Compares the verdict with the payment that was signed next to it. Everything it needs is in the receipt. */
+function checkVerdict(fields: SignedDeliveryReceipt['fields'], trusted: boolean): VerdictProof {
+  const problem = checkQavviVerdict(fields);
+  if (problem === 'invalid_verdict') return { status: 'mismatch', checks: [{ label: 'Verdict', state: 'fail', detail: 'It isn’t in the format PQ402 uses, so it isn’t shown.' }] };
+  const value = fields.qavviVerdict!;
+  const named = isDigest(fields.qavviCapsuleReview);
+  const same = value.txDigest === fields.transactionDigest;
+  // The policy names Mainnet, so no other payment can have one. The rest of the verdict is left out of this comparison.
+  const policy = fields.network === NETWORK_MAINNET_BRIDGE && checkQavviVerdict({ ...fields, qavviCapsuleReview: value.txDigest, transactionDigest: value.txDigest }) === null;
+  const checks: Check[] = [
+    { label: 'Policy hash', state: policy ? 'pass' : 'fail', detail: policy ? 'Computed again here from the payer, recipients, amount and asset in the receipt, and it matches.' : 'It isn’t the hash of a policy for this payer, these recipients and this amount on Mainnet.' },
+    { label: 'Transaction digest', state: same ? 'pass' : 'fail', detail: same ? 'The verdict and the receipt name the same transaction.' : isDigest(fields.transactionDigest) ? 'The verdict names another transaction than the receipt.' : 'The receipt doesn’t name the exact transaction, so there is nothing to compare.' },
+    ...(named ? [] : [{ label: 'Review digest', state: 'fail' as const, detail: 'The receipt has a verdict, but doesn’t name the review it came from.' }]),
+  ];
+  return { status: problem || !policy ? 'mismatch' : trusted ? 'verified' : 'fits', checks, value };
 }
 
 /**
@@ -102,10 +125,12 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
     detail: !reason ? 'Every line matches the signed SHA-256 digest, and the amount and recipients are those that were paid. Whoever paid supplied this order, so it doesn’t show that the checkout exists on PQ402 Pay.' : reason === 'payment_mismatch' ? 'The order was signed for, but the payment has another amount or recipient.' : 'The order shown isn’t the one that was signed for. Don’t rely on its lines.',
   });
 
+  const verdict = hashed && receipt.fields.qavviVerdict !== undefined ? checkVerdict(receipt.fields, result.valid && ours) : undefined;
   return {
+    ...(verdict && { verdict }),
     ...(hashed && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
     ...(result.valid && order && { order }),
-    kind: 'receipt', ok: result.valid && ours, status: !result.valid ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
+    kind: 'receipt', ok: result.valid && ours && verdict?.status !== 'mismatch', status: !result.valid ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
     payload: canonicalJson(receipt.fields), hash: bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields))),
   };
 }

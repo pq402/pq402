@@ -8,6 +8,7 @@ import {
 import { isDigest } from "../checkout/order.js";
 import { isSplitOf } from "../checkout/splits.js";
 import type { SplitPayment } from "../checkout/types.js";
+import { isQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
 import { canonicalBytes, canonicalHashHex } from "./canonical.js";
 
 export interface BridgeAuthorizationFields {
@@ -21,6 +22,8 @@ export interface BridgeAuthorizationFields {
   expiresAt: string;
   /** Digest of an optional `@qavvi/capsules` review, as 64 lowercase hex characters. Absent without one. */
   qavviCapsuleReview?: string;
+  /** What that review said. Needs `qavviCapsuleReview` and `transactionDigest`. Absent without a review. */
+  qavviVerdict?: QavviVerdict;
   /** Everyone who is paid, if there are several. `payTo` is then the first of them and `amount` is the total. */
   splits?: SplitPayment[];
   /** Digest of the checkout order that this pays for. See `orderDigest`. Absent without one. */
@@ -33,10 +36,13 @@ export interface BridgeAuthorizationFields {
 }
 
 /** The format of the optional fields only. Whether a review, an order or a transaction with this digest exists isn't checked here. */
-function optionalProblem({ qavviCapsuleReview, order, transactionDigest, splits, amount, payTo }: Omit<BridgeAuthorizationFields, "network" | "payerPublicKey">): string | null {
+function optionalProblem({ qavviCapsuleReview, qavviVerdict, order, transactionDigest, splits, amount, payTo }: Omit<BridgeAuthorizationFields, "network" | "payerPublicKey">): string | null {
   if (qavviCapsuleReview !== undefined && !isDigest(qavviCapsuleReview)) return "qavviCapsuleReview must be 64 lowercase hex characters";
   if (order !== undefined && !isDigest(order)) return "order must be 64 lowercase hex characters";
   if (transactionDigest !== undefined && !isDigest(transactionDigest)) return "transactionDigest must be 64 lowercase hex characters";
+  if (qavviVerdict !== undefined && !(isQavviVerdict(qavviVerdict) && qavviCapsuleReview !== undefined && qavviVerdict.txDigest === transactionDigest)) {
+    return "qavviVerdict must have its four fields, and go with qavviCapsuleReview and the same transactionDigest";
+  }
   if (splits !== undefined && !(isSplitOf(splits, amount) && splits[0]!.payTo === payTo)) return "splits must divide the amount, with payTo first";
   return null;
 }
@@ -61,7 +67,7 @@ export function signBridgeAuthorization(
 ): SignedBridgeAuthorization {
   const problem = optionalProblem(fields);
   if (problem) throw new Error(problem);
-  const { qavviCapsuleReview, splits, order, transactionDigest } = fields;
+  const { qavviCapsuleReview, qavviVerdict, splits, order, transactionDigest } = fields;
   const complete: BridgeAuthorizationFields = {
     network: NETWORK_MAINNET_BRIDGE,
     payerPublicKey: bytesToBase64(keypair.publicKey),
@@ -72,6 +78,7 @@ export function signBridgeAuthorization(
     nonce: fields.nonce,
     expiresAt: fields.expiresAt,
     ...(qavviCapsuleReview !== undefined && { qavviCapsuleReview }),
+    ...(qavviVerdict !== undefined && { qavviVerdict: { ...qavviVerdict } }),
     ...(splits !== undefined && { splits: splits.map((item) => ({ ...item })) }),
     ...(order !== undefined && { order }),
     ...(transactionDigest !== undefined && { transactionDigest }),

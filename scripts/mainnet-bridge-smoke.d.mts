@@ -3,6 +3,8 @@ export function run(options: {
   argv: string[];
   env: Record<string, string | undefined>;
   sdk: object;
+  /** `@pq402xyz/sdk/qavvi`. Only `--qavvi` uses it. */
+  qavvi?: object;
   dir: string;
   fetch?: typeof fetch;
   print?: (text: string) => void;

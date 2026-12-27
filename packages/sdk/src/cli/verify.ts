@@ -1,6 +1,7 @@
 import { readFile, stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import {
+  checkQavviVerdict,
   decodeHeaderJson,
   decodeReceiptKey,
   ASSET_USDC,
@@ -80,6 +81,15 @@ function readConstraints(values: { [Name in keyof typeof CONSTRAINTS]?: string }
   return Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
 }
 
+/** The optional Qavvi Capsule review that signed contents name, or null. An older receipt has only the review's digest. */
+function qavviOf({ network, ...fields }: SignedDeliveryReceipt["fields"], trusted: boolean) {
+  const { qavviVerdict: verdict, qavviCapsuleReview: digest } = fields;
+  if (verdict === undefined && digest === undefined) return null;
+  // The policy names Mainnet, so no other payment can have one.
+  const problem = verdict === undefined ? null : (checkQavviVerdict(fields) ?? (network === NETWORK_MAINNET_BRIDGE ? null : "policy_mismatch"));
+  return { verified: trusted && verdict !== undefined && !problem, reason: problem ?? undefined, reviewDigest: digest, verdict: problem === "invalid_verdict" ? null : (verdict ?? null), qavviSignatureChecked: false };
+}
+
 export const verify: Command = {
   summary: "Check a receipt offline",
   help: `Usage: pq402 verify <receipt> [options]
@@ -90,6 +100,10 @@ the payment. Works offline: it never uses the network.
 <receipt> is a file, the receipt itself, or - to read standard input. It can be
 JSON or the base64 value of the X-PQ402-RECEIPT header. If a PQ402 Pay receipt
 comes with its order, every line of the order is checked too.
+
+If the receipt names the verdict of an optional review by @qavvi/capsules, it
+has to fit the payment: the exact transaction, and the policy, which is computed
+again from the terms. Qavvi's own signature isn't checked here.
 
 A receipt carries its own public key, so a matching signature alone doesn't
 show who signed. The key must also be the one you trust: the facilitator at
@@ -140,13 +154,16 @@ Exit codes:
     const known = first.signerTrusted;
     // An unknown signer has an exit code of its own, but only if nothing else is wrong.
     const result = !first.valid && first.reason === "facilitator_key_mismatch" ? verifyReceipt(text, { ...required, trustedKeys: receipt.publicKey }) : first;
-    const { valid, signer } = result;
-    const reason = result.valid ? undefined : result.reason;
+    const { signer } = result;
+    const qavvi = result.valid ? qavviOf(receipt.fields, known) : null;
+    const reason = result.valid ? qavvi?.reason : result.reason;
+    const valid = reason === undefined;
 
     if (json) {
-      printJson(io, { valid, trustedSigner: known, reason, signer, fields: receipt.fields });
+      printJson(io, { valid, trustedSigner: known, reason, signer, fields: receipt.fields, ...(qavvi && { qavvi }) });
     } else if (!valid) {
-      say(io.stdout, result.signatureValid && reason !== "receipt_hash_mismatch" ? `Refused: the signature is valid, but ${reason}` : `Invalid receipt: ${reason}`);
+      if (qavvi) say(io.stdout, `Refused: the signature is valid, but the Qavvi Capsule verdict doesn't fit the payment: ${reason}`);
+      else say(io.stdout, result.signatureValid && reason !== "receipt_hash_mismatch" ? `Refused: the signature is valid, but ${reason}` : `Invalid receipt: ${reason}`);
     } else {
       const { fields } = receipt;
       say(io.stdout, known ? "Valid receipt from the trusted facilitator" : "Valid signature, but the signer is unknown");
@@ -162,6 +179,16 @@ Exit codes:
         ["settled at", fields.settledAt],
         ["signer key", signer!],
       ]);
+      if (qavvi) {
+        const { verdict } = qavvi;
+        say(io.stdout, "", "Qavvi Capsule Review (optional integration with @qavvi/capsules)");
+        rows(io.stdout, [
+          ["verdict", !verdict ? "none in this receipt, only the review's digest" : known ? "verified: it fits this payment" : "fits this payment, but the signer is unknown"],
+          ...(verdict ? ([["verdict ID", verdict.verdictId], ["policy hash", `${verdict.policyHash} (matches the terms)`], ["tx digest", `${verdict.txDigest} (matches the receipt)`], ["reviewed at", verdict.reviewedAt]] as Array<[string, string]>) : []),
+          ["review digest", String(qavvi.reviewDigest)],
+        ]);
+        say(io.stdout, "The payer's client reports the review. Neither PQ402's facilitator nor this command checks Qavvi's own signature.");
+      }
       if (!known) say(io.stderr, "Anyone can sign a receipt with their own key. Don't rely on this one unless you know the key.");
     }
     if (!valid) return EXIT.failed;

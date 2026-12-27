@@ -3,9 +3,28 @@
 div.clip { overflow: clip; }
 .stay { display: grid; gap: 2.8rem; min-width: 0; }
 @media (min-width: 800px) and (min-height: 760px) { .stay { position: sticky; top: 9rem; align-self: start; } }
+/* With the guard's own choices and result it is taller than most windows, and its end would be out of reach. */
+.stay:has(.guard input[type='checkbox']:checked), .stay:has(.result) { position: static; }
 .text { line-height: 1.45; color: var(--color-text-quiet); }
 .text code { font-family: var(--font-mono); font-size: .92em; letter-spacing: -.02em; color: var(--color-text); }
 .about { min-height: 2.7em; margin-top: -.4rem; line-height: 1.35; color: var(--color-text-quiet); }
+
+.guard { display: grid; gap: .8rem; padding-top: 1.6rem; border-top: 1px solid var(--color-line); }
+.guard > label { display: flex; align-items: center; gap: 1rem; min-height: 28px; cursor: pointer; }
+.guard > label input { width: 18px; height: 18px; accent-color: var(--color-accent); }
+.guard > p, .result > p { line-height: 1.35; color: var(--color-text-quiet); }
+.guard fieldset { margin-top: .4rem; }
+
+.result { display: grid; gap: 1.2rem; padding: 1.6rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); }
+.result h3 { font: inherit; }
+.result h3::before { content: ''; display: inline-block; width: .8rem; height: .8rem; margin-right: .8rem; background: var(--color-text-quiet); }
+.result[data-state='passed'] h3::before { background: var(--color-accent); }
+.result[data-state='blocked'] h3::before, .result[data-state='failed'] h3::before { background: var(--color-text); }
+.result dl { display: grid; gap: .6rem; }
+.result dl > div { display: grid; grid-template-columns: 15rem minmax(0, 1fr); gap: 1.2rem; align-items: baseline; line-height: 1.4; }
+.result dt { color: var(--color-text-quiet); }
+.result dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: .2rem .8rem; min-width: 0; overflow-wrap: anywhere; }
+.result code { font-family: var(--font-mono); font-size: max(calc(13 * var(--t)), 12px); letter-spacing: -.02em; }
 
 .facts { border-top: 1px solid var(--color-line); }
 .facts > div { display: grid; grid-template-columns: 17rem minmax(0, 1fr); gap: 1.2rem; align-items: baseline; padding-block: 1rem; border-bottom: 1px solid var(--color-line); line-height: 1.4; }
@@ -47,6 +66,7 @@ div.clip { overflow: clip; }
 @media (max-width: 799px) {
   .facts > div { grid-template-columns: minmax(0, 1fr); gap: .4rem; }
   .facts > div:first-child { min-height: 0; }
+  .result dl > div { grid-template-columns: minmax(0, 1fr); gap: .2rem; }
   .inspect { flex-direction: column; align-items: stretch; gap: 1rem; }
   .wire { padding: 2.4rem 1.8rem; }
   .wire summary { grid-template-columns: 2rem minmax(0, 1fr) auto; gap: .2rem 1rem; padding-block: 1rem; }

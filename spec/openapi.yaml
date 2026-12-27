@@ -2718,7 +2718,7 @@ components:
               amountOff: { $ref: "#/components/schemas/Lamports", description: "In the asset's smallest unit. Less than the subtotal." }
         customerFields: { $ref: "#/components/schemas/CustomerFieldRules" }
         webhookUrl: { type: string, format: uri, maxLength: 500, description: "HTTPS on port 443, on a public host." }
-        requireQavviCapsule: { type: boolean, description: "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction." }
+        requireQavviCapsule: { type: boolean, description: "Mainnet only. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction." }
         creditLifetimeSeconds: { type: integer, minimum: 3600, maximum: 31536000, default: 2592000, description: Only for `agent-credits`. }
         fulfillment: { $ref: "#/components/schemas/FulfillmentInput" }
         redirectUrl: { type: string, format: uri, maxLength: 500, description: Where the page sends the buyer after paying. }
@@ -2750,7 +2750,7 @@ components:
               amountOff: { $ref: "#/components/schemas/Lamports", description: "In the asset's smallest unit. Less than the subtotal." }
         customerFields: { $ref: "#/components/schemas/CustomerFieldRules" }
         webhookUrl: { type: string, format: uri, maxLength: 500, description: "HTTPS on port 443, on a public host." }
-        requireQavviCapsule: { type: boolean, description: "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction." }
+        requireQavviCapsule: { type: boolean, description: "Mainnet only. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction." }
         creditLifetimeSeconds: { type: integer, minimum: 3600, maximum: 31536000, default: 2592000, description: Only for `agent-credits`. }
         fulfillment: { $ref: "#/components/schemas/FulfillmentInput" }
         orderId: { type: string, maxLength: 100, description: Your own order. Private. }
@@ -2981,10 +2981,22 @@ components:
             splits: { $ref: "#/components/schemas/Splits", description: "Optional. Everyone who is paid. `payTo` is the first of them, and `amount` the total." }
             order: { $ref: "#/components/schemas/Digest", description: Optional digest of the checkout order that this pays for. }
             qavviCapsuleReview: { type: string, pattern: "^[0-9a-f]{64}$", description: "Optional digest of a review of the terms by `@qavvi/capsules`. The facilitator copies it to the receipt and doesn't check the review." }
+            qavviVerdict: { $ref: "#/components/schemas/QavviVerdict" }
             transactionDigest: { $ref: "#/components/schemas/Digest", description: "Optional digest of the exact transaction, without the authorization's hash in its memo. Any other transaction is refused. PROTOCOL.md defines it." }
         signature: { $ref: "#/components/schemas/MlDsa65Signature" }
         publicKey: { $ref: "#/components/schemas/MlDsa65PublicKey" }
         hash: { type: string, pattern: "^[0-9a-f]{64}$" }
+
+    QavviVerdict:
+      type: object
+      description: "Optional, and only with `qavviCapsuleReview` and `transactionDigest`. What a review by the optional `@qavvi/capsules` said. It is what the payer's client reported: PQ402 checks that it fits the payment, and doesn't check the review. PROTOCOL.md defines it."
+      additionalProperties: false
+      required: [verdictId, policyHash, txDigest, reviewedAt]
+      properties:
+        verdictId: { $ref: "#/components/schemas/Digest", description: "The review's ID. With several recipients, a hash of all the IDs." }
+        policyHash: { $ref: "#/components/schemas/Digest", description: "Hash of the policies the worker enforced. It follows from the payment's terms." }
+        txDigest: { $ref: "#/components/schemas/Digest", description: The same value as `transactionDigest`. }
+        reviewedAt: { type: string, format: date-time }
 
     PaymentRequest:
       type: object
@@ -3064,6 +3076,7 @@ components:
         - transaction_failed
         - authorization_not_in_transaction
         - transaction_digest_mismatch
+        - qavvi_verdict_mismatch
         - missing_mainnet_transfer
         - transaction_too_old
         - mainnet_unavailable
@@ -3149,6 +3162,7 @@ components:
             settledAt: { type: string, format: date-time }
             authorizationHash: { type: string, pattern: "^[0-9a-f]{64}$", description: "Bridge Mode only." }
             qavviCapsuleReview: { type: string, pattern: "^[0-9a-f]{64}$", description: "Bridge Mode only, if the authorization has it." }
+            qavviVerdict: { $ref: "#/components/schemas/QavviVerdict" }
             transactionDigest: { $ref: "#/components/schemas/Digest", description: "Bridge Mode only, if the authorization has it. It was compared with the finalized transaction." }
             messageSha256: { $ref: "#/components/schemas/Digest", description: "SHA-256 of the finalized transaction's message. Goes with `transactionDigest`." }
             messageBlake3: { $ref: "#/components/schemas/Digest", description: BLAKE3 of the same bytes. }

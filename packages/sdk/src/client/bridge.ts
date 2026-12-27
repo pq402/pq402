@@ -1,9 +1,11 @@
 import { base58Decode } from "../base58.js";
 import { bytesToBase64, randomBytes } from "../bytes.js";
 import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
+import { checkBridgeInstructions, type BridgeInspection } from "../bridge/instructions.js";
 import {
   buildBridgeTransaction,
   checkSignedBridgeTransaction,
+  DEFAULT_COMPUTE_UNIT_PRICE,
   digestBridgeTransaction,
   isMainnetWallet,
   sleep,
@@ -18,6 +20,7 @@ import { ASSET_SOL, ASSET_USDC, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE, U64_MAX 
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import type { FacilitatorStatus } from "../facilitator/core.js";
 import { evidenceChallenge, qavviReviewChallenge, qavviReviewDigest } from "../qavvi/binding.js";
+import { checkQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
 import { RpcError } from "../solana/rpc.js";
 import { X402_VERSION, type PaymentRequirements } from "../x402/types.js";
 import { callJson, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
@@ -33,6 +36,8 @@ const SUBMIT_ATTEMPTS = 5;
 /** Longer than the 60 to 90 seconds in which a transaction that the server has can still land. */
 const SERVER_ATTEMPTS = 60;
 const DEFAULT_POLL_MS = 2_000;
+/** What the memo names until there is an authorization. */
+const NO_HASH = "0".repeat(64);
 
 /**
  * Pays with real money. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment
@@ -60,9 +65,9 @@ export interface BridgePaymentOptions {
   /**
    * An optional review by `@qavvi/capsules`, such as `createQavviBridgeReview()`. Called before anything is signed.
    * Its challenge covers the digest of the exact transaction. The digest of the evidence it returns goes into the
-   * authorization and the receipt. If it throws, nothing is signed.
+   * authorization and the receipt, and so does its `verdict`, if there is one. If it throws, nothing is signed.
    */
-  review?: (request: BridgeReviewRequest) => Promise<{ evidence: unknown }> | { evidence: unknown };
+  review?: (request: BridgeReviewRequest) => Promise<BridgeReviewResult> | BridgeReviewResult;
   /**
    * Puts the digest of the exact transaction into the authorization. The payment is then refused if any byte differs,
    * here and by the facilitator. Always on with `review`. Otherwise it is off, because some browser wallets add
@@ -77,6 +82,11 @@ export interface BridgePaymentOptions {
   onSigned?: (payment: PreparedBridgePayment) => Promise<void> | void;
 }
 
+export interface BridgeReviewResult {
+  evidence: unknown;
+  verdict?: QavviVerdict;
+}
+
 /** What `review` gets: copies, before anything is signed. */
 export interface BridgeReviewRequest {
   url: string;
@@ -89,6 +99,13 @@ export interface BridgeReviewRequest {
   challenge: string;
   recentBlockhash: string;
   lastValidBlockHeight: number;
+  /**
+   * The whole serialized transaction, unsigned. Its memo holds 64 zeros where the authorization's hash will be, because
+   * that hash depends on this review. Every other byte is final.
+   */
+  transaction: Uint8Array;
+  /** That transaction, decoded: every instruction, and its digests. */
+  inspection: BridgeInspection;
 }
 
 /** What `beforeSign` gets: copies, so changing them doesn't change the payment. */
@@ -217,10 +234,16 @@ export async function prepareBridgePayment(
       recentBlockhash: blockhash,
       computeUnitPrice: options.computeUnitPrice,
     });
-  if (options.review || options.bindTransaction) {
-    // The digest leaves out the authorization's hash, which doesn't exist yet.
-    fields.transactionDigest = digestBridgeTransaction(build("0".repeat(64))).transactionDigest;
-  }
+  const only = { payer: wallet.address, payTo, asset: terms.asset, amount: terms.amount, splits };
+  /** Every instruction has to be one that these terms ask for. */
+  const inspect = (transaction: Uint8Array, authorizationHash: string) => {
+    const checked = checkBridgeInstructions(transaction, { ...only, authorizationHash, computeUnitPrice: options.computeUnitPrice ?? DEFAULT_COMPUTE_UNIT_PRICE });
+    if (!checked.ok) throw new Error("The transaction isn't exactly the payment that was asked for, so nothing was signed");
+    return checked.inspection;
+  };
+  // The digest leaves out the authorization's hash, which doesn't exist yet.
+  const draft = build(NO_HASH);
+  if (options.review || options.bindTransaction) fields.transactionDigest = digestBridgeTransaction(draft).transactionDigest;
   if (options.review) {
     // The review names the hash without its own digest, which can only be added afterwards.
     const challenge = qavviReviewChallenge(fields);
@@ -232,9 +255,15 @@ export async function prepareBridgePayment(
       challenge,
       recentBlockhash: blockhash,
       lastValidBlockHeight,
+      transaction: draft.slice(),
+      inspection: inspect(draft, NO_HASH),
     });
     if (evidenceChallenge(review?.evidence) !== challenge) throw new Error("The review is for another payment, so nothing was signed");
     fields.qavviCapsuleReview = qavviReviewDigest(review.evidence);
+    if (review.verdict !== undefined) {
+      fields.qavviVerdict = { ...review.verdict };
+      if (checkQavviVerdict({ ...fields, payer: wallet.address }) !== null) throw new Error("The review's verdict is for another payment, so nothing was signed");
+    }
   }
   const authorization = signBridgeAuthorization(fields, options.authorizationKey);
   const unsigned = build(authorization.hash);
@@ -242,6 +271,7 @@ export async function prepareBridgePayment(
   if (transactionDigest !== undefined && digestBridgeTransaction(unsigned).transactionDigest !== transactionDigest) {
     throw new Error("The transaction changed after it was authorized, so nothing was sent");
   }
+  if (options.review) inspect(unsigned, authorization.hash);
   await options.beforeSign?.({
     url: target.href,
     terms: structuredClone(terms),
@@ -261,6 +291,8 @@ export async function prepareBridgePayment(
     amount: BigInt(terms.amount),
     authorizationHash: authorization.hash,
     transactionDigest,
+    qavviCapsuleReview: fields.qavviCapsuleReview,
+    qavviVerdict: fields.qavviVerdict,
   });
   if ("reason" in checked) {
     throw new Error(

@@ -14,6 +14,7 @@ import {
   readTerms,
   sendPayment,
   type BridgePaymentOptions,
+  type EdgenetSignRequest,
   type PaymentResponse,
   type PreparedPayment,
   type SignedDeliveryReceipt,
@@ -54,6 +55,8 @@ export interface Pq402FetchOptions {
   mainnet?: Pq402MainnetOptions;
   /** Called when a payment was sent, whatever became of it. Keep the receipt. */
   onPayment?: (payment: AgentPayment) => void;
+  /** Called with the exact Edgenet transaction before it is signed. If it throws, nothing is signed or sent. For Mainnet, use `mainnet.review`. */
+  beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
   fetch?: typeof fetch;
 }
 
@@ -263,7 +266,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     let payment: PreparedPayment;
     try {
       // Signs, but sends nothing to the seller.
-      payment = await preparePayment(url, answer, { signer: options.signer, maxLamports: maxPerCall, api: options.api, fetch: fetchImpl });
+      payment = await preparePayment(url, answer, { signer: options.signer, maxLamports: maxPerCall, api: options.api, fetch: fetchImpl, beforeEdgenetSign: options.beforeEdgenetSign });
       request.signal?.throwIfAborted();
     } catch (cause) {
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { formatAmount, safeUrl } from '@/lib/pay-client';
 import type { SavedPayment } from '@/lib/pay-client-store';
 import { keptUnlockKey } from '@/lib/pay-client-store';
+import { ReviewSummary } from './ReviewSummary';
 import { Unlock } from './Unlock';
 import page from '../page.module.css';
 import css from './Checkout.module.css';
@@ -41,6 +42,13 @@ export function Done({ record, ms, embed, back, merchantName, again }: { record:
             download(`pq402-credit-${order.creditSessionId!.slice(0, 8)}.json`, { type: 'pq402-credit-key', sessionId: order.creditSessionId, seller: open.fields.facilitator, network: open.fields.network, cap: open.fields.cap, expiresAt: open.fields.expiresAt, seed, open, receiptId: id });
             setKept(true);
           }}>{kept ? 'Download it again' : 'Download the credit key'}</button>
+        </div>
+      )}
+      {receipt.fields.qavviVerdict && (
+        <div className={css.reviewed}>
+          <h3>Qavvi Capsule review, named in the receipt</h3>
+          <ReviewSummary verdict={receipt.fields.qavviVerdict} transactionDigest={receipt.fields.transactionDigest} />
+          {record.review && <p className={css.small}>Only this tab has the review’s evidence. <button type="button" className={css.textButton} onClick={() => download(`pq402-qavvi-review-${id.slice(0, 8)}.json`, record.review)}>Download it</button> to check it later on /verify.</p>}
         </div>
       )}
       <div className={page.actions}>

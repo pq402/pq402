@@ -78,6 +78,8 @@ describe("the form", () => {
     const credits = filled({ mode: "agent-credits", network: MAINNET, asset: "USDC", splits: [{ payTo: "", percent: "90" }, { payTo: other, percent: "10" }], promoCodes: [{ code: "SAVE", kind: "percent", value: "10" }], requireQavviCapsule: true });
     expect(credits).toMatchObject({ network: EDGENET, asset: "SOL", splits: [], promoCodes: [], requireQavviCapsule: false });
     expect(filled({ requireQavviCapsule: true }).requireQavviCapsule).toBe(true);
+    expect(filled({ requireQavviCapsule: true, splits: [{ payTo: "", percent: "90" }, { payTo: other, percent: "10" }] }).requireQavviCapsule).toBe(true);
+    expect(filled().requireQavviCapsule).toBe(false);
     expect(filled({ network: EDGENET, requireQavviCapsule: true })).toMatchObject({ asset: "SOL", requireQavviCapsule: false });
   });
   it("leaves out what is off", () => {

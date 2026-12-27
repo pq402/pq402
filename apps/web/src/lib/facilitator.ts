@@ -1,4 +1,4 @@
-import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type PaymentStore } from "@pq402xyz/sdk";
+import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 
 const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator; __pq402Payments?: PaymentStore };
@@ -33,6 +33,28 @@ export function getReplayProtection(): Promise<ReplayProtection> {
   return result;
 }
 
+/** Off unless both are set. The balance is in the token's smallest unit. */
+export function reviewSponsor(env: Record<string, string | undefined> = process.env): ReviewSponsorOptions | undefined {
+  const mint = env.PQ402_QAVVI_SPONSOR_MINT?.trim();
+  const minBalance = env.PQ402_QAVVI_SPONSOR_MIN_BALANCE?.trim();
+  if (!mint && !minBalance) return undefined;
+  if (!mint || !minBalance) throw new Error("PQ402_QAVVI_SPONSOR_MINT and PQ402_QAVVI_SPONSOR_MIN_BALANCE only work together");
+  if (!/^[1-9][0-9]{0,19}$/.test(minBalance)) throw new Error("PQ402_QAVVI_SPONSOR_MIN_BALANCE must be a whole number above zero");
+  return { mint, minBalance: BigInt(minBalance) };
+}
+
+/** A mistake in the optional sponsor settings turns that hook off. It must never stop payments. */
+function facilitatorWith(options: FacilitatorOptions): Facilitator {
+  try {
+    return createFacilitator({ ...options, reviewSponsor: reviewSponsor() });
+  } catch (error) {
+    // Without it. Anything else that is wrong throws again here.
+    const facilitator = createFacilitator(options);
+    console.error(`[pq402] The review sponsor hook is off: ${(error as Error).message}`);
+    return facilitator;
+  }
+}
+
 export function getFacilitator(): Facilitator {
   if (!globalState.__pq402Facilitator) {
     const store = sharedPaymentStore();
@@ -40,7 +62,7 @@ export function getFacilitator(): Facilitator {
     // Real money needs a record of used payments that every server shares, and an RPC server of our own choice.
     const mainnetRpc = store && mainnetUrl ? new MainnetRpc({ url: mainnetUrl, timeoutMs: 5_000 }) : undefined;
     const payments = (globalState.__pq402Payments = store ?? new MemoryPaymentStore());
-    const facilitator = createFacilitator({ store: payments, mainnetRpc });
+    const facilitator = facilitatorWith({ store: payments, mainnetRpc });
     // Every route settles through this one method, so the public feed misses nothing and holds only real settlements.
     const settle = facilitator.settle.bind(facilitator);
     facilitator.settle = async (request) => {

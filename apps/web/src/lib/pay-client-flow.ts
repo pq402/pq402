@@ -1,4 +1,4 @@
-import type { CheckoutNetwork, CheckoutOrder, CheckoutReceipt, CustomerDetails, EncryptedResponse, Fulfillment, PaymentRequired, PaymentRequirements, PreparedPayment, PublicFulfillment, SignedSessionOpen, UnlockKey } from '@pq402xyz/sdk';
+import type { BridgeInstruction, BridgeReviewRequest, CheckoutNetwork, CheckoutOrder, CheckoutReceipt, CustomerDetails, EncryptedResponse, Fulfillment, PaymentRequired, PaymentRequirements, PreparedPayment, PublicFulfillment, QavviVerdict, SignedBridgeAuthorization, SignedSessionOpen, UnlockKey } from '@pq402xyz/sdk';
 import { site } from '@/config/site';
 import { loadSdk, newAgent, requestFaucet } from './live-payment';
 import { EDGENET, MAINNET, shareAmounts } from './pay-client';
@@ -157,34 +157,62 @@ export async function prepareEdgenet(id: string, input: OrderInput, shown: Shown
   return { v: 1, state: 'sent', at: Date.now(), payment: toSent(sdk, payment), order, credit: creditKey, details: quote.details, ...(quote.unlockKey && { unlockKey: quote.unlockKey }) };
 }
 
+/** A review that passed, next to the transaction that the wallet is about to get. */
+export interface ReviewShown {
+  verdict: QavviVerdict;
+  /** Every instruction, read from the exact bytes for the wallet. */
+  instructions: BridgeInstruction[];
+  /** Computed from those bytes again. */
+  transactionDigest: string;
+}
+export interface ReviewOption { required: boolean; onReview: (review: ReviewShown) => void }
+
+/** What a Mainnet payment goes through. The review is there only if the seller requires it or the buyer asked for it. */
+export const mainnetSteps = (review: boolean): Step[] => (review ? ['order', 'review', 'sign', 'settle'] : ['order', 'sign', 'settle']);
+
+/** In the address of the window that a frame opens, so that the buyer's choice isn't lost on the way. It can only turn the review on. */
+export const REVIEW_HASH = '#qavvi-review';
+
 /** The wallet signs an ordinary Mainnet transaction that names an ML-DSA-65 authorization by a one-time key. PQ402 sends it. */
-export async function prepareMainnet(id: string, input: OrderInput, shown: Shown, wallet: ConnectedWallet, requireReview: boolean, onStep: OnStep): Promise<Sent> {
+export async function prepareMainnet(id: string, input: OrderInput, shown: Shown, wallet: ConnectedWallet, review: ReviewOption | null, onStep: OnStep): Promise<Sent> {
   onStep('order');
   const [sdk, quote] = await Promise.all([loadSdk(), getQuote(id, MAINNET, input)]);
   assertShown(quote.order, shown);
   assertUnlocks(quote.terms, shown);
-  const review = requireReview ? await loadReview() : undefined;
-  if (review) onStep('review');
+  const reviewer = review ? await loadReview(review.required) : null;
+  let passed: { evidence: unknown; verdict: QavviVerdict } | undefined;
   const limit = BigInt(shown.total);
   const payment = await sdk.prepareBridgePayment(quote.required.resource.url, new Response(JSON.stringify(quote.required), { status: 402 }), {
     wallet, authorizationKey: sdk.generateMlDsa65Keypair(), api: `${window.location.origin}/api/v1`,
     ...(quote.order.asset === 'USDC' ? { maxUsdc: limit } : { maxLamports: limit }),
-    review, unlockKey: quote.unlockKey, beforeSign: () => onStep('sign'),
+    ...(reviewer && { review: async (request: BridgeReviewRequest) => { onStep('review'); return (passed = await reviewer(request)); } }),
+    unlockKey: quote.unlockKey,
+    beforeSign: ({ transaction, authorization }) => {
+      if (review) {
+        const { instructions, transactionDigest } = sdk.inspectBridgeTransaction(transaction);
+        // The last look before the wallet opens: the reviewed transaction, the authorized one and these bytes are the same.
+        if (!passed || passed.verdict.txDigest !== transactionDigest || authorization.fields.qavviVerdict?.verdictId !== passed.verdict.verdictId) throw reviewFailed(review.required);
+        review.onReview({ verdict: passed.verdict, instructions, transactionDigest });
+      }
+      onStep('sign');
+    },
   });
-  return { v: 1, state: 'sent', at: Date.now(), payment: toSent(sdk, payment), order: quote.order, credit: null, details: quote.details, ...(quote.unlockKey && { unlockKey: quote.unlockKey }) };
+  return {
+    v: 1, state: 'sent', at: Date.now(), payment: toSent(sdk, payment), order: quote.order, credit: null, details: quote.details, ...(quote.unlockKey && { unlockKey: quote.unlockKey }),
+    ...(passed && { review: { evidence: passed.evidence, authorization: (payment.payload.payload as { authorization: SignedBridgeAuthorization }).authorization } }),
+  };
 }
 
-/** Loaded only for a seller who requires it. If it can't run here, the payment stops before anything is signed. */
-async function loadReview() {
+const SKIP = 'Try again, or turn the review off to pay without it.';
+const NEEDED = 'This seller requires it. Try again, or pay with the SDK: see “Pay as AI Agent”.';
+const reviewFailed = (required: boolean) => new CheckoutError('review_failed', `The Qavvi review didn’t pass or couldn’t be reached. Nothing was signed. ${required ? NEEDED : SKIP}`);
+/** Loaded only when a review is wanted. If it can't run here, the payment stops before anything is signed. */
+async function loadReview(required: boolean) {
   let review: ReturnType<typeof import('@pq402xyz/sdk/qavvi').createQavviBridgeReview>;
   try { review = (await import('@pq402xyz/sdk/qavvi')).createQavviBridgeReview(); } catch {
-    throw new CheckoutError('review_unavailable', 'This seller requires a Qavvi review, which can’t run in this browser. Pay with the SDK instead: see “Pay as AI Agent”.');
+    throw new CheckoutError('review_unavailable', `The Qavvi review can’t run in this browser. Nothing was signed. ${required ? 'This seller requires it. Pay with the SDK instead: see “Pay as AI Agent”.' : 'Turn the review off to pay without it.'}`);
   }
-  return async (request: Parameters<typeof review>[0]) => {
-    try { return await review(request); } catch {
-      throw new CheckoutError('review_failed', 'This seller requires a Qavvi review, and it didn’t pass or couldn’t be reached. Nothing was signed. Try again, or pay with the SDK: see “Pay as AI Agent”.');
-    }
-  };
+  return async (request: BridgeReviewRequest) => { try { return await review(request); } catch { throw reviewFailed(required); } };
 }
 
 export interface Paid { receipt: CheckoutReceipt; redirectUrl: string | null; envelope?: EncryptedResponse }

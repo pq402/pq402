@@ -2,7 +2,7 @@ import { base58Encode } from "../base58.js";
 import { base64ToBytes, bytesToBase64, bytesToUtf8 } from "../bytes.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
-import { assertWithinLimit, createPaymentPayload, readTerms } from "../client/payment.js";
+import { assertWithinLimit, createPaymentPayload, readTerms, type EdgenetSignRequest } from "../client/payment.js";
 import { isSecureUrl } from "../client/url.js";
 import { ASSET_SOL, NETWORK_EDGENET_PQ, PQ402_API_BASE } from "../constants.js";
 import { generateMlDsa65Keypair, type MlDsaKeypair } from "../crypto/mldsa.js";
@@ -72,6 +72,8 @@ export interface SessionClientOptions {
   maxLamports?: bigint;
   fetch?: typeof fetch;
   rpc?: EdgenetRpc;
+  /** Called with the exact deposit transaction before the wallet signs it. If it throws, nothing is signed or sent. */
+  beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
   /** Pause before a request with an unknown outcome is repeated. */
   retryDelayMs?: number;
 }
@@ -249,7 +251,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
       throw new SessionError("invalid_answer", "The server's terms don't match the deposit that was asked for");
     }
     const receiptKey = trustedKey(requirements.extra?.receiptPublicKey);
-    const payment = await createPaymentPayload({ required, requirements, keys: { agent: options.wallet }, rpc: options.rpc });
+    const payment = await createPaymentPayload({ required, requirements, keys: { agent: options.wallet }, rpc: options.rpc, beforeEdgenetSign: options.beforeEdgenetSign });
     // The server's clock decides when the session ends, so its time counts here too.
     const now = Date.parse(terms.serverTime);
     const open = signSessionOpen(

@@ -361,12 +361,16 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
   });
 ```
 
-- **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the signed transaction itself.
+- **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the signed transaction itself: it decodes every instruction (both fee settings, each transfer and the memo) and compares it with the terms, before the review and again before signing. `onReview` gets the list as `review.inspection.instructions`.
 - **The two are tied together.** The review names the hash of the authorization's fields. The ML-DSA-65 authorization and receipt then name the review's digest, so neither can be swapped later.
 - **It fits one transaction only.** From 0.8.0, those fields include the digest of the exact transaction, as with `bindTransaction`. So the review can't be used for another one, and PQ402 refuses any other bytes. Qavvi still sees only the stand-in.
 - **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link and, if you pass the signed `transaction`, that it is the authorized one, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
+- **The receipt holds the result.** After 0.8.0, `qavviVerdict` in the signed receipt has the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline, and `pq402 verify` shows them. It is what the payer's client reported: only the evidence proves it.
+- **Split payments** get one review for each recipient.
 - **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.
+
+`createQavviEdgenetGuard({ maxLamports })` is the same idea for test payments on Edgenet, as `beforeEdgenetSign` in `preparePayment` and `createSessionClient`. It refuses a payment above `maxLamports` with a `QavviPolicyError` before anything is signed.
 
 `review` needs version 0.7.0. Without it, `beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which hands you each review that passed. `reviewBridgeSolPaymentWithQavvi` and `reviewBridgeUsdcPaymentWithQavvi` do one review without paying. A review's `evidence` holds the payment in clear text, so keep it out of logs. The transfer still settles with Ed25519.
 

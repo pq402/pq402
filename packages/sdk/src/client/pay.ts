@@ -22,7 +22,7 @@ import {
   type PaymentRequired,
   type PaymentRequirements,
 } from "../x402/types.js";
-import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement } from "./payment.js";
+import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
 /** Longer than a facilitator may take to settle, so a slow payment isn't given up on early. */
@@ -39,6 +39,8 @@ export interface PreparePaymentOptions {
    */
   api?: string;
   fetch?: typeof fetch;
+  /** Called with the exact Edgenet transaction before it is signed. If it throws, nothing is signed or sent. */
+  beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
   /** For a checkout with instant access. `payCheckout` sets it. An order that delivers to any other key is refused. */
   unlockKey?: UnlockKey;
   /** Called with the address of the temporary wallet and the payment's network, before the wallet is funded. */
@@ -112,6 +114,7 @@ export async function prepareWithSigner(
     keys: { agent: signer },
     rpc: local ? undefined : new EdgenetRpc({ fetch: fetchImpl }),
     fulfillmentKey: options.unlockKey?.fulfillmentKey,
+    beforeEdgenetSign: options.beforeEdgenetSign,
   });
   const { transaction } = payload.payload as { transaction: string };
   const payment = {
@@ -233,6 +236,7 @@ function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: Prepared
     if (fields.resource !== payment.url) return "for another URL";
     if (fields.authorizationHash !== body.authorization.hash) return "for another authorization";
     if (fields.qavviCapsuleReview !== body.authorization.fields.qavviCapsuleReview) return "for another review";
+    if (canonicalJson(fields.qavviVerdict) !== canonicalJson(body.authorization.fields.qavviVerdict)) return "without the verdict of the review";
     const { transactionDigest } = body.authorization.fields;
     if (fields.transactionDigest !== transactionDigest) return "for another transaction digest";
     const { signedTransaction } = payment as { signedTransaction?: unknown };

@@ -214,7 +214,7 @@ Before the wallet signs, a buyer can add a check of their own, or an [optional r
 PQ402_MAINNET_KEYPAIR="$(cat burner.json)" PQ402_SMOKE_RECIPIENT=YOUR_OTHER_WALLET pnpm smoke:mainnet
 ```
 
-Add `--send` to pay with real SOL. It refuses more than 0.005 SOL and never pays twice for one run. If the outcome is unknown, it says how to finish with `--resume`.
+Add `--send` to pay with real SOL. It refuses more than 0.005 SOL and never pays twice for one run. If the outcome is unknown, it says how to finish with `--resume`. `--qavvi` adds a review through the optional integration with `@qavvi/capsules`, in a dry run too, and prints every instruction and the verdict.
 
 ## For coding agents
 

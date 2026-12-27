@@ -4,6 +4,27 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+More for the optional integration with `@qavvi/capsules`. Everything here is off unless you turn it on, and without it every message is the same as before.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Added
+
+- **The whole transaction is decoded and compared** before a review and again before the wallet signs: the compute budget, every transfer and the memo. `inspectBridgeTransaction` and `checkBridgeInstructions` do it for other clients. Qavvi still reviews a stand-in with the same terms.
+- **`qavviVerdict`** in the signed authorization and receipt: the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict` compares them with the payment offline. The facilitator refuses one that doesn't fit with `qavvi_verdict_mismatch`. It never sees the review. [How it works](docs/PROTOCOL.md#what-the-review-said).
+- Reviews of **split payments**, one for each recipient.
+- `createQavviEdgenetGuard` and the `beforeEdgenetSign` hook: a limit and a review for test payments on Edgenet, before they are signed. `preparePayment`, `createPq402Client`, `createPq402Fetch` and `createSessionClient` take it.
+- **MCP server:** `--qavvi-guard` runs that guard before each payment, with `PQ402_QAVVI_MAX_LAMPORTS` as its limit. A refused call says why, and nothing is signed.
+- **PQ402 Pay:** buyers can turn on a review before their wallet signs, and `requireQavviCapsule` also works with `splits`. The review hook of SDK 0.8.0 can't pay such a split, and signs nothing.
+- `pq402 verify`, [`/verify`](https://pq402.com/verify) and the MCP tool `pq402_verify_receipt` show a receipt's verdict, and fail if it doesn't fit the payment. They don't check Qavvi's own signature.
+- An optional guard in the [agent sandbox](https://pq402.com/sandbox), with a payment inside its limit and one above it.
+- `reviewSponsor` for self-hosted facilitators, off by default: `sponsorsReview(wallet)` says whether a wallet holds a minimum balance of an SPL mint that the operator sets. Settlement never depends on it.
+- `pnpm smoke:mainnet --qavvi` reviews the payment first. It spends real money only with `--send`.
+
+### Fixed
+
+- `createQavviBridgeReview` and `createQavviBridgeGuard` check again that the review is still valid after `onReview`, which may have waited for a person.
+
 ## [0.8.0] - 2026-12-26
 
 Instant access for checkouts, access by receipt, a readiness scanner, a live agent sandbox, and the digest of the exact Mainnet transaction. The Rust crate has no API changes.

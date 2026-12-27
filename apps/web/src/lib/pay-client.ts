@@ -130,7 +130,7 @@ export function settle(form: BuilderForm): BuilderForm {
     asset: network === EDGENET ? 'SOL' : form.asset,
     splits: credits ? [] : form.splits,
     promoCodes: credits ? [] : form.promoCodes,
-    requireQavviCapsule: network === MAINNET && form.splits.length === 0 && form.requireQavviCapsule,
+    requireQavviCapsule: network === MAINNET && form.requireQavviCapsule,
   };
 }
 

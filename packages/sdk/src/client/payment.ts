@@ -3,11 +3,13 @@ import { base64ToBytes, bytesToBase64, bytesToUtf8, concatBytes } from "../bytes
 import { ASSET_SOL, DEFAULT_MAX_LAMPORTS, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE } from "../constants.js";
 import { assertOwnFulfillment, orderFromTerms } from "../checkout/order.js";
 import { paymentRecipients } from "../checkout/splits.js";
+import type { SplitPayment } from "../checkout/types.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import {
   attachSignature,
   buildDualSignedPaymentMessage,
+  computeTransactionId,
   serializeTransactionV2,
   signerFromKeypair,
   unsignedTypedSignatures,
@@ -108,6 +110,25 @@ function decodeAddress(value: string): Uint8Array {
   return bytes;
 }
 
+/** What `beforeEdgenetSign` of an Edgenet payment gets: copies, so changing them doesn't change the payment. */
+export interface EdgenetSignRequest {
+  network: string;
+  /** The facilitator, which signs too and pays the network fee. */
+  feePayer: string;
+  /** The ML-DSA-44 wallet that pays. */
+  payer: string;
+  /** The first recipient. */
+  payTo: string;
+  /** The total, in lamports. */
+  amount: string;
+  splits?: SplitPayment[];
+  recentBlockhash: string;
+  /** The exact TransactionV2 message that would be signed. */
+  message: Uint8Array;
+  /** Its BLAKE3 transaction ID, which every byte of the message goes into. */
+  transaction: string;
+}
+
 export async function createPaymentPayload(input: {
   required: PaymentRequired;
   requirements: PaymentRequirements;
@@ -116,6 +137,8 @@ export async function createPaymentPayload(input: {
   resourceUrl?: string;
   /** `fulfillmentKey` of your own unlock key. An order that delivers to any other key is refused. */
   fulfillmentKey?: string;
+  /** Called with the exact transaction before it is signed. If it throws, nothing is signed. */
+  beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
 }): Promise<PaymentPayload> {
   const { requirements } = input;
   if (requirements.network === NETWORK_MAINNET_BRIDGE) {
@@ -167,6 +190,17 @@ export async function createPaymentPayload(input: {
     built.message,
     unsignedTypedSignatures([feeSigner, input.keys.agent]),
   );
+  await input.beforeEdgenetSign?.({
+    network,
+    feePayer,
+    payer: base58Encode(input.keys.agent.address),
+    payTo,
+    amount: String(requirements.amount),
+    ...(splits !== undefined && { splits: structuredClone(splits) }),
+    recentBlockhash: blockhash,
+    message: built.message.slice(),
+    transaction: computeTransactionId(unsigned),
+  });
   const signed = attachSignature(unsigned, 1, input.keys.agent);
 
   return {

@@ -184,7 +184,7 @@ async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: 
 
   const attempt: SentAttempt = {
     v: 1, state: 'sent', transaction: payment.transaction, checkoutId: record.id, account: record.account, orderId: record.orderId, digest, order: priced.order, customer: priced.customer, credit: priced.credit, resource, ...(priced.fulfillment && { fulfillment: priced.fulfillment }),
-    payer: checked.payer, wire: payment.wire!, authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.bound && { bound: checked.bound }), lastValidHeight: validUntil, startedAt: new Date().toISOString(), tries: 1,
+    payer: checked.payer, wire: payment.wire!, authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.verdict && { verdict: checked.verdict }), ...(checked.bound && { bound: checked.bound }), lastValidHeight: validUntil, startedAt: new Date().toISOString(), tries: 1,
   };
   const text = JSON.stringify(attempt);
   const claim = payKeys.claim(isMainnet(terms.network) ? `mainnet:${payment.transaction}` : payment.transaction);
@@ -210,7 +210,7 @@ export function holdChanges({ value, text, lock }: LoadedCheckout, live: LiveAtt
 
 const landedAttempt = (record: CheckoutRecord, { order, digest }: { order: PricedOrder; digest: string }, payment: { transaction: string }, checked: CheckedPayment, resource: string): SentAttempt => ({
   v: 1, state: 'sent', transaction: payment.transaction, checkoutId: record.id, account: record.account, orderId: record.orderId, digest, order: order.order, customer: order.customer, credit: order.credit, resource, ...(order.fulfillment && { fulfillment: order.fulfillment }),
-  payer: checked.payer, wire: '', authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.bound && { bound: checked.bound }), lastValidHeight: 0, startedAt: new Date().toISOString(), tries: 0,
+  payer: checked.payer, wire: '', authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.verdict && { verdict: checked.verdict }), ...(checked.bound && { bound: checked.bound }), lastValidHeight: 0, startedAt: new Date().toISOString(), tries: 0,
 });
 
 const FIRST_LOOK_MS = 45_000;
@@ -328,7 +328,7 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
   const settledAt = new Date().toISOString();
   const fields: DeliveryReceiptFields = {
     mode: order.network, network: order.network, transaction, payer: attempt.payer, payTo: order.payTo, amount, asset: order.asset, resource: attempt.resource, settledAt,
-    ...(attempt.authorizationHash !== null && { authorizationHash: attempt.authorizationHash }), ...(attempt.review !== null && { qavviCapsuleReview: attempt.review }),
+    ...(attempt.authorizationHash !== null && { authorizationHash: attempt.authorizationHash }), ...(attempt.review !== null && { qavviCapsuleReview: attempt.review }), ...(attempt.verdict && { qavviVerdict: attempt.verdict }),
     ...(order.splits && { splits: order.splits }), order: digest, ...attempt.bound,
   };
   const receipt = signDeliveryReceipt(fields, facilitator.keys.mldsa65);

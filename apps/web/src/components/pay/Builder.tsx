@@ -180,8 +180,8 @@ export function Builder() {
             <Field id={`${id}token`} label="Your merchant token" optional type="password" mono value={token} error={errors.token} placeholder="pqm_" onChange={(value) => { setToken(value); setErrors({}); }} help="Adds this link to an account you have. Leave it empty for a new account." />
             {form.network === MAINNET && (
               <div className={css.check}>
-                <label><input type="checkbox" checked={form.requireQavviCapsule} disabled={form.splits.length > 0} onChange={(e) => change({ requireQavviCapsule: e.target.checked })} /><span>Require a Qavvi Capsule review</span></label>
-                <p className={page.note}>{form.splits.length > 0 ? 'Not available for a split payment: the review covers a single transfer.' : 'Optional integration with @qavvi/capsules, a separate project. It reviews the payment terms, not the exact signed wire transaction. PQ402 records its digest and refuses payments without one, or whose transaction isn’t exactly the authorized one. Phone wallets can’t pay such a link by QR code.'}</p>
+                <label><input type="checkbox" checked={form.requireQavviCapsule} aria-describedby={`${id}review`} onChange={(e) => change({ requireQavviCapsule: e.target.checked })} /><span>Optional Qavvi Capsule pre-sign review</span></label>
+                <p id={`${id}review`} className={page.note}>{form.requireQavviCapsule ? 'On: every buyer needs it, and phone wallets can’t pay this link by QR code. ' : 'Off: each buyer can still turn it on for their own payment. '}Optional integration with @qavvi/capsules, a separate project. Before the wallet signs, it reviews the payment’s terms through a stand-in transfer. PQ402 compares every instruction of the exact transaction with the order, and refuses any other.</p>
               </div>
             )}
           </div>

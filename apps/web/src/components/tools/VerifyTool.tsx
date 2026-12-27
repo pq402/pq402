@@ -3,7 +3,7 @@ import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent } 
 import { RECEIPT_KEY, runLivePayment } from '@/lib/live-payment';
 import { decodeReceipt, fetchReceipt, jsonOf, MAX_INPUT_CHARS, parseReceiptInput, readVerifyLink, readVerifyRequest, receiptApiPath, type ReceiptInput, type VerifyRequest } from '@/lib/receipt-link';
 import { getLenis } from '@/lib/scroll';
-import type { Check, Proof, ReceiptProof, ReceiptStatus, TransactionProof } from '@/lib/verify-proof';
+import type { Check, Proof, ReceiptProof, ReceiptStatus, TransactionProof, VerdictProof } from '@/lib/verify-proof';
 import type { SignedDeliveryReceipt } from '@pq402xyz/sdk';
 import { Code, Copy } from '../Code';
 import css from '../page.module.css';
@@ -257,8 +257,41 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
       </div>
       {network.id === 'bridge' && <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. This page doesn’t read Mainnet. Look the transaction up on Solana Explorer to see the transfer.</p>}
       {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered, and checking it offline doesn’t look at the chain again. Receipts are public, so it also doesn’t show that whoever sent it to you is the payer. <a href="/docs#receipts">Ask for proof of that</a>.</p>}
-      {proof.review && <ReviewCheck receipt={proof.receipt} digest={proof.review} />}
+      {(proof.review || proof.verdict) && (
+        <section className={own.group} aria-label="Qavvi Capsule Review">
+          <h3 className="subtitle">Qavvi Capsule Review</h3>
+          {proof.verdict ? <Verdict verdict={proof.verdict} /> : <p className={css.note}>This receipt has no verdict, only the review’s digest. Receipts from before the verdict was added look like this.</p>}
+          {proof.review && <ReviewCheck receipt={proof.receipt} digest={proof.review} />}
+        </section>
+      )}
       {status !== 'invalid' && network.id === 'edgenet' && <EdgenetCheck receipt={proof.receipt} />}
+    </>
+  );
+}
+
+const verdictTitles: Record<VerdictProof['status'], { badge: string; data: ReceiptStatus; body: string }> = {
+  verified: { badge: 'Verdict verified', data: 'genuine', body: 'The verdict fits this payment, and it is part of what PQ402 signed.' },
+  fits: { badge: 'Not verified', data: 'foreign', body: 'The verdict fits these terms, but the receipt around it didn’t pass every check above. Don’t rely on it.' },
+  mismatch: { badge: 'Verdict doesn’t match', data: 'invalid', body: 'The verdict doesn’t fit this payment, so don’t rely on it.' },
+};
+
+/** Shown for every receipt that carries a verdict. It was compared with the receipt itself, with no request. */
+function Verdict({ verdict: { status, checks, value } }: { verdict: VerdictProof }) {
+  const view = verdictTitles[status];
+  return (
+    <>
+      <div className={own.verdict}>
+        <p className={own.badge} data-status={view.data}><svg viewBox="0 0 12 12" aria-hidden><path d={verdicts[view.data].mark} /></svg>{view.badge}</p>
+        <p>{view.body}</p>
+      </div>
+      <Checks checks={checks} />
+      {value && <dl className={css.rows}>
+        <div><dt>Verdict ID</dt><dd data-mono>{value.verdictId}</dd></div>
+        <div><dt>Policy hash</dt><dd data-mono>{value.policyHash}</dd></div>
+        <div><dt>Transaction digest</dt><dd data-mono>{value.txDigest}</dd></div>
+        <div><dt>Reviewed</dt><dd>{value.reviewedAt}</dd></div>
+      </dl>}
+      <p className={css.note}>The payer’s client reports the verdict. Neither PQ402’s facilitator nor this page checks Qavvi’s own signature, so this shows that the verdict fits the payment, not that Qavvi made it. With the evidence, @qavvi/capsules can check that.</p>
     </>
   );
 }
@@ -275,7 +308,6 @@ function ReviewCheck({ receipt, digest }: { receipt: SignedDeliveryReceipt; dige
   }
   return (
     <form className={own.group} onSubmit={(e) => { e.preventDefault(); void check(); }}>
-      <h3 className="subtitle">Qavvi Capsule review</h3>
       <dl className={css.rows}><div><dt>Review digest</dt><dd data-mono>{digest}</dd></div></dl>
       <p className={css.note}>The payer’s authorization names this review digest. The facilitator copied it and didn’t check the review. This is an optional integration with @qavvi/capsules, a separate project that reviews a payment’s terms through a stand-in transfer, not the exact transaction the wallet signed.{receipt.fields.transactionDigest && ' The receipt also names the digest of the exact transaction, which the facilitator compared with the finalized bytes.'}</p>
       <div className={css.field}>

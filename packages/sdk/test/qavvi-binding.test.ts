@@ -33,6 +33,7 @@ import type { BridgePaymentPayload } from "../src/x402/types.js";
 import { createQavviBridgeReview, type QavviBridgeReview } from "../src/qavvi/index.js";
 import { FakeMainnet } from "./fake-mainnet.js";
 import { FakeRpc } from "./fake-rpc.js";
+import { fakeEvidence } from "./fake-qavvi.js";
 
 /** Only Qavvi's call to its server is replaced. */
 const qavvi = vi.hoisted(() => ({ sol: vi.fn() }));
@@ -65,7 +66,7 @@ beforeEach(() => {
   });
   change = () => undefined;
   qavvi.sol.mockReset().mockImplementation(async ({ sender, recipient, lamports, challenge }) => ({
-    review: { version: "qavvi-private-solana-review-v1", capsule: { evidence: { b: 1, a: "é" } }, challenge },
+    review: { ...fakeEvidence({ sender, recipient, lamports, challenge }), note: "é" },
     transfer: { sender, recipient, lamports, recentBlockhash: blockhash, format: "v0" },
     workerPin: "pin",
     expiresAt: Date.now() + 60_000,
@@ -123,14 +124,16 @@ describe("a payment with a bound review", () => {
     expect(beforeSign.mock.calls[0]![0].authorization).toEqual(authorization);
 
     const { evidence } = review;
-    const { transactionDigest } = authorization.fields;
+    const { transactionDigest, qavviVerdict: verdict } = authorization.fields;
+    expect(verdict).toMatchObject({ txDigest: transactionDigest, reviewedAt: "2026-12-26T12:00:00.123Z" });
+    expect(receipt!.fields.qavviVerdict).toEqual(verdict);
     expect(transactionDigest).toMatch(/^[0-9a-f]{64}$/);
     const key = { receiptKey: receiptKey.publicKey };
-    expect(verifyQavviReviewBinding({ evidence, authorization, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: true, transactionDigest, transactionChecked: false });
+    expect(verifyQavviReviewBinding({ evidence, authorization, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: true, transactionDigest, transactionChecked: false, verdict });
     expect(verifyQavviReviewBinding({ evidence, authorization, transaction: payment!.signedTransaction })).toMatchObject({ valid: true, transactionChecked: true });
     expect(verifyQavviReviewBinding({ evidence, authorization }).valid).toBe(true);
     // A receipt alone can't show which hash the review should name, and the answer says so.
-    expect(verifyQavviReviewBinding({ evidence, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: false, transactionDigest, transactionChecked: false });
+    expect(verifyQavviReviewBinding({ evidence, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: false, transactionDigest, transactionChecked: false, verdict });
     // Saved as JSON and read back, in another key order.
     const saved = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(evidence))).reverse());
     expect(verifyQavviReviewBinding({ evidence: saved, authorization }).valid).toBe(true);

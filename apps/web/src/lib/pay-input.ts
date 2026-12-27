@@ -155,8 +155,6 @@ export function checkoutTerms(body: Fields, kind: 'link' | 'session'): CheckoutT
   if (given(body.requireQavviCapsule) && typeof body.requireQavviCapsule !== 'boolean') throw invalid('invalid_requireQavviCapsule', 'requireQavviCapsule must be true or false.');
   const requireQavviCapsule = body.requireQavviCapsule === true;
   if (requireQavviCapsule && !mainnet) throw invalid('invalid_requireQavviCapsule', `requireQavviCapsule works only on ${NETWORK_MAINNET_BRIDGE}.`);
-  // A review covers one transfer, so nobody could pay such a checkout.
-  if (requireQavviCapsule && splits) throw invalid('invalid_requireQavviCapsule', 'requireQavviCapsule can’t be combined with splits.');
   if (!credits && given(body.creditLifetimeSeconds)) throw invalid('invalid_creditLifetimeSeconds', 'Only agent-credits has creditLifetimeSeconds.');
 
   const terms: CheckoutTerms = {

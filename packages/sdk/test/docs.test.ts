@@ -132,7 +132,7 @@ describe("PROTOCOL.md", () => {
     const files = [
       ...parts.flatMap((dir) => walk(join(root, dir))),
       ...walk(join(root, "apps/web/src/app/api/v1/sessions")),
-      ...["qavvi/binding", "middleware/charge", "middleware/next", "middleware/hono", "middleware/express"].map((name) => join(root, `packages/sdk/src/${name}.ts`)),
+      ...["qavvi/binding", "qavvi/verdict", "qavvi/edgenet", "middleware/charge", "middleware/next", "middleware/hono", "middleware/express"].map((name) => join(root, `packages/sdk/src/${name}.ts`)),
       ...walk(join(root, "packages/sdk/src/checkout")),
       ...["pay", "checkout"].flatMap((dir) => walk(join(root, "apps/web/src/app/api/v1", dir))),
       ...["pay-chain", "pay-checkout", "pay-dashboard", "pay-http", "pay-input", "pay-order", "pay-qr", "pay-refusal", "pay-settle", "pay-state", "pay-vault", "pay-webhook", "ssrf"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),

@@ -504,7 +504,7 @@ Without the field, nothing changes: the authorization, its hash and the receipt 
 From 0.7.0. With the optional integration with `@qavvi/capsules`, the authorization can carry `qavviCapsuleReview`, the digest of a review that passed. The authorization's signature covers it, and the receipt repeats it.
 
 ```text
-challenge = the authorization's hash, computed without qavviCapsuleReview
+challenge = the authorization's hash, computed without qavviCapsuleReview and qavviVerdict
 digest    = SHA-256("pq402-qavvi-review-v1" || 0x00 || canonical_json(evidence)), in hex
 ```
 
@@ -513,6 +513,23 @@ The review names the challenge, and the authorization then names the review. So 
 From 0.8.0, a payment with a review always has a [`transactionDigest`](#the-digest-of-the-exact-transaction). The digest comes first, and the challenge covers it like every other field. So a review can't be used for another transaction, and PQ402 refuses other bytes. **That doesn't make it a review of those bytes.**
 
 The digest shows which review the buyer relied on. The facilitator copies it, and doesn't run or check the review. Qavvi reviews the payment's terms through a stand-in transfer, not the exact signed transaction. A facilitator older than 0.7.0 leaves the digest out of its receipt, and the client then reports a receipt problem.
+
+### What the review said
+
+After 0.8.0, the authorization and the receipt can also hold `qavviVerdict`, so the result of the review can be checked offline. It needs `qavviCapsuleReview` and `transactionDigest` next to it, and has exactly four fields:
+
+| Field | What it is |
+|---|---|
+| `verdictId` | The ID in the receipt that Qavvi's worker signs. With several recipients, SHA-256 of `pq402-qavvi-verdict-v1`, a zero byte and the canonical JSON of all the IDs |
+| `policyHash` | SHA-256 of `pq402-qavvi-policy-v1`, a zero byte and the canonical JSON of the array of policies the worker enforced, one for each recipient. A policy names the Mainnet genesis hash, the sender, the recipient, the most that may be paid and, for USDC, the mint. All of it is in the receipt, so anyone can compute it again |
+| `txDigest` | The same value as `transactionDigest` |
+| `reviewedAt` | When the worker signed the review, by its own clock. With several recipients, the last of them |
+
+The client decodes the whole transaction first: both compute budget instructions, every transfer, and the memo. It compares each with the terms, before the review and again before the wallet signs. `inspectBridgeTransaction` returns that list with the digests, and `checkBridgeInstructions` compares it. A split payment has one review for each recipient, all with the same challenge.
+
+With a verdict, the facilitator and a seller that sends the transfer accept only the exact instructions above, with any priority fee that was authorized. They also check that the verdict fits the payment. Otherwise the answer is `qavvi_verdict_mismatch`. **They never see the review, so they can't tell whether Qavvi made it.** The payer's client checked the worker's signature and its Intel TDX quote through `@qavvi/capsules`. Someone who writes their own client can put invented values there. To check that, ask the payer for the evidence, and use `verifyQavviReviewBinding` and `@qavvi/capsules`.
+
+A verdict isn't part of the challenge, like the review's digest. SDK 0.8.0 can verify the signatures of such an authorization and receipt, but its `verifyQavviReviewBinding` computes another challenge and refuses them. A facilitator up to 0.8.0 leaves the verdict out of its receipt, and the client then reports a receipt problem.
 
 ### What the facilitator checks
 
@@ -750,6 +767,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `bridge_transfer_unconfirmed` | A valid authorization, but no Mainnet transaction, or this facilitator doesn't check them |
 | `pay_to_mismatch`, `asset_mismatch` | A bridge authorization for other terms, or a `payTo` that Mainnet can't spend from |
 | `resource_mismatch` | A bridge authorization for another URL |
+| `qavvi_verdict_mismatch` | The authorization's [`qavviVerdict`](#what-the-review-said) doesn't fit the payment, or the transaction has anything but the reviewed instructions |
 | `transaction_digest_mismatch` | The transaction isn't, byte for byte, the one that the authorization names with [`transactionDigest`](#the-digest-of-the-exact-transaction) |
 | `transaction_not_finalized` | Mainnet hasn't finalized the transaction, or doesn't know it. Send the same payment again shortly |
 | `transaction_failed` | The Mainnet transaction failed, so no money moved |
@@ -873,7 +891,11 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 
 ### From a review check
 
-`verifyQavviReviewBinding` returns `invalid_evidence`, `invalid_authorization`, `invalid_receipt`, `authorization_mismatch`, `no_review_digest`, `review_digest_mismatch`, `review_challenge_mismatch`, `no_transaction_digest` if the authorization, the receipt or both leave out what is compared, or `transaction_digest_mismatch`.
+`verifyQavviReviewBinding` returns `invalid_evidence`, `invalid_authorization`, `invalid_receipt`, `authorization_mismatch`, `no_review_digest`, `review_digest_mismatch`, `review_challenge_mismatch`, `no_transaction_digest` if the authorization, the receipt or both leave out what is compared, `transaction_digest_mismatch`, or `verdict_mismatch` if the `qavviVerdict` isn't what the evidence says or doesn't fit the payment.
+
+`checkQavviVerdict`, which needs no evidence, returns `null` or one of `invalid_verdict`, `no_review_digest`, `no_transaction_digest`, `transaction_digest_mismatch` and `policy_mismatch`.
+
+`createQavviEdgenetGuard` throws a `QavviPolicyError` with the code `qavvi_policy_refused` and the policy's own `reason`, before anything is signed.
 
 ### From batch checks
 

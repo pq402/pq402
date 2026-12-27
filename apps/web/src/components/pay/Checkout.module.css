@@ -112,3 +112,16 @@ body:has(> :global(.page) .checkout:not([data-preview])) footer[data-footer] { d
 @media (prefers-reduced-motion: reduce) { .steps li[data-state='now']::before { background: linear-gradient(135deg, var(--color-accent) 50%, transparent 50%); } }
 
 .name { white-space: nowrap; }
+
+/* The optional review. */
+.option { display: grid; gap: .6rem; padding: 1.2rem 1.6rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); }
+.option label { display: flex; align-items: center; gap: 1rem; min-height: 28px; cursor: pointer; }
+.option input { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.option input:disabled { cursor: default; }
+.review { display: grid; gap: 1.2rem; width: 100%; padding: 1.6rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); }
+.reviewed { display: grid; gap: .8rem; width: 100%; }
+.reviewed h3 { font-family: var(--font-text); font-weight: 400; font-size: max(var(--type-body-size), 14px); color: var(--color-accent); }
+.review .facts { display: grid; gap: 1rem; }
+.review summary { min-height: 28px; color: var(--color-accent); cursor: pointer; }
+.review ol { display: grid; gap: .8rem; padding: .8rem 0 0 2rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.45; }
+@media (max-width: 799px) { .option label, .review summary { min-height: 44px; } }

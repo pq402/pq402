@@ -1,7 +1,7 @@
 import {
   ASSET_USDC, base58Decode, base58Encode, base64ToBytes, canonicalJson, checkSignedBridgeTransaction, computeTransactionId, createFacilitator, NETWORK_EDGENET_PQ,
   NETWORK_MAINNET_BRIDGE, parseTransactionV2, PAY_TO_SPLITS, RpcError, SCHEME_EXACT, SCHEME_EXACT_SPLIT, transactionIndexKey, USDC_MINT, usdcAccount, verifyBridgeAuthorization, verifyFulfillmentClaim, X402_VERSION,
-  type BridgeTransactionDigests, type CheckoutNetwork, type CheckoutOrder, type EdgenetRpc, type FacilitatorRequest, type PaymentPayload, type PaymentRequirements, type SignatureStatus, type SignedBridgeAuthorization,
+  type BridgeTransactionDigests, type CheckoutNetwork, type CheckoutOrder, type EdgenetRpc, type FacilitatorRequest, type PaymentPayload, type PaymentRequirements, type SignatureStatus, type QavviVerdict, type SignedBridgeAuthorization,
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { isObject, type Fields } from './pay-input';
@@ -115,7 +115,7 @@ function isSignature(value: string): boolean {
   try { return value.length <= 88 && base58Decode(value).length === 64 && base58Encode(base58Decode(value)) === value; } catch { return false; }
 }
 
-export interface CheckedPayment { payer: string; /** What moved, which can be more than the price if the payer sent it by themselves. */ amount: string; blockhash: string; authorizationHash: string | null; review: string | null; /** Only if the authorization names the exact transaction, which was then compared. */ bound?: BridgeTransactionDigests }
+export interface CheckedPayment { payer: string; /** What moved, which can be more than the price if the payer sent it by themselves. */ amount: string; blockhash: string; authorizationHash: string | null; review: string | null; /** What the review said, in a few public fields. Checked against the payment, and not in payments of SDK 0.8.0 or older. */ verdict?: QavviVerdict; /** Only if the authorization names the exact transaction, which was then compared. */ bound?: BridgeTransactionDigests }
 const mismatch = (reason: string, charged: false | 'unknown' = false) => new PayRefusal(402, reason, `The payment was refused: ${reason}.`, charged);
 
 /** Everything that the signed bytes themselves say, before anything is written down or sent. */
@@ -137,11 +137,12 @@ export async function checkSigned(order: CheckoutOrder, digest: string, isBase: 
   const auth = checkAuthorization(authorization!, order, digest, isBase, resource);
   const checked = checkSignedBridgeTransaction(base64ToBytes(wire!), {
     payTo: order.payTo, asset: order.asset, authorizationHash: auth.hash, amount: BigInt(order.total), ...(order.splits && { splits: order.splits }), transactionDigest: auth.fields.transactionDigest,
+    qavviCapsuleReview: auth.fields.qavviCapsuleReview, qavviVerdict: auth.fields.qavviVerdict,
   });
   if ('reason' in checked) throw mismatch(checked.reason);
   if (checked.transaction !== transaction) throw mismatch('transaction_mismatch');
   if (recipientsOf(order).includes(checked.payer)) throw mismatch('payer_is_recipient');
-  return { payer: checked.payer, amount: order.total, blockhash: checked.recentBlockhash, authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null, ...(checked.digests && { bound: checked.digests }) };
+  return { payer: checked.payer, amount: order.total, blockhash: checked.recentBlockhash, authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null, ...(auth.fields.qavviVerdict && { verdict: auth.fields.qavviVerdict }), ...(checked.digests && { bound: checked.digests }) };
 }
 export const recipientsOf = (order: CheckoutOrder) => (order.splits ?? [order]).map(({ payTo }) => payTo);
 
@@ -176,7 +177,7 @@ export async function checkLanded(order: CheckoutOrder, digest: string, isBase: 
   }
   const { amount, transactionDigest, messageSha256, messageBlake3 } = verified.extra as Record<string, string>;
   return {
-    payer: verified.payer!, amount: String(amount), blockhash: '', authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null,
+    payer: verified.payer!, amount: String(amount), blockhash: '', authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null, ...(auth.fields.qavviVerdict && { verdict: auth.fields.qavviVerdict }),
     ...(transactionDigest !== undefined && { bound: { transactionDigest, messageSha256: messageSha256!, messageBlake3: messageBlake3! } }),
   };
 }

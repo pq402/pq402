@@ -131,6 +131,13 @@ export {
   type MainnetWallet,
 } from "./bridge/mainnet.js";
 export {
+  inspectBridgeTransaction,
+  checkBridgeInstructions,
+  type BridgeInspection,
+  type BridgeInstruction,
+  type ExpectedBridgeInstructions,
+} from "./bridge/instructions.js";
+export {
   bridgeFetch,
   prepareBridgePayment,
   broadcastBridgePayment,
@@ -138,6 +145,7 @@ export {
   type BridgePaymentOptions,
   type BridgeResult,
   type BridgeReviewRequest,
+  type BridgeReviewResult,
   type BridgeSignRequest,
   type PreparedBridgePayment,
 } from "./client/bridge.js";
@@ -158,6 +166,7 @@ export {
   readTerms,
   PaymentLimitError,
   type ClientKeys,
+  type EdgenetSignRequest,
 } from "./client/payment.js";
 
 export {
@@ -180,6 +189,7 @@ export {
 } from "./middleware/paywall.js";
 
 export { createFacilitator, Facilitator, type FacilitatorOptions, type FacilitatorStatus } from "./facilitator/core.js";
+export type { ReviewSponsorOptions } from "./facilitator/sponsor.js";
 export {
   MemoryPaymentStore,
   RedisRestPaymentStore,
@@ -222,6 +232,13 @@ export {
   type QavviReviewCheck,
   type QavviReviewProblem,
 } from "./qavvi/binding.js";
+export {
+  checkQavviVerdict,
+  qavviPolicyHash,
+  type QavviPaymentTerms,
+  type QavviVerdict,
+  type QavviVerdictProblem,
+} from "./qavvi/verdict.js";
 export {
   signSettlementWebhook,
   verifySettlementWebhook,

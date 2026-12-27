@@ -49,7 +49,35 @@ Set these under `env` in the JSON above, next to `args`. A model can't change th
 |---|---|---|
 | `PQ402_MAX_LAMPORTS` | `10000000` (0.01 SOL) | The most one payment can cost. A model can ask for less, never more |
 | `PQ402_KEY_DIR` | `~/.pq402/keys` | Where wallets are saved. An absolute path to a directory that only you can open |
+| `PQ402_QAVVI_GUARD` | off | `1` turns on the [optional Qavvi guard](#optional-qavvi-guard). The same as the `--qavvi-guard` option |
+| `PQ402_QAVVI_MAX_LAMPORTS` | the value of `PQ402_MAX_LAMPORTS` | The most one payment can cost under that guard |
 | `PQ402_API` | `https://pq402.com/api/v1` | The facilitator to trust. For a local payment, the default is the simulator that asks for it |
+
+## Optional Qavvi guard
+
+An optional integration with [`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules), a separate project. Every payment is checked before it is signed, and a payment above your limit is blocked. It is off by default, needs Node.js 22.13 or later, and comes with the first version after 0.8.0. The package isn't installed with this one, so name both:
+
+```json
+{
+  "mcpServers": {
+    "pq402": {
+      "command": "npx",
+      "args": ["-y", "-p", "@pq402xyz/mcp", "-p", "@qavvi/capsules@0.32.0", "pq402-mcp", "--qavvi-guard"],
+      "env": { "PQ402_QAVVI_MAX_LAMPORTS": "1000000" }
+    }
+  }
+}
+```
+
+1. PQ402 compares every byte of the transaction with the payment.
+2. The policy check in `@qavvi/capsules` runs on this computer. A payment above the limit stops here, with the exact reason, and nothing is sent to Qavvi.
+3. Qavvi's Intel TDX worker makes the same check and signs it. The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for the worker.
+
+- **It fails closed.** If the package is missing, the server doesn't start. If Qavvi can't be reached, nothing is signed.
+- **A blocked call** has the outcome `blocked`, with a `code` (`qavvi_policy_refused` or `qavvi_review_failed`) and the `reason`. A payment that passed has `qavviReview` in its result. The receipt doesn't name the review.
+- **Qavvi sees a stand-in** with the same payer, recipient, amount and blockhash, not the transaction that is signed. The review's challenge commits to that transaction.
+- **It works only on Edgenet.** Payments to a local simulator are blocked while the guard is on.
+- PQ402 hasn't audited `@qavvi/capsules`. It runs in the same process as the wallet key.
 
 ## Work offline
 

@@ -45,7 +45,16 @@
     "@pq402xyz/sdk": "^0.8.0",
     "zod": "4.6.7"
   },
+  "peerDependencies": {
+    "@qavvi/capsules": "^0.32.0 || ^0.33.0"
+  },
+  "peerDependenciesMeta": {
+    "@qavvi/capsules": {
+      "optional": true
+    }
+  },
   "devDependencies": {
+    "@qavvi/capsules": "0.32.0",
     "@types/node": "22.20.8",
     "tsup": "9.0.0",
     "typescript": "5.9.3",

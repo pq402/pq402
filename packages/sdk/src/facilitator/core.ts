@@ -43,6 +43,7 @@ import type {
   VerifyResult,
 } from "../x402/types.js";
 import { loadFacilitatorKeys, type FacilitatorKeys } from "./keys.js";
+import { assertReviewSponsor, holdsSponsorBalance, type ReviewSponsorOptions } from "./sponsor.js";
 import { MemoryPaymentStore, type PaymentStore } from "./store.js";
 
 /** Well past blockhash expiry, after which a transaction can no longer land. */
@@ -68,6 +69,11 @@ export interface FacilitatorOptions {
    * tell whether a payment has been used, so a store that forgets lets it be used again.
    */
   mainnetRpc?: MainnetRpc;
+  /**
+   * Off by default. Lets `sponsorsReview` say which wallets hold enough of an SPL token for you to sponsor an optional
+   * review. Needs `mainnetRpc`. Verifying and settling payments never look at it.
+   */
+  reviewSponsor?: ReviewSponsorOptions;
   now?: () => Date;
 }
 
@@ -111,6 +117,7 @@ export class Facilitator {
   readonly autoAirdrop: boolean;
   readonly network: typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM;
   readonly mainnetRpc: MainnetRpc | null;
+  private readonly reviewSponsor: ReviewSponsorOptions | null;
   private readonly apiBase: string;
   private readonly now: () => Date;
   private readonly store: PaymentStore;
@@ -126,6 +133,11 @@ export class Facilitator {
     if (options.mainnetRpc && options.network === NETWORK_LOCAL_SIM) {
       throw new Error(`A ${NETWORK_LOCAL_SIM} facilitator can't accept real money`);
     }
+    if (options.reviewSponsor) {
+      if (!options.mainnetRpc) throw new Error("reviewSponsor needs mainnetRpc, which reads the balances");
+      assertReviewSponsor(options.reviewSponsor);
+    }
+    this.reviewSponsor = options.reviewSponsor ? { ...options.reviewSponsor } : null;
     this.mainnetRpc = options.mainnetRpc ?? null;
     this.keys = options.keys ?? loadFacilitatorKeys();
     this.rpc = options.rpc ?? new EdgenetRpc({ url: options.rpcUrl ?? envUrl() });
@@ -135,6 +147,14 @@ export class Facilitator {
     this.apiBase = options.apiBase ?? PQ402_API_BASE;
     this.store = options.store ?? new MemoryPaymentStore();
     this.now = options.now ?? (() => new Date());
+  }
+
+  /**
+   * Whether `reviewSponsor` covers this Mainnet wallet. False without that option, and if the balance can't be read.
+   * It doesn't show who is asking: have the caller prove that the wallet is theirs first.
+   */
+  async sponsorsReview(wallet: string): Promise<boolean> {
+    return this.reviewSponsor !== null && holdsSponsorBalance(this.mainnetRpc!, this.reviewSponsor, wallet);
   }
 
   getSupported(): {
@@ -446,7 +466,11 @@ export class Facilitator {
       const wire = await this.mainnetRpc!.getFinalizedBytes(transaction).catch(() => null);
       if (!wire) return refuse("mainnet_unavailable");
       const same = checkSignedBridgeTransaction(wire, { ...fields, authorizationHash: auth.hash, amount: paid.amount, payer: paid.payer });
-      if ("reason" in same || same.transaction !== transaction) return refuse("transaction_digest_mismatch");
+      if ("reason" in same) {
+        const verdict = same.reason === "qavvi_verdict_mismatch" || (fields.qavviVerdict !== undefined && same.reason === "unexpected_transaction_contents");
+        return refuse(verdict ? same.reason : "transaction_digest_mismatch");
+      }
+      if (same.transaction !== transaction) return refuse("transaction_digest_mismatch");
       digests = same.digests;
     }
     return {
@@ -491,6 +515,8 @@ export class Facilitator {
         authorizationHash,
         // Copied from the authorization, whose signature and format were checked. The review itself isn't checked here.
         ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
+        // Compared with the terms and the finalized bytes above. The review itself never comes here.
+        ...(fields.qavviVerdict !== undefined && { qavviVerdict: fields.qavviVerdict }),
         ...(fields.splits !== undefined && { splits: fields.splits }),
         ...(fields.order !== undefined && { order: fields.order }),
         // Only there if the authorization names a digest, and only after it was compared with the finalized bytes.

@@ -1,7 +1,7 @@
 // One small, real Mainnet Bridge payment through https://pq402.com, from your own burner wallet.
 // Without --send it's a dry run: your Mainnet key signs nothing and no payment is sent.
 //
-//   PQ402_MAINNET_KEYPAIR="$(cat burner.json)" PQ402_SMOKE_RECIPIENT=<your other wallet> pnpm smoke:mainnet [--send]
+//   PQ402_MAINNET_KEYPAIR="$(cat burner.json)" PQ402_SMOKE_RECIPIENT=<your other wallet> pnpm smoke:mainnet [--send] [--qavvi]
 //   pnpm smoke:mainnet --resume <signature>
 //
 // Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
@@ -18,10 +18,12 @@ const MAX_LAMPORTS = 5_000_000n; // 0.005 SOL
 const NOTICE = "Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.";
 /** Refusals that leave the payment good, so the same proof can be shown again. */
 const TEMPORARY = ["transaction_not_finalized", "mainnet_unavailable", "payment_store_unavailable", "rate_limited"];
-const USAGE = `Usage: pnpm smoke:mainnet [--send | --resume <signature>]
+const USAGE = `Usage: pnpm smoke:mainnet [--send] [--qavvi] | --resume <signature>
 
   (nothing)            Dry run. Checks everything, signs nothing with your Mainnet key, sends no payment
   --send               Pays once, with real SOL
+  --qavvi              Also with a dry run. First has the optional @qavvi/capsules, a separate project, review the
+                       payment. Sends its terms, encrypted for the worker, to qavvi.xyz. If it fails, nothing is signed
   --resume <signature> Finishes a payment that was already sent. Never sends one, and needs no key
 
   PQ402_MAINNET_KEYPAIR  The burner's secret key: base58, or the JSON array that solana-keygen writes
@@ -71,7 +73,7 @@ function readAmount(text) {
 }
 
 /** Everything outside this process comes in through the arguments, so tests can replace it. Returns the exit code. */
-export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print = console.log, pollMs = 2_000 }) {
+export async function run({ argv, env, sdk, qavvi, dir, fetch: fetchImpl = fetch, print = console.log, pollMs = 2_000 }) {
   const wait = (times = 1) => new Promise((resolve) => setTimeout(resolve, pollMs * times));
   const file = (signature) => join(dir, `${signature}.json`);
   const save = (record) => {
@@ -158,7 +160,7 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
     throw new Stop(`The payment settled and its receipt is valid, but it isn't in ${API}/feed. The feed holds the last 25 settlements. Don't pay again.`, 2);
   };
 
-  const receiptProblem = (receipt, { signature, payer, payload }) => {
+  const receiptProblem = (receipt, { signature, payer, payload, qavvi: review }) => {
     const key = sdk.decodeReceiptKey(receipt?.publicKey);
     if (!key || sdk.receiptKeyFingerprint(key) !== sdk.HOSTED_RECEIPT_KEY) return "it isn't signed with the pinned pq402.com key";
     const { valid, reason } = sdk.verifyDeliveryReceipt(receipt, key);
@@ -169,7 +171,18 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
       amount: accepted.amount, asset: accepted.asset, resource: RESOURCE, authorizationHash: proof.authorization.hash,
     };
     const wrong = Object.keys(expected).find((name) => receipt.fields[name] !== expected[name]);
-    return wrong ? `it names another ${wrong}` : null;
+    if (wrong) return `it names another ${wrong}`;
+    return review ? reviewProblem(receipt, key, proof.authorization, review) : null;
+  };
+
+  /** Whether the receipt proves the saved review too, with the evidence that only this computer has. */
+  const reviewProblem = (receipt, receiptKey, authorization, { evidence, verdict }) => {
+    if (!receipt.fields.qavviVerdict) return "it leaves out the Qavvi verdict";
+    const checked = sdk.verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey });
+    if (!checked.valid) return `its Qavvi review doesn't match (${checked.reason})`;
+    if (["verdictId", "policyHash", "txDigest", "reviewedAt"].some((name) => receipt.fields.qavviVerdict[name] !== verdict[name])) return "it names another Qavvi verdict";
+    print("\nQavvi       the receipt names the same review, policy and transaction digest as the saved evidence");
+    return null;
   };
 
   const resume = async (signature) => {
@@ -212,7 +225,14 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
     return finish(record);
   };
 
-  const pay = async (send) => {
+  const describe = (item) => {
+    if (item.type === "compute-unit-limit") return `compute unit limit ${item.units}`;
+    if (item.type === "compute-unit-price") return `priority fee ${item.microLamports} micro-lamports for each compute unit`;
+    if (item.type === "memo") return `memo pq402:${item.authorizationHash}`;
+    return `transfer ${item.amount} lamports from ${item.source} to ${item.destination}`;
+  };
+
+  const pay = async (send, withQavvi) => {
     const wallet = readWallet(sdk, env.PQ402_MAINNET_KEYPAIR);
     const lamports = readAmount(env.PQ402_SMOKE_LAMPORTS);
     const recipient = env.PQ402_SMOKE_RECIPIENT?.trim();
@@ -239,8 +259,34 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
     const [balance, held, rent] = balances.map(BigInt);
     print(`Balance     ${sol(balance)}`);
 
+    /** Set once the optional review has passed. Its evidence holds the payment in clear text, so it is saved and never printed. */
+    let reviewed;
+    const review = async (request) => {
+      print("Qavvi       asking the optional @qavvi/capsules for a review");
+      let result;
+      try {
+        result = await qavvi.createQavviBridgeReview()(request);
+      } catch (error) {
+        const reason = String(error?.message ?? error).replace(/[^ -~]/g, "?").slice(0, 300);
+        throw new Stop(`Qavvi's review didn't pass: ${reason}\nYour Mainnet key signed nothing, and no payment was sent.`);
+      }
+      const { evidence, verdict } = result;
+      reviewed = { evidence, verdict };
+      print(`Qavvi       the review passed. It covers the payment's terms; PQ402 compares the whole transaction itself
+  verdict ID          ${verdict.verdictId}
+  policy hash         ${verdict.policyHash}
+  transaction digest  ${verdict.txDigest}
+  reviewed at         ${verdict.reviewedAt}`);
+      return result;
+    };
+
     /** Runs on the exact transaction, before the wallet sees it. */
     const beforeSign = async ({ transaction }) => {
+      if (reviewed) {
+        const { instructions, transactionDigest } = sdk.inspectBridgeTransaction(transaction);
+        if (transactionDigest !== reviewed.verdict.txDigest) throw new Stop("The transaction isn't the one that was reviewed. Your Mainnet key signed nothing.");
+        print(`Instructions, exactly as they would be signed:\n${instructions.map((item, i) => `  ${i + 1}. ${describe(item)}`).join("\n")}`);
+      }
       const problems = [];
       const message = sdk.bytesToBase64(transaction.subarray(65));
       let fee, simulation;
@@ -272,7 +318,7 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
     let payment;
     try {
       payment = await sdk.prepareBridgePayment(RESOURCE, answer, {
-        wallet, rpc, api: API, fetch: fetchImpl, maxLamports: lamports, beforeSign,
+        wallet, rpc, api: API, fetch: fetchImpl, maxLamports: lamports, beforeSign, ...(withQavvi && { review }),
         // New for each run: here it only has to tie this authorization to this receipt.
         authorizationKey: sdk.generateMlDsa65Keypair(),
       });
@@ -286,7 +332,7 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
     }
 
     const signature = payment.transaction;
-    const record = { state: "open", signature, payer: payment.payer, lastValidBlockHeight: payment.lastValidBlockHeight, payload: payment.payload };
+    const record = { state: "open", signature, payer: payment.payer, lastValidBlockHeight: payment.lastValidBlockHeight, payload: payment.payload, ...(reviewed && { qavvi: reviewed }) };
     // Saved before it is sent. Without the authorization in it, a payment that lands can't be settled.
     save(record);
     print(`\nTransaction https://solscan.io/tx/${signature}\nSending     then waiting for Mainnet to finalize it, usually 10 to 30 seconds`);
@@ -309,8 +355,7 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
       print(USAGE);
       return 0;
     }
-    if (argv.length === 0) return await pay(false);
-    if (argv.length === 1 && argv[0] === "--send") return await pay(true);
+    if (new Set(argv).size === argv.length && argv.every((arg) => arg === "--send" || arg === "--qavvi")) return await pay(argv.includes("--send"), argv.includes("--qavvi"));
     if (argv.length === 2 && argv[0] === "--resume" && /^[1-9A-HJ-NP-Za-km-z]{64,88}$/.test(argv[1])) return await resume(argv[1]);
     // Doesn't repeat the arguments: one could be a key, pasted by mistake.
     throw new Stop(USAGE);
@@ -321,9 +366,11 @@ export async function run({ argv, env, sdk, dir, fetch: fetchImpl = fetch, print
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
-  let sdk;
+  let sdk, qavvi;
   try {
     sdk = await import("@pq402xyz/sdk");
+    // Loads @qavvi/capsules only when a review starts.
+    qavvi = await import("@pq402xyz/sdk/qavvi");
   } catch {
     console.error("Build the SDK first: pnpm install && pnpm --filter @pq402xyz/sdk build");
     process.exit(1);
@@ -332,6 +379,7 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     argv: process.argv.slice(2),
     env: process.env,
     sdk,
+    qavvi,
     dir: fileURLToPath(new URL("../.pq402-smoke", import.meta.url)),
   });
 }

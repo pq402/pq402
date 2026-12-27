@@ -1,5 +1,5 @@
 import type {
-  BridgeTransactionDigests, CheckoutAsset, CheckoutLineItem, CheckoutMode, CheckoutNetwork, CheckoutOrder, CustomerDetails, CustomerFieldRules, PromoCodeInput, SignedBridgeAuthorization, SignedSessionOpen, SplitShare, WebhookDelivery,
+  BridgeTransactionDigests, CheckoutAsset, CheckoutLineItem, CheckoutMode, CheckoutNetwork, CheckoutOrder, CustomerDetails, CustomerFieldRules, PromoCodeInput, QavviVerdict, SignedBridgeAuthorization, SignedSessionOpen, SplitShare, WebhookDelivery,
 } from '@pq402xyz/sdk';
 import type { OrderedFulfillment, SealedFulfillment } from './pay-vault';
 
@@ -86,6 +86,8 @@ export interface SentAttempt {
   wire: string;
   authorizationHash: string | null;
   review: string | null;
+  /** The verdict of that review, if the authorization carries one. Not in records from before it was added. */
+  verdict?: QavviVerdict;
   /** Digests of the exact Mainnet transaction, if the authorization names one. Not in records from before 0.8.0. */
   bound?: BridgeTransactionDigests;
   /** The transaction can't land in a block after this one. */

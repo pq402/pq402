@@ -1,7 +1,7 @@
 import { resolve } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bytesToBase64, deriveMlDsa65Keypair, NETWORK_MAINNET_BRIDGE, qavviReviewDigest, signBridgeAuthorization, signDeliveryReceipt } from "@pq402xyz/sdk";
+import { bytesToBase64, deriveMlDsa65Keypair, NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, qavviPolicyHash, qavviReviewDigest, signBridgeAuthorization, signDeliveryReceipt } from "@pq402xyz/sdk";
 import * as samples from "@/content/qavvi-option";
 import { checkReview, SAMPLE_RECEIPT, verifyReceipt } from "@/lib/verify-proof";
 
@@ -41,6 +41,50 @@ describe("the review digest on /verify", () => {
     expect(checkReview(sign({ ...names, authorizationHash: saved.hash }), pasted).map((c) => [c.label, c.state])).toEqual([["Review evidence", "pass"], ["Review challenge", "pass"], ["Transaction digest", "pass"]]);
     expect(checkReview(sign({ ...names, transactionDigest: "34".repeat(32), authorizationHash: saved.hash }), pasted)).toMatchObject([{ state: "fail", detail: expect.stringContaining("different transactions") }]);
     for (const [bad, message] of [["", /first/], ["{", /not JSON/], ["1".repeat(1_000_001), /too large/]] as const) expect(() => checkReview(sign(), bad)).toThrow(message);
+  });
+});
+
+describe("the verdict on /verify", () => {
+  const issuerKey = bytesToBase64(key.publicKey);
+  const { payer, payTo, amount } = SAMPLE_RECEIPT.fields;
+  const transactionDigest = "12".repeat(32);
+  const other = "ab".repeat(32);
+  const verdict = { verdictId: "1d".repeat(32), policyHash: qavviPolicyHash({ payer, payTo, amount, asset: "SOL" }), txDigest: transactionDigest, reviewedAt: "2026-12-26T12:00:00.123Z" };
+  const signed = (over: object = {}) => sign({ transactionDigest, qavviVerdict: verdict, ...over });
+
+  it("is verified only in a receipt that PQ402 signed", () => {
+    const proof = verifyReceipt(signed(), issuerKey);
+    expect(proof).toMatchObject({ ok: true, status: "genuine", verdict: { status: "verified", value: verdict } });
+    expect(proof.verdict!.checks.map((c) => [c.label, c.state])).toEqual([["Policy hash", "pass"], ["Transaction digest", "pass"]]);
+    expect(verifyReceipt(signed())).toMatchObject({ ok: false, status: "foreign", verdict: { status: "fits" } });
+    const edited = signed();
+    edited.fields.qavviVerdict = { ...verdict, verdictId: other };
+    expect(verifyReceipt(edited, issuerKey)).toMatchObject({ status: "invalid" });
+    expect(verifyReceipt(edited, issuerKey)).not.toHaveProperty("verdict");
+  });
+
+  it.each<[string, object, string[]]>([
+    ["another amount", { amount: "9" }, ["Policy hash"]],
+    ["another recipient", { payTo: payer === payTo ? "x" : payer }, ["Policy hash"]],
+    ["another network", { network: NETWORK_EDGENET_PQ }, ["Policy hash"]],
+    ["another policy and transaction", { qavviVerdict: { ...verdict, policyHash: other, txDigest: other } }, ["Policy hash", "Transaction digest"]],
+    ["another transaction", { transactionDigest: other }, ["Transaction digest"]],
+    ["no transaction digest", { transactionDigest: undefined }, ["Transaction digest"]],
+    ["no review digest", { qavviCapsuleReview: undefined }, ["Review digest"]],
+  ])("doesn't match with %s", (_name, over, failed) => {
+    const proof = verifyReceipt(signed(over), issuerKey);
+    expect(proof).toMatchObject({ ok: false, status: "genuine", verdict: { status: "mismatch" } });
+    expect(proof.verdict!.checks.filter((c) => c.state === "fail").map((c) => c.label)).toEqual(failed);
+  });
+
+  it("shows nothing of a malformed one, and has none for an older receipt", () => {
+    for (const bad of [null, "ok", {}, { ...verdict, extra: 1 }, { ...verdict, verdictId: "<img src=x>" }, { ...verdict, reviewedAt: "yesterday" }]) {
+      const proof = verifyReceipt(signed({ qavviVerdict: bad }), issuerKey);
+      expect(proof).toMatchObject({ ok: false, verdict: { status: "mismatch", checks: [{ label: "Verdict", state: "fail" }] } });
+      expect(proof.verdict).not.toHaveProperty("value");
+    }
+    expect(verifyReceipt(sign(), issuerKey)).toMatchObject({ ok: true, review: qavviCapsuleReview });
+    expect(verifyReceipt(sign(), issuerKey)).not.toHaveProperty("verdict");
   });
 });
 

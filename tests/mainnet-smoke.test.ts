@@ -1,7 +1,7 @@
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import * as sdk from "@pq402xyz/sdk";
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { run } from "../scripts/mainnet-bridge-smoke.mjs";
@@ -203,4 +203,77 @@ it("says so when the feed doesn't list the payment", async () => {
   intercept = (path) => (path === "/feed" ? Response.json({ items: [] }) : undefined);
   expect(await start(["--send"])).toBe(2);
   expect(output).toContain("it isn't in");
+});
+
+describe("--qavvi", () => {
+  let problem: string | null;
+  let asked: number;
+  beforeEach(() => {
+    problem = null;
+    asked = 0;
+  });
+  /** Stands in for a review by Qavvi's server. The shape of its evidence is real, and nothing in it is signed. */
+  const qavvi = {
+    createQavviBridgeReview: () => async ({ payer: sender, fields, challenge, transaction }: sdk.BridgeReviewRequest) => {
+      asked += 1;
+      if (problem) throw new Error(problem);
+      const { transactionDigest: txDigest } = sdk.inspectBridgeTransaction(transaction);
+      const terms = { payer: sender, payTo: fields.payTo, amount: fields.amount, asset: fields.asset };
+      const verdict = { verdictId: "1d".repeat(32), policyHash: sdk.qavviPolicyHash(terms), txDigest, reviewedAt: "2026-12-26T12:00:00.000Z" };
+      const evidence = {
+        version: "qavvi-private-solana-review-v1", challenge, secret: "private evidence",
+        capsule: { evidence: { receipt: { id: verdict.verdictId, issuedAt: Date.parse(verdict.reviewedAt), expiresAt: Date.now() + 90_000 } } },
+        policy: { genesisHash: chain.genesis, sender, recipient: fields.payTo, maxLamports: fields.amount },
+      };
+      return { evidence, verdict };
+    },
+  };
+  const review = (argv: string[]) => run({ argv, env: base, sdk: pinned, qavvi, dir, fetch: fakeFetch, print: (text: string) => (output += `${text}\n`), pollMs: 0 });
+  const saved = () => JSON.parse(readFileSync(join(dir, `${signature()}.json`), "utf8")) as { qavvi: { evidence: object; verdict: sdk.QavviVerdict }; receipt: sdk.SignedDeliveryReceipt };
+
+  it("with a dry run shows the verdict and every instruction, and signs, sends and saves nothing", async () => {
+    expect(await review(["--qavvi"])).toBe(0);
+    for (const text of ["the review passed", "1d".repeat(32), "2026-12-26T12:00:00.000Z", "compute unit limit", "priority fee", `transfer 500000 lamports from ${payer} to ${recipient}`, "memo pq402:"]) expect(output).toContain(text);
+    expect(output).not.toContain("private evidence");
+    expect([asked, sent(), settles, readdirSync(dir)]).toEqual([1, 0, 0, []]);
+  });
+
+  it.each([[["--send", "--qavvi"]], [["--qavvi", "--send"]]])("%j pays once, and the receipt and the saved evidence prove the review", async (argv) => {
+    expect(await review(argv)).toBe(0);
+    expect([asked, sent(), settles]).toEqual([1, 1, 1]);
+    const { qavvi: kept, receipt } = saved();
+    expect(receipt.fields.qavviVerdict).toEqual(kept.verdict);
+    expect(kept.evidence).toMatchObject({ secret: "private evidence" });
+    expect(output).not.toContain("private evidence");
+    expect(output).toContain("names the same review");
+    expect(output).toContain("Feed        listed");
+    expect(statSync(join(dir, `${signature()}.json`)).mode & 0o777).toBe(0o600);
+  });
+
+  it("signs and sends nothing if the review fails", async () => {
+    problem = "Transfer exceeds the lamport limit.\u001b[2J";
+    expect(await review(["--send", "--qavvi"])).toBe(1);
+    expect(output).toContain("Qavvi's review didn't pass: Transfer exceeds the lamport limit.?[2J\nYour Mainnet key signed nothing");
+    expect([sent(), settles, readdirSync(dir)]).toEqual([0, 0, []]);
+  });
+
+  it("reports a receipt that leaves the verdict out, also after --resume", async () => {
+    const settle = facilitator.settle.bind(facilitator);
+    facilitator.settle = async (request) => {
+      const result = await settle(request);
+      const fields = { ...result.receipt!.fields };
+      delete fields.qavviVerdict;
+      return { ...result, receipt: sdk.signDeliveryReceipt(fields, keys.mldsa65) };
+    };
+    expect(await review(["--send", "--qavvi"])).toBe(2);
+    expect(await review(["--resume", signature()])).toBe(2);
+    expect(output.split("leaves out the Qavvi verdict")).toHaveLength(3);
+    expect(sent()).toBe(1);
+  });
+
+  it("asks nobody without the flag, and refuses it twice or with --resume", async () => {
+    expect(await review([])).toBe(0);
+    for (const argv of [["--qavvi", "--qavvi"], ["--resume", "1".repeat(64), "--qavvi"]]) expect(await review(argv)).toBe(1);
+    expect(asked).toBe(0);
+  });
 });

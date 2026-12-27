@@ -2,7 +2,7 @@ import { encodeHeaderJson } from "../x402/codec.js";
 import { HEADER_PAYMENT_SIGNATURE } from "../x402/types.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import { NETWORK_LOCAL_SIM } from "../constants.js";
-import { assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type ClientKeys } from "./payment.js";
+import { assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type ClientKeys, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
 export interface Pq402ClientOptions {
@@ -16,6 +16,8 @@ export interface Pq402ClientOptions {
    * request, not the total spent.
    */
   maxLamports?: bigint;
+  /** Called with the exact Edgenet transaction before it is signed. If it throws, nothing is signed or sent. */
+  beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
 }
 
 export interface Pq402Client {
@@ -54,6 +56,7 @@ export function createPq402Client(options: Pq402ClientOptions): Pq402Client {
       keys: options.keys,
       rpc: options.rpc,
       resourceUrl,
+      beforeEdgenetSign: options.beforeEdgenetSign,
     });
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));

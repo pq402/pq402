@@ -16,3 +16,8 @@ export async function loadQavvi<T>(load: () => Promise<T>): Promise<T> {
     throw error;
   }
 }
+
+/** Loads everything the Edgenet guard uses, so that a program can refuse to start without it. Throws if something is missing. */
+export async function requireQavvi(): Promise<void> {
+  await loadQavvi(() => Promise.all([import("@qavvi/capsules"), import("@qavvi/capsules/tdx/verify"), import("@qavvi/capsules/http")]));
+}

@@ -1,4 +1,5 @@
-import type { PaymentRequired, SessionCallResult, SessionClient } from '@pq402xyz/sdk';
+import type { EdgenetSignRequest, PaymentRequired, SessionCallResult, SessionClient } from '@pq402xyz/sdk';
+import type { QavviEdgenetReview, QavviPolicyError } from '@pq402xyz/sdk/qavvi';
 import { readBack, type Readback } from './agent-policy-client';
 import { formatSol } from './agent-policy-rules';
 import { loadSdk, newAgent } from './live-payment';
@@ -16,16 +17,29 @@ export type Exchange = {
 };
 /** Only what this run measured. `serverMs` is null when the server didn't report one, and `ms` of `decrypt` is time in this tab. */
 export type Timing = { ms: number; serverMs: number | null };
+/** Which deposit the optional Qavvi guard is tried on. */
+export type GuardCase = 'within' | 'over';
+/** What the guard did in this run. `ms` is time in this tab, with Qavvi's answer in it. */
+export type GuardRun = {
+  kind: GuardCase; limit: number; deposit: number; state: 'waiting' | 'reviewing' | 'passed' | 'blocked' | 'failed'; ms: number | null;
+  review: QavviEdgenetReview | null; refused: { reason: string; amount: string; maxLamports: string; /** Read from Edgenet afterwards. */ balance: string | null } | null;
+};
 export type SandboxRun = {
-  step: SandboxStep | 'idle' | 'done'; failedAt: SandboxStep | null; error: string;
+  guard: GuardRun | null;
+  step: SandboxStep | 'idle' | 'done' | 'blocked'; failedAt: SandboxStep | null; error: string;
   exchanges: Exchange[]; times: Partial<Record<SandboxStep, Timing>>; checks: Partial<Record<SandboxStep, string[]>>;
   endpoint: SessionEndpoint; payer: string | null; seller: string | null; deposit: { transaction: string; bytes: number; sessionId: string } | null;
   answer: object | null; refund: 'none' | 'working' | 'done' | 'later'; refunded: Refunded | null; back: Readback | null;
 };
-export const idleRun = (endpoint: SessionEndpoint): SandboxRun => ({
+export const idleRun = (endpoint: SessionEndpoint, guard: GuardCase | null = null): SandboxRun => ({
+  guard: guard && { kind: guard, limit: GUARD_LIMIT, deposit: GUARD_DEPOSITS[guard], state: 'waiting', ms: null, review: null, refused: null },
   step: 'idle', failedAt: null, error: '', exchanges: [], times: {}, checks: {}, endpoint, payer: null, seller: null, deposit: null, answer: null, refund: 'none', refunded: null, back: null,
 });
 export const SANDBOX_CAP = SESSION_LIMITS.minCap;
+/** The most that the guard lets one deposit move, in lamports. */
+export const GUARD_LIMIT = 2 * SANDBOX_CAP;
+/** The second one is a deposit that the server would take. Only the guard stops it. */
+export const GUARD_DEPOSITS: Record<GuardCase, number> = { within: SANDBOX_CAP, over: 5 * SANDBOX_CAP };
 const API = '/api/v1';
 const testSol = (lamports: number | string) => `${formatSol(lamports)} test SOL`;
 
@@ -113,11 +127,42 @@ export function overMcp(send: Recorder, beforeDeposit: (body: Saved['body']) => 
   }) as typeof fetch;
 }
 
+/**
+ * The optional guard, as a hook that runs before the buyer's wallet signs the deposit. Its code is loaded only here. Whatever
+ * goes wrong in it, the hook throws, and the SDK then signs and sends nothing.
+ */
+function guardHook({ update, stopped }: Pick<Controls, 'update' | 'stopped'>, onPass: (review: QavviEdgenetReview) => void) {
+  const put = (change: Partial<GuardRun>) => update((now) => ({ guard: now.guard && { ...now.guard, ...change } }));
+  return async (request: EdgenetSignRequest): Promise<void> => {
+    if (stopped()) throw new Stopped();
+    put({ state: 'reviewing' });
+    let started = performance.now();
+    const passed: QavviEdgenetReview[] = [];
+    try {
+      const { createQavviEdgenetGuard } = await import('@pq402xyz/sdk/qavvi');
+      started = performance.now();
+      await createQavviEdgenetGuard({ maxLamports: BigInt(GUARD_LIMIT), onReview: (review) => void passed.push(review) })(request);
+    } catch (error) {
+      const ms = performance.now() - started, { code, reason, amount, maxLamports, message } = error as QavviPolicyError;
+      if (code === 'qavvi_policy_refused') { put({ state: 'blocked', ms, refused: { reason, amount, maxLamports, balance: null } }); throw error; }
+      put({ state: 'failed', ms });
+      throw new Failed(`The Qavvi review didn’t finish, so nothing was signed. ${error instanceof TypeError ? 'Qavvi or Edgenet could not be reached.' : message}`);
+    }
+    const [review] = passed;
+    must(review, 'The Qavvi guard returned no review, so nothing was signed.');
+    onPass(review);
+    put({ state: 'passed', ms: performance.now() - started, review });
+    if (stopped()) throw new Stopped();
+  };
+}
+
 /** The whole flow. Whatever stops it, a deposit that may have been paid is claimed back before this returns, or `keep` still holds it. */
-export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, keep }: Controls): Promise<void> {
+export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, keep }: Controls, guard: GuardCase | null = null): Promise<void> {
   const { send, lastServerMs } = recorder(update);
   let step: SandboxStep = 'list';
   const held: { open: Open | null } = { open: null };
+  let reviewed: string | null = null, payer = '';
+  const guarded = guard && guardHook({ update, stopped }, (review) => { reviewed = review.transaction; });
   // Closing is what a stop leads to anyway.
   const begin = (next: SandboxStep) => { step = next; if (stopped() && next !== 'close') throw new Stopped(); update({ step }); };
   const pass = (time: Timing, checks: string[]) => {
@@ -139,7 +184,8 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
 
     begin('ask');
     const wallet = newAgent(sdk);
-    update({ payer: wallet.address });
+    payer = wallet.address;
+    update({ payer });
     const input = inputFor(endpoint, sdk.bytesToBase64(wallet.agent.publicKey));
     const asked = await rpc(send, step, 'tools/call', 'tools/call, unpaid', { name, arguments: input });
     const { isError, structuredContent } = resultOf(asked), required = structuredContent as unknown as PaymentRequired | undefined;
@@ -173,8 +219,8 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
       keep(held.open);
       addEventListener('pagehide', closeOnLeave);
     };
-    const client: SessionClient = sdk.createSessionClient({ wallet: wallet.agent, sessionKey: sdk.deriveMlDsa65Keypair(seed), api: location.origin + API, fetch: overMcp(send, beforeDeposit) });
-    const opened = await client.open({ cap: SANDBOX_CAP }).catch((error: unknown) => {
+    const client: SessionClient = sdk.createSessionClient({ wallet: wallet.agent, sessionKey: sdk.deriveMlDsa65Keypair(seed), api: location.origin + API, fetch: overMcp(send, beforeDeposit), ...(guarded && { beforeEdgenetSign: guarded }) });
+    const opened = await client.open({ cap: guard ? GUARD_DEPOSITS[guard] : SANDBOX_CAP }).catch((error: unknown) => {
       // A clear refusal means that nothing was paid, so there is nothing to claim back.
       const code = (error as { code?: string }).code;
       if (code && code !== 'outcome_unknown' && !client.state) settled();
@@ -182,7 +228,8 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
     });
     update({ deposit: { transaction: opened.depositTransaction, bytes: opened.depositBytes, sessionId: opened.session.id } });
     must(opened.session.facilitator === offer.payTo, 'The session is with another facilitator.');
-    pass({ ms: opened.roundTripMs, serverMs: lastServerMs() }, ['ML-DSA-65 receipt valid, for this deposit and wallet', 'Transaction ID is the BLAKE3 hash of the message signed here']);
+    must(!guard || reviewed === opened.depositTransaction, 'The deposit isn’t the transaction that was reviewed.');
+    pass({ ms: opened.roundTripMs, serverMs: lastServerMs() }, [...(guard ? ['The optional Qavvi review passed before the wallet signed, for this transaction ID'] : []), 'ML-DSA-65 receipt valid, for this deposit and wallet', 'Transaction ID is the BLAKE3 hash of the message signed here']);
 
     begin('call');
     const paid: SessionCallResult = await client.call(endpoint, input, { encrypt: true });
@@ -204,6 +251,13 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
     update({ step: 'done' });
     if (closed.refundTransaction) update({ back: await readBack(wallet.address, closed.refundTransaction) });
   } catch (error) {
+    if ((error as { code?: string } | null)?.code === 'qavvi_policy_refused' && !held.open) {
+      // What the guard is for, so it isn't shown as an error. The wallet's balance shows that nothing left it.
+      update({ failedAt: step, step: 'blocked' });
+      const balance = await loadSdk().then((sdk) => new sdk.EdgenetRpc().getBalance(payer)).then(String, () => null);
+      update((now) => ({ guard: now.guard?.refused ? { ...now.guard, refused: { ...now.guard.refused, balance } } : now.guard }));
+      return;
+    }
     update({ failedAt: step, error: explain(error, step) });
     if (held.open) await claimBack(held.open, { update, keep, send });
   } finally {

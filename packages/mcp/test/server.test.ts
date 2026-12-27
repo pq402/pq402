@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
-import { decodeHeaderJson, encodeHeaderJson, HEADER_PQ402_RECEIPT, type SignedDeliveryReceipt } from "@pq402xyz/sdk";
+import { decodeHeaderJson, encodeHeaderJson, HEADER_PQ402_RECEIPT, qavviPolicyHash, type SignedDeliveryReceipt } from "@pq402xyz/sdk";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { loadConfig, type Config } from "../src/config.js";
 import { createServer } from "../src/server.js";
@@ -255,6 +255,49 @@ describe("pq402_verify_receipt", () => {
     expect(result.data).toMatchObject({ result: "invalid", reason: "invalid_receipt_signature", fields: null });
     const added = JSON.stringify(makeReceipt()).replace('"fields":{', '"fields":{"__proto__":{"amount":"1"},');
     expect((await verify({ receipt: added, trustedKey })).isError).toBe(true);
+  });
+
+  describe("with a Qavvi Capsule review", () => {
+    const HEX = "cd".repeat(32);
+    const reviewedFields = { mode: "solana-mainnet-bridge", network: "solana-mainnet-bridge", transactionDigest: "12".repeat(32), qavviCapsuleReview: HEX };
+    const verdict = { verdictId: "1d".repeat(32), policyHash: qavviPolicyHash({ payer: ADDRESS, payTo: ADDRESS, amount: "1000", asset: "SOL" }), txDigest: reviewedFields.transactionDigest, reviewedAt: "2026-12-26T12:00:00.123Z" };
+    /** Signed by the trusted key, so only the check of the verdict can refuse them. */
+    const BAD_VERDICTS: Array<[string, object, string]> = [
+      ["another amount", { amount: "9" }, "policy_mismatch"],
+      ["another policy", { qavviVerdict: { ...verdict, policyHash: HEX } }, "policy_mismatch"],
+      ["another network", { mode: "solana-edgenet-pq", network: "solana-edgenet-pq" }, "policy_mismatch"],
+      ["another transaction", { qavviVerdict: { ...verdict, txDigest: HEX } }, "transaction_digest_mismatch"],
+      ["no transaction digest", { transactionDigest: undefined }, "no_transaction_digest"],
+      ["no review digest", { qavviCapsuleReview: undefined }, "no_review_digest"],
+      ["a malformed verdict", { qavviVerdict: { ...verdict, verdictId: "\u001b[2J<b>" } }, "invalid_verdict"],
+      ["a verdict that is text", { qavviVerdict: "ok" }, "invalid_verdict"],
+      ["an empty verdict", { qavviVerdict: null }, "invalid_verdict"],
+    ];
+    const receiptWith = (over: object = {}, signer = 12) => makeReceipt(signer, { ...reviewedFields, qavviVerdict: verdict, ...over } as never);
+
+    it("compares the verdict with the payment", async () => {
+      const result = await verify({ receipt: receiptWith(), trustedKey });
+      expect(result.data).toMatchObject({ result: "trusted", qavvi: { verified: true, verdict, reviewDigest: HEX, qavviSignatureChecked: false }, fields: { qavviVerdict: verdict } });
+      for (const part of [verdict.verdictId, verdict.policyHash, verdict.txDigest, verdict.reviewedAt, "checks Qavvi's own signature"]) expect(result.text).toContain(part);
+      expect((await verify({ receipt: receiptWith({}, 13), trustedKey })).data).toMatchObject({ result: "unknown_signer", qavvi: { verified: false } });
+      expect((await verify({ receipt: receiptWith({ qavviVerdict: undefined }), trustedKey })).data).toMatchObject({ result: "trusted", qavvi: { verified: false, verdict: null } });
+      expect((await verify({ receipt: makeReceipt(), trustedKey })).data.qavvi).toBeNull();
+    });
+
+    it.each(BAD_VERDICTS)("refuses %s", async (_name, over, reason) => {
+      for (const receipt of [receiptWith(over), JSON.stringify(receiptWith(over))]) {
+        const result = await verify({ receipt, trustedKey });
+        expect(result.data).toMatchObject({ result: "invalid", reason, qavvi: null, fields: null });
+        expect(result.text).toContain(reason);
+        expect(result.text).not.toMatch(HIDDEN);
+      }
+    });
+
+    it("refuses an edited verdict", async () => {
+      const receipt = receiptWith();
+      receipt.fields.qavviVerdict = { ...verdict, verdictId: HEX };
+      expect((await verify({ receipt, trustedKey })).data).toMatchObject({ result: "invalid", reason: "invalid_receipt_signature" });
+    });
   });
 
   it("says that a simulator's receipt proves no real payment", async () => {

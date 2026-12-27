@@ -325,9 +325,10 @@ export default function Page() {
           <Prose>
             <ul>
               <li><strong>What it adds.</strong> Qavvi’s Intel TDX worker reviews the payer, recipient, amount and blockhash, and signs the review with ML-DSA-65. The review names the hash of your authorization’s fields, so it doesn’t fit another payment.</li>
-              <li><strong>What it doesn’t cover.</strong> Qavvi accepts only a bare transfer, so it reviews a stand-in with the same terms, not the transaction your wallet signs. PQ402 checks that one itself. The transfer still settles with Ed25519.</li>
+              <li><strong>What it doesn’t cover.</strong> Qavvi accepts only a bare transfer, so it reviews a stand-in with the same terms, not the transaction your wallet signs. PQ402 checks that one itself: it decodes every instruction, including the fee settings and the memo, and compares it with the terms. The transfer still settles with Ed25519.</li>
               <li><strong>One transaction only.</strong> From SDK 0.8.0, those fields include the digest of the exact transaction. So the review can’t be used for another one, and PQ402 refuses any other bytes. Without a review, <code>bindTransaction: true</code> does the same. Some browser wallets add instructions of their own, and can’t be used then.</li>
               <li><strong>What the proof says.</strong> The ML-DSA-65 authorization and receipt hold the review’s digest. With the evidence you kept, <code>verifyQavviReviewBinding</code> or <a href="/verify">/verify</a> shows that they name this review. The facilitator copies the digest and doesn’t check the review.</li>
+              <li><strong>What the receipt says about it.</strong> <code>qavviVerdict</code> has the review’s ID, the hash of its policy, the transaction’s digest and the time. <code>checkQavviVerdict</code>, <code>pq402 verify</code> and <a href="/verify">/verify</a> compare them with the payment offline. They are what the payer’s client reported. This comes after SDK 0.8.0, and isn’t on npm yet.</li>
               <li><strong>If it fails, nothing is signed.</strong> That includes Qavvi being unreachable.</li>
               <li><strong>What it sends.</strong> The payment’s terms, encrypted for the worker, to qavvi.xyz.</li>
             </ul>

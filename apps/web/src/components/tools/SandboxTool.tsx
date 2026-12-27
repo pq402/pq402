@@ -3,7 +3,7 @@ import { useEffect, useId, useRef, useState } from 'react';
 import { formatSol } from '@/lib/agent-policy-rules';
 import { loadSdk } from '@/lib/live-payment';
 import { MCP_PATH, toolName } from '@/lib/mcp-rules';
-import { claimBack, idleRun, runSandbox, SANDBOX_CAP, STEPS, type Exchange, type Open, type SandboxRun, type SandboxStep, type Update } from '@/lib/sandbox-client';
+import { claimBack, GUARD_DEPOSITS, GUARD_LIMIT, idleRun, runSandbox, SANDBOX_CAP, STEPS, type Exchange, type GuardCase, type GuardRun, type Open, type SandboxRun, type SandboxStep, type Update } from '@/lib/sandbox-client';
 import { recoverAbandoned } from '@/lib/sandbox-recovery';
 import { SESSION_ENDPOINTS, type SessionEndpoint } from '@/lib/session-rules';
 import { Copy } from '../Code';
@@ -24,6 +24,10 @@ const TITLES: Record<SandboxStep, [string, string]> = {
   decrypt: ['Decrypts the result here', 'With a key that never leaves this tab'],
   close: ['Closes, and is refunded', 'The unspent part goes back on Edgenet'],
 };
+const CASES: Record<GuardCase, [string, string]> = {
+  within: ['Within the limit', 'The deposit is inside the guard’s limit. Qavvi’s hosted worker reviews it, then the wallet signs and the tool call goes ahead.'],
+  over: ['Over the limit', 'The buyer really tries a larger deposit, which the seller would accept. The guard should stop it before the wallet signs.'],
+};
 const DOING: Record<SandboxStep, string> = {
   list: 'Listing the tools.', ask: 'Asking for the price.', fund: 'Waiting for the faucet.', open: 'Settling the deposit on Edgenet.', call: 'Paying with a voucher.', decrypt: 'Decrypting.', close: 'Closing and waiting for the refund.',
 };
@@ -32,6 +36,8 @@ export function SandboxTool() {
   const id = useId();
   const [endpoint, setEndpoint] = useState<SessionEndpoint>('edgenet/slot');
   const [run, setRun] = useState<SandboxRun>(() => idleRun('edgenet/slot'));
+  const [guarding, setGuarding] = useState(false);
+  const [scenario, setScenario] = useState<GuardCase>('within');
   const [busy, setBusy] = useState(false);
   const [stopping, setStopping] = useState(false);
   const [earlier, setEarlier] = useState('');
@@ -59,19 +65,21 @@ export function SandboxTool() {
   }
   const start = () => guarded(async () => {
     setEarlier('');
-    setRun(idleRun(endpoint));
-    await runSandbox(endpoint, { update, keep, stopped: () => stop.current });
+    const guard = guarding ? scenario : null;
+    setRun(idleRun(endpoint, guard));
+    await runSandbox(endpoint, { update, keep, stopped: () => stop.current }, guard);
   });
   const again = () => guarded(async () => { if (open.current) await claimBack(open.current, { update, keep }); });
 
-  const { step, failedAt, times, checks, deposit, refund, refunded, back, exchanges } = run;
+  const { step, failedAt, times, checks, deposit, refund, refunded, back, exchanges, guard } = run;
   const held = refund === 'later' && !busy;
-  const at = step === 'done' ? STEPS.length : step === 'idle' ? -1 : STEPS.indexOf(step);
+  const blocked = step === 'blocked';
+  const at = step === 'done' ? STEPS.length : step === 'idle' || step === 'blocked' ? -1 : STEPS.indexOf(step);
   const stateOf = (one: SandboxStep): State => (failedAt === one ? 'fail' : times[one] ? 'pass' : !failedAt && STEPS.indexOf(one) === at ? 'working' : 'idle');
   const price = SESSION_ENDPOINTS[run.endpoint].lamports;
   const refundLine = { none: deposit ? '' : 'Nothing was paid.', working: 'Claiming the deposit back.', done: refunded ? `${sol(refunded.refunded)} went back to the wallet.` : '', later: 'The deposit isn’t back yet. This device keeps what is needed to claim it.' }[refund];
   const status = stopping ? 'Stopping after this request.' : run.error ? (refund === 'working' ? 'Stopped. Claiming the deposit back.' : 'Stopped.')
-    : step === 'idle' ? 'Makes both keys in this tab, and pays a real deposit with test SOL.' : step === 'done' ? 'Done. Every number here was measured in this run.' : DOING[step];
+    : step === 'blocked' ? 'Blocked by the guard before signing. Nothing was paid.' : guard?.state === 'reviewing' && step === 'open' ? 'Checking the deposit with the Qavvi guard.' : step === 'idle' ? 'Makes both keys in this tab, and pays a real deposit with test SOL.' : step === 'done' ? 'Done. Every number here was measured in this run.' : DOING[step];
 
   return (
     <div className={tool.wrap}>
@@ -90,14 +98,31 @@ export function SandboxTool() {
                 ))}
               </fieldset>
               <p className={css.about}>{SESSION_ENDPOINTS[endpoint].about}</p>
+              <div className={css.guard}>
+                <label><input type="checkbox" checked={guarding} aria-disabled={busy} aria-describedby={`${id}guard`} onChange={(e) => { if (!busy) setGuarding(e.target.checked); }} /><span>Optional Qavvi Guard</span></label>
+                <p id={`${id}guard`}>{guarding ? `Optional integration with @qavvi/capsules, a separate project. The buyer may deposit at most ${sol(GUARD_LIMIT)}.` : 'Off. Turn it on to check the deposit before the wallet signs.'}</p>
+                {guarding && (
+                  <>
+                    <fieldset className={tool.choices}>
+                      <legend>Deposit that the buyer tries, in test SOL</legend>
+                      {(Object.keys(CASES) as GuardCase[]).map((name) => (
+                        <label key={name}><input type="radio" name={`${id}case`} checked={scenario === name} aria-disabled={busy} onChange={() => { if (!busy) setScenario(name); }} /><span>{CASES[name][0]} <em>{formatSol(GUARD_DEPOSITS[name])}</em></span></label>
+                      ))}
+                    </fieldset>
+                    <p>{CASES[scenario][1]}</p>
+                  </>
+                )}
+              </div>
               <div className={tool.sign}>
-                {busy && !run.error && step !== 'close' && step !== 'done'
+                {busy && !run.error && step !== 'close' && step !== 'done' && !blocked
                   ? <button type="button" className={tool.button} data-quiet aria-disabled={stopping} aria-describedby={`${id}status`} onClick={() => { stop.current = true; setStopping(true); }}>{deposit || step === 'open' ? 'Stop and refund' : 'Stop'}</button>
                   : <button type="button" className={tool.button} aria-disabled={busy} aria-describedby={`${id}status`} onClick={() => void (held ? again() : start())} onPointerEnter={warm} onFocus={warm}>{held ? 'Claim the deposit back' : step === 'idle' ? 'Run the agents' : 'Run again'}</button>}
                 <p id={`${id}status`} role="status">{status}</p>
               </div>
               {run.error && <p className={tool.error} role="alert">{run.error} {refundLine}</p>}
             </div>
+
+            {guard && guard.state !== 'waiting' && <GuardResult guard={guard} />}
 
             <dl className={css.facts}>
               <div><dt>Result, decrypted here</dt><dd>{run.answer ? <Answer value={run.answer} /> : <i />}</dd></div>
@@ -108,7 +133,7 @@ export function SandboxTool() {
               {deposit
                 ? <a className={tool.button} href={`/inspector?tx=${deposit.transaction}`} target="_blank" rel="noopener">Open the exact bytes in the inspector<span className="sr-only"> (opens a new tab)</span></a>
                 : <span className={tool.button} aria-disabled="true">Open the exact bytes in the inspector</span>}
-              <p>{deposit ? `This run’s deposit: ${deposit.bytes.toLocaleString('en-US')} bytes, read back from Edgenet.` : 'Works once the deposit has settled.'}</p>
+              <p>{deposit ? `This run’s deposit: ${deposit.bytes.toLocaleString('en-US')} bytes, read back from Edgenet.` : 'Works once a deposit has settled.'}</p>
             </div>
           </div>
         </div>
@@ -146,10 +171,40 @@ export function SandboxTool() {
       </section>
 
       <p className={tool.note}>
-        The deposit is {sol(SANDBOX_CAP)}, and PQ402’s facilitator holds it until the session closes. Vouchers are off-chain ML-DSA-65 claims against it. No on-chain program enforces the session. Only the deposit and the refund are Edgenet transactions, and the refund goes to the temporary wallet that paid.
+        The deposit is {sol(SANDBOX_CAP)}, unless you choose the one over the guard’s limit, and PQ402’s facilitator holds it until the session closes. Vouchers are off-chain ML-DSA-65 claims against it. No on-chain program enforces the session. Only the deposit and the refund are Edgenet transactions, and the refund goes to the temporary wallet that paid.
         {' '}If a run fails or you leave, its session is closed and refunded. Until then, this browser keeps the session key, so that your next visit can finish the refund.
       </p>
     </div>
+  );
+}
+
+/** What the guard found, and what each part of it is based on. */
+function GuardResult({ guard: { state, ms: took, review, refused } }: { guard: GuardRun }) {
+  const title = { waiting: '', reviewing: 'Reviewing the deposit', passed: 'Qavvi review passed', blocked: 'Blocked before signing', failed: 'The review didn’t finish' }[state];
+  return (
+    <section className={css.result} data-state={state} aria-label="Optional Qavvi Guard">
+      <h3 role="status">{title}</h3>
+      {review && (
+        <dl>
+          <div><dt>Review ID</dt><dd><code>{cut(review.reviewIds[0]!)}</code><Copy text={review.reviewIds[0]!} what="Qavvi review ID" /></dd></div>
+          <div><dt>Transaction digest</dt><dd><code>{cut(review.transaction)}</code><Copy text={review.transaction} what="reviewed transaction digest" /></dd></div>
+          <div><dt>Deposit and limit</dt><dd>{sol(review.amount)} of at most {sol(review.maxLamports)}</dd></div>
+          <div><dt>Reviewed at</dt><dd><time dateTime={new Date(review.reviewedAt).toISOString()}>{new Date(review.reviewedAt).toISOString().replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}</time></dd></div>
+          <div><dt>Time for the review</dt><dd>{took !== null && ms(took)}</dd></div>
+        </dl>
+      )}
+      {review && <p>The digest is BLAKE3 over the exact message the wallet then signs. Qavvi’s worker sees a stand-in with the same payer, recipient, amount and blockhash. PQ402’s SDK compares the exact message itself. The guard covers the deposit. Vouchers can’t spend more than that.</p>}
+      {refused && (
+        <dl>
+          <div><dt>Reason</dt><dd>{refused.reason}</dd></div>
+          <div><dt>Deposit tried</dt><dd>{sol(refused.amount)}</dd></div>
+          <div><dt>Guard’s limit</dt><dd>{sol(refused.maxLamports)}</dd></div>
+          <div><dt>Wallet afterwards</dt><dd>{refused.balance === null ? 'Balance not read' : `${sol(refused.balance)}, read from Edgenet`}</dd></div>
+          <div><dt>Time to refuse</dt><dd>{took !== null && ms(took)}</dd></div>
+        </dl>
+      )}
+      {refused && <p>The policy check in @qavvi/capsules refused this in your browser, so Qavvi’s worker wasn’t asked. The wallet didn’t sign, no deposit was sent, and nothing about this run is stored.</p>}
+    </section>
   );
 }
 

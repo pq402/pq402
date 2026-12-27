@@ -54,12 +54,12 @@ export default function Page() {
               <li><strong>Unpaid.</strong> A link that nobody pays or opens for a year is deleted. An unpaid checkout session is deleted after 30 days.</li>
             </ul>
             <p>A Mainnet payment goes to our server as a signed transaction. We check it, store it and send it to Mainnet through Helius or Solana’s public server. To limit how many checkouts one visitor creates, we keep a hash of the IP address for up to an hour.</p>
-            <p>If you pay in the browser, it keeps the payment and its receipt on your device until you close the tab, so a reload can’t make you pay twice. If the seller requires a review by the optional @qavvi/capsules, the payment’s terms go to qavvi.xyz, encrypted for its worker.</p>
+            <p>If you pay in the browser, it keeps the payment and its receipt on your device until you close the tab, so a reload can’t make you pay twice. If you turn on a review by the optional @qavvi/capsules, or the seller requires one, your browser sends the payment’s terms to qavvi.xyz, encrypted for its worker, and Qavvi can see your IP address. The public receipt then holds the review’s ID, policy hash and time.</p>
           </Prose>
         </Row>
         <Row title="Your IP address">
           <Prose>
-            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to Edgenet, which can also see your IP address.</p>
+            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to Edgenet, which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
           </Prose>
         </Row>
         <Row title="Other sites and contact">

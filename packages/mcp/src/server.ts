@@ -1,4 +1,5 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import type { createQavviEdgenetGuard } from "@pq402xyz/sdk/qavvi";
 import { version } from "../package.json";
 import type { Config } from "./config.js";
 import { registerCheckWallet } from "./tools/check-wallet.js";
@@ -12,6 +13,8 @@ import { errorText } from "./text.js";
 export interface Io {
   fetch: typeof fetch;
   log(message: string): void;
+  /** Makes the optional Qavvi guard. Needed if the configuration turns it on. */
+  createGuard?: typeof createQavviEdgenetGuard;
 }
 
 export interface Context extends Io {
@@ -21,6 +24,7 @@ export interface Context extends Io {
 const TIMEOUT_MS = 60_000;
 
 export function createServer(config: Config, io: Io): McpServer {
+  if (config.qavviMaxLamports !== undefined && !io.createGuard) throw new Error("The Qavvi guard is on, but it isn't loaded");
   const server = new McpServer(
     { name: "pq402", title: "PQ402", version },
     {
@@ -32,6 +36,7 @@ export function createServer(config: Config, io: Io): McpServer {
   const context: Context = {
     config,
     log: io.log,
+    createGuard: io.createGuard,
     // Every request ends, and none follows a redirect to an address nobody checked.
     fetch: (input, init) =>
       io

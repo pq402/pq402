@@ -28,6 +28,7 @@ import {
 } from "../src/qavvi/index.js";
 import { FakeMainnet } from "./fake-mainnet.js";
 import { FakeRpc } from "./fake-rpc.js";
+import { fakeEvidence } from "./fake-qavvi.js";
 
 /**
  * Only Qavvi's two review calls are replaced, because they ask a server. The functions that build and read
@@ -51,7 +52,7 @@ function passed(asked: Asked, transfer: object = {}, rest: object = {}) {
   const { sender, recipient } = asked;
   const money = asked.lamports ? { lamports: asked.lamports } : { amount: asked.amount, mint: USDC_MINT, decimals: 6 };
   return {
-    review: { challenge: asked.challenge },
+    review: fakeEvidence(asked),
     transfer: { sender, recipient, recentBlockhash, format: "v0", ...money, ...transfer },
     workerPin: "pin",
     expiresAt: Date.now() + 60_000,

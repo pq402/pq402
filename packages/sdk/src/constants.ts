@@ -72,6 +72,10 @@ export const BRIDGE_RECEIPT_DOMAIN = "pq402-delivery-receipt-v1";
 export const BRIDGE_CONTEXT = utf8("pq402-mainnet-bridge");
 export const RECEIPT_CONTEXT = utf8("pq402-archival-receipt");
 export const QAVVI_REVIEW_DOMAIN = "pq402-qavvi-review-v1";
+export const QAVVI_POLICY_DOMAIN = "pq402-qavvi-policy-v1";
+export const QAVVI_VERDICT_DOMAIN = "pq402-qavvi-verdict-v1";
+export const QAVVI_EDGENET_DOMAIN = "pq402-qavvi-edgenet-v1";
+export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 export const WEBHOOK_DOMAIN = "pq402-settlement-webhook-v1";
 export const WEBHOOK_CONTEXT = utf8("pq402-settlement-webhook");
 

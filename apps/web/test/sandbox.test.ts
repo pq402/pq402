@@ -2,10 +2,24 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MemoryPaymentStore, type Facilitator } from "@pq402xyz/sdk";
 import { MCP_PATH, META } from "../src/lib/mcp-rules";
 import { resetRateLimiters } from "../src/lib/rate-limit";
-import { claimBack, idleRun, runSandbox, STEPS, type Open, type SandboxRun, type Update } from "../src/lib/sandbox-client";
+import { claimBack, GUARD_DEPOSITS, GUARD_LIMIT, idleRun, runSandbox, STEPS, type GuardCase, type Open, type SandboxRun, type Update } from "../src/lib/sandbox-client";
 import { recover, recoverAbandoned, savedRuns } from "../src/lib/sandbox-recovery";
 import { SESSION_ENDPOINTS, type SessionEndpoint } from "../src/lib/session-rules";
 import { stubFacilitator, StubEdgenet } from "./stub-edgenet";
+
+/**
+ * The real guard runs, with the real policy check of @qavvi/capsules. Only a review by Qavvi's hosted worker needs a stand-in
+ * here, because it can't be reached from a test: `approve` takes its place where a test sets it.
+ */
+const qavvi = vi.hoisted(() => ({ approve: null as null | ((request: { transaction: string; payer: string; amount: string }) => object), loaded: 0, asked: 0 }));
+vi.mock("@pq402xyz/sdk/qavvi", async (original) => {
+  qavvi.loaded += 1;
+  const real = await original<typeof import("@pq402xyz/sdk/qavvi")>();
+  return { ...real, createQavviEdgenetGuard: (options: Parameters<typeof real.createQavviEdgenetGuard>[0]) => async (request: Parameters<ReturnType<typeof real.createQavviEdgenetGuard>>[0]) => {
+    if (!qavvi.approve) return real.createQavviEdgenetGuard(options)(request);
+    await options.onReview?.(qavvi.approve(request) as never);
+  } };
+});
 
 let chain: StubEdgenet, facilitator: Facilitator, payments: MemoryPaymentStore;
 vi.mock("@/lib/facilitator", () => ({ getFacilitator: () => facilitator, paymentStore: () => payments }));
@@ -28,6 +42,7 @@ beforeEach(() => {
   vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
   for (const name of ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "VERCEL"]) vi.stubEnv(name, "");
   resetRateLimiters();
+  qavvi.approve = null; qavvi.asked = 0;
   chain = new StubEdgenet(); payments = new MemoryPaymentStore(); facilitator = stubFacilitator(chain, payments);
   calls = []; storage = new Map(); intercept = (_, pass) => pass(); faucet = () => Response.json({ ok: true, signature: "f" });
   vi.stubGlobal("location", { origin: "http://localhost" });
@@ -37,6 +52,8 @@ beforeEach(() => {
   vi.stubGlobal("setTimeout", ((run: () => void) => { queueMicrotask(run); return 0; }) as unknown as typeof setTimeout);
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const url = new URL(input, "http://localhost"), body = init.body ? (JSON.parse(String(init.body)) as Json) : {};
+    if (url.hostname === "qavvi.xyz") { qavvi.asked += 1; return offline(); }
+    if (body.method === "getGenesisHash") return Response.json({ jsonrpc: "2.0", id: body.id, result: "AE5oKD8UMTERYvmqBFaUepp6YFXUHzaeZfsxm4swKqFC" });
     if (url.hostname !== "localhost") return Response.json({ jsonrpc: "2.0", id: body.id, result: body.method === "getBalance" ? { value: 1_000_000_000 } : null });
     if (url.pathname.endsWith("/faucet")) return faucet();
     const call = { path: url.pathname, body, init };
@@ -45,14 +62,14 @@ beforeEach(() => {
   });
 });
 
-async function run(endpoint: SessionEndpoint = "edgenet/slot", stopAt?: string) {
-  let last: SandboxRun = idleRun(endpoint), open: Open | null = null;
+async function run(endpoint: SessionEndpoint = "edgenet/slot", stopAt?: string, guard: GuardCase | null = null) {
+  let last: SandboxRun = idleRun(endpoint, guard), open: Open | null = null;
   // As in React, an update runs later than the line that asked for it.
   const waiting: Parameters<Update>[0][] = [];
   const update: Update = (change) => void waiting.push(change);
   const read = () => { for (const change of waiting.splice(0)) last = { ...last, ...(typeof change === "function" ? change(last) : change) }; return last; };
   const keep = (next: Open | null) => { open = next; };
-  await runSandbox(endpoint, { update, keep, stopped: () => stopAt !== undefined && STEPS.indexOf(read().step as (typeof STEPS)[number]) >= STEPS.indexOf(stopAt as (typeof STEPS)[number]) });
+  await runSandbox(endpoint, { update, keep, stopped: () => stopAt !== undefined && STEPS.indexOf(read().step as (typeof STEPS)[number]) >= STEPS.indexOf(stopAt as (typeof STEPS)[number]) }, guard);
   return { get state() { return read(); }, get open() { return open; }, retry: () => claimBack(open!, { update, keep }) };
 }
 /** Deposit and refund, or none at all. */
@@ -98,6 +115,48 @@ describe("the sandbox's run", () => {
     intercept = async ({ body }, pass) => { const answer = await pass(); return body.method === "tools/list" ? new Response((await answer.text()).replaceAll('"lamports":"10000"', '"lamports":"9999"')) : answer; };
     const { state } = await run();
     expect([state.failedAt, state.error, chain.sent.length]).toEqual(["ask", "The price in the terms isn’t the listed one.", 0]);
+  });
+});
+
+describe("the optional Qavvi guard", () => {
+  const review = ({ transaction, payer, amount }: { transaction: string; payer: string; amount: string }) => ({
+    reviewIds: ["1d".repeat(32)], transaction, payer, amount, maxLamports: String(GUARD_LIMIT), challenge: "c".repeat(64), workerPin: "e".repeat(64), reviewedAt: 1, expiresAt: Date.now() + 60_000,
+  });
+
+  it("isn't even loaded unless it is on", async () => {
+    const { state } = await run();
+    expect([state.step, state.guard, qavvi.loaded, qavvi.asked]).toEqual(["done", null, 0, 0]);
+    expect(JSON.stringify(state.checks)).not.toContain("Qavvi");
+  });
+  it("reviews the deposit within the limit before it is signed, then buys the call", async () => {
+    qavvi.approve = (request) => { expect(calls.some(isDeposit)).toBe(false); return review(request); };
+    const { state } = await run("edgenet/slot", undefined, "within");
+    expect([state.error, state.step]).toEqual(["", "done"]);
+    expect(state.guard).toMatchObject({ state: "passed", limit: GUARD_LIMIT, ms: expect.any(Number) as number, refused: null, review: { transaction: state.deposit!.transaction, amount: String(GUARD_DEPOSITS.within) } });
+    expect(state.checks.open![0]).toContain("Qavvi review passed before the wallet signed");
+    expect(state.answer).not.toBeNull();
+    movedAndReturned(state, 10_000);
+  });
+  it("blocks a deposit over the limit with the policy's own reason, and leaves nothing behind", async () => {
+    const { state, open } = await run("edgenet/slot", undefined, "over");
+    expect(state).toMatchObject({ step: "blocked", failedAt: "open", error: "", refund: "none", deposit: null, answer: null });
+    expect(state.guard).toMatchObject({ state: "blocked", review: null, refused: { reason: "Transfer exceeds the lamport limit.", amount: "5000000", maxLamports: "2000000", balance: "1000000000" } });
+    // The server had offered terms for that deposit. Nothing was signed, sent or stored, and no worker was asked.
+    expect(state.exchanges.at(-1)).toMatchObject({ label: "Terms of the deposit", status: 402 });
+    expect([calls.some(isDeposit), chain.sent.length, storage.size, open, qavvi.asked]).toEqual([false, 0, 0, null, 0]);
+  });
+  it("signs nothing if Qavvi can't be reached", async () => {
+    const { state, open } = await run("edgenet/slot", undefined, "within");
+    expect(state).toMatchObject({ failedAt: "open", refund: "none", guard: { state: "failed", review: null } });
+    expect(state.error).toContain("nothing was signed");
+    expect(qavvi.asked).toBeGreaterThan(0);
+    expect([calls.some(isDeposit), chain.sent.length, storage.size, open]).toEqual([false, 0, 0, null]);
+  });
+  it("claims the deposit back if another transaction was reviewed", async () => {
+    qavvi.approve = (request) => ({ ...review(request), transaction: "0".repeat(64) });
+    const { state } = await run("edgenet/slot", undefined, "within");
+    expect([state.failedAt, state.error]).toEqual(["open", "The deposit isn’t the transaction that was reviewed."]);
+    movedAndReturned(state, 0);
   });
 });
 

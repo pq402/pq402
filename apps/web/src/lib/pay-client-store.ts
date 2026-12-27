@@ -1,4 +1,4 @@
-import type { CheckoutOrder, CheckoutReceipt, EncryptedResponse, PaymentPayload, PaymentRequirements, SignedSessionOpen, UnlockKey } from '@pq402xyz/sdk';
+import type { CheckoutOrder, CheckoutReceipt, EncryptedResponse, PaymentPayload, PaymentRequirements, SignedBridgeAuthorization, SignedSessionOpen, UnlockKey } from '@pq402xyz/sdk';
 
 /**
  * What a checkout tab keeps in sessionStorage, so that a reload in the middle of a payment can never lead to a second one.
@@ -21,12 +21,14 @@ export interface SentPayment {
   /** Edgenet, with instant access: the wallet's signature that says which order it pays. */
   fulfillmentClaim?: string;
 }
+/** The evidence of an optional Qavvi review, which only this buyer has. With the authorization, it can be checked on /verify. */
+export interface ReviewProof { evidence: unknown; authorization: SignedBridgeAuthorization }
 /** What only the buyer and the seller know. The receipt holds a hash of it. */
 export interface PrivateDetails { details: { email?: string; reference?: string }; salt: string }
 export type SavedPayment =
-  | { v: 1; state: 'sent'; at: number; payment: SentPayment; order: CheckoutOrder; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey }
+  | { v: 1; state: 'sent'; at: number; payment: SentPayment; order: CheckoutOrder; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey; review?: ReviewProof }
   | { v: 1; state: 'qr'; at: number; attemptId: string; order: CheckoutOrder; details: PrivateDetails | null; unlockKey?: UnlockKey }
-  | { v: 1; state: 'paid'; at: number; receipt: CheckoutReceipt; redirectUrl: string | null; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey; envelope?: EncryptedResponse };
+  | { v: 1; state: 'paid'; at: number; receipt: CheckoutReceipt; redirectUrl: string | null; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey; envelope?: EncryptedResponse; review?: ReviewProof };
 
 const key = (checkoutId: string) => `pq402:pay:${checkoutId}`;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;

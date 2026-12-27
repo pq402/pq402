@@ -14,7 +14,7 @@ If the review fails or Qavvi can't be reached, it stops at step 3 and nothing is
 
 ## What the review covers
 
-Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So Qavvi reviews **a stand-in with the same terms, not the transaction your wallet signs**. PQ402 checks that one itself, before it is sent.
+Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So Qavvi reviews **a stand-in with the same terms, not the transaction your wallet signs**. PQ402 checks that one itself: it decodes every instruction and compares it with the terms, before the review and again before the wallet signs.
 
 The review's challenge does commit to the digest of the exact transaction. So the review can't be used for another one, and PQ402 refuses any other bytes.
 
