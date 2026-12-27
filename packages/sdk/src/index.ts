@@ -108,6 +108,15 @@ export {
   type SignedDeliveryReceipt,
 } from "./bridge/receipt.js";
 export { HOSTED_RECEIPT_KEY, receiptKeyFingerprint, decodeReceiptKey } from "./bridge/trust.js";
+export { verifyReceipt, type ReceiptProblem, type ReceiptVerification, type VerifyReceiptOptions } from "./receipts/verify.js";
+export {
+  createReceiptProof,
+  receiptProofBytes,
+  HEADER_PQ402_RECEIPT_PROOF,
+  RECEIPT_PROOF_CONTEXT,
+  type ReceiptProofFields,
+  type ReceiptProofInput,
+} from "./receipts/proof.js";
 export {
   MainnetRpc,
   mainnetWalletFromSecretKey,
@@ -116,7 +125,9 @@ export {
   usdcAccount,
   buildBridgeTransaction,
   checkSignedBridgeTransaction,
+  digestBridgeTransaction,
   type BridgeShare,
+  type BridgeTransactionDigests,
   type MainnetWallet,
 } from "./bridge/mainnet.js";
 export {

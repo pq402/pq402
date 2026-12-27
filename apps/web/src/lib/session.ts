@@ -1,5 +1,5 @@
 import {
-  applySessionVoucher, ASSET_SOL, newSessionLedger, sessionIdOf, signDeliveryReceipt, signSessionStatement, verifySessionClose, verifySessionOpen, verifySessionVoucher,
+  applySessionVoucher, ASSET_SOL, decodeKemPublicKey, encryptPaidResponse, newSessionLedger, sessionIdOf, sessionVoucherHash, signDeliveryReceipt, signSessionStatement, verifySessionClose, verifySessionOpen, verifySessionVoucher,
   type Facilitator, type PaymentPayload, type SessionTerms, type SessionView, type SignedSessionClose, type SignedSessionOpen, type SignedSessionStatement, type SignedSessionVoucher,
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
@@ -135,15 +135,21 @@ const REFUSALS = {
 /**
  * One paid call. The voucher is checked, then the result is prepared, and only then is the voucher accepted, in one atomic step.
  * So a failed lookup costs nothing, and calls that arrive together can't share a balance.
+ * With a `kemPublicKey`, which the voucher has to cover, the result leaves only encrypted, bound to the voucher's hash.
  */
-export async function callSession(endpoint: SessionEndpoint, input: Record<string, unknown>, voucher: SignedSessionVoucher) {
+export async function callSession(endpoint: SessionEndpoint, input: Record<string, unknown>, voucher: SignedSessionVoucher, kemPublicKey?: string) {
+  let publicKey: Uint8Array | null = null;
+  try { if (kemPublicKey !== undefined) publicKey = decodeKemPublicKey(kemPublicKey); } catch {
+    throw new SessionRefusal(400, 'invalid_kem_public_key', 'kemPublicKey must be an ML-KEM-768 public key in base64.');
+  }
+  const answer = async (body: string) => (publicKey ? { encrypted: await encryptPaidResponse({ publicKey, receiptId: sessionVoucherHash(voucher.fields), body }) } : { result: JSON.parse(body) as object });
   let work: ReturnType<typeof prepareCall>;
   try { work = prepareCall(endpoint, input); } catch (error) {
     if (error instanceof BadSessionInput) throw new SessionRefusal(400, 'invalid_input', error.message);
     throw error;
   }
   let session = await load(voucher.fields.sessionId);
-  const checked = verifySessionVoucher(voucher, { ...expected(session), endpoint, input });
+  const checked = verifySessionVoucher(voucher, { ...expected(session), endpoint, input, kemPublicKey });
   if (!checked.valid) throw new SessionRefusal(checked.reason === 'invalid_voucher' ? 400 : 403, checked.reason!, 'This voucher was not signed by the session’s key for this call.');
 
   const price = SESSION_ENDPOINTS[endpoint].lamports;
@@ -155,14 +161,14 @@ export async function callSession(endpoint: SessionEndpoint, input: Record<strin
       throw new SessionRefusal(status, decision.code, message, false, { session: view(session) });
     }
     if (decision.outcome === 'repeat') {
-      return { ok: true, endpoint, result: JSON.parse(session.state.lastResult!) as object, charged: String(price), repeated: true, session: view(session) };
+      return { ok: true, endpoint, ...(await answer(session.state.lastResult!)), charged: String(price), repeated: true, session: view(session) };
     }
     try { result ??= await work(getFacilitator().rpc); } catch {
       throw new SessionRefusal(503, 'resource_unavailable', 'The lookup failed, so the voucher was not used.');
     }
-    const state: SessionState = { ...session.state, ledger: decision.ledger, lastResult: JSON.stringify(result) };
+    const state = { ...session.state, ledger: decision.ledger, lastResult: JSON.stringify(result) } satisfies SessionState;
     if (await orElse(swapState(session, state), storeDown)) {
-      return { ok: true, endpoint, result, charged: String(price), repeated: false, session: view({ ...session, state }) };
+      return { ok: true, endpoint, ...(await answer(state.lastResult)), charged: String(price), repeated: false, session: view({ ...session, state }) };
     }
     session = await load(voucher.fields.sessionId);
   }

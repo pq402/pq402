@@ -114,7 +114,7 @@ export const roadmap = {
   eyebrow: 'Roadmap',
   title: 'What works now, and what comes next',
   stages: [
-    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.7.0', lead: 'Quantum-safe payments on Edgenet, a bridge for Mainnet, and tools for agents.', points: [
+    { state: 'live', label: 'Live', when: 'On pq402.com now', version: 'v0.8.0', lead: 'Quantum-safe payments on Edgenet, a bridge for Mainnet, and tools for agents.', points: [
       'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana Edgenet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
       'Paid API answers encrypted with ML-KEM-768 (FIPS 203), on request',
@@ -122,9 +122,12 @@ export const roadmap = {
       'Paywalls for Next.js, Hono and Express, and payment tools for OpenAI and Anthropic models',
       'Signed settlement webhooks, and optional reviews by @qavvi/capsules named in the receipt',
       'PQ402 Pay: payment links, checkouts, split payments and public receipts, paid straight to the seller’s wallet',
+      'Instant access: a checkout can deliver a link, license key or text, encrypted to the buyer’s ML-KEM-768 key',
+      'Access by receipt: paid routes that check an ML-DSA-65 receipt and the payer’s proof offline',
+      'A readiness scanner for Solana code, with a GitHub Action, and a live agent sandbox',
       'Risk scores, A to F, for one wallet or 25 at once',
     ] },
-    { state: 'planned', label: 'Planned', when: 'Not built yet', version: 'v0.8', lead: 'More ways to hold keys, settle and connect agents.', points: [
+    { state: 'planned', label: 'Planned', when: 'Not built yet', version: 'v0.9', lead: 'More ways to hold keys, settle and connect agents.', points: [
       'Winternitz (WOTS+) vault for post-quantum custody on Mainnet',
       'Routing across more than one facilitator',
       'Adapters for more AI agent frameworks',
@@ -135,7 +138,7 @@ export const roadmap = {
       'A drop-in cutover for apps that use PQ402',
     ] },
   ],
-  note: 'v0.8 and v1.0 are plans, not promises, and nothing in them works today. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. February 2027 is Solana’s target. The Mainnet feature gate isn’t assigned yet, and the date depends on core developers activating it.',
+  note: 'v0.9 and v1.0 are plans, not promises, and nothing in them works today. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. February 2027 is Solana’s target. The Mainnet feature gate isn’t assigned yet, and the date depends on core developers activating it.',
   more: [link('Solana’s status page', 'https://solana.com/upgrades/post-quantum-transaction-signing'), link('the full timeline', '/quantum#roadmap')],
 };
 

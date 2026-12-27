@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
-  applySessionVoucher, base64ToBytes, bytesToBase64, customerCommitment, decodeHeaderJson, deriveMlDsa65Keypair, newSessionLedger, orderDigest, orderFromTerms, sessionIdOf, sessionRequestHash, signBridgeAuthorization, signSessionOpen, signSessionVoucher,
-  mainnetWalletFromSecretKey, verifyCheckoutReceipt, verifySessionVoucher, verifySettlementWebhook, type CheckoutEvent, type CheckoutOrder, type SignedDeliveryReceipt,
+  applySessionVoucher, base58Encode, base64ToBytes, buildBridgeTransaction, bytesToBase64, customerCommitment, decodeHeaderJson, deriveMlDsa65Keypair, digestBridgeTransaction, newSessionLedger, orderDigest, orderFromTerms, sessionIdOf, sessionRequestHash, signBridgeAuthorization, signSessionOpen, signSessionVoucher,
+  mainnetWalletFromSecretKey, verifyCheckoutReceipt, verifySessionVoucher, verifySettlementWebhook, type CheckoutEvent, type CheckoutOrder, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetBlockhash } from "../src/lib/pay-checkout";
@@ -494,6 +494,101 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
       const { id } = await newLink({ ...MAINNET, requireQavviCapsule: true });
       expect(await payWith(id, await signMainnet(id))).toMatchObject({ status: 403, error: "qavvi_review_required", charged: false });
       expect(world.mainnet.sent).toEqual([]);
+    });
+    describe("with the digest of the exact transaction", () => {
+      const review = ({ challenge }: { challenge: string }) => ({ evidence: { challenge } });
+      type Bound = Awaited<ReturnType<typeof signMainnet>>;
+      type Inner = { authorization: SignedBridgeAuthorization; transaction: string; signedTransaction: string };
+      const innerOf = ({ paymentPayload }: Bound) => paymentPayload.payload as unknown as Inner;
+      const withInner = (payment: Bound, change: Partial<Inner>): Bound => ({ ...payment, ...(change.signedTransaction && { wire: base64ToBytes(change.signedTransaction), transaction: change.transaction! }), paymentPayload: { ...payment.paymentPayload, payload: { ...innerOf(payment), ...change } as never } });
+      /** The buyer's own wallet signs the same payment with one more instruction, a heap size. */
+      const withInstruction = async (payment: Bound): Promise<Bound> => {
+        const { wire } = payment, keys = wire[68]!, count = 69 + 32 * keys + 32;
+        const longer = Uint8Array.from([...wire.subarray(0, count), wire[count]! + 1, ...wire.subarray(count + 1), keys - 1, 0, 5, 1, 0, 128, 0, 0]);
+        const signed = await buyer.signTransaction(longer);
+        return withInner(payment, { signedTransaction: bytesToBase64(signed), transaction: base58Encode(signed.subarray(1, 65)) });
+      };
+      /** As 0.7.0 signs it: a review, and no digest of the transaction. */
+      const likeOlderSdk = async (payment: Bound): Promise<Bound> => {
+        const { transactionDigest: _drop, ...fields } = innerOf(payment).authorization.fields;
+        void _drop;
+        const authorization = signBridgeAuthorization(fields, authorizationKey);
+        const at = 69 + 32 * payment.wire[68]!;
+        const signed = await buyer.signTransaction(buildBridgeTransaction({ payer: buyer.address, payTo: fields.payTo, asset: fields.asset, amount: BigInt(fields.amount), authorizationHash: authorization.hash, recentBlockhash: base58Encode(payment.wire.subarray(at, at + 32)) }));
+        return withInner(payment, { authorization, signedTransaction: bytesToBase64(signed), transaction: base58Encode(signed.subarray(1, 65)) });
+      };
+
+      it("refuses a transaction with anything else in it before it is sent, and settles the authorized one", async () => {
+        for (const change of [{}, { asset: "USDC" }, { asset: "USDC", splits: twoWays }]) {
+          resetRateLimiters();
+          const { id } = await newLink({ ...MAINNET, ...change });
+          const payment = await signMainnet(id, {}, { bindTransaction: true });
+          const before = world.mainnet.sent.length;
+          expect(await payWith(id, await withInstruction(payment))).toMatchObject({ status: 402, error: "transaction_digest_mismatch", charged: false });
+          expect(world.mainnet.sent.length).toBe(before);
+          const paid = await payWith(id, payment);
+          const { authorizationHash, ...digests } = digestBridgeTransaction(payment.wire);
+          expect([paid.status, genuine(paid)]).toEqual([200, { valid: true }]);
+          expect(paid.receipt.fields).toMatchObject({ authorizationHash, ...digests });
+          expect(await payWith(id, payment)).toMatchObject({ status: 200, id: paid.id, repeated: true });
+        }
+      });
+      it("still settles a payment without one, and its receipt has no digest", async () => {
+        const { id } = await newLink(MAINNET);
+        const paid = await payWith(id, await withInstruction(await signMainnet(id)));
+        expect(paid.status).toBe(200);
+        for (const name of ["transactionDigest", "messageSha256", "messageBlake3"]) expect(paid.receipt.fields).not.toHaveProperty(name);
+      });
+      it("compares the finalized bytes of a payment that the buyer sent", async () => {
+        const { id } = await newLink(MAINNET);
+        const payment = await signMainnet(id, {}, { bindTransaction: true });
+        const other = await withInstruction(payment);
+        world.mainnet.land(other.wire);
+        expect(await payWith(id, byThemselves(other))).toMatchObject({ status: 402, error: "transaction_digest_mismatch", charged: "unknown" });
+        world.mainnet.land(payment.wire);
+        const paid = await payWith(id, byThemselves(payment));
+        expect(paid.receipt.fields).toMatchObject({ transactionDigest: digestBridgeTransaction(payment.wire).transactionDigest });
+      });
+      it("compares the finalized bytes again after it sent the payment itself", async () => {
+        const { id, token } = await newSession(MAINNET);
+        const payment = await signMainnet(id, {}, { bindTransaction: true });
+        const other = await withInstruction(payment);
+        world.mainnet.onSend = (_, land) => { land({ wire: other.wire }); };
+        expect(await payWith(id, payment)).toMatchObject({ status: 402, error: "transaction_digest_mismatch", charged: "unknown" });
+        expect(await payWith(id, payment)).toMatchObject({ status: 402, error: "transaction_digest_mismatch", charged: "unknown" });
+        expect((await dashboard(token)).payments).toEqual([]);
+      });
+      it("waits if the network doesn't give the bytes yet", async () => {
+        const { id } = await newSession(MAINNET);
+        const payment = await signMainnet(id, {}, { bindTransaction: true });
+        world.mainnet.down = (method) => method === "getTransaction";
+        fastTimers();
+        expect(await payWith(id, payment)).toMatchObject({ status: 503, error: "payment_processing", charged: "unknown" });
+        world.mainnet.down = null;
+        expect(await payWith(id, payment)).toMatchObject({ status: 200, repeated: true });
+        expect(world.mainnet.sent).toHaveLength(1);
+      });
+      it("is required with a review: an older SDK is told so before anything is sent", async () => {
+        const { id } = await newLink({ ...MAINNET, requireQavviCapsule: true });
+        const payment = await signMainnet(id, {}, { review });
+        const older = await likeOlderSdk(payment);
+        const refused = await payWith(id, older);
+        expect(refused).toMatchObject({ status: 403, error: "transaction_digest_required", charged: false });
+        expect(refused.message).toContain("0.8.0");
+        expect(world.mainnet.sent).toEqual([]);
+        world.mainnet.land(older.wire);
+        expect(await payWith(id, byThemselves(older))).toMatchObject({ status: 403, error: "transaction_digest_required", charged: "unknown" });
+        // A digest alone isn't a review.
+        expect(await payWith(id, await signMainnet(id, {}, { bindTransaction: true }))).toMatchObject({ status: 403, error: "qavvi_review_required", charged: false });
+        const paid = await payWith(id, payment);
+        const { fields } = innerOf(payment).authorization;
+        expect(paid.receipt.fields).toMatchObject({ qavviCapsuleReview: fields.qavviCapsuleReview, transactionDigest: fields.transactionDigest });
+      });
+      it("isn't possible for a phone, whose wallet isn't known yet", async () => {
+        const { id } = await newLink(MAINNET);
+        const payment = await signMainnet(id, {}, { bindTransaction: true });
+        expect(await call("POST", `/pay/${id}/qr`, { orderDigest: payment.orderDigest, authorization: innerOf(payment).authorization })).toMatchObject({ status: 400, error: "invalid_authorization" });
+      });
     });
     it("settles what an older client broadcast by itself, also after the link was paused", async () => {
       const { id, token } = await newLink(MAINNET);

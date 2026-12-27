@@ -2,9 +2,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CheckoutOrder, PublicCheckout } from '@pq402xyz/sdk';
 import { connectEmbed, type EmbedLink } from '@/lib/pay-embed';
-import { EDGENET, EDGENET_LABEL, formatAmount, formatPercent, MAINNET_LABEL, MAINNET_NOTICE, NOT_VERIFIED, safeUrl, shareAmounts } from '@/lib/pay-client';
+import { EDGENET, EDGENET_LABEL, formatAmount, formatPercent, MAINNET_LABEL, MAINNET_NOTICE, NOT_VERIFIED, safeUrl, shareAmounts, UNLOCK_KINDS } from '@/lib/pay-client';
 import { api, CheckoutError, getQuote, getReceipt, isPending, orderInput, prepareEdgenet, prepareMainnet, submit, type OrderInput, type Shown, type Step } from '@/lib/pay-client-flow';
-import { forget, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
+import { dropUnlockKey, forget, keptUnlockKey, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
 import { isFramed, openingFrame, readResult, reportResult } from '@/lib/pay-client-window';
 import { connectWallet, watchWallets, walletIcon, WalletError, type StandardWallet } from '@/lib/wallet-standard';
 import { loadSdk } from '@/lib/live-payment';
@@ -60,7 +60,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   const { network, asset } = view;
   const money = (units: string | bigint) => formatAmount(units, asset, network);
   const total = promo?.order.total ?? view.subtotal;
-  const shown: Shown = { total, payTo: view.payTo, splits: view.splits };
+  const shown: Shown = { total, payTo: view.payTo, splits: view.splits, unlocks: view.fulfillment };
   const status = expired && view.status === 'open' ? 'expired' : view.status;
   const payable = status === 'active' || status === 'open';
   const busy = phase.kind === 'working';
@@ -125,7 +125,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     setMissing(found);
     const first = found.email ? 'email' : found.reference ? 'reference' : null;
     if (first) { document.getElementById(`${id}${first}`)?.focus(); return null; }
-    return orderInput(promoCode, customer);
+    return { ...orderInput(promoCode, customer), ...(view.fulfillment && { unlocks: true }) };
   }
 
   async function applyPromo() {
@@ -146,12 +146,13 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     for (let attempt = 1; ; attempt++) {
       try {
         const done = await submit(initial.id, sent);
-        paid({ v: 1, state: 'paid', at: Date.now(), receipt: done.receipt, redirectUrl: done.redirectUrl ?? view.redirectUrl ?? view.successUrl, credit: sent.credit, details: sent.details }, started === null ? null : performance.now() - started);
+        paid({ v: 1, state: 'paid', at: Date.now(), receipt: done.receipt, redirectUrl: done.redirectUrl ?? view.redirectUrl ?? view.successUrl, credit: sent.credit, details: sent.details, ...(sent.unlockKey && { unlockKey: sent.unlockKey }), ...(done.envelope && { envelope: done.envelope }) }, started === null ? null : performance.now() - started);
         return;
       } catch (caught) {
         const error = caught instanceof CheckoutError ? caught : new CheckoutError('unexpected', explain(caught), 'unknown');
         if (error.charged === false) {
           forget(initial.id);
+          if (sent.unlockKey) dropUnlockKey(sent.unlockKey);
           link.current?.busy(false);
           setPhase({ kind: 'ready', problem: error.message });
           void refresh();
@@ -198,14 +199,16 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   }
   const qrPaid = useCallback(async (receiptId: string, record: Extract<SavedPayment, { state: 'qr' }>) => {
     const receipt = await getReceipt(receiptId, record);
-    paid({ v: 1, state: 'paid', at: Date.now(), receipt, redirectUrl: initial.redirectUrl ?? initial.successUrl, credit: null, details: record.details }, null);
+    paid({ v: 1, state: 'paid', at: Date.now(), receipt, redirectUrl: initial.redirectUrl ?? initial.successUrl, credit: null, details: record.details, ...(record.unlockKey && { unlockKey: record.unlockKey }) }, null);
   }, [paid, initial.redirectUrl, initial.successUrl]);
 
   /** Paid in the window that this frame opened, or, for a session, anywhere else. */
   const paidElsewhere = useCallback(async (receiptId: string) => {
     const receipt = await getReceipt(receiptId, null);
     if (receipt.order.checkoutId !== initial.id) throw new CheckoutError('invalid_receipt', 'The receipt is for another checkout.', 'unknown');
-    paid({ v: 1, state: 'paid', at: Date.now(), receipt, redirectUrl: initial.redirectUrl ?? initial.successUrl, credit: null, details: null }, null);
+    // The window that paid made the key. This one has it only if the browser lets both read the same storage.
+    const unlockKey = receipt.order.fulfillmentKey ? keptUnlockKey(receipt.order.fulfillmentKey) : null;
+    paid({ v: 1, state: 'paid', at: Date.now(), receipt, redirectUrl: initial.redirectUrl ?? initial.successUrl, credit: null, details: null, ...(unlockKey && { unlockKey }) }, null);
   }, [paid, initial.id, initial.redirectUrl, initial.successUrl]);
   const setAway = useCallback((away: boolean) => link.current?.busy(away), []);
 
@@ -253,6 +256,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
             {!view.requireQavviCapsule && qr}
           </MainnetPay>
         )} agent={<AgentPay checkout={view} preview={preview} />} />
+        {view.fulfillment && <p className={css.small}>Your browser makes a key before you pay. What you buy is encrypted to that key, and opens here after the payment.</p>}
         {phase.problem && <p className={page.error} role="alert">{phase.problem}</p>}
       </>
     );
@@ -286,6 +290,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
             <p className={css.amount}>{money(total)}</p>
             {view.invoiceNumber && <p className={css.small}>Invoice {view.invoiceNumber}</p>}
             {view.description && <p className={css.about}>{view.description}</p>}
+            {view.fulfillment && <p className={css.access}><strong>Instant access after payment</strong><span>{UNLOCK_KINDS[view.fulfillment.kind]}{view.fulfillment.label && `: ${view.fulfillment.label}`}</span></p>}
           </div>
           <dl className={css.items}>
             {view.lineItems.map((item, i) => (

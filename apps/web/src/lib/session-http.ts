@@ -1,8 +1,10 @@
+import type { SignedSessionVoucher } from '@pq402xyz/sdk';
 import { json } from './cors';
 import { clientIp, rateLimitExceeded, type SlidingWindowRateLimiter } from './rate-limit';
-import { SessionRefusal } from './session';
+import { callSession, SessionRefusal } from './session';
+import { isSessionEndpoint, SESSION_ENDPOINTS } from './session-rules';
 
-type Fields = Record<string, unknown>;
+export type Fields = Record<string, unknown>;
 export const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null && !Array.isArray(value);
 const NO_STORE = { 'Cache-Control': 'no-store' };
 
@@ -37,7 +39,7 @@ export async function sessionRoute(
 }
 
 /** Counts what arrives, because Content-Length can be missing or wrong. */
-async function readJson(request: Request, maxBytes: number): Promise<Fields> {
+export async function readText(request: Request, maxBytes: number): Promise<string> {
   const chunks: Uint8Array[] = [];
   let size = 0;
   const reader = request.body?.getReader();
@@ -51,8 +53,12 @@ async function readJson(request: Request, maxBytes: number): Promise<Fields> {
     }
     chunks.push(value);
   }
+  return Buffer.concat(chunks).toString('utf8');
+}
+async function readJson(request: Request, maxBytes: number): Promise<Fields> {
+  const text = await readText(request, maxBytes);
   let body: unknown;
-  try { body = size ? JSON.parse(Buffer.concat(chunks).toString('utf8')) : {}; } catch { throw new SessionRefusal(400, 'invalid_json', 'The body is not JSON.'); }
+  try { body = text ? JSON.parse(text) : {}; } catch { throw new SessionRefusal(400, 'invalid_json', 'The body is not JSON.'); }
   if (!isObject(body)) throw new SessionRefusal(400, 'invalid_json', 'The body is not a JSON object.');
   return body;
 }
@@ -67,4 +73,12 @@ export function sessionMessage<T>(value: unknown, code: string): T {
   const message = signedMessage<{ fields: Fields }>(value, code);
   if (typeof message.fields.sessionId !== 'string' || !/^[0-9a-f]{64}$/.test(message.fields.sessionId)) throw new SessionRefusal(400, code, 'sessionId must be 32 bytes in hex.');
   return message as T;
+}
+
+/** One paid call, from `/sessions/call` or from an MCP tool. Both go through this, so neither has rules of its own. */
+export async function sessionCall({ endpoint, input = {}, voucher, kemPublicKey }: Fields) {
+  if (!isSessionEndpoint(endpoint)) throw new SessionRefusal(400, 'unknown_endpoint', `endpoint must be one of ${Object.keys(SESSION_ENDPOINTS).join(', ')}.`);
+  if (!isObject(input)) throw new SessionRefusal(400, 'invalid_input', 'input must be an object.');
+  if (kemPublicKey !== undefined && typeof kemPublicKey !== 'string') throw new SessionRefusal(400, 'invalid_kem_public_key', 'kemPublicKey must be an ML-KEM-768 public key in base64.');
+  return callSession(endpoint, input, sessionMessage<SignedSessionVoucher>(voucher, 'invalid_voucher'), kemPublicKey);
 }

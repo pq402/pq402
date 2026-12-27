@@ -34,7 +34,7 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
     const id = pathId((await params).id, CHECKOUT_ID);
     const body = await readBody(request, PAY_LIMITS.payBody);
     const { paymentPayload, ...fields } = withHeader(request, body);
-    onlyFields(fields, ["promoCode", "customer", "credit", "orderDigest"]);
+    onlyFields(fields, ["promoCode", "customer", "credit", "orderDigest", "kemPublicKey", "fulfillmentClaim"]);
     if (isMainnet((await mustLoad(id)).value.terms.network)) shareMainnet();
     if (paymentPayload === undefined) {
       const terms = await termsFor(id, body, checkoutUrl(request, id), clientIp(request));
@@ -42,8 +42,8 @@ async function handle(request: Request, { params }: Context): Promise<Response> 
       return termsResponse(request, terms);
     }
     // They are part of the order, which was priced before. Taking them here too would leave open which of the two counts.
-    if (fields.promoCode !== undefined || fields.customer !== undefined) throw invalid("order_digest_required", "Send promoCode and customer first, without a payment. Then pay with the orderDigest from the answer.");
-    return paidResponse(request, await settlePayment(id, { paymentPayload, orderDigest: fields.orderDigest, credit: fields.credit }, checkoutUrl(request, id)));
+    if (fields.promoCode !== undefined || fields.customer !== undefined || fields.kemPublicKey !== undefined) throw invalid("order_digest_required", "Send promoCode, customer and kemPublicKey first, without a payment. Then pay with the orderDigest from the answer.");
+    return paidResponse(request, await settlePayment(id, { paymentPayload, orderDigest: fields.orderDigest, credit: fields.credit, fulfillmentClaim: fields.fulfillmentClaim }, checkoutUrl(request, id)));
   }, { paid: true });
 }
 

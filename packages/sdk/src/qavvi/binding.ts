@@ -1,5 +1,6 @@
 import { bytesToHex } from "../bytes.js";
 import { verifyBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
+import { digestBridgeTransaction } from "../bridge/mainnet.js";
 import { canonicalBytes, canonicalHashHex, canonicalJson } from "../bridge/canonical.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { BRIDGE_AUTH_DOMAIN, QAVVI_REVIEW_DOMAIN } from "../constants.js";
@@ -8,7 +9,8 @@ import { sha256Hash } from "../crypto/hash.js";
 /**
  * Ties an optional `@qavvi/capsules` review to a payment. The review's challenge is the hash of the authorization
  * without `qavviCapsuleReview`, and that field then holds the review's digest. A challenge that covered the
- * digest would be circular.
+ * digest would be circular. From 0.8.0 it covers `transactionDigest`, so a review can't be used for another transaction.
+ * Qavvi itself reviews a stand-in with the same terms, and never sees the transaction that the wallet signs.
  */
 
 /** SHA-256 of the domain, a zero byte and the review's canonical JSON, as hex. Throws on anything JSON would change. */
@@ -38,7 +40,9 @@ export type QavviReviewProblem =
   | "authorization_mismatch"
   | "no_review_digest"
   | "review_digest_mismatch"
-  | "review_challenge_mismatch";
+  | "review_challenge_mismatch"
+  | "no_transaction_digest"
+  | "transaction_digest_mismatch";
 
 export interface QavviReviewCheck {
   valid: boolean;
@@ -47,12 +51,22 @@ export interface QavviReviewCheck {
   digest?: string;
   /** False if there was only a receipt. It names the authorization's final hash, which the review couldn't know. */
   challengeChecked: boolean;
+  /**
+   * The digest of the exact transaction, if the authorization or receipt names one. The review's challenge commits to
+   * it if `challengeChecked` is true. Payments from before 0.8.0 have none: their review names only the terms.
+   */
+  transactionDigest?: string;
+  /** Whether `transaction` was given and is, byte for byte, the authorized one. */
+  transactionChecked: boolean;
 }
 
 /**
  * Checks private review evidence against the authorization, the receipt or both: their signatures, the digest and,
- * with an authorization, the review's challenge. It doesn't check Qavvi's own signature or Intel's: that takes
- * `verifySolanaReview` from `@qavvi/capsules`. Without `receiptKey`, a receipt signed with any key passes.
+ * with an authorization, the review's challenge. With `transaction`, also that this is the exact transaction that was
+ * authorized. That doesn't mean that Qavvi reviewed it: the review is of a stand-in with the same terms.
+ *
+ * It doesn't check Qavvi's own signature or Intel's: that takes `verifySolanaReview` from `@qavvi/capsules`. Without
+ * `receiptKey`, a receipt signed with any key passes.
  */
 export function verifyQavviReviewBinding(input: {
   evidence: unknown;
@@ -60,10 +74,12 @@ export function verifyQavviReviewBinding(input: {
   receipt?: SignedDeliveryReceipt;
   /** The facilitator's ML-DSA-65 key, from a source you trust. */
   receiptKey?: Uint8Array;
+  /** The serialized Mainnet transaction, such as `signedTransaction` of a payment. */
+  transaction?: Uint8Array;
 }): QavviReviewCheck {
-  const { evidence, authorization, receipt, receiptKey } = input;
+  const { evidence, authorization, receipt, receiptKey, transaction } = input;
   if (!authorization && !receipt) throw new Error("Pass the authorization, the receipt or both");
-  const fail = (reason: QavviReviewProblem, digest?: string): QavviReviewCheck => ({ valid: false, reason, digest, challengeChecked: false });
+  const fail = (reason: QavviReviewProblem, digest?: string): QavviReviewCheck => ({ valid: false, reason, digest, challengeChecked: false, transactionChecked: false });
   let digest: string;
   try {
     digest = qavviReviewDigest(evidence);
@@ -79,7 +95,20 @@ export function verifyQavviReviewBinding(input: {
     if (signed.fields.qavviCapsuleReview === undefined) return fail("no_review_digest", digest);
     if (signed.fields.qavviCapsuleReview !== digest) return fail("review_digest_mismatch", digest);
   }
-  if (!authorization) return { valid: true, digest, challengeChecked: false };
-  if (evidenceChallenge(evidence) !== qavviReviewChallenge(authorization.fields)) return fail("review_challenge_mismatch", digest);
-  return { valid: true, digest, challengeChecked: true };
+  if (authorization && evidenceChallenge(evidence) !== qavviReviewChallenge(authorization.fields)) return fail("review_challenge_mismatch", digest);
+  const named = [authorization, receipt].flatMap((signed) => (signed ? [signed.fields.transactionDigest] : []));
+  const transactionDigest = named.find((item) => item !== undefined);
+  if (transactionDigest === undefined ? transaction : named.includes(undefined)) return fail("no_transaction_digest", digest);
+  if (named.some((item) => item !== transactionDigest)) return fail("transaction_digest_mismatch", digest);
+  if (transaction) {
+    let same = false;
+    try {
+      const found = digestBridgeTransaction(transaction);
+      same = found.transactionDigest === transactionDigest && found.authorizationHash === (authorization?.hash ?? receipt!.fields.authorizationHash);
+    } catch {
+      // Not a transaction with exactly one PQ402 memo.
+    }
+    if (!same) return fail("transaction_digest_mismatch", digest);
+  }
+  return { valid: true, digest, challengeChecked: Boolean(authorization), transactionChecked: Boolean(transaction), ...(transactionDigest !== undefined && { transactionDigest }) };
 }

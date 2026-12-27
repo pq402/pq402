@@ -1,10 +1,10 @@
 import {
-  bytesToHex, orderDigest, signDeliveryReceipt, utf8ToBytes, sha256Hash, verifySessionOpen,
-  type CheckoutReceipt, type DeliveryReceiptFields, type EdgenetRpc, type SignedDeliveryReceipt, type SignedSessionOpen, NETWORK_EDGENET_PQ,
+  bytesToHex, orderDigest, signDeliveryReceipt, verifyCheckoutReceipt, utf8ToBytes, sha256Hash, verifySessionOpen,
+  type CheckoutReceipt, type DeliveryReceiptFields, type EdgenetRpc, type EncryptedResponse, type SignedDeliveryReceipt, type SignedSessionOpen, NETWORK_EDGENET_PQ,
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { recordSettlement } from './feed';
-import { chainDown, checkLanded, checkSigned, envelope, isAuthorizationFor, isMainnet, lastValidHeight, look, readPayment, rpcFor, send, type CheckedPayment, type OfferedPayment } from './pay-chain';
+import { chainDown, checkLanded, checkSigned, envelope, isAuthorizationFor, isAuthorizedOnChain, isMainnet, lastValidHeight, look, readPayment, rpcFor, send, type CheckedPayment, type OfferedPayment } from './pay-chain';
 import { isObject, needsCustomer } from './pay-input';
 import { later } from './pay-later';
 import { buildOrder } from './pay-order';
@@ -16,6 +16,7 @@ import { invalid, orElse, outcomeUnknown, PayRefusal, storeDown } from './pay-re
 import { DIGEST, PAY_KEEP } from './pay-rules';
 import { freeCheckout, refusalFor, settleCheckout, statusOf } from './pay-state';
 import { ANY, commit, due, KEEP_TTL, payKeys, read, type Change, type IndexChange } from './pay-store';
+import { assertOpens, deliver, vaultDown, type Delivery } from './pay-vault';
 import { deliverWebhook, pendingWebhook } from './pay-webhook';
 
 /** Enough for every request that raced with others for the same checkout. */
@@ -54,7 +55,7 @@ export const currentStatus = ({ value, lock }: LoadedCheckout) => statusOf(value
 /** The order that a payment is for. The stored one decides, so a promo code that has changed since has no effect. */
 async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown): Promise<{ order: PricedOrder; digest: string; isBase: boolean; late: boolean }> {
   if (digest !== undefined && (typeof digest !== 'string' || !DIGEST.test(digest))) throw invalid('invalid_orderDigest', 'orderDigest must be 64 lowercase hex characters.');
-  if (record.terms.mode === 'agent-credits' && credit !== undefined) {
+  if (record.terms.mode === 'agent-credits' && credit !== undefined && !record.fulfillment) {
     // Everything that the order depends on is in the request.
     const signed = signedCredit(record, credit);
     const order: PricedOrder = { checkoutId: record.id, order: buildOrder(record, { credit: signed }), customer: null, credit: signed, pricedAt: new Date().toISOString() };
@@ -66,6 +67,8 @@ async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown
   if (digest === undefined || digest === baseDigest) {
     if (record.terms.mode === 'agent-credits') throw new PayRefusal(400, 'credit_required', 'Send the signed session open as credit, so that the seller can honor it.');
     if (needsCustomer(record.terms.customerFields)) throw new PayRefusal(400, 'customer_required', 'The seller asks for customer details. Send them as customer first, and pay the order in that answer.');
+    // Its order has to name a key. Without one there would be nobody to deliver to.
+    if (record.fulfillment) throw keyRequired();
     return { order: base, digest: baseDigest, isBase: true, late: false };
   }
   const stored = parse<PricedOrder>((await orElse(read([payKeys.order(digest)]), storeDown))[0]);
@@ -73,6 +76,8 @@ async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown
   return { order: stored.value, digest, isBase: false, late: Date.now() - Date.parse(stored.value.pricedAt) > PAY_KEEP.orderValid * 1000 };
 }
 export const basePrice = (record: CheckoutRecord): PricedOrder => ({ checkoutId: record.id, order: buildOrder(record), customer: null, credit: null, pricedAt: new Date().toISOString() });
+
+export const keyRequired = () => new PayRefusal(400, 'fulfillment_key_required', 'This checkout unlocks something for the buyer. Make an ML-KEM-768 key, send its public key as kemPublicKey without a payment, and pay the order in that answer. payCheckout in @pq402xyz/sdk 0.8.0 or later does this.');
 
 const CLOCK_TOLERANCE_MS = 15 * 60_000;
 /** The buyer's session key signs who honors the credit, how much it is and which payment bought it. */
@@ -91,16 +96,16 @@ export function signedCredit({ terms }: CheckoutRecord, value: unknown): SignedS
 // ---------------------------------------------------------------------------------------------------------------------
 // The payment
 
-export interface PaidAnswer { ok: true; id: string; order: CheckoutReceipt['order']; receipt: SignedDeliveryReceipt; customerSalt?: string; redirectUrl?: string; repeated: boolean }
+export interface PaidAnswer { ok: true; id: string; order: CheckoutReceipt['order']; receipt: SignedDeliveryReceipt; customerSalt?: string; redirectUrl?: string; /** Only the key that the order names can open it. */ fulfillment?: EncryptedResponse; repeated: boolean }
 
 /**
  * Settles one payment for a checkout. The payment is written down before anything is sent, and the write is refused if the
  * checkout, the transaction or the seller's order has changed in between. From then on, any request can finish it.
  */
-export async function settlePayment(id: string, body: { paymentPayload: unknown; orderDigest?: unknown; credit?: unknown }, resource: string): Promise<PaidAnswer> {
+export async function settlePayment(id: string, body: { paymentPayload: unknown; orderDigest?: unknown; credit?: unknown; fulfillmentClaim?: unknown }, resource: string): Promise<PaidAnswer> {
   let checkout = await mustLoad(id);
   const { terms } = checkout.value;
-  const payment = readPayment(body.paymentPayload, terms.network);
+  const payment: OfferedPayment = { ...readPayment(body.paymentPayload, terms.network), claim: body.fulfillmentClaim };
   const deadline = Date.now() + WAIT_MS;
 
   for (let i = 0; i < MAX_TRIES; i += 1) {
@@ -129,6 +134,7 @@ export async function settlePayment(id: string, body: { paymentPayload: unknown;
       if (already === 'failed') throw new PayRefusal(402, 'transaction_failed', 'The transfer failed on Mainnet, so the seller got nothing.');
     }
     if (terms.requireQavviCapsule && payment.authorization!.fields.qavviCapsuleReview === undefined) throw reviewRequired('unknown');
+    if (terms.requireQavviCapsule && payment.authorization!.fields.transactionDigest === undefined) throw digestRequired('unknown');
     const checked = await checkLanded(order, priced.digest, priced.isBase, resource, payment);
     return answer(checkout.value, await record(landedAttempt(checkout.value, priced, payment, checked, resource), checked.amount), false, priced.order.customer);
   }
@@ -137,6 +143,9 @@ export async function settlePayment(id: string, body: { paymentPayload: unknown;
 const usedElsewhere = () => new PayRefusal(409, 'payment_already_used', 'This payment has already been used for something else.');
 const reviewRequired = (charged: false | 'unknown' = false) =>
   new PayRefusal(403, 'qavvi_review_required', 'The seller asks for a review by the optional @qavvi/capsules. The authorization names none.', charged);
+/** Without it, the review's challenge would cover only the terms. SDKs before 0.8.0 don't send one. */
+const digestRequired = (charged: false | 'unknown' = false) =>
+  new PayRefusal(403, 'transaction_digest_required', 'With the review that the seller asks for, the authorization has to name the digest of the exact transaction. Update @pq402xyz/sdk to 0.8.0 or later.', charged);
 
 /** A request for a payment that is already written down. It can be the same request again, or someone else with the same transaction. */
 async function answerKnown(record: CheckoutRecord, known: Stored<AttemptRecord>, payment: OfferedPayment, digest: unknown, deadline: number): Promise<PaidAnswer> {
@@ -161,6 +170,7 @@ async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: 
   const { value: record } = checkout;
   const { terms } = record;
   if (terms.requireQavviCapsule && checked.review === null) throw reviewRequired();
+  if (terms.requireQavviCapsule && !checked.bound) throw digestRequired();
   if (late) throw new PayRefusal(410, 'order_expired', 'This order was priced too long ago. Ask for the terms again.');
   const refusal = refusalFor(currentStatus(checkout));
   if (refusal) {
@@ -168,12 +178,13 @@ async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: 
     if (refusal.code === 'payment_processing' && (await releaseLive(record))) return null;
     throw refusal;
   }
+  if (priced.fulfillment) assertOpens(record.id, priced.fulfillment.sealed);
   const validUntil = await orElse(lastValidHeight(rpc, checked.blockhash), () => chainDown(terms.network));
   if (validUntil === null) throw new PayRefusal(409, 'payment_expired', 'The payment’s blockhash has expired, so it can’t be sent. Nothing was paid. Sign a new one.');
 
   const attempt: SentAttempt = {
-    v: 1, state: 'sent', transaction: payment.transaction, checkoutId: record.id, account: record.account, orderId: record.orderId, digest, order: priced.order, customer: priced.customer, credit: priced.credit, resource,
-    payer: checked.payer, wire: payment.wire!, authorizationHash: checked.authorizationHash, review: checked.review, lastValidHeight: validUntil, startedAt: new Date().toISOString(), tries: 1,
+    v: 1, state: 'sent', transaction: payment.transaction, checkoutId: record.id, account: record.account, orderId: record.orderId, digest, order: priced.order, customer: priced.customer, credit: priced.credit, resource, ...(priced.fulfillment && { fulfillment: priced.fulfillment }),
+    payer: checked.payer, wire: payment.wire!, authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.bound && { bound: checked.bound }), lastValidHeight: validUntil, startedAt: new Date().toISOString(), tries: 1,
   };
   const text = JSON.stringify(attempt);
   const claim = payKeys.claim(isMainnet(terms.network) ? `mainnet:${payment.transaction}` : payment.transaction);
@@ -198,8 +209,8 @@ export function holdChanges({ value, text, lock }: LoadedCheckout, live: LiveAtt
 }
 
 const landedAttempt = (record: CheckoutRecord, { order, digest }: { order: PricedOrder; digest: string }, payment: { transaction: string }, checked: CheckedPayment, resource: string): SentAttempt => ({
-  v: 1, state: 'sent', transaction: payment.transaction, checkoutId: record.id, account: record.account, orderId: record.orderId, digest, order: order.order, customer: order.customer, credit: order.credit, resource,
-  payer: checked.payer, wire: '', authorizationHash: checked.authorizationHash, review: checked.review, lastValidHeight: 0, startedAt: new Date().toISOString(), tries: 0,
+  v: 1, state: 'sent', transaction: payment.transaction, checkoutId: record.id, account: record.account, orderId: record.orderId, digest, order: order.order, customer: order.customer, credit: order.credit, resource, ...(order.fulfillment && { fulfillment: order.fulfillment }),
+  payer: checked.payer, wire: '', authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.bound && { bound: checked.bound }), lastValidHeight: 0, startedAt: new Date().toISOString(), tries: 0,
 });
 
 const FIRST_LOOK_MS = 45_000;
@@ -208,6 +219,7 @@ const PROBLEMS: Record<string, string> = {
   transaction_failed: 'The transfer failed on-chain, so the seller got nothing.',
   insufficient_funds: 'The paying wallet doesn’t hold enough, so nothing was sent.',
   blockhash_not_found: 'The network didn’t accept the payment’s blockhash, so nothing was sent. Sign a new one.',
+  transaction_digest_mismatch: 'The transfer that landed isn’t the exact transaction that was authorized. Don’t pay again. Look it up on Mainnet and ask the seller.',
   transaction_refused: 'The network refused the transfer, so nothing was sent.',
 };
 export const problemMessage = (problem: string) => PROBLEMS[problem] ?? PROBLEMS.transaction_refused!;
@@ -215,13 +227,15 @@ export const problemMessage = (problem: string) => PROBLEMS[problem] ?? PROBLEMS
 /** Everything goes back to the payer from the stored receipt, so a repeated request gets exactly the same one. */
 async function answer({ terms, orderId }: CheckoutRecord, result: AttemptRecord, repeated: boolean, customer: StoredCustomer | null): Promise<PaidAnswer> {
   if (result.state === 'sent') throw outcomeUnknown('payment_processing', 'The payment is sent, but not final yet. Send the identical request again. It can’t be paid twice.', { transaction: result.transaction });
-  if (result.state === 'dead') throw new PayRefusal(402, result.problem ?? 'payment_expired', problemMessage(result.problem ?? 'payment_expired'), false, { transaction: result.transaction });
-  const receipt = parse<CheckoutReceipt>((await orElse(read([payKeys.receipt(result.receiptId!)]), outcomeUnknown))[0]);
+  if (result.state === 'dead') throw new PayRefusal(402, result.problem ?? 'payment_expired', problemMessage(result.problem ?? 'payment_expired'), result.problem === 'transaction_digest_mismatch' ? 'unknown' : false, { transaction: result.transaction });
+  const [text, delivery] = await orElse(read([payKeys.receipt(result.receiptId!), payKeys.fulfillment(result.receiptId!)]), outcomeUnknown);
+  const receipt = parse<CheckoutReceipt>(text);
   if (!receipt) throw outcomeUnknown();
   const { id, order, receipt: signed } = receipt.value;
   const redirectUrl = terms.redirectUrl ?? terms.successUrl;
+  const delivered = parse<Delivery>(delivery)?.value;
   // An Edgenet payment is public once it lands, so only the first answer has the salt. The payer also got it with the terms.
-  return { ok: true, id, order, receipt: signed, ...(customer && orderId === null && { customerSalt: customer.salt }), ...(redirectUrl !== null && { redirectUrl }), repeated };
+  return { ok: true, id, order, receipt: signed, ...(customer && orderId === null && { customerSalt: customer.salt }), ...(redirectUrl !== null && { redirectUrl }), ...(delivered && 'envelope' in delivered && { fulfillment: delivered.envelope }), repeated };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -242,7 +256,11 @@ export async function drive(from: Stored<SentAttempt>, deadline: number, created
     let sent = false;
     for (let round = 0; ; round += 1) {
       const state = created && round === 0 ? 'absent' : await look(rpc, network, transaction, validUntil);
-      if (state === 'landed') return await record(current.value, order.total);
+      if (state === 'landed') {
+        const same = await isAuthorizedOnChain(current.value);
+        if (same) return await record(current.value, order.total);
+        if (same === false) return await bury(current, 'transaction_digest_mismatch');
+      }
       if (state === 'failed') return await bury(current, 'transaction_failed');
       if (state === 'gone') return await bury(current, 'payment_expired');
       if (state === 'absent' && (!sent || round % 5 === 0)) {
@@ -311,13 +329,15 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
   const fields: DeliveryReceiptFields = {
     mode: order.network, network: order.network, transaction, payer: attempt.payer, payTo: order.payTo, amount, asset: order.asset, resource: attempt.resource, settledAt,
     ...(attempt.authorizationHash !== null && { authorizationHash: attempt.authorizationHash }), ...(attempt.review !== null && { qavviCapsuleReview: attempt.review }),
-    ...(order.splits && { splits: order.splits }), order: digest,
+    ...(order.splits && { splits: order.splits }), order: digest, ...attempt.bound,
   };
   const receipt = signDeliveryReceipt(fields, facilitator.keys.mldsa65);
   const id = receipt.hash;
   const settled: FinishedAttempt = { v: 1, state: 'settled', transaction, checkoutId, digest, authorizationHash: attempt.authorizationHash, receiptId: id, problem: null };
   const attempts: LiveAttempt[] = [{ kind: 'transaction', id: transaction }, ...(qr ? [{ kind: 'qr' as const, id: qr.value.id }] : [])];
   const unknown = () => outcomeUnknown(undefined, undefined, { transaction });
+  // The payment has landed, or this wouldn't be called. The value goes to the key in the order that was paid, whoever asks.
+  const delivery = attempt.fulfillment ? await deliver(attempt.fulfillment, order, id) : null;
 
   for (let i = 0; i < MAX_TRIES; i += 1) {
     const [checkout, before] = await orElse(Promise.all([loadCheckout(checkoutId), attemptText(transaction)]), unknown);
@@ -332,6 +352,7 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
       { key: payKeys.attempt(transaction), from: before?.text ?? null, to: JSON.stringify(settled) },
       { key: payKeys.receipt(id), from: ANY, to: JSON.stringify(checkoutReceipt) },
       { key: payKeys.payment(id), from: ANY, to: JSON.stringify(payment) },
+      ...(delivery ? [{ key: payKeys.fulfillment(id), from: ANY, to: JSON.stringify(delivery) }] : []),
       // Whoever was paid once can always look at it again, so nothing that this needs expires any more.
       { key: payKeys.account(account), from: ANY, to: ACCOUNT },
       { key: payKeys.claim(isMainnet(order.network) ? `mainnet:${transaction}` : transaction), from: ANY, to: `pay:${checkoutId}`, ttl: PAY_KEEP.paymentClaim },
@@ -354,6 +375,22 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
   }
   throw unknown();
 }
+
+/** What a payment unlocked, encrypted to the key in its order. Public like the receipt, because it is of no use without that key. */
+export async function fulfillmentOf(receiptId: string): Promise<EncryptedResponse> {
+  const found = parse<Delivery>((await orElse(read([payKeys.fulfillment(receiptId)]), storeDown))[0]);
+  if (!found) throw new PayRefusal(404, 'fulfillment_not_found', 'There is no payment with this receipt ID that unlocked anything.');
+  if ('envelope' in found.value) return found.value.envelope;
+  const receipt = parse<CheckoutReceipt>((await orElse(read([payKeys.receipt(receiptId)]), storeDown))[0]);
+  // Only a receipt that this server signed. Otherwise whoever can write to the store could have any value opened for a key of their own.
+  const paid = receipt?.value.receipt?.hash === receiptId && verifyCheckoutReceipt(receipt.value, getFacilitator().keys.mldsa65.publicKey).valid;
+  const next = paid && (await deliver(found.value.held, receipt.value.order, receiptId));
+  if (!next || !('envelope' in next)) throw vaultDown();
+  // Someone else may have opened it at the same moment. Both answers are good.
+  await orElse(commit([{ key: payKeys.fulfillment(receiptId), from: found.text, to: JSON.stringify(next) }]), storeDown);
+  return next.envelope;
+}
+
 /** A wallet that was given a second transaction may have confirmed both. */
 const SECOND_LOOK_MS = 10 * 60_000;
 export const ACCOUNT = '{"v":1}';

@@ -7,6 +7,7 @@
 .box:focus-within { border-color: var(--color-accent); }
 .box[data-invalid] { border-color: var(--color-text); }
 .box input, .box select { flex: 1; width: 100%; min-width: 0; height: max(4.2rem, 38px); padding: 0 1.4rem; border: 0; background: none; color: var(--color-text-long); font: inherit; letter-spacing: inherit; outline: none; }
+.box textarea { flex: 1; width: 100%; min-width: 0; padding: 1rem 1.4rem; border: 0; background: none; color: var(--color-text-long); font: inherit; letter-spacing: inherit; line-height: 1.4; outline: none; resize: vertical; }
 .box input::placeholder { color: var(--color-text-quiet); opacity: 1; }
 .box input[data-mono] { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: -.02em; }
 .box input:disabled { opacity: .6; }
@@ -31,6 +32,6 @@
   .box { min-height: 46px; }
   /* 16px stops iOS from zooming in on focus. */
   .box input, .box select { height: 44px; font-size: max(16px, calc(15 * var(--t))); }
-  .box input[data-mono] { font-size: 16px; }
+  .box input[data-mono], .box textarea { font-size: 16px; }
   .choices span { min-height: 44px; font-size: calc(15 * var(--t)); }
 }

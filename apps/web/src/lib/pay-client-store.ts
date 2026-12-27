@@ -1,4 +1,4 @@
-import type { CheckoutOrder, CheckoutReceipt, PaymentPayload, PaymentRequirements, SignedSessionOpen } from '@pq402xyz/sdk';
+import type { CheckoutOrder, CheckoutReceipt, EncryptedResponse, PaymentPayload, PaymentRequirements, SignedSessionOpen, UnlockKey } from '@pq402xyz/sdk';
 
 /**
  * What a checkout tab keeps in sessionStorage, so that a reload in the middle of a payment can never lead to a second one.
@@ -18,13 +18,15 @@ export interface SentPayment {
   transaction: string;
   /** Base64. */
   receiptKey: string;
+  /** Edgenet, with instant access: the wallet's signature that says which order it pays. */
+  fulfillmentClaim?: string;
 }
 /** What only the buyer and the seller know. The receipt holds a hash of it. */
 export interface PrivateDetails { details: { email?: string; reference?: string }; salt: string }
 export type SavedPayment =
-  | { v: 1; state: 'sent'; at: number; payment: SentPayment; order: CheckoutOrder; credit: CreditKey | null; details: PrivateDetails | null }
-  | { v: 1; state: 'qr'; at: number; attemptId: string; order: CheckoutOrder; details: PrivateDetails | null }
-  | { v: 1; state: 'paid'; at: number; receipt: CheckoutReceipt; redirectUrl: string | null; credit: CreditKey | null; details: PrivateDetails | null };
+  | { v: 1; state: 'sent'; at: number; payment: SentPayment; order: CheckoutOrder; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey }
+  | { v: 1; state: 'qr'; at: number; attemptId: string; order: CheckoutOrder; details: PrivateDetails | null; unlockKey?: UnlockKey }
+  | { v: 1; state: 'paid'; at: number; receipt: CheckoutReceipt; redirectUrl: string | null; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey; envelope?: EncryptedResponse };
 
 const key = (checkoutId: string) => `pq402:pay:${checkoutId}`;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
@@ -56,4 +58,25 @@ export function save(checkoutId: string, value: SavedPayment, store: Store | nul
 }
 export function forget(checkoutId: string, store: Store | null = tab()): void {
   try { store?.removeItem(key(checkoutId)); } catch { /* Nothing was kept. */ }
+}
+
+/**
+ * Unlock keys stay in this browser after the tab has closed, so that the receipt page can open the purchase again. Each is under
+ * the hash that its order names, and is a secret that is never sent anywhere.
+ */
+const unlockAt = (fulfillmentKey: string) => `pq402:unlock:${fulfillmentKey}`;
+function device(): Store | null { try { return window.localStorage; } catch { return null; } }
+/** False if this browser keeps nothing. */
+export function keepUnlockKey(unlockKey: UnlockKey, store: Store | null = device()): boolean {
+  try { store!.setItem(unlockAt(unlockKey.fulfillmentKey), JSON.stringify(unlockKey)); return true; } catch { return false; }
+}
+export function keptUnlockKey(fulfillmentKey: string, store: Store | null = device()): UnlockKey | null {
+  try {
+    const value: unknown = JSON.parse(store?.getItem(unlockAt(fulfillmentKey)) ?? 'null');
+    return isObject(value) && value.fulfillmentKey === fulfillmentKey && isText(value.seed) ? (value as unknown as UnlockKey) : null;
+  } catch { return null; }
+}
+/** Only for a payment that certainly didn't happen. */
+export function dropUnlockKey(unlockKey: UnlockKey, store: Store | null = device()): void {
+  try { store?.removeItem(unlockAt(unlockKey.fulfillmentKey)); } catch { /* Nothing was kept. */ }
 }

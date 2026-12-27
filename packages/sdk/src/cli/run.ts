@@ -5,10 +5,11 @@ import { dev } from "./dev.js";
 import { CliError, errorText, EXIT, say, type Command, type Io } from "./io.js";
 import { keygen } from "./keygen.js";
 import { pay } from "./pay.js";
+import { scan } from "./scan.js";
 import { status } from "./status.js";
 import { verify } from "./verify.js";
 
-const COMMANDS = new Map<string, Command>(Object.entries({ keygen, check, audit, pay, verify, status, dev }));
+const COMMANDS = new Map<string, Command>(Object.entries({ keygen, check, audit, pay, verify, scan, status, dev }));
 
 export const HELP = `Usage: pq402 <command> [options]
 
@@ -25,7 +26,7 @@ Options:
 
 Exit codes:
   0  Success
-  1  The check failed, or a server gave an error or no answer
+  1  The check failed, a score is under its limit, or a server gave an error or no answer
   2  Wrong usage, or a file or input that can't be used
   3  Valid receipt signature, but an unknown signer
   4  Not paid: refused or failed before the payment was sent

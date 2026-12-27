@@ -18,6 +18,7 @@
 
 .copyRow { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.6rem; }
 .group { display: grid; gap: 1.6rem; min-width: 0; }
+.request { overflow-wrap: anywhere; font-family: var(--font-mono); }
 .evidence { min-height: 10rem; }
 .online { display: grid; gap: 1.6rem; justify-items: start; min-width: 0; }
 .online .verdict:empty { margin-bottom: -1.6rem; }

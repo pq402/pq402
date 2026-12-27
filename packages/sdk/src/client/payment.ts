@@ -1,7 +1,7 @@
 import { base58Decode, base58Encode } from "../base58.js";
 import { base64ToBytes, bytesToBase64, bytesToUtf8, concatBytes } from "../bytes.js";
 import { ASSET_SOL, DEFAULT_MAX_LAMPORTS, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE } from "../constants.js";
-import { orderFromTerms } from "../checkout/order.js";
+import { assertOwnFulfillment, orderFromTerms } from "../checkout/order.js";
 import { paymentRecipients } from "../checkout/splits.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import { EdgenetRpc } from "../solana/rpc.js";
@@ -114,6 +114,8 @@ export async function createPaymentPayload(input: {
   keys: ClientKeys;
   rpc?: EdgenetRpc;
   resourceUrl?: string;
+  /** `fulfillmentKey` of your own unlock key. An order that delivers to any other key is refused. */
+  fulfillmentKey?: string;
 }): Promise<PaymentPayload> {
   const { requirements } = input;
   if (requirements.network === NETWORK_MAINNET_BRIDGE) {
@@ -126,9 +128,10 @@ export async function createPaymentPayload(input: {
     throw new Error(`Unsupported payment network ${requirements.network}`);
   }
 
-  // Both throw on terms that don't add up, before anything is signed.
+  // All of these throw on terms that don't add up, before anything is signed.
   const { payTo, splits } = paymentRecipients(requirements);
   orderFromTerms(requirements);
+  assertOwnFulfillment(requirements, input.fulfillmentKey);
 
   const extra = requirements.extra ?? {};
   const feePayer = String(extra.feePayer ?? "");

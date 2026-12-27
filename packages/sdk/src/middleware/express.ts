@@ -1,7 +1,8 @@
 import { bytesToUtf8, concatBytes, HEADER_PAYMENT_SIGNATURE, type PaywallOptions } from "../index.js";
+import { createReceiptGate, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, refusal, unreadablePayment, type Payment } from "./charge.js";
 
-export type { Payment, PaywallOptions };
+export type { Payment, PaywallOptions, ReceiptAccess, RequireReceiptOptions };
 
 /** A payment is about 25 KB. `express.json()` stops at 100 KB too. */
 const MAX_BODY_BYTES = 102_400;
@@ -45,9 +46,7 @@ export function paywall(options: PaywallOptions) {
       const result = request instanceof Response ? { answer: request } : await charge(request);
       paid = "payment" in result;
       if ("answer" in result) {
-        res.statusCode = result.answer.status;
-        result.answer.headers.forEach((value, name) => res.setHeader(name, value));
-        res.end(new Uint8Array(await result.answer.arrayBuffer()));
+        await sendAnswer(res, result.answer);
       } else {
         // Set before the handler runs, so streams and error pages carry them as well.
         for (const [name, value] of result.headers) res.setHeader(name, value);
@@ -59,6 +58,36 @@ export function paywall(options: PaywallOptions) {
     }
     if (paid) next();
   };
+}
+
+/**
+ * Express middleware that lets only the payer of a receipt through, and charges nothing. The caller sends the headers
+ * from `createReceiptProof`. Checked offline. Handlers find the receipt in `res.locals.receiptAccess`. It never reads the
+ * body, and the proof doesn't cover it. Put CORS middleware before this one.
+ */
+export function requireReceipt(options: RequireReceiptOptions) {
+  const gate = createReceiptGate(options);
+  return async (req: ExpressRequest, res: ExpressResponse, next: (error?: unknown) => void): Promise<void> => {
+    try {
+      const header = (name: string) => {
+        const value = req.headers[name.toLowerCase()];
+        return Array.isArray(value) ? value.join(", ") : value;
+      };
+      const result = await gate({ method: req.method, target: req.originalUrl ?? req.url, header });
+      if ("answer" in result) return await sendAnswer(res, result.answer);
+      res.setHeader("cache-control", PAID_CACHE_CONTROL);
+      res.locals.receiptAccess = result.access;
+    } catch (error) {
+      return next(error);
+    }
+    next();
+  };
+}
+
+async function sendAnswer(res: ExpressResponse, answer: Response): Promise<void> {
+  res.statusCode = answer.status;
+  answer.headers.forEach((value, name) => res.setHeader(name, value));
+  res.end(new Uint8Array(await answer.arrayBuffer()));
 }
 
 /** Returns a response instead if the request can't be used. */

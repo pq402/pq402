@@ -1,6 +1,6 @@
 import {
-  ASSET_SOL, ASSET_USDC, base58Decode, base58Encode, isMainnetWallet, NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, splitAmounts,
-  type CheckoutLineItem, type CustomerDetails, type CustomerFieldRules, type PromoCodeInput, type SplitShare,
+  ASSET_SOL, ASSET_USDC, base58Decode, base58Encode, isMainnetWallet, NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, isFulfillmentUrl, splitAmounts,
+  type CheckoutLineItem, type CustomerDetails, type CustomerFieldRules, type FulfillmentInput, type PromoCodeInput, type SplitShare,
 } from '@pq402xyz/sdk';
 import { discountOf } from './pay-order';
 import type { CheckoutTerms } from './pay-records';
@@ -124,7 +124,7 @@ function splitShares(value: unknown, payTo: string, mainnet: boolean): SplitShar
 }
 
 const COMMON = [
-  'mode', 'merchantName', 'title', 'description', 'network', 'asset', 'payTo', 'lineItems', 'splits', 'invoiceNumber', 'promoCodes', 'customerFields', 'webhookUrl', 'requireQavviCapsule', 'creditLifetimeSeconds',
+  'mode', 'merchantName', 'title', 'description', 'network', 'asset', 'payTo', 'lineItems', 'splits', 'invoiceNumber', 'promoCodes', 'customerFields', 'webhookUrl', 'requireQavviCapsule', 'creditLifetimeSeconds', 'fulfillment',
 ];
 const ONLY = { link: ['redirectUrl'], session: ['orderId', 'expiresInSeconds', 'successUrl', 'cancelUrl'] };
 
@@ -184,6 +184,32 @@ export function smallestShares({ subtotal, promoCodes, splits, payTo }: Checkout
   try { return splitAmounts(total, splits).map((share) => ({ payTo: share.payTo, amount: BigInt(share.amount) })); } catch {
     throw invalid('share_too_small', 'With the largest discount, a share of the split would be zero.');
   }
+}
+
+const notFulfillment = (message: string) => invalid('invalid_fulfillment', message);
+/** What a purchase unlocks. The value is a secret, so no message repeats any of it. */
+export function fulfillmentInput(value: unknown): FulfillmentInput {
+  if (!isObject(value)) throw notFulfillment('fulfillment needs a kind and a value.');
+  onlyFields(value, ['kind', 'value', 'label'], 'fulfillment');
+  const { kind } = value;
+  if (kind !== 'url' && kind !== 'invite' && kind !== 'license' && kind !== 'text') throw notFulfillment('fulfillment.kind must be url, invite, license or text.');
+  const label = optional(value.label, (one) => plain(one, 'fulfillment.label', MAX.fulfillmentLabel));
+  const isLink = kind === 'url' || kind === 'invite';
+  let secret = plain(value.value, 'fulfillment.value', isLink ? MAX.fulfillmentUrl : MAX.fulfillmentText, kind === 'text');
+  if (isLink) {
+    if (!isFulfillmentUrl(secret) || !new URL(secret).hostname.includes('.')) throw notFulfillment('fulfillment.value must be an https address without a user name or password.');
+    // As a browser would open it, so that a name in other letters is shown for what it is.
+    secret = new URL(secret).href;
+    if (secret.length > MAX.fulfillmentUrl) throw notFulfillment(`fulfillment.value must have at most ${MAX.fulfillmentUrl} characters.`);
+  }
+  return { kind, value: secret, ...(label !== null && { label }) };
+}
+function plain(value: unknown, field: string, max: number, lines = false): string {
+  if (typeof value !== 'string') throw notFulfillment(`${field} must be text.`);
+  const trimmed = (lines ? value.replaceAll('\r\n', '\n') : value).trim();
+  if (!trimmed || trimmed.length > max) throw notFulfillment(`${field} must have 1 to ${max} characters.`);
+  if (HIDDEN.test(lines ? trimmed.replaceAll('\n', '') : trimmed) || !/[\p{L}\p{N}\p{P}\p{S}]/u.test(trimmed)) throw notFulfillment(`${field} has a control, invisible or direction-changing character.`);
+  return trimmed;
 }
 
 export const sessionOrderId = (value: unknown) => optional(value, (id) => text(id, 'orderId', MAX.orderId));

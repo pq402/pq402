@@ -16,7 +16,7 @@ export function QavviReviewOption() {
       <Code label={on ? 'Bridge Mode payment, with a review' : 'Bridge Mode payment'}>{on ? withReview : withoutReview}</Code>
       <p className={css.note} role="status">
         {on
-          ? 'Needs @qavvi/capsules and Node.js 22.13 or later. Qavvi reviews the payment’s terms through a stand-in transfer, not the exact transaction your wallet signs. If the review fails, nothing is signed. Your ML-DSA-65 authorization and the receipt then name the review’s digest.'
+          ? 'Needs @qavvi/capsules and Node.js 22.13 or later. Qavvi reviews the payment’s terms through a stand-in transfer, not the exact transaction your wallet signs. The review’s challenge commits to that transaction’s digest, so it can’t be used for another one, and PQ402 refuses any other bytes. If the review fails, nothing is signed. Your ML-DSA-65 authorization and the receipt then name the review’s digest.'
           : 'Optional integration with @qavvi/capsules, a separate project. PQ402 works the same without it.'}
       </p>
       <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p>

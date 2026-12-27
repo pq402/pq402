@@ -1,11 +1,17 @@
 import { HEADER_PAYMENT_SIGNATURE, type PaywallOptions } from "../index.js";
+import { createReceiptGate, targetOf, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, unreadablePayment, type Payment } from "./charge.js";
 
-export type { Payment, PaywallOptions };
+export type { Payment, PaywallOptions, ReceiptAccess, RequireReceiptOptions };
 
 /** For `new Hono<{ Variables: PaywallVariables }>()`, which gives `c.get("payment")` its type. */
 export interface PaywallVariables {
   payment: Payment;
+}
+
+/** For `new Hono<{ Variables: ReceiptVariables }>()`, which gives `c.get("receiptAccess")` its type. */
+export interface ReceiptVariables {
+  receiptAccess: ReceiptAccess;
 }
 
 /** The parts of Hono's context that are used here. */
@@ -13,6 +19,13 @@ export interface HonoLikeContext {
   req: { raw: Request; text(): Promise<string> };
   res: Response;
   set(key: "payment", value: Payment): void;
+  header(name: string, value: string): void;
+}
+
+export interface HonoReceiptContext {
+  req: { raw: Request };
+  res: Response;
+  set(key: "receiptAccess", value: ReceiptAccess): void;
   header(name: string, value: string): void;
 }
 
@@ -32,6 +45,23 @@ export function paywall(options: PaywallOptions) {
     await next();
     // Hono has turned errors into responses by now. These headers go on whatever the answer is.
     for (const [name, value] of result.headers) c.header(name, value);
+    if (!c.res.headers.has("cache-control")) c.header("cache-control", PAID_CACHE_CONTROL);
+  };
+}
+
+/**
+ * Hono middleware that lets only the payer of a receipt through, and charges nothing. The caller sends the headers from
+ * `createReceiptProof`. Checked offline. Handlers find the receipt in `c.get("receiptAccess")`. It never reads the body,
+ * and the proof doesn't cover it. Put CORS middleware before this one.
+ */
+export function requireReceipt(options: RequireReceiptOptions) {
+  const gate = createReceiptGate(options);
+  return async (c: HonoReceiptContext, next: () => Promise<void>): Promise<Response | void> => {
+    const { raw } = c.req;
+    const result = await gate({ method: raw.method, target: targetOf(raw), header: (name) => raw.headers.get(name) });
+    if ("answer" in result) return result.answer;
+    c.set("receiptAccess", result.access);
+    await next();
     if (!c.res.headers.has("cache-control")) c.header("cache-control", PAID_CACHE_CONTROL);
   };
 }

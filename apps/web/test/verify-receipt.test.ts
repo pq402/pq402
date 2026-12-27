@@ -5,7 +5,7 @@ import {
   type DeliveryReceiptFields, type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { PQ402_RECEIPT_KEY } from "@/lib/receipt-key";
-import { decodeReceipt, encodeReceipt, MAX_INPUT_CHARS, MAX_LINK_CHARS, parseReceipt, readVerifyLink, receiptPath, transactionPath } from "@/lib/receipt-link";
+import { decodeReceipt, encodeReceipt, MAX_INPUT_CHARS, MAX_LINK_CHARS, fetchReceipt, parseReceipt, parseReceiptInput, readVerifyLink, readVerifyRequest, receiptPath, transactionPath } from "@/lib/receipt-link";
 import { SAMPLE_RECEIPT, verifyInput, verifyReceipt } from "@/lib/verify-proof";
 
 const key = deriveMlDsa65Keypair(new Uint8Array(32).fill(7));
@@ -35,7 +35,7 @@ describe("offline receipt check", () => {
   it.each(Object.keys(SAMPLE_RECEIPT.fields) as (keyof DeliveryReceiptFields)[])("fails when %s is changed", (field) => {
     const receipt = copy();
     Object.assign(receipt.fields, { [field]: `${String(receipt.fields[field])}1` });
-    expect(verifyReceipt(receipt)).toMatchObject({ ok: false, status: "invalid", checks: [{ label: "Signature", state: "fail" }] });
+    expect(verifyReceipt(receipt)).toMatchObject({ ok: false, status: "invalid", checks: [{ label: "Signature", state: "fail" }, { label: "Receipt hash", state: "skip" }, { label: "Signer", state: "skip" }] });
   });
   it("fails when a field is added", () => {
     const receipt = copy();
@@ -48,12 +48,29 @@ describe("offline receipt check", () => {
     expect(verifyReceipt({ ...copy(), signature: "", publicKey: "" }).status).toBe("invalid");
     const hash = verifyReceipt({ ...copy(), hash: "0".repeat(64) });
     expect(hash).toMatchObject({ ok: false, status: "invalid", hash: SAMPLE_RECEIPT.hash });
-    expect(hash.checks.map((c) => [c.label, c.state])).toEqual([["Signature", "pass"], ["Receipt hash", "fail"]]);
+    expect(hash.checks.map((c) => [c.label, c.state])).toEqual([["Signature", "pass"], ["Receipt hash", "fail"], ["Signer", "skip"]]);
   });
   it("keeps a valid signature from another key apart from a genuine one", () => {
     const proof = verifyReceipt(sign());
     expect(proof).toMatchObject({ ok: false, status: "foreign" });
     expect(proof.checks.map((c) => c.state)).toEqual(["pass", "pass", "fail"]);
+  });
+  it("says whether the signer is pinned or unknown", () => {
+    expect(verifyReceipt(SAMPLE_RECEIPT).checks[2]).toEqual({ label: "Signer", state: "pass", detail: expect.stringMatching(/^Pinned/) });
+    expect(verifyReceipt(sign()).checks[2]).toEqual({ label: "Signer", state: "fail", detail: expect.stringMatching(/^Unknown/) });
+  });
+  it("refuses a file that shows one amount and signs another", async () => {
+    const twice = JSON.stringify(SAMPLE_RECEIPT).replace('"amount":"1000"', '"amount":"9000","amount":"1000"');
+    for (const input of [twice, btoa(twice)]) expect(await verifyInput(input)).toMatchObject({ ok: false, status: "invalid" });
+    expect(await verifyInput(btoa(JSON.stringify(SAMPLE_RECEIPT)))).toMatchObject({ ok: true });
+  });
+  it("checks a real checkout receipt with its order, and shows a changed line", async () => {
+    const text = readFileSync(new URL("../../../packages/sdk/test/fixtures/hosted-checkout-receipt.json", import.meta.url), "utf8");
+    const proof = await verifyInput(text);
+    expect(proof).toMatchObject({ ok: true, status: "genuine", order: parseReceiptInput(text).order, checks: [{}, {}, {}, { label: "Order", state: "pass" }] });
+    const changed = await verifyInput(text.replace('"description":"Test"', '"description":"Gold"'));
+    expect(changed).toMatchObject({ ok: false, status: "invalid", checks: [{ state: "pass" }, { state: "pass" }, { state: "pass" }, { label: "Order", state: "fail" }] });
+    expect(changed).not.toHaveProperty("order");
   });
   it("names the network of Bridge, simulated and unknown receipts", () => {
     const bridge = verifyReceipt(sign({ mode: "solana-mainnet-bridge", network: "solana-mainnet-bridge", asset: "USDC", authorizationHash: "ab".repeat(32) }), ourKey);
@@ -104,5 +121,44 @@ describe("receipt links", () => {
     expect(() => decodeReceipt("a".repeat(MAX_LINK_CHARS + 1))).toThrow(/too large/);
     expect(() => parseReceipt("a".repeat(MAX_INPUT_CHARS + 1))).toThrow(/too large/);
     expect(() => receiptPath(sign({ resource: `https://example.com/${"a".repeat(6000)}` }))).toThrow(/too long/);
+  });
+});
+
+describe("what is pasted on /verify", () => {
+  const id = SAMPLE_RECEIPT.hash;
+  const read = (input: string) => readVerifyRequest(input, "localhost:3000");
+
+  it("takes an ID, and a receipt's page or API address on this site", () => {
+    expect(read(` ${id.toUpperCase()}\n`)).toEqual({ kind: "id", value: id });
+    for (const url of [`https://pq402.com/receipt/${id}`, `https://www.pq402.com/receipt/${id}/`, `https://pq402.com/api/v1/pay/receipts/${id}?x=1#y`, `http://localhost:3000/receipt/${id}`]) {
+      expect(read(url)).toEqual({ kind: "receipt-id", value: id });
+    }
+    expect(read(`https://pq402.com${receiptPath(SAMPLE_RECEIPT)}`)).toEqual({ kind: "link", value: encodeReceipt(SAMPLE_RECEIPT) });
+    expect(read(`https://pq402.com/verify?tx=${id}`)).toEqual({ kind: "transaction", value: id });
+    expect(read(JSON.stringify(SAMPLE_RECEIPT)).kind).toBe("text");
+  });
+  it("opens no other address", () => {
+    for (const url of [`https://evil.test/receipt/${id}`, `https://pq402.com.evil.test/receipt/${id}`, `https://pq402.com@evil.test/receipt/${id}`, `https://evil.test/?https://pq402.com/receipt/${id}`, `https://pq402.com:8443/receipt/${id}`]) {
+      expect(() => read(url), url).toThrow("Only links from pq402.com");
+    }
+    for (const url of ["https://pq402.com/", `https://pq402.com/receipt/${id}/../../api`, `https://pq402.com/pay/${id}`, "https://pq402.com/receipt/abc", "https://pq402.com/verify"]) expect(() => read(url), url).toThrow("no receipt in it");
+    expect(read(`javascript:alert(1)//pq402.com/receipt/${id}`).kind).toBe("text");
+  });
+  it("fetches from this site only, and doesn't trust the answer", async () => {
+    const answer = (body: BodyInit, status = 200) => vi.stubGlobal("fetch", vi.fn(async () => new Response(body, { status })));
+    answer(JSON.stringify({ ok: true, receipt: SAMPLE_RECEIPT }));
+    expect(parseReceipt(await fetchReceipt(id))).toEqual(SAMPLE_RECEIPT);
+    expect(vi.mocked(fetch).mock.calls).toEqual([[`/api/v1/pay/receipts/${id}`, { cache: "no-store", credentials: "omit", redirect: "error" }]]);
+    await expect(fetchReceipt("0".repeat(64))).rejects.toThrow("another receipt");
+    answer("{}", 404);
+    await expect(fetchReceipt(id)).rejects.toThrow("no receipt with this ID");
+    answer("{}", 429);
+    await expect(fetchReceipt(id)).rejects.toThrow("Too many requests");
+    answer("<html>", 200);
+    await expect(fetchReceipt(id)).rejects.toThrow("not a receipt");
+    // A forged receipt under the right ID is fetched, and then fails the check.
+    const forged = { ...SAMPLE_RECEIPT, fields: { ...SAMPLE_RECEIPT.fields, amount: "9" } };
+    answer(JSON.stringify({ receipt: forged }));
+    expect(await verifyInput(await fetchReceipt(id))).toMatchObject({ ok: false, status: "invalid" });
   });
 });

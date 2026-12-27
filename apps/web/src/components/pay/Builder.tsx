@@ -1,8 +1,8 @@
 'use client';
 import { useId, useRef, useState } from 'react';
-import type { CheckoutMode, PublicCheckout } from '@pq402xyz/sdk';
+import type { CheckoutMode, FulfillmentKind, PublicCheckout } from '@pq402xyz/sdk';
 import { api, CheckoutError } from '@/lib/pay-client-flow';
-import { EDGENET, EMPTY_FORM, MAINNET, MAINNET_NOTICE, PRESETS, previewOf, settle, toLinkInput, type BuilderForm, type FormErrors } from '@/lib/pay-client';
+import { EDGENET, EMPTY_FORM, MAINNET, MAINNET_NOTICE, PRESETS, previewOf, settle, toLinkInput, UNLOCK_KINDS, type BuilderForm, type FormErrors } from '@/lib/pay-client';
 import { MERCHANT_TOKEN, PAY_LIMITS } from '@/lib/pay-rules';
 import { Created } from './BuilderCreated';
 import { Checkout } from './Checkout';
@@ -11,6 +11,7 @@ import page from '../page.module.css';
 import css from './Builder.module.css';
 
 const MODES: readonly (readonly [CheckoutMode, string])[] = [['product', 'Product'], ['invoice', 'Invoice'], ['agent-credits', 'Agent credits']];
+const UNLOCKS = [['', 'Nothing'], ...(Object.entries(UNLOCK_KINDS) as [FulfillmentKind, string][])] as const;
 const ASKS = [['', 'Don’t ask'], ['optional', 'Optional'], ['required', 'Required']] as const;
 
 export type Made = { link: PublicCheckout; webhook: boolean; newToken: string | null };
@@ -29,7 +30,7 @@ export function Builder() {
   const result = useRef<HTMLDivElement>(null);
 
   const change = (changes: Partial<BuilderForm>) => { setForm((now) => settle({ ...now, ...changes })); setErrors({}); setFailure(''); };
-  const text = (key: 'merchantName' | 'title' | 'description' | 'payTo' | 'price' | 'invoiceNumber' | 'redirectUrl' | 'webhookUrl') =>
+  const text = (key: 'merchantName' | 'title' | 'description' | 'payTo' | 'price' | 'invoiceNumber' | 'redirectUrl' | 'webhookUrl' | 'unlockValue' | 'unlockLabel') =>
     ({ id: `${id}${key}`, value: form[key], error: errors[key], onChange: (value: string) => change({ [key]: value }) });
   const setItem = (at: number, changes: Partial<BuilderForm['items'][number]>) => change({ items: form.items.map((item, i) => (i === at ? { ...item, ...changes } : item)) });
   const setSplit = (at: number, changes: Partial<BuilderForm['splits'][number]>) => change({ splits: form.splits.map((share, i) => (i === at ? { ...share, ...changes } : share)) });
@@ -44,7 +45,7 @@ export function Builder() {
     setErrors(found);
     // A closed section would hide its error.
     requestAnimationFrame(() => {
-      const first = root.current?.querySelector<HTMLInputElement>('[aria-invalid]');
+      const first = root.current?.querySelector<HTMLElement>('[aria-invalid]');
       const section = first?.closest('details');
       if (section) section.open = true;
       first?.focus();
@@ -139,6 +140,19 @@ export function Builder() {
         )}
 
         <details className={css.more}>
+          <summary>Instant access after payment<span>{form.unlockKind ? UNLOCK_KINDS[form.unlockKind] : 'Off'}</span></summary>
+          <div className={css.list}>
+            <div className={css.fields}>
+              <Select id={`${id}unlockKind`} label="The buyer gets" value={form.unlockKind} options={UNLOCKS} onChange={(unlockKind) => change({ unlockKind, ...(unlockKind === '' && { unlockValue: '', unlockLabel: '' }) })} />
+              {form.unlockKind && <Field {...text('unlockLabel')} label="Name of it" optional maxLength={PAY_LIMITS.fulfillmentLabel} placeholder="Shown before payment" />}
+              {form.unlockKind && <Field {...text('unlockValue')} label={UNLOCK_KINDS[form.unlockKind]} wide lines={form.unlockKind === 'text'} mono={form.unlockKind === 'license'}
+                {...(form.unlockKind === 'url' || form.unlockKind === 'invite' ? { inputMode: 'url' as const, placeholder: 'https://', maxLength: PAY_LIMITS.fulfillmentUrl } : { maxLength: PAY_LIMITS.fulfillmentText })} />}
+            </div>
+            <p className={page.note}>{form.unlockKind ? 'Every buyer of this link gets the same one. PQ402 stores it encrypted and releases it only encrypted to the buyer’s key, once the payment has settled. You can’t read it back, so keep your own copy. You can replace or remove it on the dashboard.' : 'A private link, an invite, a license key or a text that opens only for the buyer, once the payment has settled.'}</p>
+          </div>
+        </details>
+
+        <details className={css.more}>
           <summary>{credits ? 'Customer details' : 'Promo codes and customer details'}<span>{customers || 'Off'}</span></summary>
           <div className={css.list}>
             {!credits && form.promoCodes.map((promo, i) => (
@@ -167,7 +181,7 @@ export function Builder() {
             {form.network === MAINNET && (
               <div className={css.check}>
                 <label><input type="checkbox" checked={form.requireQavviCapsule} disabled={form.splits.length > 0} onChange={(e) => change({ requireQavviCapsule: e.target.checked })} /><span>Require a Qavvi Capsule review</span></label>
-                <p className={page.note}>{form.splits.length > 0 ? 'Not available for a split payment: the review covers a single transfer.' : 'Optional integration with @qavvi/capsules, a separate project. It reviews the payment terms, not the exact signed wire transaction. PQ402 records its digest and refuses payments without one. Phone wallets can’t pay such a link by QR code.'}</p>
+                <p className={page.note}>{form.splits.length > 0 ? 'Not available for a split payment: the review covers a single transfer.' : 'Optional integration with @qavvi/capsules, a separate project. It reviews the payment terms, not the exact signed wire transaction. PQ402 records its digest and refuses payments without one, or whose transaction isn’t exactly the authorized one. Phone wallets can’t pay such a link by QR code.'}</p>
               </div>
             )}
           </div>

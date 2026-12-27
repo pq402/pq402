@@ -3,7 +3,7 @@ const DAY = 86_400;
 
 export const PAY_LIMITS = {
   merchantName: 60, title: 80, description: 280, lineItem: 100, lineItems: 20, invoiceNumber: 40, orderId: 100, email: 254, reference: 100, url: 500,
-  promoCodes: 20, promoCode: 32, idempotencyKey: 128,
+  promoCodes: 20, promoCode: 32, idempotencyKey: 128, fulfillmentUrl: 2_048, fulfillmentText: 4_000, fulfillmentLabel: 80,
   maxQuantity: 1_000_000,
   /** In the smallest unit: a million SOL, or a billion USDC. */
   maxSubtotal: 1_000_000_000_000_000n,

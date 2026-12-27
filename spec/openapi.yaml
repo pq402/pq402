@@ -349,7 +349,7 @@ paths:
       summary: Create a payment link
       description: |
         Anyone can create one. The money goes straight from the payer to `payTo`, and PQ402 never holds it. Nothing about
-        a link can be changed afterwards, except that it can be paused.
+        a link can be changed afterwards, except that it can be paused and that `fulfillment` can be replaced or removed.
 
         Without a merchant token, the answer has a new one. Per hour, one visitor can create 600 checkouts and 20 merchant
         accounts, one account can create 600, and everyone together 5,000.
@@ -417,16 +417,19 @@ paths:
     post:
       operationId: setPaymentLinkStatus
       tags: [PQ402 Pay]
-      summary: Pause or resume a payment link
+      summary: Pause or resume a payment link, or replace what it unlocks
+      description: |
+        Send `status`, `fulfillment` or both. Null removes what the link unlocks, for good. Whoever has paid keeps what they
+        bought, and an order that was priced in the last 15 minutes still gets the old value.
       x-rate-limit: { requests: 120, windowSeconds: 60 }
       security: [{ MerchantToken: [] }]
       requestBody:
         required: true
-        description: At most 1,024 bytes.
-        content: { application/json: { schema: { type: object, additionalProperties: false, required: [status], properties: { status: { enum: [active, paused] } } } } }
+        description: At most 32,768 bytes.
+        content: { application/json: { schema: { type: object, additionalProperties: false, minProperties: 1, properties: { status: { enum: [active, paused] }, fulfillment: { oneOf: [{ $ref: "#/components/schemas/FulfillmentInput" }, { type: "null" }] } } } } }
       responses:
         "200":
-          description: The link with its new status.
+          description: The link as it is now.
           headers:
             Cache-Control: { required: true, schema: { const: no-store } }
           content:
@@ -440,6 +443,7 @@ paths:
         "400": { $ref: "#/components/responses/PayInvalid" }
         "401": { $ref: "#/components/responses/MerchantTokenRefused" }
         "404": { $ref: "#/components/responses/CheckoutNotFound" }
+        "409": { $ref: "#/components/responses/FulfillmentConflict" }
         "413": { $ref: "#/components/responses/PayBodyTooLarge" }
         "429": { $ref: "#/components/responses/PayRateLimited" }
         "503": { $ref: "#/components/responses/PayUnavailable" }
@@ -523,6 +527,38 @@ paths:
                   orderId: { type: [string, "null"], description: Only with the merchant token. }
         "401": { $ref: "#/components/responses/MerchantTokenRefused" }
         "404": { $ref: "#/components/responses/CheckoutNotFound" }
+        "429": { $ref: "#/components/responses/PayRateLimited" }
+        "503": { $ref: "#/components/responses/PayUnavailable" }
+    post:
+      operationId: setCheckoutSessionFulfillment
+      tags: [PQ402 Pay]
+      summary: Replace what a checkout session unlocks
+      description: |
+        Null removes it, for good. Nothing else about a session can be changed.
+      x-rate-limit: { requests: 120, windowSeconds: 60 }
+      security: [{ MerchantToken: [] }]
+      requestBody:
+        required: true
+        description: At most 32,768 bytes.
+        content: { application/json: { schema: { type: object, additionalProperties: false, required: [fulfillment], properties: { fulfillment: { oneOf: [{ $ref: "#/components/schemas/FulfillmentInput" }, { type: "null" }] } } } } }
+      responses:
+        "200":
+          description: The session as it is now.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ok, session]
+                properties:
+                  ok: { const: true }
+                  session: { $ref: "#/components/schemas/PublicCheckout" }
+        "400": { $ref: "#/components/responses/PayInvalid" }
+        "401": { $ref: "#/components/responses/MerchantTokenRefused" }
+        "404": { $ref: "#/components/responses/CheckoutNotFound" }
+        "409": { $ref: "#/components/responses/FulfillmentConflict" }
+        "413": { $ref: "#/components/responses/PayBodyTooLarge" }
         "429": { $ref: "#/components/responses/PayRateLimited" }
         "503": { $ref: "#/components/responses/PayUnavailable" }
     options:
@@ -780,6 +816,41 @@ paths:
         "404":
           description: There is no such receipt.
           content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [receipt_not_found] } } } } }
+        "429": { $ref: "#/components/responses/PayRateLimited" }
+        "503": { $ref: "#/components/responses/PayUnavailable" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /pay/receipts/{receiptId}/fulfillment:
+    parameters:
+      - { name: receiptId, in: path, required: true, description: The `hash` of the receipt., schema: { type: string, pattern: "^[0-9a-f]{64}$" } }
+    get:
+      operationId: getFulfillment
+      tags: [PQ402 Pay]
+      summary: Get what a payment unlocked, encrypted to its buyer
+      description: |
+        Anyone can ask, and only the ML-KEM-768 key that the paid order names in `fulfillmentKey` opens the answer.
+      x-rate-limit: { requests: 120, windowSeconds: 60 }
+      responses:
+        "200":
+          description: The envelope.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [ok, id, envelope]
+                properties:
+                  ok: { const: true }
+                  id: { $ref: "#/components/schemas/Digest", description: The `hash` of the receipt. }
+                  envelope: { $ref: "#/components/schemas/EncryptedResponse" }
+        "404":
+          description: There is no such payment, or it unlocked nothing.
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [fulfillment_not_found, receipt_not_found] } } } } }
         "429": { $ref: "#/components/responses/PayRateLimited" }
         "503": { $ref: "#/components/responses/PayUnavailable" }
     options:
@@ -1248,6 +1319,7 @@ paths:
                     whole numbers: `signers` (1 to 12), `otherAccounts` (1 to 52), `instructions` (1 to 64), `accountRefs` (0 to
                     255) and `dataBytes` (0 to 8192). Unknown fields are refused.
                 voucher: { $ref: "#/components/schemas/SessionVoucher" }
+                kemPublicKey: { type: string, pattern: "^[A-Za-z0-9+/]{1579}=$", description: "Optional ML-KEM-768 public key, 1,184 bytes in base64. The voucher's `requestHash` has to include it. The answer then has `encrypted` and no `result`." }
       responses:
         "200":
           description: The voucher was accepted, now or in an earlier identical request.
@@ -1257,7 +1329,8 @@ paths:
             application/json:
               schema:
                 type: object
-                required: [ok, endpoint, result, charged, repeated, session, serverMs]
+                required: [ok, endpoint, charged, repeated, session, serverMs]
+                oneOf: [{ required: [result] }, { required: [encrypted] }]
                 properties:
                   ok: { const: true }
                   endpoint: { $ref: "#/components/schemas/SessionEndpoint" }
@@ -1272,13 +1345,14 @@ paths:
                       - type: object
                         required: [address, bump]
                         properties: { address: { $ref: "#/components/schemas/Address" }, bump: { type: integer, minimum: 0, maximum: 255 } }
+                  encrypted: { $ref: "#/components/schemas/EncryptedResponse", description: "The result, for a request with `kemPublicKey`. Its `receiptId` is the hash of the voucher." }
                   charged: { $ref: "#/components/schemas/Lamports", description: "What this call cost. A repeat shows it too, and isn't charged again." }
                   repeated: { type: boolean }
                   session: { $ref: "#/components/schemas/Session" }
                   serverMs: { $ref: "#/components/schemas/ServerMs" }
         "400":
           description: The request is malformed. Not charged.
-          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_json, invalid_request, unknown_endpoint, invalid_input, invalid_voucher] } } } } }
+          content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_json, invalid_request, unknown_endpoint, invalid_input, invalid_voucher, invalid_kem_public_key] } } } } }
         "403":
           description: The voucher isn't for this call, or claims more than the cap. Not charged.
           content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_signature, network_mismatch, session_mismatch, facilitator_mismatch, endpoint_mismatch, request_mismatch, cap_exceeded] } } } } }
@@ -1358,6 +1432,106 @@ paths:
       summary: CORS preflight
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
+
+  /mcp:
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+    get:
+      operationId: openMcpStream
+      tags: [Sessions]
+      summary: Refused, because there is no stream
+      responses:
+        "405":
+          description: The endpoint takes only POST.
+          headers:
+            Allow: { required: true, schema: { const: "POST, OPTIONS" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+    delete:
+      operationId: endMcpSession
+      tags: [Sessions]
+      summary: Refused, because there is no MCP session
+      responses:
+        "405":
+          description: The endpoint takes only POST.
+          headers:
+            Allow: { required: true, schema: { const: "POST, OPTIONS" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+    post:
+      operationId: callMcp
+      tags: [Sessions]
+      summary: The session endpoints as paid MCP tools
+      description: |
+        An MCP server over Streamable HTTP, for revision 2026-07-28 and for clients of 2025-11-25 and 2025-06-18 that open with
+        `initialize`. Each POST is one JSON-RPC message, and each answer is one JSON body. Nothing is kept between requests.
+
+        `tools/call` without a voucher answers with x402 terms. With a voucher in `_meta["com.pq402/voucher"]` it is the same
+        paid call as `/sessions/call`. PROTOCOL.md has the format. Asking for terms counts against the limit of `/sessions/open` too.
+      x-rate-limit: { requests: 300, windowSeconds: 60 }
+      parameters:
+        - { name: MCP-Protocol-Version, in: header, description: "Needed on every request but `initialize`.", schema: { type: string } }
+        - { name: Mcp-Method, in: header, description: "The body's `method`. Needed from revision 2026-07-28.", schema: { type: string } }
+        - { name: Mcp-Name, in: header, description: "The tool's name. Needed for `tools/call` from revision 2026-07-28.", schema: { type: string } }
+      requestBody:
+        required: true
+        description: At most 16,384 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [jsonrpc, method]
+              properties:
+                jsonrpc: { const: "2.0" }
+                id: { type: [string, integer], description: A notification has none. }
+                method: { type: string, examples: [tools/list, tools/call] }
+                params: { type: object }
+      responses:
+        "200":
+          description: The result, or a JSON-RPC error for an unknown tool.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - type: object
+                    required: [jsonrpc, id, result]
+                    properties:
+                      jsonrpc: { const: "2.0" }
+                      id: { type: [string, integer] }
+                      result: { type: object, description: "For `tools/call`: `content`, `structuredContent`, `isError` and `_meta`." }
+                  - $ref: "#/components/schemas/McpError"
+        "202":
+          description: A notification was accepted. The body is empty.
+        "400":
+          description: The message or its headers are wrong. Nothing was charged.
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "403":
+          description: A page of another site sent it.
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "404":
+          description: No such method.
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "406":
+          description: Accept leaves out `application/json`.
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "413":
+          description: The body is too long.
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "415":
+          description: Content-Type isn't `application/json`.
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "429":
+          description: Too many requests. Nothing was charged.
+          headers:
+            Retry-After: { required: true, schema: { type: string } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
+        "503":
+          description: The outcome isn't known. Send the identical request again.
+          headers:
+            Retry-After: { required: true, schema: { type: string } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/McpError" } } }
 
   /agent-policy/execute:
     post:
@@ -1782,7 +1956,7 @@ components:
       headers:
         Access-Control-Allow-Origin: { required: true, schema: { type: string }, description: "`*`, or the caller's own origin for pq402.com and localhost." }
         Access-Control-Allow-Methods: { required: true, schema: { const: "GET,POST,OPTIONS" } }
-        Access-Control-Allow-Headers: { required: true, schema: { const: "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED, X-PQ402-KEM-Public-Key, Idempotency-Key" } }
+        Access-Control-Allow-Headers: { required: true, schema: { const: "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED, X-PQ402-KEM-Public-Key, Idempotency-Key, MCP-Protocol-Version, Mcp-Method, Mcp-Name" } }
         Access-Control-Expose-Headers: { required: true, schema: { const: "PAYMENT-REQUIRED, PAYMENT-RESPONSE, PAYMENT-SIGNATURE, X-PQ402-RECEIPT, X-PQ402-TRANSACTION, Retry-After" } }
         Access-Control-Max-Age: { required: true, schema: { const: "86400" } }
         Vary: { required: true, schema: { const: Origin } }
@@ -1821,9 +1995,12 @@ components:
             oneOf:
               - $ref: "#/components/schemas/CheckoutPaymentRequired"
               - { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { $ref: "#/components/schemas/PayPaymentProblem" } } }
+    FulfillmentConflict:
+      description: The checkout was made without instant access, or it was removed. It can't be added.
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { const: fulfillment_not_configured } } } } }
     CheckoutForbidden:
-      description: The review that the seller asks for is missing, or the credit was signed for another payment.
-      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [qavvi_review_required, credit_mismatch] } } } } }
+      description: The review that the seller asks for or the digest of the exact transaction is missing, the credit was signed for another payment, or the paying wallet didn't sign for this order.
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [qavvi_review_required, transaction_digest_required, credit_mismatch, invalid_fulfillment_claim] } } } } }
     CheckoutConflict:
       description: The order is paid, another payment for it is on its way, or this payment can't be used.
       content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [order_already_paid, payment_processing, payment_already_used, payment_expired] } } } } }
@@ -1842,7 +2019,7 @@ components:
       description: The store or the network can't be reached, or the outcome isn't known yet. Send the identical request again.
       headers:
         Retry-After: { $ref: "#/components/headers/RetryAfter" }
-      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [pay_store_unavailable, edgenet_unavailable, mainnet_unavailable, payment_processing, transaction_not_finalized, checkout_busy, service_unavailable] } } } } }
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [pay_store_unavailable, fulfillment_unavailable, edgenet_unavailable, mainnet_unavailable, payment_processing, transaction_not_finalized, checkout_busy, service_unavailable] } } } } }
     RateLimited:
       description: Too many requests.
       headers:
@@ -1980,6 +2157,20 @@ components:
         kemCiphertext: { type: string, pattern: "^[A-Za-z0-9+/]{1451}=$", description: "1,088 bytes in base64." }
         iv: { type: string, pattern: "^[A-Za-z0-9+/]{16}$", description: "12 bytes in base64." }
         ciphertext: { type: string, pattern: "^[A-Za-z0-9+/]+={0,2}$", description: AES-256-GCM output with its 16-byte tag at the end. }
+
+    McpError:
+      type: object
+      required: [jsonrpc, error]
+      properties:
+        jsonrpc: { const: "2.0" }
+        id: { type: [string, integer], description: Missing if the request had no usable one. }
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { enum: [-32700, -32600, -32601, -32602, -32603, -32020, -32022, 429] }
+            message: { type: string }
+            data: { type: object }
 
     SessionTerms:
       type: object
@@ -2369,6 +2560,7 @@ components:
             transferScheme: { const: ed25519 }
             commitment: { const: finalized }
             session: { $ref: "#/components/schemas/SessionTerms", description: Only from `/sessions/open`. }
+            mcp: { type: object, description: "Only in the terms of a paid MCP tool: the price of the call, where to open and close a session, and the names of the `_meta` keys.", properties: { endpoint: { $ref: "#/components/schemas/SessionEndpoint" }, price: { $ref: "#/components/schemas/Lamports" }, openUrl: { type: string }, closeUrl: { type: string }, voucher: { type: string }, kemPublicKey: { type: string } } }
             splits: { $ref: "#/components/schemas/Splits", description: Only with the scheme `exact-split`. }
             order: { $ref: "#/components/schemas/CheckoutOrder", description: Only from a checkout. }
             orderDigest: { $ref: "#/components/schemas/Digest", description: "SHA-256 digest of `order`. The facilitator copies it to the receipt." }
@@ -2377,7 +2569,13 @@ components:
             checkoutId: { type: string, description: Only from a checkout. }
             orderExpiresAt: { type: string, format: date-time, description: Pay the order before this. }
             customerSalt: { $ref: "#/components/schemas/Digest", description: Opens the order's commitment to the customer's details. }
-            requireQavviCapsule: { const: true, description: The authorization has to name a review. }
+            requireQavviCapsule: { const: true, description: The authorization has to name a review and a `transactionDigest`. }
+            fulfillment:
+              type: object
+              description: "Only from a checkout with instant access. Ask for the terms with your `kemPublicKey`, or they have no `order`."
+              additionalProperties: false
+              required: [kind, label, requires]
+              properties: { kind: { enum: [url, invite, license, text] }, label: { type: [string, "null"] }, requires: { const: kemPublicKey } }
             credit:
               type: object
               description: "Only for `agent-credits`: what the session that you sign has to say."
@@ -2431,6 +2629,8 @@ components:
             - type: "null"
         customerCommitment: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Salted hash of the customer's details. }
         creditSessionId: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Only for agent credits. }
+        fulfillmentKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "Only with instant access, like the next field. Hash of the buyer's ML-KEM-768 key, the only one that the value is released to." }
+        fulfillmentCommitment: { type: string, pattern: "^[0-9a-f]{64}$", description: Salted hash of the value. }
 
     MerchantToken: { type: string, pattern: "^pqm_[A-Za-z0-9_-]{43}$" }
     PayRefused:
@@ -2455,7 +2655,8 @@ components:
           invalid_payment, invalid_account, invalid_wallet, invalid_cursor, invalid_status,
           invalid_idempotency_key, invalid_json, unknown_field, merchant_token_required, usdc_account_missing,
           share_too_small, promo_code_invalid, customer_required, credit_required, order_digest_required,
-          network_mismatch, qr_not_available, authorization_expires_soon,
+          network_mismatch, qr_not_available, authorization_expires_soon, invalid_fulfillment, invalid_kem_public_key,
+          fulfillment_key_required,
         ]
     PayPaymentProblem:
       description: Why a payment for a checkout was refused.
@@ -2478,6 +2679,17 @@ components:
     CustomerDetails:
       type: object
       properties: { email: { type: string, maxLength: 254 }, reference: { type: string, maxLength: 100, description: An order or account ID that the buyer knows. } }
+    FulfillmentInput:
+      type: object
+      description: |
+        What the buyer gets once the payment has settled. It is stored encrypted, and nobody can read it back, not even the
+        seller. Every buyer of a link gets the same value.
+      required: [kind, value]
+      additionalProperties: false
+      properties:
+        kind: { enum: [url, invite, license, text], description: "`url` and `invite` are HTTPS addresses, `license` is one line, and `text` can have several." }
+        value: { type: string, minLength: 1, maxLength: 4000, description: "A secret. An address can have 2,048 characters, and no user name or password. Control, invisible and direction-changing characters are refused." }
+        label: { type: string, maxLength: 80, description: "Public, and shown before the payment." }
     PaymentLinkInput:
       type: object
       required: [mode, merchantName, title, network, asset, payTo, lineItems]
@@ -2506,8 +2718,9 @@ components:
               amountOff: { $ref: "#/components/schemas/Lamports", description: "In the asset's smallest unit. Less than the subtotal." }
         customerFields: { $ref: "#/components/schemas/CustomerFieldRules" }
         webhookUrl: { type: string, format: uri, maxLength: 500, description: "HTTPS on port 443, on a public host." }
-        requireQavviCapsule: { type: boolean, description: "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review." }
+        requireQavviCapsule: { type: boolean, description: "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction." }
         creditLifetimeSeconds: { type: integer, minimum: 3600, maximum: 31536000, default: 2592000, description: Only for `agent-credits`. }
+        fulfillment: { $ref: "#/components/schemas/FulfillmentInput" }
         redirectUrl: { type: string, format: uri, maxLength: 500, description: Where the page sends the buyer after paying. }
     CheckoutSessionInput:
       type: object
@@ -2537,15 +2750,16 @@ components:
               amountOff: { $ref: "#/components/schemas/Lamports", description: "In the asset's smallest unit. Less than the subtotal." }
         customerFields: { $ref: "#/components/schemas/CustomerFieldRules" }
         webhookUrl: { type: string, format: uri, maxLength: 500, description: "HTTPS on port 443, on a public host." }
-        requireQavviCapsule: { type: boolean, description: "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review." }
+        requireQavviCapsule: { type: boolean, description: "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction." }
         creditLifetimeSeconds: { type: integer, minimum: 3600, maximum: 31536000, default: 2592000, description: Only for `agent-credits`. }
+        fulfillment: { $ref: "#/components/schemas/FulfillmentInput" }
         orderId: { type: string, maxLength: 100, description: Your own order. Private. }
         expiresInSeconds: { type: integer, minimum: 300, maximum: 86400, default: 1800 }
         successUrl: { type: string, format: uri, maxLength: 500 }
         cancelUrl: { type: string, format: uri, maxLength: 500 }
     PublicCheckout:
       type: object
-      required: [id, kind, status, mode, merchantName, title, description, network, asset, payTo, lineItems, subtotal, splits, invoiceNumber, acceptsPromoCodes, customerFields, requireQavviCapsule, creditLifetimeSeconds, redirectUrl, successUrl, cancelUrl, createdAt, expiresAt, url, endpoint, receiptId]
+      required: [id, kind, status, mode, merchantName, title, description, network, asset, payTo, lineItems, subtotal, splits, invoiceNumber, acceptsPromoCodes, customerFields, requireQavviCapsule, creditLifetimeSeconds, fulfillment, redirectUrl, successUrl, cancelUrl, createdAt, expiresAt, url, endpoint, receiptId]
       properties:
         id: { type: string, pattern: "^(pl|cs)_[1-9A-HJ-NP-Za-km-z]{16}$" }
         kind: { enum: [link, session] }
@@ -2565,6 +2779,11 @@ components:
         customerFields: { $ref: "#/components/schemas/CustomerFieldRules" }
         requireQavviCapsule: { type: boolean }
         creditLifetimeSeconds: { type: [integer, "null"] }
+        fulfillment:
+          description: "What the buyer gets after paying, without the value."
+          oneOf:
+            - { type: object, additionalProperties: false, required: [kind, label], properties: { kind: { enum: [url, invite, license, text] }, label: { type: [string, "null"] } } }
+            - { type: "null" }
         redirectUrl: { type: [string, "null"] }
         successUrl: { type: [string, "null"] }
         cancelUrl: { type: [string, "null"] }
@@ -2585,12 +2804,14 @@ components:
             promoCode: { type: string }
             customer: { $ref: "#/components/schemas/CustomerDetails" }
             credit: { $ref: "#/components/schemas/SessionOpen", description: "For `agent-credits`. The `facilitator` is the seller's `payTo`, `cap` is the total, and `depositTransaction` is the payment that you are about to send." }
+            kemPublicKey: { type: string, pattern: "^[A-Za-z0-9+/]{1579}=$", description: "Required if the checkout has `fulfillment`. Your ML-KEM-768 public key, 1,184 bytes in base64. Make a new one for each purchase and keep its secret key." }
         - type: object
           additionalProperties: false
           required: [paymentPayload]
           properties:
             orderDigest: { $ref: "#/components/schemas/Digest", description: From the terms. }
             credit: { $ref: "#/components/schemas/SessionOpen" }
+            fulfillmentClaim: { type: string, pattern: "^[A-Za-z0-9+/]{3227}=$", description: "Required on Edgenet if the order has `fulfillmentKey`. The paying wallet's ML-DSA-44 signature over the order's digest and the transaction ID. PROTOCOL.md has the exact bytes." }
             paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
         - $ref: "#/components/schemas/PaymentPayload"
     CheckoutPaymentRequired:
@@ -2598,7 +2819,7 @@ components:
       required: [x402Version, resource, accepts]
       properties:
         x402Version: { const: 2 }
-        error: { type: string, description: "Why it wasn't served. `customer_required` and `credit_required` say what the next request needs." }
+        error: { type: string, description: "Why it wasn't served. `customer_required`, `credit_required` and `fulfillment_key_required` say what the next request needs." }
         resource: { $ref: "#/components/schemas/Resource" }
         accepts: { type: array, maxItems: 1, items: { $ref: "#/components/schemas/PaymentRequirements" }, description: Empty if a client that sends no body can't meet the terms. }
     CheckoutPaid:
@@ -2611,6 +2832,7 @@ components:
         receipt: { $ref: "#/components/schemas/Receipt" }
         customerSalt: { $ref: "#/components/schemas/Digest", description: Opens the order's commitment to the customer's details. Only in the first answer. }
         redirectUrl: { type: string, format: uri }
+        fulfillment: { $ref: "#/components/schemas/EncryptedResponse", description: "What the payment unlocked, for the key that the order names. If it is missing although the order has `fulfillmentKey`, get it from `/pay/receipts/<id>/fulfillment`." }
         repeated: { type: boolean, description: True if this payment had already arrived. }
     WebhookDeliveryProblem:
       description: Null if the server answered with a 2xx status.
@@ -2759,6 +2981,7 @@ components:
             splits: { $ref: "#/components/schemas/Splits", description: "Optional. Everyone who is paid. `payTo` is the first of them, and `amount` the total." }
             order: { $ref: "#/components/schemas/Digest", description: Optional digest of the checkout order that this pays for. }
             qavviCapsuleReview: { type: string, pattern: "^[0-9a-f]{64}$", description: "Optional digest of a review of the terms by `@qavvi/capsules`. The facilitator copies it to the receipt and doesn't check the review." }
+            transactionDigest: { $ref: "#/components/schemas/Digest", description: "Optional digest of the exact transaction, without the authorization's hash in its memo. Any other transaction is refused. PROTOCOL.md defines it." }
         signature: { $ref: "#/components/schemas/MlDsa65Signature" }
         publicKey: { $ref: "#/components/schemas/MlDsa65PublicKey" }
         hash: { type: string, pattern: "^[0-9a-f]{64}$" }
@@ -2793,6 +3016,9 @@ components:
                 transactionId: { $ref: "#/components/schemas/MainnetSignature" }
                 authorizationHash: { type: string, pattern: "^[0-9a-f]{64}$" }
                 amount: { $ref: "#/components/schemas/Lamports", description: "What the transfer sent, in the asset's smallest unit." }
+                transactionDigest: { $ref: "#/components/schemas/Digest", description: "This and the next two only if the authorization names the exact transaction." }
+                messageSha256: { $ref: "#/components/schemas/Digest" }
+                messageBlake3: { $ref: "#/components/schemas/Digest" }
 
     InvalidPayment:
       type: object
@@ -2837,6 +3063,7 @@ components:
         - transaction_not_finalized
         - transaction_failed
         - authorization_not_in_transaction
+        - transaction_digest_mismatch
         - missing_mainnet_transfer
         - transaction_too_old
         - mainnet_unavailable
@@ -2922,6 +3149,9 @@ components:
             settledAt: { type: string, format: date-time }
             authorizationHash: { type: string, pattern: "^[0-9a-f]{64}$", description: "Bridge Mode only." }
             qavviCapsuleReview: { type: string, pattern: "^[0-9a-f]{64}$", description: "Bridge Mode only, if the authorization has it." }
+            transactionDigest: { $ref: "#/components/schemas/Digest", description: "Bridge Mode only, if the authorization has it. It was compared with the finalized transaction." }
+            messageSha256: { $ref: "#/components/schemas/Digest", description: "SHA-256 of the finalized transaction's message. Goes with `transactionDigest`." }
+            messageBlake3: { $ref: "#/components/schemas/Digest", description: BLAKE3 of the same bytes. }
             splits: { $ref: "#/components/schemas/Splits", description: "Everyone who was paid, if there were several. `payTo` is the first of them." }
             order: { $ref: "#/components/schemas/Digest", description: "Digest of the checkout order, if the seller's terms named one." }
         signature: { $ref: "#/components/schemas/MlDsa65Signature" }

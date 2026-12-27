@@ -19,6 +19,8 @@
 .head h1, .head h2 { font-family: var(--font-text); font-weight: 400; font-size: max(var(--type-body-size), 15px); line-height: 1.35; letter-spacing: var(--type-body-letter-spacing); }
 .amount { font-family: var(--font-display); font-weight: 300; font-size: calc(44 * var(--t)); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .about { color: var(--color-text-quiet); }
+.access { display: grid; gap: .2rem; margin-top: .8rem; padding: 1.2rem 1.6rem; border-radius: var(--radius-s); background: var(--color-surface); }
+.access strong { font-weight: 400; color: var(--color-accent); }
 
 .items { border-top: 1px solid var(--color-surface-control); }
 .items > div { display: flex; align-items: baseline; justify-content: space-between; gap: 2.4rem; padding-block: 1.1rem; }

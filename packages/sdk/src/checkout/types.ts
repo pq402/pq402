@@ -42,6 +42,40 @@ export interface CustomerDetails {
   reference?: string;
 }
 
+/** `url` and `invite` are HTTPS addresses. `license` is one line, and `text` can have several. */
+export type FulfillmentKind = "url" | "invite" | "license" | "text";
+/** What the buyer gets after paying. PQ402 stores the value encrypted, and nobody can read it back, not even the seller. */
+export interface FulfillmentInput {
+  kind: FulfillmentKind;
+  value: string;
+  /** Public: the checkout shows it before anyone has paid. */
+  label?: string;
+}
+/** What anyone sees of it. */
+export interface PublicFulfillment {
+  kind: FulfillmentKind;
+  label: string | null;
+}
+/** Unlocked. The value is the seller's own text, which PQ402 hasn't checked. */
+export interface Fulfillment extends PublicFulfillment {
+  value: string;
+}
+/** What is encrypted to the buyer. The order commits to all of it. */
+export interface FulfillmentDocument extends Fulfillment {
+  v: 1;
+  /** 32 random bytes, as hex. */
+  salt: string;
+}
+/** The buyer's secret for one purchase. Without it, only the seller can help. */
+export interface UnlockKey {
+  v: "pq402-unlock-key-v1";
+  checkoutId: string;
+  /** As in the order that it unlocks. */
+  fulfillmentKey: string;
+  /** 64 bytes, base64, from which the ML-KEM-768 key pair is made. */
+  seed: string;
+}
+
 /** What a seller sends to create a link, and the part that a checkout session has in common with it. */
 export interface CheckoutTermsInput {
   mode: CheckoutMode;
@@ -60,10 +94,15 @@ export interface CheckoutTermsInput {
   customerFields?: CustomerFieldRules;
   /** HTTPS, on a public host. */
   webhookUrl?: string;
-  /** Mainnet only. The payer's authorization has to name a review by the optional `@qavvi/capsules`. */
+  /**
+   * Mainnet only. The payer's authorization has to name a review by the optional `@qavvi/capsules`, and the digest of the
+   * exact transaction. SDKs before 0.8.0 can't pay such a checkout.
+   */
   requireQavviCapsule?: boolean;
   /** `agent-credits` only: how long the credit can be spent after it is bought. */
   creditLifetimeSeconds?: number;
+  /** Instant access: a private link, an invite, a license key or a text that only the buyer gets, once the payment has settled. */
+  fulfillment?: FulfillmentInput;
 }
 export interface PaymentLinkInput extends CheckoutTermsInput {
   redirectUrl?: string;
@@ -101,6 +140,8 @@ export interface PublicCheckout {
   customerFields: CustomerFieldRules;
   requireQavviCapsule: boolean;
   creditLifetimeSeconds: number | null;
+  /** What the buyer gets after paying, without the value. Null if there is nothing. */
+  fulfillment: PublicFulfillment | null;
   redirectUrl: string | null;
   successUrl: string | null;
   cancelUrl: string | null;
@@ -134,6 +175,10 @@ export interface CheckoutOrder {
   customerCommitment: string | null;
   /** ID of the credit session that was bought, or null. */
   creditSessionId: string | null;
+  /** Only with instant access, and then both: hash of the buyer's ML-KEM-768 key, the only one that the value is released to. */
+  fulfillmentKey?: string;
+  /** Salted hash of the value, so that the buyer can check that it is what was sold. */
+  fulfillmentCommitment?: string;
 }
 
 /** Public and permanent. */

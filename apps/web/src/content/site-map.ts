@@ -16,7 +16,7 @@ export const groups: NavGroup[] = [
     link('Accept payments', '/pay'), link('Payments dashboard', '/pay/dashboard'), link('Quickstart for sellers', '/docs#pay'),
   ] },
   { title: 'Tools', links: [
-    link('Agent limits and sessions', '/agent'), link('Paid API directory', '/directory'), link('Wallet risk score', '/check'), link('Verify a receipt', '/verify'), link('PQ wallet generator', '/wallet'), link('TxV2 inspector', '/inspector'),
+    link('Agent limits and sessions', '/agent'), link('Agent-to-agent sandbox', '/sandbox'), link('Paid API directory', '/directory'), link('Wallet risk score', '/check'), link('Verify a receipt', '/verify'), link('PQ wallet generator', '/wallet'), link('TxV2 inspector', '/inspector'),
     link('API playground', '/playground'), link('Live transaction demo', '/#demo'),
   ] },
   { title: 'Developers', links: [
@@ -36,9 +36,10 @@ export const pages = {
   pay: { path: '/pay', title: 'Accept payments', description: 'Create a payment link for people and AI agents. The money goes straight to your wallet, with no protocol fee in beta, and every payment gets an ML-DSA-65 signed receipt.' },
   payDashboard: { path: '/pay/dashboard', title: 'Payments dashboard', description: 'Your PQ402 Pay links, settled payments and webhook deliveries, with accounting files that hold the ML-DSA-65 proof of each payment. No sign-up.' },
   agent: { path: '/agent', title: 'Agent limits and sessions', description: 'Sign an ML-DSA-65 spending limit for an AI agent, or open a prepaid session and pay for each call with an off-chain voucher. Real payments on Solana Edgenet, with test SOL.' },
+  sandbox: { path: '/sandbox', title: 'Agent-to-agent sandbox', description: 'Run a real paid MCP tool call in your browser: 402 terms, a prepaid session, an ML-DSA-65 voucher and an ML-KEM-768 encrypted result. Solana Edgenet, with test SOL.' },
   directory: { path: '/directory', title: 'Paid API directory', description: 'Three working APIs that charge for each call over HTTP 402. No account and no API key: pay with Edgenet test SOL and get the answer with a signed receipt.' },
   check: { path: '/check', title: 'Quantum risk score', description: 'Get a Solana Mainnet wallet’s quantum risk score, A to F: is its Ed25519 public key exposed, and how much SOL does it hold? Read-only, with no wallet connection.' },
-  verify: { path: '/verify', title: 'Verify a receipt', description: 'Check a PQ402 receipt’s ML-DSA-65 signature in your browser, even offline. You can also look up its transaction on Edgenet.' },
+  verify: { path: '/verify', title: 'Verify a receipt', description: 'Check a PQ402 receipt’s ML-DSA-65 signature in your browser, even offline. Paste the receipt, upload it, or open its link.' },
   wallet: { path: '/wallet', title: 'PQ wallet generator', description: 'Generate a quantum-safe Solana wallet in your browser: an ML-DSA-44 key, its address, and Edgenet test SOL to try it with.' },
   inspector: { path: '/inspector', title: 'TxV2 inspector', description: 'Decode a Solana TransactionV2 (0x82) byte by byte: header, addresses, instructions and ML-DSA-44 signatures.' },
   playground: { path: '/playground', title: 'API playground', description: 'Build, verify and settle a quantum-safe Solana transaction through the live PQ402 API, and copy each request as curl.' },

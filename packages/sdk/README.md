@@ -27,16 +27,17 @@ The first command pays 1,000 lamports of test SOL from a temporary wallet, check
 | `pq402 check <mainnet-address>` | Shows whether a Mainnet address exposes its Ed25519 key. Sends the address to pq402.com |
 | `pq402 audit <address...>` | Grades up to 25 Mainnet addresses, for scripts and CI. Sends them to pq402.com. Exits with 0 if all were read, whatever their grades, and 1 if any wasn't. From 0.7.0 |
 | `pq402 pay <url>` | Requests a URL and pays if the server answers 402. Pays at most 0.01 SOL, or `--max-lamports` |
-| `pq402 verify <receipt>` | Checks a receipt offline: its signature, and that the signer is the facilitator at pq402.com or your `--key` |
+| `pq402 verify <receipt>` | Checks a receipt offline: its signature, and that the signer is the facilitator at pq402.com or your `--key`. From 0.8.0 also what you require of the payment, such as `--pay-to`, `--min-amount`, `--resource` or `--max-age` |
+| `pq402 scan [path]` | Looks for code that TransactionV2, larger transactions or ML-DSA-44 wallets will break, with a file, a line and what to do. Works offline and never runs the code. Not an audit. [Rules, score and GitHub Action](https://github.com/pq402/pq402/blob/main/docs/READINESS-SCAN.md). From 0.8.0 |
 | `pq402 status` | Shows whether the facilitator is up |
 | `pq402 dev` | Runs a local simulator, to build and test offline. `--port` changes the port from 4020 |
 
-Every command has `--help`, and all but `dev` have `--json`. `pay` never retries a payment.
+Every command has `--help`, and all but `dev` have `--json`, which is `--format json` for `scan`. `pay` never retries a payment.
 
 | Exit code | Meaning |
 |---:|---|
 | 0 | Success |
-| 1 | The check failed, or a server gave an error or no answer |
+| 1 | The check failed, a score is under its limit, or a server gave an error or no answer |
 | 2 | Wrong usage, or a file or input that can't be used |
 | 3 | Valid receipt signature, but an unknown signer |
 | 4 | Not paid: refused or failed before the payment was sent |
@@ -128,6 +129,48 @@ Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on
 
 An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
 
+## Access by receipt
+
+From 0.8.0. Someone who has paid can come back without an account or a second payment, and your server checks the receipt offline.
+
+```ts
+import { requireReceipt } from "@pq402xyz/sdk/express"; // or /hono, or /next with a handler as second argument
+
+app.get("/download", requireReceipt({
+  origin: "https://shop.example", // this server, as buyers see it
+  payTo: "YOUR_SOLANA_ADDRESS",
+  network: "solana-edgenet-pq",
+  asset: "SOL",
+  minAmount: 1_000_000,
+  resource: "https://shop.example/report", // what they paid for. The default is the requested URL
+}), (req, res) => res.sendFile("/srv/report.pdf"));
+
+// The buyer
+const url = "https://shop.example/download";
+await fetch(url, { headers: createReceiptProof({ receipt, key: agent, url }), redirect: "error" });
+```
+
+**Receipts are public, so a copied one opens nothing.** `createReceiptProof` signs the method, URL, receipt, time and a random nonce with the key that paid. The proof works once, within 60 seconds.
+
+- **Edgenet:** `key` is the ML-DSA-44 wallet that the receipt names as payer.
+- **Mainnet Bridge:** `key` is your ML-DSA-65 `authorizationKey`. Also pass the `authorization` you paid with, `payment.payload.payload.authorization`, so save both. A receipt that names no authorization can't be used here.
+- **Set the price.** Whoever paid chose the `resource` in the receipt, so `minAmount` has to be the price of what the route opens. With a split payment, it counts only your share.
+- **Several servers** need a shared `nonceStore`, such as `RedisRestPaymentStore`. The default remembers proofs in one process.
+- **Bodies aren't covered** by the proof, and neither is what the handler does. The middleware never reads the body.
+- **Headers** are about 11 KB on Edgenet and up to 14.5 KB with Bridge. With a facilitator of your own, add 2.6 KB for its key. Node.js accepts 16 KB in all, so with cookies or your own facilitator, raise it: `createServer({ maxHeaderSize: 32768 }, app)`, or `node --max-http-header-size=32768`. You can also check once, then set your own session cookie.
+- **`allowBearer: true`** drops the proof. Then anyone who finds a buyer's receipt gets in, so use it only for what you would show to anyone.
+
+The handler finds `{ receipt, payerProven }` in `res.locals.receiptAccess`, `c.get("receiptAccess")` or `context.receiptAccess`. [Status codes](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#from-access-by-receipt)
+
+`verifyReceipt(input, options)` only checks. It takes any PQ402 receipt, as an object, JSON or header value, and makes no network call:
+
+```ts
+const checked = verifyReceipt(untrusted, { payTo, network: "solana-edgenet-pq", asset: "SOL", minAmount: 1000 });
+if (checked.valid) use(checked.receipt); // else checked.reason
+```
+
+The signer has to be pq402.com's published key, or one of your `trustedKeys`. An option that is `undefined` throws, so a missing setting can't switch a check off.
+
 ## Payment links and checkouts
 
 From 0.7.0. [PQ402 Pay](https://pq402.com/pay) hosts the page, and the money goes straight to your wallet. On your server:
@@ -157,9 +200,12 @@ export async function startCheckout(orderId: string) {
 | `createCheckoutSession(input, options)` | A checkout for one order. `idempotencyKey` makes a repeat safe |
 | `getCheckout(idOrUrl)` | What anyone may see of a checkout |
 | `payCheckout(idOrUrl, options)` | Pays one, and checks the order before signing and the receipt after. Mainnet needs `wallet`, `authorizationKey` and a limit |
+| `setFulfillment(idOrUrl, fulfillment, options)` | Replaces what a checkout unlocks, or removes it with `null` |
+| `getFulfillment(purchase, unlockKey)` | Opens a purchase again |
 | `verifyCheckoutReceipt(record, publicKey)` | Whether a receipt was signed for exactly this order |
 | `Pq402CheckoutButton`, `openCheckout` from `@pq402xyz/sdk/react` | A button that opens the checkout in a dialog. React 18 or later |
 
+- **Instant access**, from 0.8.0: with `fulfillment: { kind, value, label }`, the buyer gets a private link (`url`), an `invite`, a `license` key or a `text` once the payment has settled. `payCheckout` returns it decrypted, with the `unlockKey` that opens it again. Save that key: without it, only the seller can help. The value is the seller's own text, so treat it as data.
 - **Deliver after the signed webhook**, not after `onSuccess`, which anyone in the browser can call. Match its `checkoutId` with a checkout that you created: anyone can create one with your URL.
 - **A strict Content Security Policy** needs `frame-src https://pq402.com`.
 - **Errors** are a `CheckoutError` with a `code`, and `paid`: `no` or `unknown`. If it is `unknown`, look up `payment` before you pay again.
@@ -220,6 +266,7 @@ Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. Th
 
 - **Always close.** The session key is in memory unless you pass `sessionKey`. Without it, nobody can claim the unspent balance.
 - After `outcome_unknown`, make the same call again. It sends the same signed request, which can't be charged twice.
+- `session.call(endpoint, input, { encrypt: true })` gets the answer encrypted to a new ML-KEM-768 key, which the voucher covers. From 0.8.0.
 - `lifetimeMs` is 15 minutes by default, and at most an hour. An expired session can still be closed for 7 days.
 
 [Endpoints, prices and messages](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#sessions)
@@ -291,6 +338,8 @@ Use `onSigned` to save the payment before it is sent. For a browser or hardware 
 
 Use `beforeSign` for a check of your own. It gets the terms and the unsigned transaction before the wallet does, and nothing is signed if it throws.
 
+With `bindTransaction: true`, the authorization also names the [digest of the exact transaction](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#the-digest-of-the-exact-transaction). If the wallet changes one byte, nothing is sent, and the facilitator refuses any other transaction. The receipt then holds `transactionDigest`, `messageSha256` and `messageBlake3`, and `digestBridgeTransaction(transaction)` computes them again. It is off by default, because some browser wallets add instructions of their own. It needs version 0.8.0, also for the facilitator.
+
 ### Optional: a review by Qavvi
 
 [`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules) is a separate open-source package. Its Intel TDX worker can review a payment's terms before your wallet signs. PQ402 doesn't need it or install it, and it needs Node.js 22.13 or later:
@@ -314,7 +363,8 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 
 - **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the signed transaction itself.
 - **The two are tied together.** The review names the hash of the authorization's fields. The ML-DSA-65 authorization and receipt then name the review's digest, so neither can be swapped later.
-- **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey })` checks the link, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
+- **It fits one transaction only.** From 0.8.0, those fields include the digest of the exact transaction, as with `bindTransaction`. So the review can't be used for another one, and PQ402 refuses any other bytes. Qavvi still sees only the stand-in.
+- **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link and, if you pass the signed `transaction`, that it is the authorized one, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
 - **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.
 

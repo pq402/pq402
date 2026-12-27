@@ -26,7 +26,8 @@ const LINE_ITEM: Record<keyof CheckoutLineItem, Rule> = {
   quantity: (value) => Number.isSafeInteger(value) && (value as number) > 0,
   unitAmount: isSum,
 };
-const ORDER: Record<keyof CheckoutOrder, Rule> = {
+type FulfillmentField = "fulfillmentKey" | "fulfillmentCommitment";
+const ORDER: Record<Exclude<keyof CheckoutOrder, FulfillmentField>, Rule> = {
   v: (value) => value === 1,
   checkoutId: text,
   mode: (value) => value === "product" || value === "invoice" || value === "agent-credits",
@@ -44,6 +45,8 @@ const ORDER: Record<keyof CheckoutOrder, Rule> = {
   customerCommitment: digestOrNull,
   creditSessionId: digestOrNull,
 };
+/** Both or neither, so orders without instant access are the same bytes as before. */
+const WITH_FULFILLMENT: Record<keyof CheckoutOrder, Rule> = { ...ORDER, fulfillmentKey: isDigest, fulfillmentCommitment: isDigest };
 
 function matches(value: unknown, rules: Record<string, Rule>): boolean {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return false;
@@ -53,7 +56,7 @@ function matches(value: unknown, rules: Record<string, Rule>): boolean {
 
 /** Takes untrusted JSON. True only if every field is there, no other one is, and the sums and the split are right. */
 export function isCheckoutOrder(value: unknown): value is CheckoutOrder {
-  if (!matches(value, ORDER)) return false;
+  if (!matches(value, ORDER) && !matches(value, WITH_FULFILLMENT)) return false;
   const order = value as CheckoutOrder;
   const subtotal = order.lineItems.reduce((sum, item) => sum + BigInt(item.unitAmount) * BigInt(item.quantity), 0n);
   if (subtotal !== BigInt(order.subtotal) || subtotal - BigInt(order.discount) !== BigInt(order.total)) return false;
@@ -86,6 +89,15 @@ export function orderFromTerms(terms: PaymentRequirements): string | undefined {
     canonicalJson(order.splits) === canonicalJson(splits ?? null);
   if (!same) throw new Error("The order doesn't match the payment terms, so nothing was signed");
   return named as string;
+}
+
+/**
+ * Throws if the order delivers to a key that isn't the buyer's own. Otherwise a server in between could have someone else
+ * pay for what it gets. Without a key, every order with instant access is refused.
+ */
+export function assertOwnFulfillment(terms: PaymentRequirements, fulfillmentKey?: string): void {
+  const order = terms.extra?.order as CheckoutOrder | undefined;
+  if (order && order.fulfillmentKey !== fulfillmentKey) throw new Error("The order doesn't deliver to your own unlock key, so nothing was signed. Pay it with payCheckout");
 }
 
 /**

@@ -1,11 +1,12 @@
 import {
   ASSET_USDC, base58Decode, base58Encode, base64ToBytes, canonicalJson, checkSignedBridgeTransaction, computeTransactionId, createFacilitator, NETWORK_EDGENET_PQ,
-  NETWORK_MAINNET_BRIDGE, parseTransactionV2, PAY_TO_SPLITS, RpcError, SCHEME_EXACT, SCHEME_EXACT_SPLIT, transactionIndexKey, USDC_MINT, usdcAccount, verifyBridgeAuthorization, X402_VERSION,
-  type CheckoutNetwork, type CheckoutOrder, type EdgenetRpc, type FacilitatorRequest, type PaymentPayload, type PaymentRequirements, type SignatureStatus, type SignedBridgeAuthorization,
+  NETWORK_MAINNET_BRIDGE, parseTransactionV2, PAY_TO_SPLITS, RpcError, SCHEME_EXACT, SCHEME_EXACT_SPLIT, transactionIndexKey, USDC_MINT, usdcAccount, verifyBridgeAuthorization, verifyFulfillmentClaim, X402_VERSION,
+  type BridgeTransactionDigests, type CheckoutNetwork, type CheckoutOrder, type EdgenetRpc, type FacilitatorRequest, type PaymentPayload, type PaymentRequirements, type SignatureStatus, type SignedBridgeAuthorization,
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { isObject, type Fields } from './pay-input';
 import { plainAmount } from './pay-money';
+import type { SentAttempt } from './pay-records';
 import { outcomeUnknown, PayRefusal } from './pay-refusal';
 
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
@@ -90,7 +91,7 @@ export function envelope(order: CheckoutOrder, digest: string | undefined, resou
   return { x402Version: X402_VERSION, paymentRequirements, paymentPayload: { x402Version: X402_VERSION, resource: { url: resource }, accepted: paymentRequirements, payload } };
 }
 
-export interface OfferedPayment { payload: PaymentPayload['payload']; transaction: string; authorization: SignedBridgeAuthorization | null; /** Null when the payer sent the transaction to Mainnet itself. */ wire: string | null }
+export interface OfferedPayment { payload: PaymentPayload['payload']; transaction: string; authorization: SignedBridgeAuthorization | null; /** Null when the payer sent the transaction to Mainnet itself. */ wire: string | null; /** Edgenet, with instant access: untrusted until `checkSigned`. */ claim?: unknown }
 
 /** Reads the shape of an untrusted payment and names its transaction. Nothing about it is checked yet. */
 export function readPayment(value: unknown, network: CheckoutNetwork): OfferedPayment {
@@ -114,11 +115,11 @@ function isSignature(value: string): boolean {
   try { return value.length <= 88 && base58Decode(value).length === 64 && base58Encode(base58Decode(value)) === value; } catch { return false; }
 }
 
-export interface CheckedPayment { payer: string; /** What moved, which can be more than the price if the payer sent it by themselves. */ amount: string; blockhash: string; authorizationHash: string | null; review: string | null }
+export interface CheckedPayment { payer: string; /** What moved, which can be more than the price if the payer sent it by themselves. */ amount: string; blockhash: string; authorizationHash: string | null; review: string | null; /** Only if the authorization names the exact transaction, which was then compared. */ bound?: BridgeTransactionDigests }
 const mismatch = (reason: string, charged: false | 'unknown' = false) => new PayRefusal(402, reason, `The payment was refused: ${reason}.`, charged);
 
 /** Everything that the signed bytes themselves say, before anything is written down or sent. */
-export async function checkSigned(order: CheckoutOrder, digest: string, isBase: boolean, resource: string, { payload, transaction, authorization, wire }: OfferedPayment): Promise<CheckedPayment> {
+export async function checkSigned(order: CheckoutOrder, digest: string, isBase: boolean, resource: string, { payload, transaction, authorization, wire, claim }: OfferedPayment): Promise<CheckedPayment> {
   if (!isMainnet(order.network)) {
     const verified = await getFacilitator().verify(envelope(order, digest, resource, payload));
     if (!verified.isValid) throw mismatch(verified.invalidReason ?? 'invalid_payload');
@@ -127,16 +128,20 @@ export async function checkSigned(order: CheckoutOrder, digest: string, isBase: 
     // More than the price isn't accepted either: the receipt says exactly what was ordered.
     const moved = instructions.reduce((sum, { data }) => sum + new DataView(data.buffer, data.byteOffset).getBigUint64(4, true), 0n);
     if (moved !== BigInt(order.total)) throw mismatch('amount_mismatch');
+    // The transaction doesn't name the order. So the wallet that pays also has to sign which order it pays, and with it whose key gets the value.
+    if (order.fulfillmentKey !== undefined && !verifyFulfillmentClaim(claim, { orderDigest: digest, transaction }, parsed.signatures[1]!.publicKey!)) {
+      throw new PayRefusal(403, 'invalid_fulfillment_claim', 'This checkout unlocks something, so the paying wallet has to sign which order the payment is for. Nothing was paid.');
+    }
     return { payer: verified.payer!, amount: order.total, blockhash: base58Encode(parsed.lifetimeSpecifier), authorizationHash: null, review: null };
   }
   const auth = checkAuthorization(authorization!, order, digest, isBase, resource);
   const checked = checkSignedBridgeTransaction(base64ToBytes(wire!), {
-    payTo: order.payTo, asset: order.asset, authorizationHash: auth.hash, amount: BigInt(order.total), ...(order.splits && { splits: order.splits }),
+    payTo: order.payTo, asset: order.asset, authorizationHash: auth.hash, amount: BigInt(order.total), ...(order.splits && { splits: order.splits }), transactionDigest: auth.fields.transactionDigest,
   });
   if ('reason' in checked) throw mismatch(checked.reason);
   if (checked.transaction !== transaction) throw mismatch('transaction_mismatch');
   if (recipientsOf(order).includes(checked.payer)) throw mismatch('payer_is_recipient');
-  return { payer: checked.payer, amount: order.total, blockhash: checked.recentBlockhash, authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null };
+  return { payer: checked.payer, amount: order.total, blockhash: checked.recentBlockhash, authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null, ...(checked.digests && { bound: checked.digests }) };
 }
 export const recipientsOf = (order: CheckoutOrder) => (order.splits ?? [order]).map(({ payTo }) => payTo);
 
@@ -169,7 +174,22 @@ export async function checkLanded(order: CheckoutOrder, digest: string, isBase: 
     if (reason === 'transaction_not_finalized') throw outcomeUnknown(reason, 'The transfer isn’t final on Mainnet yet. Send the identical request again.');
     throw mismatch(reason, reason === 'transaction_failed' ? false : 'unknown');
   }
-  return { payer: verified.payer!, amount: String(verified.extra!.amount), blockhash: '', authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null };
+  const { amount, transactionDigest, messageSha256, messageBlake3 } = verified.extra as Record<string, string>;
+  return {
+    payer: verified.payer!, amount: String(amount), blockhash: '', authorizationHash: auth.hash, review: auth.fields.qavviCapsuleReview ?? null,
+    ...(transactionDigest !== undefined && { bound: { transactionDigest, messageSha256: messageSha256!, messageBlake3: messageBlake3! } }),
+  };
+}
+
+/** Whether the finalized bytes are still the exact transaction that was authorized. Null if the server doesn't have them yet. */
+export async function isAuthorizedOnChain({ order, transaction, authorizationHash, payer, bound }: Pick<SentAttempt, 'order' | 'transaction' | 'authorizationHash' | 'payer' | 'bound'>): Promise<boolean | null> {
+  if (!bound) return true;
+  const wire = await getFacilitator().mainnetRpc!.getFinalizedBytes(transaction);
+  if (!wire) return null;
+  const checked = checkSignedBridgeTransaction(wire, {
+    payTo: order.payTo, asset: order.asset, authorizationHash: authorizationHash!, amount: BigInt(order.total), payer, transactionDigest: bound.transactionDigest, ...(order.splits && { splits: order.splits }),
+  });
+  return !('reason' in checked) && checked.transaction === transaction;
 }
 
 /** The last block that could include a transaction with this blockhash, or null if there is none any more. */

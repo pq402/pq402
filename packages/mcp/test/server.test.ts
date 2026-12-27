@@ -231,6 +231,9 @@ describe("pq402_verify_receipt", () => {
     expect(result.text).toContain("signed by the facilitator at pq402.com");
     expect(result.text).toContain("doesn't show that the seller delivered");
     const receipt = makeReceipt();
+    const digest = "ab".repeat(32);
+    const bound = makeReceipt(12, { transactionDigest: digest, messageSha256: digest, messageBlake3: digest });
+    expect((await verify({ receipt: bound, trustedKey })).data).toMatchObject({ result: "trusted", fields: { transactionDigest: digest } });
     for (const form of [receipt, JSON.stringify(receipt), encodeHeaderJson(receipt)]) {
       const own = await verify({ receipt: form, trustedKey });
       expect([own.data.result, own.data.fields]).toEqual(["trusted", receipt.fields]);

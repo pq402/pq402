@@ -16,6 +16,7 @@ import {
   deliveryReceiptBytes,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
+  digestBridgeTransaction,
   hashTransactionMessage,
   hexToBytes,
   orderDigest,
@@ -79,6 +80,7 @@ it("holds the expected number of cases", () => {
   expect(count("receipt.json")).toEqual({ valid: 5, invalid: 10 });
   expect(count("facilitator.json")).toEqual({ valid: 4, invalid: 22, replay: 2 });
   expect(count("checkout.json")).toEqual({ splits: 3, orders: 2, commitments: 2, edgenetTransactions: 2, mainnetTransactions: 4, receipts: 2 });
+  expect(count("bridge-transaction.json")).toEqual({ valid: 4, invalid: 7 });
 });
 
 describe("transaction-v2.json", () => {
@@ -279,6 +281,48 @@ describe("facilitator.json", () => {
     const tx = parseTransactionV2(base64ToBytes((request.paymentPayload.payload as { transaction: string }).transaction));
     expect(bytesToHex(tx.addresses[1]!)).toBe(bytesToHex(ed25519.getPublicKey(fill(13))));
     expect(ed25519.verify(tx.signatures[1]!.signature, tx.message, tx.addresses[1]!)).toBe(true);
+  });
+});
+
+describe("bridge-transaction.json", () => {
+  const { domainHex, authorizationKeySeedHex, valid, invalid } = readVectors<{
+    domainHex: string;
+    authorizationKeySeedHex: string;
+    valid: Array<{
+      name: string;
+      authorization: { fields: BridgeAuthorizationFields; canonicalJson: string; signatureHex: string; hash: string };
+      messageHex: string;
+      slotOffset: number;
+      transactionDigest: string;
+      messageSha256: string;
+      messageBlake3: string;
+    }>;
+    invalid: Array<{ name: string; messageHex: string }>;
+  }>("bridge-transaction.json");
+  const unsigned = (messageHex: string) => concatBytes(Uint8Array.of(1), new Uint8Array(64), hexToBytes(messageHex));
+
+  it.each(valid)("digests $name", (v) => {
+    const message = hexToBytes(v.messageHex);
+    // By the text of the rule, without the SDK's own parser.
+    const slot = message.subarray(v.slotOffset, v.slotOffset + 64);
+    expect(new TextDecoder().decode(slot)).toBe(v.authorization.hash);
+    const open = message.slice().fill(0x30, v.slotOffset, v.slotOffset + 64);
+    expect(bytesToHex(sha256Hash(concatBytes(hexToBytes(domainHex), open)))).toBe(v.transactionDigest);
+    expect(digestBridgeTransaction(unsigned(v.messageHex))).toEqual({
+      transactionDigest: v.transactionDigest, authorizationHash: v.authorization.hash, messageSha256: bytesToHex(sha256Hash(message)), messageBlake3: v.messageBlake3,
+    });
+    expect(bytesToHex(sha256Hash(message))).toBe(v.messageSha256);
+  });
+
+  it.each(valid)("signs the authorization that names $name", ({ authorization: v, transactionDigest }) => {
+    expect(v.fields.transactionDigest).toBe(transactionDigest);
+    expect(canonicalJson(v.fields)).toBe(v.canonicalJson);
+    const signed = signBridgeAuthorization(v.fields, deriveMlDsa65Keypair(hexToBytes(authorizationKeySeedHex)), { deterministic: true });
+    expect(signed).toMatchObject({ fields: v.fields, hash: v.hash, signature: bytesToBase64(hexToBytes(v.signatureHex)) });
+  });
+
+  it.each(invalid)("finds no digest for $name", ({ messageHex }) => {
+    expect(() => digestBridgeTransaction(unsigned(messageHex))).toThrow();
   });
 });
 

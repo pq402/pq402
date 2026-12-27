@@ -19,7 +19,7 @@ import {
 import { verifyBridgeAuthorization } from "../bridge/authorization.js";
 import { isDigest } from "../checkout/order.js";
 import { paymentRecipients, type PaymentRecipients } from "../checkout/splits.js";
-import { checkBridgeTransaction, isMainnetSignature, isMainnetWallet, type MainnetRpc } from "../bridge/mainnet.js";
+import { checkBridgeTransaction, checkSignedBridgeTransaction, isMainnetSignature, isMainnetWallet, type BridgeTransactionDigests, type MainnetRpc } from "../bridge/mainnet.js";
 import { signDeliveryReceipt, type DeliveryReceiptFields, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { EdgenetRpc, RpcError } from "../solana/rpc.js";
 import {
@@ -440,15 +440,24 @@ export class Facilitator {
     if (blockTime * 1000 > Date.parse(fields.expiresAt)) return refuse("authorization_expired");
     // The claim below is the only record that a transaction was used, so it has to outlive the transaction.
     if (this.now().getTime() - blockTime * 1000 > BRIDGE_MAX_AGE_SECONDS * 1000) return refuse("transaction_too_old");
+    let digests: BridgeTransactionDigests | undefined;
+    if (fields.transactionDigest !== undefined) {
+      // The payer signed for one exact message, so the bytes that landed have to be it.
+      const wire = await this.mainnetRpc!.getFinalizedBytes(transaction).catch(() => null);
+      if (!wire) return refuse("mainnet_unavailable");
+      const same = checkSignedBridgeTransaction(wire, { ...fields, authorizationHash: auth.hash, amount: paid.amount, payer: paid.payer });
+      if ("reason" in same || same.transaction !== transaction) return refuse("transaction_digest_mismatch");
+      digests = same.digests;
+    }
     return {
       isValid: true,
       payer: paid.payer,
-      extra: { transactionId: transaction, authorizationHash: auth.hash, amount: paid.amount.toString() },
+      extra: { transactionId: transaction, authorizationHash: auth.hash, amount: paid.amount.toString(), ...digests },
     };
   }
 
   private async settleBridge(request: FacilitatorRequest, verified: VerifyResult): Promise<SettleResult> {
-    const { transactionId: transaction, authorizationHash, amount } = verified.extra as Record<string, string>;
+    const { transactionId: transaction, authorizationHash, amount, ...digests } = verified.extra as Record<string, string>;
     const { fields } = (request.paymentPayload.payload as BridgePaymentPayload).authorization;
     const payer = verified.payer!;
     const fail = (errorReason: string): SettleResult => ({
@@ -484,6 +493,8 @@ export class Facilitator {
         ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
         ...(fields.splits !== undefined && { splits: fields.splits }),
         ...(fields.order !== undefined && { order: fields.order }),
+        // Only there if the authorization names a digest, and only after it was compared with the finalized bytes.
+        ...digests,
       }),
     };
   }

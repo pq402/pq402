@@ -24,6 +24,15 @@ export interface DeliveryReceiptFields {
   splits?: SplitPayment[];
   /** Digest of the checkout order that was paid for. See `orderDigest`. Absent without one. */
   order?: string;
+  /**
+   * Bridge Mode only, and only if the payer's authorization names it. The facilitator compared it with the bytes of the
+   * finalized transaction. See `digestBridgeTransaction`.
+   */
+  transactionDigest?: string;
+  /** SHA-256 of the finalized transaction's message, exactly as it was signed. Goes with `transactionDigest`. */
+  messageSha256?: string;
+  /** BLAKE3 of the same bytes. */
+  messageBlake3?: string;
 }
 
 export interface SignedDeliveryReceipt {

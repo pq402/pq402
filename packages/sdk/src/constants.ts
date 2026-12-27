@@ -67,6 +67,7 @@ export const HEADER_PQ402_RECEIPT = "X-PQ402-RECEIPT";
 export const HEADER_PQ402_TRANSACTION = "X-PQ402-TRANSACTION";
 
 export const BRIDGE_AUTH_DOMAIN = "pq402-bridge-auth-v1";
+export const BRIDGE_TRANSACTION_DOMAIN = "pq402-bridge-transaction-v1";
 export const BRIDGE_RECEIPT_DOMAIN = "pq402-delivery-receipt-v1";
 export const BRIDGE_CONTEXT = utf8("pq402-mainnet-bridge");
 export const RECEIPT_CONTEXT = utf8("pq402-archival-receipt");

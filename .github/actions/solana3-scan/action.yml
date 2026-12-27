@@ -1,0 +1,38 @@
+name: Solana 3.0 readiness scan
+description: Finds TypeScript, JavaScript and Rust code that won't work with TransactionV2, larger transactions or ML-DSA-44 wallets. Works offline and never runs the code. Not an audit.
+author: PQ402
+
+inputs:
+  path:
+    description: What to scan, inside the workspace. A directory or a file.
+    default: "."
+  fail-under:
+    description: Fail if the score is lower than this, from 0 to 100. Also fails if the scan is incomplete or finds no Solana code. Empty means never.
+    default: ""
+  format:
+    description: The format of the report file, text, markdown or json. The job summary is always Markdown.
+    default: markdown
+
+outputs:
+  score:
+    description: 0 to 100, or empty if there is no Solana code
+    value: ${{ steps.scan.outputs.score }}
+  findings:
+    description: How many findings count, without tests and those for information only
+    value: ${{ steps.scan.outputs.findings }}
+  report:
+    description: The path of the report file
+    value: ${{ steps.scan.outputs.report }}
+
+runs:
+  using: composite
+  steps:
+    - name: Scan
+      id: scan
+      shell: bash
+      # The inputs reach the program as variables, and never this command.
+      env:
+        SCAN_PATH: ${{ inputs.path }}
+        SCAN_FAIL_UNDER: ${{ inputs.fail-under }}
+        SCAN_FORMAT: ${{ inputs.format }}
+      run: node "$GITHUB_ACTION_PATH/scan.mjs"

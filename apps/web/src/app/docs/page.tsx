@@ -10,7 +10,7 @@ import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata('docs');
 
-const contents = [['AI agent quickstart', '#mcp'], ['Accept payments', '#pay'], ['SDK quickstart', '#quickstart'], ['Copy and paste', '#snippets'], ['Charge for an API', '#charge'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
+const contents = [['AI agent quickstart', '#mcp'], ['Accept payments', '#pay'], ['SDK quickstart', '#quickstart'], ['Copy and paste', '#snippets'], ['Charge for an API', '#charge'], ['Access by receipt', '#receipts'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
 const api = [
   ['GET', '/status', 'Health, facilitator key and balance, receipt key', 'None'],
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
@@ -19,11 +19,12 @@ const api = [
   ['GET', '/discovery/resources', 'Lists the paid resources, for x402 clients and agents', 'None'],
   ['GET', '/feed', 'The last 25 settlements: ID, network, size and time', '60'],
   ['POST', '/pay/links', 'Creates a payment link', '60, shared'],
-  ['GET, POST', '/pay/links/{id}', 'Reads a link, or pauses it with your merchant token', '120, shared'],
+  ['GET, POST', '/pay/links/{id}', 'Reads a link. With your merchant token, pauses it or replaces what it unlocks', '120, shared'],
   ['POST', '/checkout/sessions', 'Creates a checkout for one order', '60, shared'],
-  ['GET', '/checkout/sessions/{id}', 'Reads a checkout session', '120, shared'],
+  ['GET, POST', '/checkout/sessions/{id}', 'Reads a checkout session, or replaces what it unlocks', '120, shared'],
   ['GET, POST', '/pay/{id}', 'Answers 402 with the terms, and takes the payment', '60'],
   ['GET', '/pay/receipts/{id}', 'Reads a public receipt with its order', '120, shared'],
+  ['GET', '/pay/receipts/{id}/fulfillment', 'What a payment unlocked, encrypted to its buyer', '120, shared'],
   ['GET', '/pay/dashboard', 'Lists your links and payments', '120, shared'],
   ['POST', '/pay/webhooks/test, /pay/webhooks/retry', 'Sends a test event, or an event again', '30, shared'],
   ['POST', '/demo/faucet', 'Sends Edgenet test SOL to an address', '10'],
@@ -35,6 +36,7 @@ const api = [
   ['POST', '/sessions/open', 'Opens a prepaid session with one Edgenet payment', '20'],
   ['POST', '/sessions/call', 'Pays for a call with an off-chain voucher', '300'],
   ['POST', '/sessions/close', 'Settles a session and refunds what is left', '20'],
+  ['POST', '/mcp', 'The session endpoints as paid MCP tools', '300, shared'],
   ['POST', '/check/batch', 'Exposure and grades for up to 25 Mainnet addresses', '5 of 25, shared'],
 ];
 const tabs: CodeTab[] = [
@@ -55,7 +57,7 @@ const tabs: CodeTab[] = [
   ) },
   { id: 'sessions', name: 'Sessions', file: 'session.ts', code: code.tabSessions, notes: (
     <Prose>
-      <p>Pay one deposit on Edgenet, then pay for each call with a signed voucher instead of a transaction. Closing sends back what is left. Test SOL only. <a href="/agent#session">Try it</a>.</p>
+      <p>Pay one deposit on Edgenet, then pay for each call with a signed voucher instead of a transaction. Closing sends back what is left. Test SOL only. <a href="/agent#session">Try it</a>, or watch two agents do it over MCP in the <a href="/sandbox">sandbox</a>.</p>
       <p>Vouchers are off-chain ML-DSA-65 claims, settled against the session’s deposit. The facilitator holds that deposit and enforces the cap. No on-chain program does, so you trust it with what you put in. Close before the process ends: the session key is in memory, and without it nobody can claim the unspent balance.</p>
     </Prose>
   ) },
@@ -226,6 +228,21 @@ export default function Page() {
           </Prose>
         </Row>
 
+        <Row id="receipts" title="Use case: access by receipt" intro="Let someone who has paid come back, with no account and no second payment. Your server checks the receipt offline. Needs version 0.8.0 or later of the SDK.">
+          <Code label="Next.js route handler">{code.accessServer}</Code>
+          <Code label="The buyer">{code.accessClient}</Code>
+          <Prose>
+            <ul>
+              <li><strong>Receipts are public.</strong> A copied one opens nothing: the buyer also signs a proof with the key that paid, for one method and URL. It works once, within a minute.</li>
+              <li><code>requireReceipt</code> is in <code>@pq402xyz/sdk/express</code> and <code>/hono</code> too. All of them answer 401 or 403 with a typed <code>error</code>.</li>
+              <li>Set the price in <code>minAmount</code>. On Edgenet, only whoever settled the payment vouches for its <code>resource</code>, so a buyer can name another of your URLs.</li>
+              <li>On more than one server, pass a shared <code>nonceStore</code> such as <code>RedisRestPaymentStore</code>. Otherwise a proof works once on each.</li>
+              <li>For Mainnet Bridge, the buyer keeps the ML-DSA-65 <code>authorizationKey</code> and the authorization, and passes both. Someone who has lost the key can’t prove that they paid.</li>
+              <li>To only check a receipt, use <code>verifyReceipt(receipt, {'{ payTo, minAmount }'})</code> or <code>pq402 verify receipt.json --pay-to … --min-amount …</code>. Neither uses the network, and neither shows who sent the receipt.</li>
+            </ul>
+          </Prose>
+        </Row>
+
         <Row id="agents" title="Use case: AI agents that pay" intro="Let an agent buy access with its own quantum-safe wallet. One tool, with its spending limits in code. A model can be talked out of a prompt, but not out of an if statement.">
           <Code label="paid-fetch.ts">{code.agentTool}</Code>
           <Code label="Add to the agent’s instructions" wrap>{code.agentPrompt}</Code>
@@ -309,6 +326,7 @@ export default function Page() {
             <ul>
               <li><strong>What it adds.</strong> Qavvi’s Intel TDX worker reviews the payer, recipient, amount and blockhash, and signs the review with ML-DSA-65. The review names the hash of your authorization’s fields, so it doesn’t fit another payment.</li>
               <li><strong>What it doesn’t cover.</strong> Qavvi accepts only a bare transfer, so it reviews a stand-in with the same terms, not the transaction your wallet signs. PQ402 checks that one itself. The transfer still settles with Ed25519.</li>
+              <li><strong>One transaction only.</strong> From SDK 0.8.0, those fields include the digest of the exact transaction. So the review can’t be used for another one, and PQ402 refuses any other bytes. Without a review, <code>bindTransaction: true</code> does the same. Some browser wallets add instructions of their own, and can’t be used then.</li>
               <li><strong>What the proof says.</strong> The ML-DSA-65 authorization and receipt hold the review’s digest. With the evidence you kept, <code>verifyQavviReviewBinding</code> or <a href="/verify">/verify</a> shows that they name this review. The facilitator copies the digest and doesn’t check the review.</li>
               <li><strong>If it fails, nothing is signed.</strong> That includes Qavvi being unreachable.</li>
               <li><strong>What it sends.</strong> The payment’s terms, encrypted for the worker, to qavvi.xyz.</li>

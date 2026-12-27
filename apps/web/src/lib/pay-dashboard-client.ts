@@ -1,4 +1,4 @@
-import type { CheckoutMode, CheckoutNetwork, CheckoutAsset, CheckoutReceipt, MerchantPayment, PaymentLinkStatus, PublicCheckout, WebhookDelivery } from '@pq402xyz/sdk';
+import type { CheckoutMode, CheckoutNetwork, CheckoutAsset, CheckoutReceipt, FulfillmentInput, MerchantPayment, PaymentLinkStatus, PublicCheckout, WebhookDelivery } from '@pq402xyz/sdk';
 import type { ExportRow } from './pay-export';
 import { loadChecker, localReceiptKey } from './pay-receipt-client';
 
@@ -23,7 +23,7 @@ export class DashboardError extends Error {
 async function call<T>(path: string, token: string | null, body?: unknown): Promise<T> {
   let response: Response, answer: unknown;
   try {
-    response = await fetch(`/api/v1/pay/${path}`, {
+    response = await fetch(`/api/v1/${path.startsWith('checkout/') ? '' : 'pay/'}${path}`, {
       method: body === undefined ? 'GET' : 'POST', cache: 'no-store', credentials: 'omit',
       headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body !== undefined && { 'Content-Type': 'application/json' }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
@@ -46,6 +46,9 @@ export function loadPage(access: Access, cursor: string | null = null): Promise<
 }
 export const setLinkStatus = (token: string, id: string, status: PaymentLinkStatus) =>
   call<{ link: PublicCheckout }>(`links/${encodeURIComponent(id)}`, token, { status }).then(({ link }) => link);
+/** Null removes it. */
+export const setFulfillment = (token: string, id: string, fulfillment: FulfillmentInput | null) =>
+  call<{ link?: PublicCheckout; session?: PublicCheckout }>(id.startsWith('pl_') ? `links/${encodeURIComponent(id)}` : `checkout/sessions/${encodeURIComponent(id)}`, token, { fulfillment }).then(({ link, session }) => (link ?? session)!);
 export const retryWebhook = (token: string, paymentId: string) =>
   call<{ webhook: WebhookDelivery }>('webhooks/retry', token, { paymentId }).then(({ webhook }) => webhook);
 export const loadReceipt = (id: string) => call<CheckoutReceipt>(`receipts/${encodeURIComponent(id)}`, null).then(({ id: receiptId, order, receipt }) => ({ id: receiptId, order, receipt }));

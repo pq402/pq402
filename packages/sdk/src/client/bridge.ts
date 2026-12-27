@@ -4,14 +4,16 @@ import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBri
 import {
   buildBridgeTransaction,
   checkSignedBridgeTransaction,
+  digestBridgeTransaction,
   isMainnetWallet,
   sleep,
   type MainnetRpc,
   type MainnetWallet,
 } from "../bridge/mainnet.js";
 import { decodeReceiptKey } from "../bridge/trust.js";
-import { orderFromTerms } from "../checkout/order.js";
+import { assertOwnFulfillment, orderFromTerms } from "../checkout/order.js";
 import { paymentRecipients } from "../checkout/splits.js";
+import type { UnlockKey } from "../checkout/types.js";
 import { ASSET_SOL, ASSET_USDC, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE, U64_MAX } from "../constants.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import type { FacilitatorStatus } from "../facilitator/core.js";
@@ -57,9 +59,18 @@ export interface BridgePaymentOptions {
   computeUnitPrice?: bigint;
   /**
    * An optional review by `@qavvi/capsules`, such as `createQavviBridgeReview()`. Called before anything is signed.
-   * The digest of the evidence it returns goes into the authorization and the receipt. If it throws, nothing is signed.
+   * Its challenge covers the digest of the exact transaction. The digest of the evidence it returns goes into the
+   * authorization and the receipt. If it throws, nothing is signed.
    */
   review?: (request: BridgeReviewRequest) => Promise<{ evidence: unknown }> | { evidence: unknown };
+  /**
+   * Puts the digest of the exact transaction into the authorization. The payment is then refused if any byte differs,
+   * here and by the facilitator. Always on with `review`. Otherwise it is off, because some browser wallets add
+   * instructions of their own, and such a payment would be refused before it is sent.
+   */
+  bindTransaction?: boolean;
+  /** For a checkout with instant access. `payCheckout` sets it. An order that delivers to any other key is refused. */
+  unlockKey?: UnlockKey;
   /** Called before the wallet is asked to sign, with what it would sign. If it throws, nothing is signed or sent. */
   beforeSign?: (request: BridgeSignRequest) => Promise<void> | void;
   /** Called with the signed payment before it is broadcast. Save it, and a crash can't cost you what you paid for. */
@@ -72,7 +83,7 @@ export interface BridgeReviewRequest {
   terms: PaymentRequirements;
   /** The Mainnet wallet that pays. */
   payer: string;
-  /** What the authorization will say, except for the review's digest. */
+  /** What the authorization will say, except for the review's digest. `transactionDigest` is already in it. */
   fields: BridgeAuthorizationFields;
   /** The hash of `fields`. The review has to name it. */
   challenge: string;
@@ -161,6 +172,7 @@ export async function prepareBridgePayment(
   const terms = chooseTerms(required.accepts, options);
   const { payTo, splits } = paymentRecipients(terms);
   const order = orderFromTerms(terms);
+  assertOwnFulfillment(terms, options.unlockKey?.fulfillmentKey);
   const recipients = (splits ?? [{ payTo }]).map((item) => item.payTo);
   if (!recipients.every(isMainnetWallet)) throw new Error("The seller's address is not an ordinary Mainnet wallet");
   if (!isMainnetWallet(wallet.address)) throw new Error("The paying address is not an ordinary Mainnet wallet");
@@ -194,6 +206,21 @@ export async function prepareBridgePayment(
     ...(splits !== undefined && { splits }),
     ...(order !== undefined && { order }),
   };
+  const build = (authorizationHash: string) =>
+    buildBridgeTransaction({
+      payer: wallet.address,
+      payTo,
+      asset: terms.asset,
+      amount: BigInt(terms.amount),
+      splits,
+      authorizationHash,
+      recentBlockhash: blockhash,
+      computeUnitPrice: options.computeUnitPrice,
+    });
+  if (options.review || options.bindTransaction) {
+    // The digest leaves out the authorization's hash, which doesn't exist yet.
+    fields.transactionDigest = digestBridgeTransaction(build("0".repeat(64))).transactionDigest;
+  }
   if (options.review) {
     // The review names the hash without its own digest, which can only be added afterwards.
     const challenge = qavviReviewChallenge(fields);
@@ -210,16 +237,11 @@ export async function prepareBridgePayment(
     fields.qavviCapsuleReview = qavviReviewDigest(review.evidence);
   }
   const authorization = signBridgeAuthorization(fields, options.authorizationKey);
-  const unsigned = buildBridgeTransaction({
-    payer: wallet.address,
-    payTo,
-    asset: terms.asset,
-    amount: BigInt(terms.amount),
-    splits,
-    authorizationHash: authorization.hash,
-    recentBlockhash: blockhash,
-    computeUnitPrice: options.computeUnitPrice,
-  });
+  const unsigned = build(authorization.hash);
+  const { transactionDigest } = fields;
+  if (transactionDigest !== undefined && digestBridgeTransaction(unsigned).transactionDigest !== transactionDigest) {
+    throw new Error("The transaction changed after it was authorized, so nothing was sent");
+  }
   await options.beforeSign?.({
     url: target.href,
     terms: structuredClone(terms),
@@ -238,10 +260,15 @@ export async function prepareBridgePayment(
     asset: terms.asset,
     amount: BigInt(terms.amount),
     authorizationHash: authorization.hash,
+    transactionDigest,
   });
   if ("reason" in checked) {
     throw new Error(
-      checked.reason === "invalid_transfer_signature" ? "The wallet didn't sign the transaction" : "The wallet changed the payment, so it wasn't sent",
+      checked.reason === "invalid_transfer_signature"
+        ? "The wallet didn't sign the transaction"
+        : checked.reason === "transaction_digest_mismatch"
+          ? "The wallet changed the authorized transaction, so it wasn't sent. Use one that signs it unchanged"
+          : "The wallet changed the payment, so it wasn't sent",
     );
   }
   const { transaction } = checked;

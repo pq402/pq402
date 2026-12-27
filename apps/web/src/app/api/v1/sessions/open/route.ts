@@ -1,10 +1,9 @@
-import { createPaywall, encodeHeaderJson, HEADER_PAYMENT_REQUIRED, type PaymentPayload, type PaymentRequired, type SignedSessionOpen } from "@pq402xyz/sdk";
+import { encodeHeaderJson, HEADER_PAYMENT_REQUIRED, type PaymentPayload, type SignedSessionOpen } from "@pq402xyz/sdk";
 import { optionsResponse, withCors } from "@/lib/cors";
 import { sessionOpenRateLimiter } from "@/lib/rate-limit";
-import { isCap, openSession, SessionRefusal, sessionTerms } from "@/lib/session";
-import { depositFacilitator } from "@/lib/session-deposit";
+import { openSession, SessionRefusal } from "@/lib/session";
 import { isObject, sessionRoute, signedMessage } from "@/lib/session-http";
-import { SESSION_LIMITS } from "@/lib/session-rules";
+import { depositTerms } from "@/lib/session-terms";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -32,12 +31,7 @@ function resource(request: Request): string {
   return `${url.origin}${url.pathname}`;
 }
 
-async function askForDeposit(request: Request, cap: unknown = String(SESSION_LIMITS.minCap)): Promise<Response> {
-  if (!isCap(cap)) throw new SessionRefusal(400, "invalid_cap", `cap must be a string of lamports from ${SESSION_LIMITS.minCap} to ${SESSION_LIMITS.maxCap}.`);
-  const paywall = createPaywall({ priceLamports: cap, description: "Deposit for a PQ402 agent session", facilitator: depositFacilitator() });
-  // Only the address goes in. A payment in a header has no signed open request, so it must not settle.
-  const response = await paywall(new Request(resource(request), { method: "POST" }), () => { throw new Error("Unpaid"); });
-  const terms = (await response.json()) as PaymentRequired;
-  const required = { ...terms, accepts: terms.accepts.map((item) => ({ ...item, extra: { ...item.extra, session: sessionTerms() } })) };
+async function askForDeposit(request: Request, cap: unknown): Promise<Response> {
+  const required = await depositTerms(resource(request), cap);
   return withCors(Response.json(required, { status: 402, headers: { "Cache-Control": "no-store", [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(required) } }), request);
 }

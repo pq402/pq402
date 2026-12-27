@@ -1,7 +1,8 @@
 import type { PaywallOptions } from "../index.js";
+import { createReceiptGate, targetOf, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, refusal, type Payment } from "./charge.js";
 
-export type { Payment, PaywallOptions };
+export type { Payment, PaywallOptions, ReceiptAccess, RequireReceiptOptions };
 
 /** What Next.js passes to a route handler. */
 export interface RouteContext {
@@ -30,6 +31,26 @@ export function withPaywall<Context = RouteContext, Req extends Request = Reques
     } catch (error) {
       return withHeaders(thrownResponse(error), headers);
     }
+  };
+}
+
+/**
+ * Opens a Next.js App Router route only to the payer of a receipt, and charges nothing. The caller sends the headers from
+ * `createReceiptProof`. Checked offline. The handler finds the receipt in `context.receiptAccess`. The proof doesn't cover
+ * the body. Export the result as each method that the route has.
+ *
+ * Options are checked on the first request, so `next build` works without the server's settings.
+ */
+export function requireReceipt<Context = RouteContext, Req extends Request = Request>(
+  options: RequireReceiptOptions,
+  handler: (request: Req, context: Context & { receiptAccess: ReceiptAccess }) => Promise<Response> | Response,
+): (request: Req, context: Context) => Promise<Response> {
+  let gate: ReturnType<typeof createReceiptGate> | undefined;
+  return async (request, context) => {
+    gate ??= createReceiptGate(options);
+    const result = await gate({ method: request.method, target: targetOf(request), header: (name) => request.headers.get(name) });
+    if ("answer" in result) return result.answer;
+    return withHeaders(await handler(request, { ...context, receiptAccess: result.access }), []);
   };
 }
 

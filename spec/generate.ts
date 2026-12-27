@@ -24,6 +24,7 @@ import {
   deliveryReceiptBytes,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
+  digestBridgeTransaction,
   encodeMlDsaTypedSignature,
   hexToBytes,
   mainnetWalletFromSecretKey,
@@ -632,6 +633,70 @@ const bridgeTransaction = (name: string, input: Partial<Parameters<typeof buildB
 };
 const reference = base58Encode(fill(77));
 
+// ------------------------------------------------------ bridge-transaction.json
+
+/** Adds an instruction of the Memo program to an unsigned transaction whose instructions all have short data. */
+function addMemo(wire: Uint8Array, text: string): Uint8Array {
+  const keys = wire[68]!;
+  const count = 69 + 32 * keys + 32;
+  const memoProgram = wire.length - 73;
+  const data = utf8ToBytes(text);
+  return concatBytes(wire.subarray(0, count), Uint8Array.of(wire[count]! + 1), wire.subarray(count + 1), Uint8Array.of(wire[memoProgram]!, 0, data.length), data);
+}
+
+/** An authorization that names the digest of its own transaction, and that transaction. `note` is a memo that isn't PQ402's. */
+function boundTransaction(name: string, input: { asset: string; splits?: typeof splits; order?: string; note?: string }) {
+  const build = (authorizationHash: string) => {
+    const wire = buildBridgeTransaction({
+      payer: mainnetBuyer, payTo: recipients[0], amount: BigInt(TOTAL), asset: input.asset, splits: input.splits, authorizationHash, recentBlockhash: base58Encode(fill(8)),
+    });
+    return input.note === undefined ? wire : addMemo(wire, input.note);
+  };
+  const { transactionDigest } = digestBridgeTransaction(build("0".repeat(64)));
+  const { fields, hash, signature } = signBridgeAuthorization(
+    { ...authorizationFields, asset: input.asset, splits: input.splits, order: input.order, transactionDigest },
+    deriveMlDsa65Keypair(fill(11)),
+    { deterministic: true },
+  );
+  const wire = build(hash);
+  const message = wire.subarray(65);
+  const slotOffset = new TextDecoder("latin1").decode(message).indexOf(`pq402:${hash}`) + 6;
+  const { messageSha256, messageBlake3 } = digestBridgeTransaction(wire);
+  return {
+    name,
+    authorization: { fields, canonicalJson: canonicalJson(fields), signatureHex: base64ToHex(signature), hash },
+    messageHex: bytesToHex(message),
+    slotOffset,
+    transactionDigest,
+    messageSha256,
+    messageBlake3,
+  };
+}
+const boundTransactions = [
+  boundTransaction("sol", { asset: "SOL" }),
+  boundTransaction("usdc", { asset: "USDC" }),
+  boundTransaction("usdc-with-a-split-and-an-order", { asset: "USDC", splits, order: splitOrder.digest }),
+  boundTransaction("sol-with-a-memo-of-another-kind", { asset: "SOL", note: "PQ402: thank you" }),
+];
+const digestless = (name: string, wire: Uint8Array) => ({ name, messageHex: bytesToHex(wire.subarray(65)) });
+const solMemo = buildBridgeTransaction({
+  payer: mainnetBuyer, payTo: recipients[0], asset: "SOL", amount: BigInt(TOTAL), authorizationHash: "ab".repeat(32), recentBlockhash: base58Encode(fill(8)),
+});
+const changed = (offset: number, ...bytes: number[]) => {
+  const wire = solMemo.slice();
+  wire.set(bytes, offset);
+  return wire;
+};
+const undigestible = [
+  digestless("two-pq402-memos", addMemo(solMemo, `pq402:${"cd".repeat(32)}`)),
+  digestless("the-same-memo-twice", addMemo(solMemo, `pq402:${"ab".repeat(32)}`)),
+  digestless("a-second-memo-that-only-starts-like-one", addMemo(solMemo, "pq402:")),
+  digestless("no-pq402-memo", changed(solMemo.length - 70, 0x50)),
+  digestless("an-uppercase-hash", changed(solMemo.length - 1, 0x42)),
+  digestless("version-0", concatBytes(solMemo.subarray(0, 65), Uint8Array.of(0x80), solMemo.subarray(65), Uint8Array.of(0))),
+  digestless("one-byte-too-many", concatBytes(solMemo, Uint8Array.of(0))),
+];
+
 const files: Record<string, unknown> = {
   "transaction-v2.json": { format: 1, valid, invalid: invalidTransactions },
   "transaction-id.json": { format: 1, prefixHex: bytesToHex(utf8ToBytes("solana-tx-message-v1")), valid: transactionIds },
@@ -651,6 +716,13 @@ const files: Record<string, unknown> = {
     valid: validPayments,
     invalid: invalidPayments,
     replay: replays,
+  },
+  "bridge-transaction.json": {
+    format: 1,
+    domainHex: bytesToHex(utf8ToBytes("pq402-bridge-transaction-v1\0")),
+    authorizationKeySeedHex: bytesToHex(fill(11)),
+    valid: boundTransactions,
+    invalid: undigestible,
   },
   "checkout.json": {
     format: 1,

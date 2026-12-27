@@ -31,10 +31,15 @@ export function toReceipt(value: unknown): SignedDeliveryReceipt {
   return { fields, signature: receipt.signature, publicKey: receipt.publicKey, hash: receipt.hash } as unknown as SignedDeliveryReceipt;
 }
 
-/** Reads base64 or base64url, with or without padding. Throws if it is not valid base64, UTF-8 and JSON. */
-export function decodeBase64Json(text: string): unknown {
+/** Reads base64 or base64url, with or without padding. Throws if it is not valid base64 and UTF-8. */
+function decodeBase64Text(text: string): string {
   const binary = atob(text.replace(/\s+/g, '').replace(/-/g, '+').replace(/_/g, '/').replace(/=+$/, ''));
-  return JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))));
+  return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)));
+}
+export const decodeBase64Json = (text: string): unknown => JSON.parse(decodeBase64Text(text));
+/** The JSON that pasted text holds: the text itself, or what its base64 stands for. */
+export function jsonOf(input: string): string {
+  try { JSON.parse(input); return input; } catch { return decodeBase64Text(input); }
 }
 
 /** Base64url of the receipt's JSON. Throws if the result is too long for a link. */
@@ -61,11 +66,41 @@ export const parseReceipt = (input: string): SignedDeliveryReceipt => parseRecei
 export function parseReceiptInput(input: string): ReceiptInput {
   if (input.length > MAX_INPUT_CHARS) throw new Error(TOO_LARGE);
   let value: unknown;
-  try { value = JSON.parse(input); } catch {
-    try { value = decodeBase64Json(input); } catch { throw new Error('That is not a receipt. Use its JSON, its header value or a 64-character transaction ID.'); }
-  }
+  try { value = JSON.parse(jsonOf(input)); } catch { throw new Error('That is not a receipt. Use its JSON, its header value, its pq402.com link or a 64-character ID.'); }
   const order = isObject(value) && isObject(value.receipt) && isObject(value.order) ? value.order : undefined;
   return { receipt: toReceipt(value), ...(order && { order: order as unknown as CheckoutOrder }) };
+}
+
+/** What someone typed or pasted. An `id` can be a receipt's or a transaction's: both are 64 hex characters. */
+export type VerifyRequest = { kind: 'id' | 'receipt-id' | 'transaction' | 'link' | 'text'; value: string };
+
+/** Never makes a request to the address it reads: only the ID or the receipt in it is used. `host` is this site's own. */
+export function readVerifyRequest(input: string, host: string): VerifyRequest {
+  const value = input.trim();
+  if (isTransactionId(value)) return { kind: 'id', value: value.toLowerCase() };
+  if (value.length > MAX_LINK_CHARS + 200 || !/^https?:\/\/\S+$/i.test(value)) return { kind: 'text', value: input };
+  let url: URL;
+  try { url = new URL(value); } catch { throw new Error('That is not a web address.'); }
+  if (![host, 'pq402.com', 'www.pq402.com'].includes(url.host)) throw new Error('Only links from pq402.com can be opened here. Paste the receipt itself instead.');
+  const id = /^(?:\/receipt|\/api\/v1\/pay\/receipts)\/([0-9a-f]{64})\/?$/.exec(url.pathname)?.[1];
+  if (id) return { kind: 'receipt-id', value: id };
+  const link = url.pathname === VERIFY_PATH ? readVerifyLink(url.search, url.hash) : null;
+  if (!link) throw new Error('That pq402.com link has no receipt in it. It should look like https://pq402.com/receipt/ and 64 characters.');
+  return { kind: link.kind === 'receipt' ? 'link' : 'transaction', value: link.value };
+}
+
+export const receiptApiPath = (id: string): string => `/api/v1/pay/receipts/${id}`;
+
+/** The one request that a receipt's ID needs, to this site's own API. What comes back is not trusted: it is checked like a pasted receipt. */
+export async function fetchReceipt(id: string): Promise<string> {
+  let response: Response;
+  try { response = await fetch(receiptApiPath(id), { cache: 'no-store', credentials: 'omit', redirect: 'error' }); } catch { throw new Error('The receipt couldn’t be fetched. Check your connection, or paste the receipt itself.'); }
+  if (response.status === 404) throw new Error('PQ402 Pay has no receipt with this ID. A receipt from another endpoint isn’t stored here, so paste its JSON.');
+  if (response.status === 429) throw new Error('Too many requests. Wait a minute, then try again.');
+  if (!response.ok) throw new Error('The receipt couldn’t be fetched now. Try again later, or paste the receipt itself.');
+  const text = await response.text();
+  if (parseReceipt(text).hash !== id) throw new Error('The server sent another receipt than the one with this ID, so it wasn’t used.');
+  return text;
 }
 
 /** Throws if the receipt is too long for a link. */

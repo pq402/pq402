@@ -2,7 +2,7 @@
 
 Fixed inputs and outputs that any implementation of PQ402 should reproduce, and a description of the hosted API. The rules themselves are in [WIRE-FORMAT.md](../docs/WIRE-FORMAT.md), for the transaction, and [PROTOCOL.md](../docs/PROTOCOL.md), for the messages, receipts and reason codes.
 
-PQ402 is unaudited. Native payments run on Solana Edgenet, a temporary test network. Bridge Mode runs on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. The vectors cover Edgenet payments, and one Bridge Mode authorization that has no transaction and so isn't a payment.
+PQ402 is unaudited. Native payments run on Solana Edgenet, a temporary test network. Bridge Mode runs on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. The vectors cover Edgenet payments, and Bridge Mode authorizations with unsigned transactions, which aren't payments.
 
 | File | What it covers | Needs | Run by |
 |---|---|---|---|
@@ -11,6 +11,7 @@ PQ402 is unaudited. Native payments run on Solana Edgenet, a temporary test netw
 | [`receipt.json`](vectors/receipt.json) | Signed receipts | ML-DSA-65, BLAKE3 | SDK, Rust crate |
 | [`facilitator.json`](vectors/facilitator.json) | Whole `/verify` and `/settle` requests | A facilitator | SDK |
 | [`checkout.json`](vectors/checkout.json) | Splits, orders, customer commitments, and the transactions, authorizations and receipts that carry them | SHA-256, ML-DSA-44, ML-DSA-65, BLAKE3 | SDK |
+| [`bridge-transaction.json`](vectors/bridge-transaction.json) | The digest that ties a Bridge Mode authorization to one exact transaction | SHA-256, BLAKE3, ML-DSA-65 | SDK |
 | [`openapi.yaml`](openapi.yaml) | Every route under `https://pq402.com/api/v1` | | Site |
 
 An implementation that only reads and checks bytes can use the first three. `facilitator.json` also needs a price, a recipient, the facilitator's keys and a record of used payments.
@@ -103,6 +104,13 @@ The rules are under [Payments to several recipients](../docs/PROTOCOL.md#payment
 - `commitments`: `commitment` is SHA-256 of `customerDomainHex`, the salt and the UTF-8 bytes of `canonicalJson`.
 - `edgenetTransactions` and `mainnetTransactions`: the bytes for one, two or three recipients. The Mainnet ones are unsigned.
 - `authorization` and `receipts`: signed messages with the fields `order` and `splits`, as in `receipt.json`.
+
+## `bridge-transaction.json`
+
+The rule is under [The digest of the exact transaction](../docs/PROTOCOL.md#the-digest-of-the-exact-transaction). `messageHex` is the message of a legacy Mainnet transaction, without signatures.
+
+- `valid`: `slotOffset` is where the 64 characters of `authorization.hash` start in the message. `transactionDigest` is SHA-256 of `domainHex` and the message with 64 characters `0` there. `authorization.fields` has the same digest and is signed with the key from `authorizationKeySeedHex`. `messageSha256` and `messageBlake3` are of the message as it is.
+- `invalid`: messages that have no digest, because they don't have exactly one PQ402 memo or aren't a legacy message with one signer.
 
 ## Checks
 

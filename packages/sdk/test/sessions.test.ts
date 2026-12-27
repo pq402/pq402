@@ -5,9 +5,12 @@ import {
   base58Encode,
   bytesToBase64,
   createSessionClient,
+  decodeKemPublicKey,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   encodeHeaderJson,
+  encryptPaidResponse,
+  generateKemKeypair,
   newSessionLedger,
   PaymentLimitError,
   sessionIdOf,
@@ -70,6 +73,17 @@ describe("session messages", () => {
     expect(check({ endpoint: "edgenet/slot" })).toBe("endpoint_mismatch");
     expect(check({}, key, { input: { signers: 3 } })).toBe("request_mismatch");
     expect(check({}, key, { publicKey: other.publicKey })).toBe("invalid_signature");
+  });
+
+  it("tie a voucher to the key that the answer is encrypted to, and change nothing without one", () => {
+    const [mine, theirs] = [generateKemKeypair(), generateKemKeypair()].map(({ publicKey }) => bytesToBase64(publicKey)) as [string, string];
+    const voucher = signSessionVoucher(voucherFields({ requestHash: sessionRequestHash("txv2/size", input, mine) }), key);
+    expect(verifySessionVoucher(voucher, { ...expected, kemPublicKey: mine }).valid).toBe(true);
+    expect(verifySessionVoucher(voucher, { ...expected, kemPublicKey: theirs }).reason).toBe("request_mismatch");
+    expect(verifySessionVoucher(voucher, expected).reason).toBe("request_mismatch");
+    expect(verifySessionVoucher(signSessionVoucher(voucherFields(), key), { ...expected, kemPublicKey: mine }).reason).toBe("request_mismatch");
+    // Fixed, because 0.7.0 signs the same.
+    expect(sessionRequestHash("txv2/size", input)).toBe("21823318a74034d12a06253a1d146bbcf64d28893646e69b1e0a7b6d2c8e29b2");
   });
 
   it("refuse changed fields and signatures", () => {
@@ -171,7 +185,7 @@ describe("applySessionVoucher", () => {
 });
 
 /** A small honest server. `lose` drops that many answers after the work is done. */
-function server(change: { terms?: object; statement?: Partial<SessionStatementFields>; receipt?: object } = {}) {
+function server(change: { terms?: object; statement?: Partial<SessionStatementFields>; receipt?: object; seal?: (voucherHash: string, kemPublicKey: string) => { receiptId: string; publicKey: Uint8Array } } = {}) {
   const seen: { path: string; body: Record<string, unknown> }[] = [];
   let ledger: SessionLedger | null = null, id = "", deposit = "";
   const self = {
@@ -181,12 +195,12 @@ function server(change: { terms?: object; statement?: Partial<SessionStatementFi
       const body = JSON.parse(String(init.body)) as Record<string, unknown>;
       seen.push({ path, body });
       if (self.refuse) return Response.json(self.refuse.body, { status: self.refuse.status });
-      const answer = handle(path, body);
+      const answer = await handle(path, body);
       if (self.lose > 0 && answer.status !== 402) { self.lose -= 1; throw new TypeError("fetch failed"); }
       return answer;
     }) as unknown as typeof fetch,
   };
-  function handle(path: string, body: Record<string, unknown>): Response {
+  async function handle(path: string, body: Record<string, unknown>): Promise<Response> {
     if (path === "open" && !body.open) {
       const required = {
         x402Version: 2, resource: { url: "http://localhost/x" }, accepts: [{
@@ -211,6 +225,10 @@ function server(change: { terms?: object; statement?: Partial<SessionStatementFi
       const decision = applySessionVoucher(ledger!, fields, 10_000);
       if (decision.outcome === "refuse") return Response.json({ ok: false, error: decision.code, charged: false }, { status: 409 });
       if (decision.outcome === "accept") ledger = decision.ledger;
+      if (typeof body.kemPublicKey === "string") {
+        const { receiptId, publicKey } = (change.seal ?? ((hash, own) => ({ receiptId: hash, publicKey: decodeKemPublicKey(own) })))(sessionVoucherHash(fields), body.kemPublicKey);
+        return Response.json({ ok: true, encrypted: await encryptPaidResponse({ publicKey, receiptId, body: JSON.stringify({ nonce: fields.nonce }) }), serverMs: 1, repeated: decision.outcome === "repeat" });
+      }
       return Response.json({ ok: true, result: { nonce: fields.nonce }, serverMs: 1, repeated: decision.outcome === "repeat" });
     }
     const left = BigInt(ledger!.cap) - BigInt(ledger!.spent);
@@ -233,6 +251,36 @@ describe("createSessionClient", () => {
     expect(await session.close()).toMatchObject({ refunded: "970000" });
     await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "not_open" });
     expect(await session.close()).toMatchObject({ refunded: "970000" });
+  });
+
+  it("asks for an encrypted answer and opens it, with a new key for each call", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    const first = await session.call("txv2/size", input, { encrypt: true });
+    expect(first).toMatchObject({ result: { nonce: 1 }, encrypted: { v: "pq402-kem1", receiptId: sessionVoucherHash(first.voucher.fields) } });
+    expect(first.decryptMs).toBeGreaterThan(0);
+    // After a lost answer the same key goes out again, because the voucher covers it.
+    to.lose = 4;
+    await expect(session.call("txv2/size", input, { encrypt: true })).rejects.toMatchObject({ code: "outcome_unknown" });
+    expect(await session.call("txv2/size", input, { encrypt: true })).toMatchObject({ repeated: true, result: { nonce: 2 } });
+    expect(await session.call("txv2/size", input)).toMatchObject({ result: { nonce: 3 } });
+    const keys = to.seen.filter(({ path }) => path === "call").map(({ body }) => body.kemPublicKey);
+    expect([keys.length, new Set(keys.slice(1, 6)).size, new Set(keys).size, "kemPublicKey" in to.seen.at(-1)!.body]).toEqual([7, 1, 3, false]);
+    expect(session.state).toMatchObject({ spent: 30_000n, calls: 3 });
+  });
+
+  it("doesn't take an answer in the clear, to another key or for another voucher when it asked for encryption", async () => {
+    const stranger = generateKemKeypair().publicKey;
+    for (const seal of [(hash: string) => ({ receiptId: hash, publicKey: stranger }), (_: string, own: string) => ({ receiptId: "00".repeat(32), publicKey: decodeKemPublicKey(own) })]) {
+      const session = client(server({ seal }));
+      await session.open({ cap: 1_000_000 });
+      await expect(session.call("txv2/size", input, { encrypt: true })).rejects.toMatchObject({ code: "invalid_answer" });
+      // It was charged, and the refund counts it.
+      expect((await session.close()).statement.fields.spent).toBe("10000");
+    }
+    const to = server(), plain = client(to, { fetch: (async (url: string, init: RequestInit) => to.fetch(url, { ...init, body: String(init.body).replace(/,"kemPublicKey":"[^"]+"/, "") })) as unknown as typeof fetch });
+    await plain.open({ cap: 1_000_000 });
+    await expect(plain.call("txv2/size", input, { encrypt: true })).rejects.toMatchObject({ code: "invalid_answer" });
   });
 
   it("never signs above the cap, or for an unknown endpoint", async () => {

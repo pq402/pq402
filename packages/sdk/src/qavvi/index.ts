@@ -8,7 +8,8 @@ import { loadQavvi } from "./load.js";
  * What is reviewed: Qavvi accepts only a bare v0 message with one transfer. A PQ402 payment is a legacy
  * transaction that also has fee instructions and a memo. So Qavvi reviews a stand-in with the same payer,
  * recipient, amount and blockhash, bound to the PQ402 authorization by its challenge. It never sees the
- * transaction that the wallet signs. PQ402 checks that one itself. Nothing here makes it quantum-safe.
+ * transaction that the wallet signs. The challenge commits to that transaction's digest, so the review can't be used
+ * for another one, and PQ402 compares the bytes itself. Nothing here makes it quantum-safe.
  */
 interface QavviPayment {
   /** The Mainnet wallet that pays. */

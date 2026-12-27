@@ -33,6 +33,13 @@ describe("the review digest on /verify", () => {
     expect(checkReview(sign({ authorizationHash: "00" }), JSON.stringify({ evidence, authorization }))).toMatchObject([{ state: "fail", detail: expect.stringContaining("not the one") }]);
     expect(checkReview(sign(), JSON.stringify({ evidence, authorization: { fields: null } }))).toMatchObject([{ state: "fail" }]);
     for (const bad of ["5", "null", "[]", '"text"']) expect(checkReview(sign(), bad)).toMatchObject([{ state: "fail" }]);
+    const { hash, fields } = signBridgeAuthorization({ ...terms, transactionDigest: "12".repeat(32) }, key);
+    const bound = { version: "v1", challenge: hash };
+    const names = { transactionDigest: fields.transactionDigest!, qavviCapsuleReview: qavviReviewDigest(bound) };
+    const saved = signBridgeAuthorization({ ...terms, ...names }, key);
+    const pasted = JSON.stringify({ evidence: bound, authorization: saved });
+    expect(checkReview(sign({ ...names, authorizationHash: saved.hash }), pasted).map((c) => [c.label, c.state])).toEqual([["Review evidence", "pass"], ["Review challenge", "pass"], ["Transaction digest", "pass"]]);
+    expect(checkReview(sign({ ...names, transactionDigest: "34".repeat(32), authorizationHash: saved.hash }), pasted)).toMatchObject([{ state: "fail", detail: expect.stringContaining("different transactions") }]);
     for (const [bad, message] of [["", /first/], ["{", /not JSON/], ["1".repeat(1_000_001), /too large/]] as const) expect(() => checkReview(sign(), bad)).toThrow(message);
   });
 });

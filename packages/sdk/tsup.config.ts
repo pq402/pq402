@@ -2,10 +2,11 @@ import { rmSync } from "node:fs";
 import { defineConfig, type Options } from "tsup";
 
 /** The CLI and the subpaths load the library next to them instead of carrying a second copy of it and its state. */
-const externalSdk = (path: "./index.js" | "./index.cjs"): NonNullable<Options["esbuildPlugins"]>[number] => ({
+const externalSdk = (extension: ".js" | ".cjs"): NonNullable<Options["esbuildPlugins"]>[number] => ({
   name: "external-sdk",
   setup(build) {
-    build.onResolve({ filter: /^(\.\.\/)+index\.js$/ }, () => ({ path, external: true }));
+    build.onResolve({ filter: /^(\.\.\/)+index\.js$/ }, () => ({ path: `./index${extension}`, external: true }));
+    build.onResolve({ filter: /^\.\.\/receipts\/gate\.js$/ }, () => ({ path: `./receipt-gate${extension}`, external: true }));
   },
 });
 
@@ -13,7 +14,8 @@ export default defineConfig((): Options[] => {
   // tsup runs all builds at once. With `clean`, one could delete files another has just written.
   rmSync("dist", { recursive: true, force: true });
   return [
-    // One build for each format, because the library's file name differs between them.
+    // One build for each format, because the library's file name differs between them. Only one gets source maps,
+    // because they are more than half of the package and hold the same sources.
     ...(["esm", "cjs"] as const).map((format): Options => {
       const extension = format === "cjs" ? ".cjs" : ".js";
       return {
@@ -24,14 +26,16 @@ export default defineConfig((): Options[] => {
           hono: "src/middleware/hono.ts",
           express: "src/middleware/express.ts",
           agents: "src/agents/index.ts",
+          // Not in package.json's exports. The three framework subpaths load it.
+          "receipt-gate": "src/receipts/gate.ts",
         },
         format: [format],
         dts: true,
-        sourcemap: true,
+        sourcemap: format === "esm",
         splitting: false,
         treeshake: true,
         target: "es2022",
-        esbuildPlugins: [externalSdk(`./index${extension}`)],
+        esbuildPlugins: [externalSdk(extension)],
         outExtension: () => ({ js: extension }),
       };
     }),
@@ -40,7 +44,7 @@ export default defineConfig((): Options[] => {
       entry: { react: "src/react/index.ts" },
       format: [format],
       dts: true,
-      sourcemap: true,
+      sourcemap: format === "esm",
       splitting: false,
       target: "es2022",
       external: ["react"],
@@ -51,7 +55,9 @@ export default defineConfig((): Options[] => {
       entry: { cli: "src/cli/bin.ts" },
       format: ["esm"],
       target: "node20.19",
-      esbuildPlugins: [externalSdk("./index.js")],
+      // The command isn't imported by anyone, and the package has a size budget.
+      minify: true,
+      esbuildPlugins: [externalSdk(".js")],
     },
   ];
 });

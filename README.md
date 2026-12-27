@@ -72,9 +72,10 @@ It also has single-use checkouts for an order, splits between up to three wallet
 |---|---|
 | [PQ402 Pay](https://pq402.com/pay) | Create a payment link, pay it on Edgenet with test SOL, and see its receipt. The [dashboard](https://pq402.com/pay/dashboard) lists payments and webhook deliveries |
 | [Agent spending limits](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. Or open a prepaid session and pay for each call with a signed voucher. PQ402's facilitator enforces both limits; they aren't on-chain. Uses Edgenet test SOL |
+| [Agent-to-agent sandbox](https://pq402.com/sandbox) | One program buys a tool call from another over MCP: x402 terms, a prepaid session, an ML-DSA-65 voucher and an ML-KEM-768 encrypted result. Shows every request with its measured time. Uses Edgenet test SOL |
 | [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
 | [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
-| [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser. Once the page has loaded, it works offline |
+| [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser, from JSON, a file or a pq402.com receipt link. Once the page has loaded, JSON and files work offline |
 
 ## Command line
 
@@ -84,9 +85,10 @@ It also has single-use checkouts for an order, splits between up to three wallet
 |---|---|
 | `pq402 keygen [--out file]` | Saves a new ML-DSA-44 wallet to a private file and prints its address |
 | `pq402 pay <url> [--max-lamports n] [--key file] [--receipt file]` | Requests a URL and pays if it answers 402. Without `--key` it uses a temporary wallet |
-| `pq402 verify <receipt>` | Checks a receipt file or JSON offline. Exits with 0 if it is valid and the signer is trusted, 1 if it is invalid, 2 for wrong usage, 3 if the signer is unknown |
+| `pq402 verify <receipt> [--pay-to address] [--min-amount n] [--max-age s] …` | Checks a receipt file or JSON offline, and what you require of the payment. Exits with 0 if it is valid, matches and the signer is trusted, 1 if it is invalid or doesn't match, 2 for wrong usage, 3 if the signer is unknown |
 | `pq402 check <address> [--json]` | Reports whether a Mainnet address exposes its Ed25519 public key |
 | `pq402 audit <address...> [--json]` | Grades up to 25 Mainnet addresses, for scripts and CI. From 0.7.0 |
+| `pq402 scan [path] [--format f] [--fail-under n]` | Looks for code that Solana's larger transactions, TransactionV2 or ML-DSA-44 wallets will break. Works offline. [Rules, score and GitHub Action](docs/READINESS-SCAN.md). From 0.8.0 |
 | `pq402 status [--json]` | Shows the health of the hosted facilitator |
 | `pq402 dev [--port n]` | Runs a local simulator, so you can build and test offline |
 
@@ -202,7 +204,7 @@ It wraps a real SOL or USDC payment in post-quantum proof, so an app can adopt t
 
 It is off unless you name it: `networks: ["solana-mainnet-bridge"]` for a seller, and `bridgeFetch` with a limit for a buyer. See the [SDK guide](packages/sdk/README.md#mainnet-bridge-mode), the [protocol](docs/PROTOCOL.md#mainnet-bridge-mode) and [what can go wrong](docs/THREAT-MODEL.md#bridge-mode-on-mainnet).
 
-Before the wallet signs, a buyer can add a check of their own, or an [optional review](packages/sdk/README.md#optional-a-review-by-qavvi) by `@qavvi/capsules`, a separate open-source package.
+Before the wallet signs, a buyer can add a check of their own, or an [optional review](packages/sdk/README.md#optional-a-review-by-qavvi) by `@qavvi/capsules`, a separate open-source package. With `bindTransaction: true`, and always with a review, the authorization also names the [digest of the exact transaction](docs/PROTOCOL.md#the-digest-of-the-exact-transaction), and PQ402 refuses any other bytes.
 
 ### Test it with one small payment
 

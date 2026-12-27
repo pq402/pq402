@@ -1,0 +1,11 @@
+[package]
+name = "legacy-program"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+solana-packet = "4"
+solana-sdk-ids = "3"
+
+[workspace]

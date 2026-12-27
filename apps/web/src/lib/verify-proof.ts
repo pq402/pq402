@@ -1,15 +1,15 @@
 import {
-  base64ToBytes, blake3Hash, bytesToHex, canonicalJson, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
-  verifyDeliveryReceipt, verifyQavviReviewBinding, type CheckoutOrder, type QavviReviewProblem, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
+  blake3Hash, bytesToHex, canonicalJson, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
+  verifyQavviReviewBinding, verifyReceipt as checkReceipt, type CheckoutOrder, type QavviReviewProblem, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from '@pq402xyz/sdk';
 import { fetchTransaction, inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
-import { orderCheck } from './pay-receipt-check';
 import { PQ402_RECEIPT_KEY } from './receipt-key';
-import { isTransactionId, parseReceiptInput } from './receipt-link';
+import { isTransactionId, jsonOf, parseReceiptInput } from './receipt-link';
 
 export { SAMPLE_RECEIPT } from './sample-receipt';
 
-export type Check = { label: string; state: 'pass' | 'fail'; detail: string };
+/** `skip` is a check that couldn't run, because one before it failed. */
+export type Check = { label: string; state: 'pass' | 'fail' | 'skip'; detail: string };
 /** `foreign` means the signature is valid, but the key is not the one PQ402 publishes. */
 export type ReceiptStatus = 'genuine' | 'foreign' | 'invalid';
 export type ReceiptNetwork = { id: 'edgenet' | 'bridge' | 'local' | 'unknown'; label: string };
@@ -19,6 +19,8 @@ export type ReceiptProof = {
   payload: string; hash: string;
   /** The digest of an optional Qavvi Capsule review, if the signed contents name one. */
   review?: string;
+  /** The order that came with the receipt, if it is the one that was signed for. */
+  order?: CheckoutOrder;
 };
 export type TransactionProof = { kind: 'transaction'; ok: boolean; title: string; checks: Check[]; inspection?: Inspection };
 export type Proof = ReceiptProof | TransactionProof;
@@ -31,7 +33,7 @@ export async function verifyInput(input: string, { issuerKey, lookup }: Deps = {
   if (!input.trim()) throw new Error('Paste a receipt or a transaction ID first.');
   if (isTransactionId(input)) return verifyTransaction(input, lookup);
   const { receipt, order } = parseReceiptInput(input);
-  return verifyReceipt(receipt, issuerKey, order);
+  return verifyReceipt(receipt, issuerKey, order, jsonOf(input));
 }
 
 function networkOf({ network, mode }: SignedDeliveryReceipt['fields']): ReceiptNetwork {
@@ -53,6 +55,8 @@ const reviewProblems: Record<QavviReviewProblem, string> = {
   no_review_digest: 'The authorization names no review.',
   review_digest_mismatch: 'This evidence has another digest, so it is not the review that was named.',
   review_challenge_mismatch: 'The digest matches, but the review was made for another payment.',
+  no_transaction_digest: 'The authorization and the receipt don’t both name the exact transaction.',
+  transaction_digest_mismatch: 'The authorization and the receipt name different transactions.',
 };
 
 /** Compares private review evidence with a receipt. Runs here, with no request. Takes the evidence, or it and the authorization in one object. */
@@ -67,31 +71,41 @@ export function checkReview(receipt: SignedDeliveryReceipt, input: string): Chec
   if (!result.valid) return [{ label: 'Review evidence', state: 'fail', detail: reviewProblems[result.reason!] }];
   const checks: Check[] = [{ label: 'Review evidence', state: 'pass', detail: 'Its SHA-256 digest is the one in the receipt.' }];
   if (result.challengeChecked) checks.push({ label: 'Review challenge', state: 'pass', detail: 'The review was made for this authorization, before its digest was added.' });
+  if (result.challengeChecked && result.transactionDigest) checks.push({ label: 'Transaction digest', state: 'pass', detail: 'No transaction was compared here. The review’s challenge commits to the digest of the exact transaction, so the review can’t be used for another one. Qavvi itself reviewed a stand-in with the same terms.' });
   return checks;
 }
 
-/** Runs entirely here: no fetch, no RPC. With an order, that has to be the one that was signed for too. */
-export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string = PQ402_RECEIPT_KEY, order?: CheckoutOrder): ReceiptProof {
-  const { valid, reason } = verifyDeliveryReceipt(receipt);
-  // The SDK compares the hash only after the signature has passed.
-  const signed = valid || reason === 'receipt_hash_mismatch';
-  const checks: Check[] = [{
-    label: 'Signature', state: signed ? 'pass' : 'fail',
-    detail: signed ? 'Valid for these exact contents.' : reason === 'invalid_receipt' ? 'The signature or key is damaged, so it can’t be checked.' : 'Not valid for these contents. The receipt was changed or damaged.',
-  }];
-  if (signed) checks.push({ label: 'Receipt hash', state: valid ? 'pass' : 'fail', detail: valid ? 'Computed again here, and it matches.' : 'The hash in the receipt isn’t the hash of its contents.' });
+/**
+ * Runs entirely here: no fetch, no RPC. With an order, that has to be the one that was signed for too. `source` is the JSON
+ * that the receipt was read from. The SDK reads it again, because it refuses what a reader could take in two ways.
+ */
+export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string = PQ402_RECEIPT_KEY, order?: CheckoutOrder, source: unknown = order ? { order, receipt } : receipt): ReceiptProof {
+  const pinned = checkReceipt(source, { trustedKeys: issuerKey });
+  const ours = pinned.signerTrusted;
+  // Anyone can sign a receipt with their own key. The rest of such a receipt is still checked, and shown as theirs.
+  const result = !pinned.valid && pinned.reason === 'facilitator_key_mismatch' ? checkReceipt(source, { trustedKeys: receipt.publicKey }) : pinned;
+  const reason = result.valid ? null : result.reason;
+  const signed = result.signatureValid;
+  const hashed = signed && reason !== 'receipt_hash_mismatch';
+  const skipped = (label: string): Check => ({ label, state: 'skip', detail: signed ? 'The hash failed first.' : 'The signature failed first.' });
 
-  // A valid signature alone proves nothing about who signed: anyone can sign a receipt with their own key.
-  const ours = valid && verifyDeliveryReceipt(receipt, base64ToBytes(issuerKey)).valid;
-  if (valid) checks.push({ label: 'Signed by PQ402', state: ours ? 'pass' : 'fail', detail: ours ? 'The key matches PQ402’s published key, which is built into this page.' : 'The key is not the one PQ402 publishes. Anyone can sign a receipt with a key of their own.' });
-
-  const { label, state, detail } = order ? orderCheck(order, receipt) : { label: '', state: 'pass', detail: '' };
-  const bound = state === 'pass';
-  if (valid && order) checks.push({ label, state: bound ? 'pass' : 'fail', detail });
+  const checks: Check[] = [
+    {
+      label: 'Signature', state: signed ? 'pass' : 'fail',
+      detail: signed ? 'Valid for these exact contents.' : reason === 'invalid_receipt' ? 'It can’t be checked. The signature or key is damaged, or a name comes twice in the JSON.' : 'Not valid for these contents. The receipt was changed or damaged.',
+    },
+    !signed ? skipped('Receipt hash') : { label: 'Receipt hash', state: hashed ? 'pass' : 'fail', detail: hashed ? 'Computed again here, and it matches.' : 'The hash in the receipt isn’t the hash of its contents.' },
+    !hashed ? skipped('Signer') : { label: 'Signer', state: ours ? 'pass' : 'fail', detail: ours ? 'Pinned. It is PQ402’s published key, which is built into this page.' : 'Unknown. It isn’t the key PQ402 publishes, and anyone can sign a receipt with a key of their own.' },
+  ];
+  if (order) checks.push(!hashed ? skipped('Order') : {
+    label: 'Order', state: reason ? 'fail' : 'pass',
+    detail: !reason ? 'Every line matches the signed SHA-256 digest, and the amount and recipients are those that were paid. Whoever paid supplied this order, so it doesn’t show that the checkout exists on PQ402 Pay.' : reason === 'payment_mismatch' ? 'The order was signed for, but the payment has another amount or recipient.' : 'The order shown isn’t the one that was signed for. Don’t rely on its lines.',
+  });
 
   return {
-    ...(valid && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
-    kind: 'receipt', ok: ours && bound, status: !valid || !bound ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
+    ...(hashed && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
+    ...(result.valid && order && { order }),
+    kind: 'receipt', ok: result.valid && ours, status: !result.valid ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
     payload: canonicalJson(receipt.fields), hash: bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields))),
   };
 }

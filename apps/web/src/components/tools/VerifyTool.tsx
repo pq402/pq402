@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useEffectEvent, useId, useRef, useState, type ChangeEvent } from 'react';
 import { RECEIPT_KEY, runLivePayment } from '@/lib/live-payment';
-import { decodeReceipt, isTransactionId, MAX_INPUT_CHARS, parseReceiptInput, readVerifyLink, type ReceiptInput } from '@/lib/receipt-link';
+import { decodeReceipt, fetchReceipt, jsonOf, MAX_INPUT_CHARS, parseReceiptInput, readVerifyLink, readVerifyRequest, receiptApiPath, type ReceiptInput, type VerifyRequest } from '@/lib/receipt-link';
 import { getLenis } from '@/lib/scroll';
 import type { Check, Proof, ReceiptProof, ReceiptStatus, TransactionProof } from '@/lib/verify-proof';
 import type { SignedDeliveryReceipt } from '@pq402xyz/sdk';
@@ -18,6 +18,9 @@ const loadVerifier = () => (loading ??= import('@/lib/verify-proof').catch(() =>
 }));
 
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
+/** Which request brought the result here, if any. Checking a receipt never makes one. */
+type Network = { request: string; purpose: string } | null;
+const EDGENET: Network = { request: 'getTransaction', purpose: 'to fetch the transaction from Edgenet' };
 const pretty = (value: SignedDeliveryReceipt | ReceiptInput) => JSON.stringify(value, null, 2);
 
 export function VerifyTool() {
@@ -31,32 +34,53 @@ export function VerifyTool() {
   const main = useRef<HTMLDivElement>(null);
   /** Counts what the visitor starts, so an answer that comes late can't replace a newer one. */
   const turn = useRef(0);
-  const online = isTransactionId(input);
+  const [network, setNetwork] = useState<Network>(null);
+  const isId = /^\s*[0-9a-f]{64}\s*$/i.test(input);
+  const isLink = !isId && /^\s*https?:\/\//i.test(input);
 
   function begin(kind: 'verify' | 'live') {
-    setBusy(kind); setError(''); setProof(null);
+    setBusy(kind); setError(''); setProof(null); setNetwork(null);
     return (turn.current += 1);
   }
   function edit(value: string) {
     turn.current += 1;
     setInput(value); setBusy(''); setProof(null); setError('');
   }
-  async function run(work: (verifier: Verifier) => Proof | Promise<Proof>) {
+  async function run(work: (verifier: Verifier) => Proof | Promise<Proof>, used: Network = null) {
     const mine = begin('verify');
     try {
       const verifier = await loadVerifier();
       setReady('ready');
       const result = await work(verifier);
-      if (mine === turn.current) setProof(result);
+      if (mine === turn.current) { setProof(result); setNetwork(used); }
     } catch (e) { if (mine === turn.current) setError(message(e, 'Could not check that.')); }
     finally { if (mine === turn.current) setBusy(''); }
   }
   /** Files, links and handed-over receipts come this way. It can't reach the network, whatever they hold. */
-  const checkReceipt = (read: () => ReceiptInput) => run((verifier) => {
-    const given = read();
+  const checkReceipt = (read: () => ReceiptInput & { json?: string }, used: Network = null) => run((verifier) => {
+    const { json, ...given } = read();
     setInput(pretty(given.order ? given : given.receipt));
-    return verifier.verifyReceipt(given.receipt, undefined, given.order);
-  });
+    return verifier.verifyReceipt(given.receipt, undefined, given.order, json);
+  }, used);
+  const checkText = (text: string, used: Network = null) => checkReceipt(() => ({ ...parseReceiptInput(text), json: jsonOf(text) }), used);
+  const checkTransaction = (id: string) => run((verifier) => verifier.verifyTransaction(id), EDGENET);
+  /** Fetches first, and only then checks: the check gets text, as if it had been pasted. */
+  async function checkById(id: string) {
+    const mine = begin('verify');
+    try {
+      const text = await fetchReceipt(id);
+      if (mine === turn.current) await checkText(text, { request: `GET ${receiptApiPath(id)}`, purpose: 'to fetch the receipt from this site’s API' });
+    } catch (e) { if (mine === turn.current) { setError(message(e, 'The receipt couldn’t be fetched.')); setBusy(''); } }
+  }
+  function submit() {
+    let request: VerifyRequest;
+    try { request = readVerifyRequest(input, window.location.host); } catch (e) { begin('verify'); setBusy(''); setError(message(e, 'Could not read that link.')); return; }
+    const { kind, value } = request;
+    if (kind === 'id' || kind === 'receipt-id') void checkById(value);
+    else if (kind === 'transaction') void checkTransaction(value);
+    else if (kind === 'link') void checkReceipt(() => ({ receipt: decodeReceipt(value) }));
+    else void run((verifier) => verifier.verifyInput(value));
+  }
   const loadSample = () => run((verifier) => {
     setInput(pretty(verifier.SAMPLE_RECEIPT));
     return verifier.verifyReceipt(verifier.SAMPLE_RECEIPT);
@@ -71,7 +95,7 @@ export function VerifyTool() {
     if (picked.size > MAX_INPUT_CHARS) { setError('That file is too large to be a PQ402 receipt.'); return; }
     try {
       const text = await picked.text();
-      if (mine === turn.current) await checkReceipt(() => parseReceiptInput(text));
+      if (mine === turn.current) await checkText(text);
     } catch { if (mine === turn.current) setError('Your browser couldn’t read that file.'); }
   }
 
@@ -79,15 +103,15 @@ export function VerifyTool() {
     const mine = begin('live');
     try {
       const { receipt } = await runLivePayment();
-      if (mine === turn.current) await checkReceipt(() => ({ receipt }));
+      if (mine === turn.current) await checkReceipt(() => ({ receipt }), { request: 'a faucet request and a payment', purpose: 'to make the test payment through this site’s API' });
     } catch (e) { if (mine === turn.current) { setError(message(e, 'The test payment failed.')); setBusy(''); } }
   }
 
   const openAddress = useEffectEvent((handedOver: string | null) => {
     const link = readVerifyLink(window.location.search, window.location.hash);
     if (link?.kind === 'receipt') void checkReceipt(() => ({ receipt: decodeReceipt(link.value) }));
-    else if (link) { setInput(link.value); void run((verifier) => verifier.verifyTransaction(link.value)); }
-    else if (handedOver) void checkReceipt(() => parseReceiptInput(handedOver));
+    else if (link) { setInput(link.value); void checkTransaction(link.value); }
+    else if (handedOver) void checkText(handedOver);
   });
   useEffect(() => {
     loadVerifier().then(() => setReady('ready'), () => setReady('failed'));
@@ -112,16 +136,17 @@ export function VerifyTool() {
 
   return (
     <div className={css.row}>
-      <form className={`${css.side} ${own.form}`} onSubmit={(e) => { e.preventDefault(); void run((verifier) => verifier.verifyInput(input)); }}>
+      <form className={`${css.side} ${own.form}`} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className={css.field}>
-          <label htmlFor={id}>Receipt JSON or transaction ID</label>
-          <textarea id={id} className={css.input} value={input} onChange={(e) => edit(e.target.value)} aria-describedby={`${id}-ready`} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={'{ "fields": { … }, "signature": "…" }\n\nor 64 hex characters'} data-lenis-prevent />
-          <p id={`${id}-ready`} className={`${css.note} ${own.ready}`} data-state={online ? 'online' : ready}>
-            {online ? 'A transaction ID is looked up on Edgenet, so it needs the network.' : { loading: 'Loading the verifier.', ready: 'Ready. Receipts are checked here, even offline.', failed: 'The verifier didn’t load. Reload the page.' }[ready]}
+          <label htmlFor={id}>Receipt JSON, pq402.com receipt link, or ID</label>
+          <textarea id={id} className={css.input} value={input} onChange={(e) => edit(e.target.value)} aria-describedby={`${id}-ready`} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={'{ "fields": { … }, "signature": "…" }\n\nor https://pq402.com/receipt/…\n\nor 64 hex characters'} data-lenis-prevent />
+          <p id={`${id}-ready`} className={`${css.note} ${own.ready}`} data-state={isId || isLink ? 'online' : ready}>
+            {isId ? 'This can be the ID of a receipt or of a transaction. Either one is fetched first, which uses the network.' : isLink ? 'A receipt link is fetched from this site’s own API. The check then runs here.' : { loading: 'Loading the verifier.', ready: 'Ready. Receipts are checked here, even offline.', failed: 'The verifier didn’t load. Reload the page.' }[ready]}
           </p>
         </div>
         <div className={css.actions}>
-          <button className={css.button} disabled={Boolean(busy)}>{busy === 'verify' ? 'Checking' : online ? 'Check on Edgenet' : 'Verify'}</button>
+          <button className={css.button} disabled={Boolean(busy)}>{busy === 'verify' ? 'Checking' : isId ? 'Fetch and verify the receipt' : 'Verify'}</button>
+          {isId && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void checkTransaction(input)}>Check a transaction on Edgenet</button>}
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void loadSample()}>Load a sample receipt</button>
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => file.current?.click()}>Upload a .json file</button>
           <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Receipt file" onChange={(e) => void openFile(e)} />
@@ -139,11 +164,21 @@ export function VerifyTool() {
           {proof?.kind === 'receipt' && <ReceiptVerdict proof={proof} />}
           {proof?.kind === 'transaction' && <h2 className="title">{proof.title}</h2>}
         </div>
+        {proof && <NetworkUse used={network} />}
         {proof?.kind === 'receipt' && <ReceiptDetails proof={proof} />}
         {proof?.kind === 'transaction' && <><Checks checks={proof.checks} /><Transfer proof={proof} /></>}
         {!proof && !error && <Explain />}
       </div>
     </div>
+  );
+}
+
+/** Says exactly which step used the network. */
+function NetworkUse({ used }: { used: Network }) {
+  return (
+    <dl className={css.rows}>
+      <div><dt>Network used</dt><dd>{used ? <>One step, {used.purpose}: <span className={own.request}>{used.request}</span>. Every check below ran in this browser after that, with no request.</> : 'None. Every check below ran in this browser, with no request.'}</dd></div>
+    </dl>
   );
 }
 
@@ -153,7 +188,10 @@ function Explain() {
       <h2 className="title">What gets checked</h2>
       <dl className={css.rows}>
         <div><dt>Signature</dt><dd>The ML-DSA-65 signature has to match the receipt’s exact contents. Change one character and it fails.</dd></div>
-        <div><dt>Signer</dt><dd>The key has to be the one PQ402 publishes, which is built into this page. Anyone can sign a receipt with a key of their own.</dd></div>
+        <div><dt>Receipt hash</dt><dd>The BLAKE3 hash of the contents is computed again. It is the receipt’s ID.</dd></div>
+        <div><dt>Signer</dt><dd>The key has to be the one PQ402 publishes, which is pinned in this page. Anyone can sign a receipt with a key of their own.</dd></div>
+        <div><dt>Order</dt><dd>A receipt from PQ402 Pay comes with its order. Each line, the total and the recipients have to match what was signed.</dd></div>
+        <div><dt>Links and IDs</dt><dd>A receipt link or ID is fetched from this site’s own API, in one request. The answer isn’t trusted: it goes through the same checks.</dd></div>
         <div><dt>Edgenet, if you ask</dt><dd>A separate check fetches the transaction, hashes it again with BLAKE3 and verifies both ML-DSA-44 signatures. This one needs the network.</dd></div>
       </dl>
     </>
@@ -172,7 +210,7 @@ function ReceiptVerdict({ proof }: { proof: ReceiptProof }) {
     <>
       <p className={own.badge} data-status={proof.status}><svg viewBox="0 0 12 12" aria-hidden><path d={view.mark} /></svg>{view.badge}</p>
       <h2 className="title">{view.title}</h2>
-      <p>{view.body} Checked in this browser, with no RPC or API calls.</p>
+      <p>{view.body}</p>
     </>
   );
 }
@@ -208,11 +246,17 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
           <div><dt>Resource</dt><dd>{fields.resource}</dd></div>
           <div><dt>Settled</dt><dd>{fields.settledAt}</dd></div>
         </dl>
+        {proof.order && <dl className={css.rows}>
+          <div><dt>Order</dt><dd>{proof.order.title}</dd></div>
+          <div><dt>Seller’s name</dt><dd>{proof.order.merchantName}. Chosen by the seller, and not verified.</dd></div>
+          {proof.order.lineItems.map((line, i) => <div key={i}><dt>Line {i + 1}</dt><dd>{line.quantity} × {line.description}, {line.unitAmount} each</dd></div>)}
+          <div><dt>Total</dt><dd>{proof.order.total}{proof.order.discount !== '0' && `, after a discount of ${proof.order.discount}`}</dd></div>
+        </dl>}
         <Code label="Canonical payload" wrap>{proof.payload}</Code>
         <p className={css.note}>The signature and the hash both cover the text <code>pq402-delivery-receipt-v1</code>, a zero byte, then this JSON.</p>
       </div>
       {network.id === 'bridge' && <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. This page doesn’t read Mainnet. Look the transaction up on Solana Explorer to see the transfer.</p>}
-      {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered, and checking it offline doesn’t look at the chain again.</p>}
+      {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered, and checking it offline doesn’t look at the chain again. Receipts are public, so it also doesn’t show that whoever sent it to you is the payer. <a href="/docs#receipts">Ask for proof of that</a>.</p>}
       {proof.review && <ReviewCheck receipt={proof.receipt} digest={proof.review} />}
       {status !== 'invalid' && network.id === 'edgenet' && <EdgenetCheck receipt={proof.receipt} />}
     </>
@@ -233,7 +277,7 @@ function ReviewCheck({ receipt, digest }: { receipt: SignedDeliveryReceipt; dige
     <form className={own.group} onSubmit={(e) => { e.preventDefault(); void check(); }}>
       <h3 className="subtitle">Qavvi Capsule review</h3>
       <dl className={css.rows}><div><dt>Review digest</dt><dd data-mono>{digest}</dd></div></dl>
-      <p className={css.note}>The payer’s authorization names this review digest. The facilitator copied it and didn’t check the review. This is an optional integration with @qavvi/capsules, a separate project that reviews a payment’s terms through a stand-in transfer, not the exact transaction the wallet signed.</p>
+      <p className={css.note}>The payer’s authorization names this review digest. The facilitator copied it and didn’t check the review. This is an optional integration with @qavvi/capsules, a separate project that reviews a payment’s terms through a stand-in transfer, not the exact transaction the wallet signed.{receipt.fields.transactionDigest && ' The receipt also names the digest of the exact transaction, which the facilitator compared with the finalized bytes.'}</p>
       <div className={css.field}>
         <label htmlFor={id}>Review evidence as JSON, if you have it</label>
         <textarea id={id} className={`${css.input} ${own.evidence}`} value={input} onChange={(e) => { setInput(e.target.value); setChecks(null); setError(''); }} aria-describedby={`${id}-note`} spellCheck={false} autoCapitalize="off" autoCorrect="off" data-lenis-prevent />
@@ -267,9 +311,10 @@ function EdgenetCheck({ receipt }: { receipt: SignedDeliveryReceipt }) {
   );
 }
 
+const STATES = { pass: 'Passed.', fail: 'Failed.', skip: 'Not checked.' };
 const Checks = ({ checks }: { checks: Check[] }) => (
   <dl className={css.rows}>
-    {checks.map((c) => <div key={c.label} data-state={c.state}><dt>{c.label}</dt><dd><span className={css.state}>{c.state === 'pass' ? 'Passed' : 'Failed'}.</span> {c.detail}</dd></div>)}
+    {checks.map((c) => <div key={c.label} data-state={c.state}><dt>{c.label}</dt><dd><span className={css.state}>{STATES[c.state]}</span> {c.detail}</dd></div>)}
   </dl>
 );
 

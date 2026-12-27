@@ -7,7 +7,7 @@ import * as snippets from "@/content/snippets";
 it("every documentation snippet type-checks", () => {
   const dir = resolve(import.meta.dirname, "../src/content");
   const files = new Map(Object.entries(snippets).filter(([, text]) => /from "@pq402xyz\/sdk[/"]/.test(text)).map(([name, text]) => [resolve(dir, `__${name}.${text.includes('</') ? 'tsx' : 'ts'}`), text]));
-  expect(files.size).toBe(22);
+  expect(files.size).toBe(24);
   const options: ts.CompilerOptions = { strict: true, noEmit: true, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: ["node"], paths: {
     // The site doesn't use these frameworks. The examples do.
     hono: [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono")],

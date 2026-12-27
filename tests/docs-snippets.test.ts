@@ -58,7 +58,10 @@ const modules: Record<string, () => unknown> = {
   "@pq402xyz/sdk/agents": () => agents,
   "@pq402xyz/sdk/express": () => expressAdapter,
   "@pq402xyz/sdk/hono": () => honoAdapter,
-  "@pq402xyz/sdk/next": () => nextAdapter,
+  "@pq402xyz/sdk/next": () => ({
+    ...nextAdapter,
+    requireReceipt: (options: nextAdapter.RequireReceiptOptions, handler: () => Response) => nextAdapter.requireReceipt({ ...options, trustedKeys: receiptKey.publicKey }, handler),
+  }),
   hono: () => from("hono-paywall")("hono"),
   express: () => from("express-paywall")("express"),
 };
@@ -147,6 +150,19 @@ it("Express", async () => {
     server.closeAllConnections();
     server.close();
   }
+});
+
+it("access by receipt: buy the report, then come back for the download", async () => {
+  const shop = (await run(snippets.tabNext)) as Record<string, (request: Request) => Promise<Response>>;
+  const { GET } = (await run(snippets.accessServer)) as Record<string, (request: Request, context: object) => Promise<Response>>;
+  sites["shop.example"] = (request) => (new URL(request.url).pathname === "/api/download" ? GET!(request, {}) : shop[request.method]!(request));
+  const paid = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch("https://shop.example/api/report");
+  const receipt = sdk.decodeHeaderJson<sdk.SignedDeliveryReceipt>(paid.headers.get(sdk.HEADER_PQ402_RECEIPT)!);
+  const { download } = (await run(snippets.accessClient)) as unknown as { download: (receipt: sdk.SignedDeliveryReceipt, agent: sdk.TxV2Signer) => Promise<Response> };
+  const answer = await download(receipt, wallet(2));
+  expect([answer.status, await answer.json()]).toEqual([200, { file: "paid content", paidBy: receipt.fields.payer }]);
+  const copied = await fetch("https://shop.example/api/download", { headers: { [sdk.HEADER_PQ402_RECEIPT]: paid.headers.get(sdk.HEADER_PQ402_RECEIPT)! } });
+  expect([copied.status, await copied.json()]).toMatchObject([401, { error: "proof_required" }]);
 });
 
 it("AI agents", async () => {

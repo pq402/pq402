@@ -1,4 +1,7 @@
 import { callJson, isSecureUrl, NETWORK_LOCAL_SIM, PQ402_API_BASE } from "../index.js";
+import { clean, jsonText } from "./text.js";
+
+export { clean };
 
 /** Everything a command touches outside itself, so tests can replace it. */
 export interface Io {
@@ -34,11 +37,6 @@ export class CliError extends Error {
   }
 }
 
-/** Servers choose much of what is printed. Control and invisible characters could rewrite the terminal. */
-export function clean(text: string): string {
-  return text.replace(/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu, "?");
-}
-
 /** What to call the money of a network. Neither kind has any value. */
 export function solName(network: unknown): string {
   return network === NETWORK_LOCAL_SIM ? "simulated SOL" : "test SOL";
@@ -53,12 +51,8 @@ export function rows(write: (text: string) => void, entries: Array<[label: strin
   say(write, ...entries.map(([label, value]) => `${label.padEnd(width)}  ${value}`));
 }
 
-/** JSON.stringify leaves some characters raw that a terminal acts on. Escaping them keeps the value the same. */
 export function printJson(io: Io, value: unknown): void {
-  const text = JSON.stringify(value, null, 2).replace(/[\u007f-\u009f\p{Cf}\p{Zl}\p{Zp}]/gu, (match) =>
-    match.replace(/[^]/g, (unit) => `\\u${unit.charCodeAt(0).toString(16).padStart(4, "0")}`),
-  );
-  io.stdout(`${text}\n`);
+  io.stdout(`${jsonText(value)}\n`);
 }
 
 export function errorText(error: unknown): string {

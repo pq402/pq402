@@ -1,40 +1,44 @@
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import {
   decodeHeaderJson,
   decodeReceiptKey,
-  equalBytes,
-  HOSTED_RECEIPT_KEY,
   ASSET_USDC,
   BRIDGE_NOTICE,
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
-  receiptKeyFingerprint,
-  verifyDeliveryReceipt,
+  verifyReceipt,
   type SignedDeliveryReceipt,
+  type VerifyReceiptOptions,
 } from "../index.js";
 import { CliError, errorText, EXIT, printJson, rows, say, type Command, type Io } from "./io.js";
+
+/** Far more than a receipt with its order needs. */
+const MAX_FILE_BYTES = 1_000_000;
 
 /** Reads `value` as a file, or returns null if no such file can exist. */
 async function readIfFile(value: string): Promise<string | null> {
   try {
+    if ((await stat(value)).size > MAX_FILE_BYTES) throw new CliError(EXIT.usage, "That file is too large to be a receipt or a key");
     return await readFile(value, "utf8");
   } catch (error) {
+    if (error instanceof CliError) throw error;
     // An inline receipt or key is longer than a file name may be.
     if (["ENOENT", "ENAMETOOLONG"].includes((error as NodeJS.ErrnoException).code ?? "")) return null;
     throw new CliError(EXIT.usage, errorText(error));
   }
 }
 
-async function readReceipt(argument: string, io: Io): Promise<SignedDeliveryReceipt> {
+/** `receipt` is what the input claims, for display. `text` is what gets checked. */
+async function readReceipt(argument: string, io: Io): Promise<{ text: string; receipt: SignedDeliveryReceipt }> {
   const text = (argument === "-" ? await io.stdin() : ((await readIfFile(argument)) ?? argument)).trim();
   try {
-    const receipt = text.startsWith("{")
-      ? (JSON.parse(text) as SignedDeliveryReceipt)
-      : decodeHeaderJson<SignedDeliveryReceipt>(text);
+    const given = text.startsWith("{") ? (JSON.parse(text) as SignedDeliveryReceipt) : decodeHeaderJson<SignedDeliveryReceipt>(text);
+    // A receipt of PQ402 Pay comes with its order.
+    const receipt = (given as { receipt?: SignedDeliveryReceipt }).receipt ?? given;
     const { fields, signature, publicKey, hash } = receipt;
     if (fields && typeof fields === "object" && [signature, publicKey, hash].every((part) => typeof part === "string")) {
-      return receipt;
+      return { text, receipt };
     }
   } catch {
     // Reported below, with the same message as JSON of another shape.
@@ -48,14 +52,44 @@ async function readKey(argument: string): Promise<Uint8Array> {
   return key;
 }
 
+const CONSTRAINTS = {
+  "max-age": { type: "string" },
+  network: { type: "string" },
+  asset: { type: "string" },
+  "pay-to": { type: "string" },
+  "min-amount": { type: "string" },
+  amount: { type: "string" },
+  resource: { type: "string" },
+  order: { type: "string" },
+  checkout: { type: "string" },
+} as const;
+
+/** An empty value, such as an unset shell variable, must not switch a check off. */
+function readConstraints(values: { [Name in keyof typeof CONSTRAINTS]?: string }): VerifyReceiptOptions {
+  for (const name of Object.keys(CONSTRAINTS) as Array<keyof typeof CONSTRAINTS>) if (values[name] === "") throw new CliError(EXIT.usage, `--${name} is empty`);
+  for (const name of ["max-age", "min-amount", "amount"] as const) {
+    if (values[name] !== undefined && !/^[0-9]{1,20}$/.test(values[name])) throw new CliError(EXIT.usage, `--${name} must be a whole number`);
+  }
+  if (values["max-age"] !== undefined && Number(values["max-age"]) === 0) throw new CliError(EXIT.usage, "--max-age must be above zero");
+  if (values.order !== undefined && !/^[0-9a-f]{64}$/.test(values.order)) throw new CliError(EXIT.usage, "--order must be an order digest: 64 lowercase hex characters");
+  if ((values.order ?? values.checkout) !== undefined && (values["pay-to"] === undefined || (values["min-amount"] ?? values.amount) === undefined)) {
+    throw new CliError(EXIT.usage, "--order and --checkout also need --pay-to, and --min-amount or --amount: anyone can put them in a payment of their own");
+  }
+  const { "max-age": maxAge, "pay-to": payTo, "min-amount": minAmount, checkout: checkoutId, network, asset, amount, resource, order } = values;
+  const given = { maxAgeSeconds: maxAge === undefined ? undefined : Number(maxAge), payTo, minAmount, checkoutId, network, asset, amount, resource, order };
+  return Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+}
+
 export const verify: Command = {
   summary: "Check a receipt offline",
-  help: `Usage: pq402 verify <receipt> [--key <key>] [--json]
+  help: `Usage: pq402 verify <receipt> [options]
 
-Checks a receipt's ML-DSA-65 signature and who signed it. Works offline.
+Checks a receipt's ML-DSA-65 signature, who signed it, and what you require of
+the payment. Works offline: it never uses the network.
 
 <receipt> is a file, the receipt itself, or - to read standard input. It can be
-JSON or the base64 value of the X-PQ402-RECEIPT header.
+JSON or the base64 value of the X-PQ402-RECEIPT header. If a PQ402 Pay receipt
+comes with its order, every line of the order is checked too.
 
 A receipt carries its own public key, so a matching signature alone doesn't
 show who signed. The key must also be the one you trust: the facilitator at
@@ -63,36 +97,56 @@ pq402.com, or the one you pass with --key.
 
 A valid receipt shows that the facilitator saw the payment confirmed. It
 doesn't show that the seller delivered anything. A receipt from the local
-simulator (pq402 dev) says "local-sim" and proves no real payment.
+simulator (pq402 dev) says "local-sim" and proves no real payment. Receipts are
+public, so a valid one doesn't show that whoever sent it is the payer.
 
 Options:
-  --key <key>  Trust this key instead: base64, or a file with base64. A
-               facilitator publishes it as receiptPublicKey in /status.
-  --json       Print the result as JSON
+  --key <key>          Trust this key instead: base64, or a file with base64. A
+                       facilitator publishes it as receiptPublicKey in /status.
+  --json               Print the result as JSON
+  --offline            Accepted for clarity. There is no other way
 
-Exits with 0 if the receipt is valid and the signer trusted, 1 if it is
-invalid, 2 if it can't be read, and 3 if the signature is valid but the signer
-is unknown.`,
+The receipt also has to match each of these that you give:
+  --pay-to <address>   This address was paid. With a split payment, the amounts
+                       below then count only its share
+  --min-amount <n>     At least this much, in the asset's smallest unit
+  --amount <n>         Exactly this much
+  --asset <name>       SOL or USDC
+  --network <name>     solana-edgenet-pq or solana-mainnet-bridge
+  --resource <url>     Paid for exactly this URL
+  --order <digest>     Paid for the order with this digest. Needs --pay-to and an amount
+  --checkout <id>      Paid for this checkout. Needs --pay-to, an amount, and the order in the input
+  --max-age <seconds>  Settled at most this long ago
+
+Exit codes:
+  0  Valid, signed by the trusted key, and everything you required matches
+  1  Invalid, or something you required doesn't match
+  2  Wrong usage, or a receipt that can't be read
+  3  Valid signature, but the signer is unknown`,
 
   async run(args, io) {
     const { values, positionals } = parseArgs({
       args,
       allowPositionals: true,
-      options: { key: { type: "string" }, json: { type: "boolean" } },
+      options: { key: { type: "string" }, json: { type: "boolean" }, offline: { type: "boolean" }, ...CONSTRAINTS },
     });
     if (positionals.length !== 1) throw new CliError(EXIT.usage, "Give one receipt: a file, JSON, base64, or -");
-    const trusted = values.key === undefined ? null : await readKey(values.key);
-    const receipt = await readReceipt(positionals[0]!, io);
+    const { key, json } = values;
+    const required = readConstraints(values);
+    const trusted = key === undefined ? {} : { trustedKeys: await readKey(key) };
+    const { text, receipt } = await readReceipt(positionals[0]!, io);
 
-    const { valid, reason } = verifyDeliveryReceipt(receipt);
-    const signer = receiptKeyFingerprint(receipt.publicKey);
-    const key = decodeReceiptKey(receipt.publicKey);
-    const known = valid && key !== null && (trusted ? equalBytes(key, trusted) : signer === HOSTED_RECEIPT_KEY);
+    const first = verifyReceipt(text, { ...required, ...trusted });
+    const known = first.signerTrusted;
+    // An unknown signer has an exit code of its own, but only if nothing else is wrong.
+    const result = !first.valid && first.reason === "facilitator_key_mismatch" ? verifyReceipt(text, { ...required, trustedKeys: receipt.publicKey }) : first;
+    const { valid, signer } = result;
+    const reason = result.valid ? undefined : result.reason;
 
-    if (values.json) {
+    if (json) {
       printJson(io, { valid, trustedSigner: known, reason, signer, fields: receipt.fields });
     } else if (!valid) {
-      say(io.stdout, `Invalid receipt: ${reason}`);
+      say(io.stdout, result.signatureValid && reason !== "receipt_hash_mismatch" ? `Refused: the signature is valid, but ${reason}` : `Invalid receipt: ${reason}`);
     } else {
       const { fields } = receipt;
       say(io.stdout, known ? "Valid receipt from the trusted facilitator" : "Valid signature, but the signer is unknown");
@@ -106,7 +160,7 @@ is unknown.`,
         ["price", `${fields.amount} ${fields.asset === ASSET_USDC ? "millionths of a USDC" : "lamports"}`],
         ["resource", fields.resource],
         ["settled at", fields.settledAt],
-        ["signer key", signer],
+        ["signer key", signer!],
       ]);
       if (!known) say(io.stderr, "Anyone can sign a receipt with their own key. Don't rely on this one unless you know the key.");
     }

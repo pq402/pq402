@@ -8,6 +8,7 @@ import { DIGEST, PAY_KEEP } from './pay-rules';
 import { currentStatus, holdChanges, loadCheckout, mustLoad, record, releaseLive } from './pay-settle';
 import { freeCheckout, refusalFor } from './pay-state';
 import { commit, payKeys, read } from './pay-store';
+import { assertOpens } from './pay-vault';
 
 /**
  * Paying with a phone. The checkout page signs the ML-DSA-65 authorization, and the phone's wallet gets a transaction that names
@@ -37,6 +38,7 @@ export async function createQr(id: string, body: Fields, resource: string, origi
   const priced = stored ?? (base?.digest === digest ? base.priced : null);
   if (!priced || priced.checkoutId !== id || Date.now() - Date.parse(priced.pricedAt) > PAY_KEEP.orderValid * 1000) throw new PayRefusal(410, 'order_expired', 'This order isn’t known any more. Ask for the terms again.');
   const auth = checkAuthorization(authorization as unknown as SignedBridgeAuthorization, priced.order, digest, false, resource);
+  if (auth.fields.transactionDigest !== undefined) throw invalid('invalid_authorization', 'A QR code’s transaction depends on the phone’s wallet, so its authorization can’t name a transactionDigest.');
   const now = Date.now();
   const until = Math.min(Date.parse(auth.fields.expiresAt), now + PAY_KEEP.qr * 1000, checkoutRecord.expiresAt ? Date.parse(checkoutRecord.expiresAt) : Infinity);
   if (Date.parse(auth.fields.expiresAt) - now < MIN_AUTHORIZATION_MS) throw invalid('authorization_expires_soon', 'The authorization must be valid for at least five more minutes.');
@@ -44,7 +46,7 @@ export async function createQr(id: string, body: Fields, resource: string, origi
   await countOrder(visitor);
   const { fields, signature, publicKey, hash } = auth;
   const qr: QrRecord = {
-    v: 1, id: newId('qa'), checkoutId: id, account: checkoutRecord.account, orderId: checkoutRecord.orderId, digest, order: priced.order, customer: priced.customer, resource,
+    v: 1, id: newId('qa'), checkoutId: id, account: checkoutRecord.account, orderId: checkoutRecord.orderId, digest, order: priced.order, customer: priced.customer, ...(priced.fulfillment && { fulfillment: priced.fulfillment }), resource,
     authorization: { fields, signature, publicKey, hash }, reference: base58Encode(randomBytes(32)), createdAt: new Date(now).toISOString(), expiresAt: new Date(until).toISOString(), handed: null, receiptId: null, problem: null,
   };
   if (!(await orElse(commit([{ key: payKeys.qr(qr.id), from: null, to: JSON.stringify(qr), ttl: PAY_KEEP.unusedQr }]), storeDown))) throw storeDown();
@@ -87,6 +89,7 @@ export async function transactionFor(id: string, account: unknown): Promise<{ tr
       if (refusal.code === 'payment_processing' && (await releaseLive(checkout.value))) continue;
       throw refusal;
     }
+    if (value.fulfillment) assertOpens(value.checkoutId, value.fulfillment.sealed);
     const holds = (checkout.value.qrHolds ?? 0) + 1;
     if (checkout.value.kind === 'session' && holds > MAX_HOLDS) throw new PayRefusal(409, 'qr_limit', 'Phones got a transaction for this checkout too often without paying. Pay with a wallet in the browser, or ask the seller for a new checkout.');
     const { blockhash, lastValidBlockHeight } = await latestBlockhash(order.network);
@@ -125,7 +128,7 @@ export async function settleQr(id: string, keep = false, lookForSecond = false):
   if (found === 'seen') return value.receiptId ? 'paid' : 'processing';
   if (typeof found === 'object') {
     const attempt: SentAttempt = {
-      v: 1, state: 'sent', transaction: found.transaction, checkoutId: value.checkoutId, account: value.account, orderId: value.orderId, digest: value.digest, order, customer: value.customer, credit: null, resource: value.resource,
+      v: 1, state: 'sent', transaction: found.transaction, checkoutId: value.checkoutId, account: value.account, orderId: value.orderId, digest: value.digest, order, customer: value.customer, credit: null, ...(value.fulfillment && { fulfillment: value.fulfillment }), resource: value.resource,
       payer: found.payer, wire: '', authorizationHash: authorization.hash, review: authorization.fields.qavviCapsuleReview ?? null, lastValidHeight: 0, startedAt: value.createdAt, tries: 0,
     };
     await record(attempt, order.total, qr);

@@ -34,6 +34,11 @@
 .switch[aria-disabled='true'] { opacity: .55; cursor: progress; }
 @media (hover: hover) { .table .switch:hover { background: none; color: var(--color-accent); } }
 
+.unlock form { display: grid; gap: 1.2rem; max-width: 36rem; margin-top: 1.2rem; }
+.unlock form button:not([data-quiet]) { background: var(--button-bg); color: var(--button-fg); }
+.table .plain { min-height: 24px; background: none; color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; }
+@media (hover: hover) { .table .plain:hover { background: none; color: var(--color-text); } }
+
 /* Six columns need room. Below it, each row becomes a block with its own labels. */
 @media (max-width: 1023px) {
   .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
@@ -48,5 +53,5 @@
   .empty { font-size: calc(15 * var(--t)); }
   .form > button { justify-self: stretch; }
   .check { min-height: 44px; }
-  .table .switch { min-height: 44px; }
+  .table .switch, .table .plain { min-height: 44px; }
 }

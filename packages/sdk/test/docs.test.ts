@@ -128,14 +128,14 @@ describe("PROTOCOL.md", () => {
     );
     codes.delete("");
     // The other parts have a section each. Every quoted code in their files counts.
-    const parts = ["encryption", "sessions", "webhooks", "agents"].map((name) => `packages/sdk/src/${name}`);
+    const parts = ["encryption", "sessions", "webhooks", "agents", "receipts"].map((name) => `packages/sdk/src/${name}`);
     const files = [
       ...parts.flatMap((dir) => walk(join(root, dir))),
       ...walk(join(root, "apps/web/src/app/api/v1/sessions")),
       ...["qavvi/binding", "middleware/charge", "middleware/next", "middleware/hono", "middleware/express"].map((name) => join(root, `packages/sdk/src/${name}.ts`)),
       ...walk(join(root, "packages/sdk/src/checkout")),
       ...["pay", "checkout"].flatMap((dir) => walk(join(root, "apps/web/src/app/api/v1", dir))),
-      ...["pay-chain", "pay-checkout", "pay-dashboard", "pay-http", "pay-input", "pay-order", "pay-qr", "pay-refusal", "pay-settle", "pay-state", "pay-webhook", "ssrf"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
+      ...["pay-chain", "pay-checkout", "pay-dashboard", "pay-http", "pay-input", "pay-order", "pay-qr", "pay-refusal", "pay-settle", "pay-state", "pay-vault", "pay-webhook", "ssrf"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
       ...["session", "session-http", "session-refund", "check-batch"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
     ];
     const notCodes = ["pay_and_fetch"];

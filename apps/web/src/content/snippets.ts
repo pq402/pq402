@@ -53,6 +53,32 @@ export async function isGenuine(receipt: SignedDeliveryReceipt) {
   return verifyDeliveryReceipt(receipt, base64ToBytes(status.receiptPublicKey)).valid;
 }`;
 
+export const accessServer = `// app/api/download/route.ts
+import { requireReceipt } from "@pq402xyz/sdk/next";
+
+export const GET = requireReceipt(
+  {
+    origin: "https://shop.example", // this server, as buyers see it
+    payTo: "YOUR_SOLANA_ADDRESS",
+    network: "solana-edgenet-pq",
+    asset: "SOL",
+    minAmount: 1_000_000, // 0.001 SOL
+    resource: "https://shop.example/api/report", // what they paid for
+    maxAgeSeconds: 30 * 24 * 60 * 60, // leave out for lasting access
+  },
+  (_request, { receiptAccess }) =>
+    Response.json({ file: "paid content", paidBy: receiptAccess.receipt.fields.payer }),
+);`;
+
+export const accessClient = `import { createReceiptProof } from "@pq402xyz/sdk";
+import type { SignedDeliveryReceipt, TxV2Signer } from "@pq402xyz/sdk";
+
+// agent is the wallet that paid. A proof is good for one request.
+export function download(receipt: SignedDeliveryReceipt, agent: TxV2Signer) {
+  const url = "https://shop.example/api/download";
+  return fetch(url, { headers: createReceiptProof({ receipt, key: agent, url }), redirect: "error" });
+}`;
+
 export const agentTool = `import {
   agentFromKeypair, createPq402Client, deriveMlDsa44Keypair, hexToBytes, PaymentLimitError,
 } from "@pq402xyz/sdk";

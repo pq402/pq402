@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     environment: "node",
     include: ["test/**/*.test.ts"],
+    // Example projects for `pq402 scan` have test files of their own, which are only read.
+    exclude: ["test/fixtures/**", "node_modules/**"],
     testTimeout: 30_000,
     // Only runs with `vitest run --coverage`.
     coverage: {

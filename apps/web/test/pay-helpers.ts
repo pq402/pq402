@@ -1,8 +1,8 @@
 import { expect, vi } from "vitest";
 import {
   agentFromKeypair, base58Decode, base58Encode, base64ToBytes, bytesToBase64, computeTransactionId, createFacilitator, createPaymentPayload, deriveMlDsa44Keypair, deriveMlDsa65Keypair, EdgenetRpc, MainnetRpc,
-  mainnetWalletFromSecretKey, MemoryPaymentStore, NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, prepareBridgePayment, transactionIndexKey, USDC_MINT, usdcAccount,
-  type BridgePaymentOptions, type Facilitator, type PaymentPayload, type PaymentRequired, type PublicCheckout, type SignedDeliveryReceipt,
+  mainnetWalletFromSecretKey, MemoryPaymentStore, NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, prepareBridgePayment, signFulfillmentClaim, transactionIndexKey, USDC_MINT, usdcAccount,
+  type BridgePaymentOptions, type CheckoutOrder, type Facilitator, type PaymentPayload, type PaymentRequired, type PublicCheckout, type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { forgetRecipients } from "../src/lib/pay-chain";
 import { forgetBlockhash } from "../src/lib/pay-checkout";
@@ -119,7 +119,7 @@ export const authorizationKey = deriveMlDsa65Keypair(seed(23));
 
 export const world = shared as { edgenet: FakeChain; mainnet: FakeChain; facilitator: Facilitator; payments: MemoryPaymentStore };
 
-const EMPTY_ENV = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "VERCEL"];
+const EMPTY_ENV = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "VERCEL", "PQ402_VAULT_KEY", "PQ402_VAULT_KEY_PREVIOUS"];
 export function resetWorld(): void {
   vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
   for (const name of EMPTY_ENV) vi.stubEnv(name, "");
@@ -230,6 +230,7 @@ const routes = {
   phone: await import("../src/app/api/v1/pay/qr/[attemptId]/route"),
   qrStatus: await import("../src/app/api/v1/pay/qr/[attemptId]/status/route"),
   receipt: await import("../src/app/api/v1/pay/receipts/[receiptId]/route"),
+  unlock: await import("../src/app/api/v1/pay/receipts/[receiptId]/fulfillment/route"),
   dashboard: await import("../src/app/api/v1/pay/dashboard/route"),
   test: await import("../src/app/api/v1/pay/webhooks/test/route"),
   retry: await import("../src/app/api/v1/pay/webhooks/retry/route"),
@@ -237,7 +238,7 @@ const routes = {
 export const ORIGIN = "https://pq402.com";
 const PATTERNS: Array<[RegExp, keyof typeof routes, string?]> = [
   [/^\/pay\/links$/, "links"], [/^\/pay\/links\/([^/]+)$/, "link", "id"], [/^\/checkout\/sessions$/, "sessions"], [/^\/checkout\/sessions\/([^/]+)$/, "session", "id"], [/^\/pay\/dashboard$/, "dashboard"],
-  [/^\/pay\/webhooks\/test$/, "test"], [/^\/pay\/webhooks\/retry$/, "retry"], [/^\/pay\/receipts\/([^/]+)$/, "receipt", "receiptId"], [/^\/pay\/qr\/([^/]+)\/status$/, "qrStatus", "attemptId"], [/^\/pay\/qr\/([^/]+)$/, "phone", "attemptId"],
+  [/^\/pay\/webhooks\/test$/, "test"], [/^\/pay\/webhooks\/retry$/, "retry"], [/^\/pay\/receipts\/([^/]+)$/, "receipt", "receiptId"], [/^\/pay\/receipts\/([^/]+)\/fulfillment$/, "unlock", "receiptId"], [/^\/pay\/qr\/([^/]+)\/status$/, "qrStatus", "attemptId"], [/^\/pay\/qr\/([^/]+)$/, "phone", "attemptId"],
   [/^\/pay\/([^/]+)\/qr$/, "qr", "id"], [/^\/pay\/([^/]+)$/, "pay", "id"],
 ];
 /** Sends a request to a route as Next.js would, through its real handler. */
@@ -263,15 +264,18 @@ export const MAINNET = { ...PRODUCT, network: NETWORK_MAINNET_BRIDGE };
 export const newLink = async (change: object = {}, headers: HeadersInit = {}) => { const answer = await call("POST", "/pay/links", { ...PRODUCT, ...change }, headers); expect(answer.status, answer.message).toBe(201); return { id: answer.link.id, token: answer.merchantToken!, link: answer.link }; };
 export const newSession = async (change: object = {}, headers: HeadersInit = {}) => { const answer = await call("POST", "/checkout/sessions", { ...PRODUCT, ...change }, headers); expect(answer.status, answer.message).toBe(201); return { id: answer.session.id, token: answer.merchantToken!, session: answer.session }; };
 
-export interface Signed { paymentPayload: PaymentPayload; orderDigest?: string; credit?: unknown }
+export interface Signed { paymentPayload: PaymentPayload; orderDigest?: string; credit?: unknown; fulfillmentClaim?: string }
 /** Asks for the terms and signs a payment for them, as a client does. */
 export async function signEdgenet(id: string, extras: object = {}, by = agent): Promise<Signed> {
   const required = await call("POST", `/pay/${id}`, extras);
   expect(required.status, required.message).toBe(402);
   const terms = required.accepts[0]!;
-  const paymentPayload = await createPaymentPayload({ required: required as unknown as PaymentRequired, requirements: terms, keys: { agent: by } });
-  return { paymentPayload, ...(terms.extra!.orderDigest !== undefined && { orderDigest: terms.extra!.orderDigest as string }) };
+  const paymentPayload = await createPaymentPayload({ required: required as unknown as PaymentRequired, requirements: terms, keys: { agent: by }, fulfillmentKey: (terms.extra!.order as CheckoutOrder | undefined)?.fulfillmentKey });
+  const signed: Signed = { paymentPayload, ...(terms.extra!.orderDigest !== undefined && { orderDigest: terms.extra!.orderDigest as string }) };
+  return (terms.extra!.order as CheckoutOrder | undefined)?.fulfillmentKey ? { ...signed, fulfillmentClaim: claimFor(signed, by) } : signed;
 }
+/** What the paying wallet signs for a checkout with instant access. */
+export const claimFor = (signed: Signed, by = agent, orderDigest = signed.orderDigest!) => signFulfillmentClaim({ orderDigest, transaction: edgenetId(signed) }, by.secretKey!);
 export async function signMainnet(id: string, extras: object = {}, options: Partial<BridgePaymentOptions> = {}): Promise<Signed & { wire: Uint8Array; transaction: string }> {
   const first = await send("POST", `/pay/${id}`, extras);
   expect(first.status).toBe(402);
@@ -279,7 +283,7 @@ export async function signMainnet(id: string, extras: object = {}, options: Part
   const payment = await prepareBridgePayment(`${ORIGIN}/api/v1/pay/${id}`, first, { wallet: buyer, authorizationKey, maxLamports: 10n ** 12n, maxUsdc: 10n ** 12n, fetch: statusFetch, ...options });
   return { paymentPayload: payment.payload, orderDigest: payment.terms.extra!.orderDigest as string, wire: payment.signedTransaction, transaction: payment.transaction };
 }
-export const payWith = (id: string, { paymentPayload, orderDigest, credit }: Signed) => call("POST", `/pay/${id}`, { paymentPayload, orderDigest, ...(credit !== undefined && { credit }) });
+export const payWith = (id: string, { paymentPayload, orderDigest, credit, fulfillmentClaim }: Signed) => call("POST", `/pay/${id}`, { paymentPayload, orderDigest, fulfillmentClaim, ...(credit !== undefined && { credit }) });
 /** As a client that knows nothing of `submit: "server"` sends it, after it broadcast the transaction. */
 export const byThemselves = ({ paymentPayload, orderDigest }: Signed): Signed => { const { signedTransaction: _drop, ...payload } = paymentPayload.payload as unknown as Record<string, unknown>; void _drop; return { orderDigest, paymentPayload: { ...paymentPayload, payload: payload as unknown as PaymentPayload["payload"] } }; };
 export const edgenetId = ({ paymentPayload }: Signed) => computeTransactionId(base64ToBytes((paymentPayload.payload as { transaction: string }).transaction));

@@ -3,6 +3,7 @@ import { site } from '@/config/site';
 import { formatDate, isMainnet, money, networkLabel, transactionLink } from '@/lib/pay-money';
 import { Mark, Wordmark } from '../ui';
 import css from '../page.module.css';
+import { Unlock } from './Unlock';
 import { ReceiptProof } from './ReceiptProof';
 import own from './Receipt.module.css';
 
@@ -48,6 +49,8 @@ export function ReceiptSheet({ data }: { data: CheckoutReceipt }) {
           </dl>
         </section>
 
+        {order.fulfillmentKey && <Unlock purchase={data} />}
+
         <dl className={`${css.rows} ${own.facts}`}>
           {order.invoiceNumber && <div><dt>Invoice number</dt><dd>{order.invoiceNumber}</dd></div>}
           <div><dt>Seller</dt><dd>{order.merchantName}<br /><span className={css.note}>PQ402 hasn’t verified this seller.</span></dd></div>
@@ -62,7 +65,9 @@ export function ReceiptSheet({ data }: { data: CheckoutReceipt }) {
             : fields.transaction}</dd></div>
           {order.creditSessionId && <div><dt>Credit session</dt><dd><code>{order.creditSessionId}</code><br /><span className={css.note}>Prepaid credit for the seller’s own API. The seller honors it, and PQ402 doesn’t refund it.</span></dd></div>}
           {order.customerCommitment && <div><dt>Customer details</dt><dd><code>{order.customerCommitment}</code><br /><span className={css.note}>A salted SHA-256 hash. Only the buyer and the seller have the details behind it.</span></dd></div>}
+          {order.fulfillmentCommitment && <div><dt>Instant access</dt><dd><code>{order.fulfillmentCommitment}</code><br /><span className={css.note}>A salted SHA-256 hash of what was sold. It opens only with the buyer’s unlock key.</span></dd></div>}
           {fields.qavviCapsuleReview && <div><dt>Qavvi Capsule review</dt><dd><code>{fields.qavviCapsuleReview}</code><br /><span className={css.note}>Optional integration with @qavvi/capsules, a separate project. The payer’s authorization names this review of the payment terms, not of the exact signed wire transaction. PQ402 didn’t check it.</span></dd></div>}
+          {fields.transactionDigest && <div><dt>Transaction digest</dt><dd><code>{fields.transactionDigest}</code><br /><span className={css.note}>SHA-256 over the transaction’s message, without the authorization hash in its memo. The payer’s ML-DSA-65 authorization names it, and PQ402 compared it with the finalized bytes.</span></dd></div>}
         </dl>
 
         <footer className={own.foot}>

@@ -1,10 +1,13 @@
 import { base58Encode } from "../base58.js";
 import { base64ToBytes } from "../bytes.js";
+import { digestBridgeTransaction } from "../bridge/mainnet.js";
 import { decodeReceiptKey } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { canonicalJson } from "../bridge/canonical.js";
+import { signFulfillmentClaim } from "../checkout/claim.js";
 import { orderFromTerms } from "../checkout/order.js";
 import { paymentRecipients } from "../checkout/splits.js";
+import type { CheckoutOrder, UnlockKey } from "../checkout/types.js";
 import { NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
 import { deriveMlDsa44Keypair, randomWalletSeed } from "../crypto/mldsa.js";
 import type { FacilitatorStatus } from "../facilitator/core.js";
@@ -36,6 +39,8 @@ export interface PreparePaymentOptions {
    */
   api?: string;
   fetch?: typeof fetch;
+  /** For a checkout with instant access. `payCheckout` sets it. An order that delivers to any other key is refused. */
+  unlockKey?: UnlockKey;
   /** Called with the address of the temporary wallet and the payment's network, before the wallet is funded. */
   onTemporaryWallet?: (address: string, network: string) => void;
 }
@@ -49,6 +54,8 @@ export interface PreparedPayment {
   transaction: string;
   /** The facilitator's own key, not the one the seller claims it has. */
   receiptKey: Uint8Array;
+  /** Edgenet, for an order with instant access: the wallet's signature that says which order the transaction is for. */
+  fulfillmentClaim?: string;
 }
 
 export interface PaymentResponse {
@@ -68,6 +75,15 @@ export async function preparePayment(
   answer: Response,
   options: PreparePaymentOptions = {},
 ): Promise<PreparedPayment> {
+  return (await prepareWithSigner(url, answer, options)).payment;
+}
+
+/** Also returns the wallet, which may be a temporary one that nobody else has. */
+export async function prepareWithSigner(
+  url: string | URL,
+  answer: Response,
+  options: PreparePaymentOptions,
+): Promise<{ payment: PreparedPayment; signer: TxV2Signer }> {
   const target = new URL(url);
   const fetchImpl = options.fetch ?? fetch;
   if (answer.redirected) throw new Error(`The URL redirects. If you trust the new address, pay it directly: ${answer.url}`);
@@ -95,9 +111,10 @@ export async function preparePayment(
     requirements: terms,
     keys: { agent: signer },
     rpc: local ? undefined : new EdgenetRpc({ fetch: fetchImpl }),
+    fulfillmentKey: options.unlockKey?.fulfillmentKey,
   });
   const { transaction } = payload.payload as { transaction: string };
-  return {
+  const payment = {
     url: target.href,
     payload,
     terms,
@@ -106,6 +123,14 @@ export async function preparePayment(
     transaction: computeTransactionId(base64ToBytes(transaction)),
     receiptKey,
   };
+  return { payment: claimed(payment, signer), signer };
+}
+
+/** Signs which order the payment is for, if that order has instant access. */
+export function claimed(payment: PreparedPayment, { secretKey }: TxV2Signer): PreparedPayment {
+  const { order, orderDigest } = (payment.terms.extra ?? {}) as { order?: CheckoutOrder; orderDigest?: string };
+  if (order?.fulfillmentKey === undefined) return payment;
+  return { ...payment, fulfillmentClaim: signFulfillmentClaim({ orderDigest: orderDigest!, transaction: payment.transaction }, secretKey!) };
 }
 
 /**
@@ -129,7 +154,7 @@ export async function sendPayment(
   const response = await (options.fetch ?? fetch)(payment.url, {
     method: method === "GET" || method === "HEAD" ? "POST" : method,
     headers,
-    body: JSON.stringify({ ...(orderDigest !== undefined && { orderDigest }), paymentPayload: payment.payload }),
+    body: JSON.stringify({ ...(orderDigest !== undefined && { orderDigest }), fulfillmentClaim: payment.fulfillmentClaim, paymentPayload: payment.payload }),
     redirect: "manual",
     signal: options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal,
   }).finally(() => clearTimeout(timer));
@@ -208,6 +233,15 @@ function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: Prepared
     if (fields.resource !== payment.url) return "for another URL";
     if (fields.authorizationHash !== body.authorization.hash) return "for another authorization";
     if (fields.qavviCapsuleReview !== body.authorization.fields.qavviCapsuleReview) return "for another review";
+    const { transactionDigest } = body.authorization.fields;
+    if (fields.transactionDigest !== transactionDigest) return "for another transaction digest";
+    const { signedTransaction } = payment as { signedTransaction?: unknown };
+    const signed = body.signedTransaction ? base64ToBytes(body.signedTransaction) : signedTransaction;
+    // A payment that was saved as text may have lost its bytes. The digest was compared either way.
+    if (transactionDigest !== undefined && signed instanceof Uint8Array) {
+      const { messageSha256, messageBlake3 } = digestBridgeTransaction(signed);
+      if (fields.messageSha256 !== messageSha256 || fields.messageBlake3 !== messageBlake3) return "for other transaction bytes";
+    }
   }
   return null;
 }

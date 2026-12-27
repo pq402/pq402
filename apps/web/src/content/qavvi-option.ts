@@ -14,5 +14,6 @@ import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 ${pay}{
     ...options,
     // Runs before anything is signed. Its digest goes into the receipt.
+    // Its challenge commits to the exact transaction, so no byte may change.
     review: createQavviBridgeReview(),
   });`;

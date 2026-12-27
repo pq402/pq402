@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { PublicCheckout } from '@pq402xyz/sdk';
 import { api, CheckoutError, requestQr, type OrderInput, type QrAttempt, type Shown } from '@/lib/pay-client-flow';
-import { forget, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
+import { forget, keepUnlockKey, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
 import { isFramed } from '@/lib/pay-client-window';
 import { qrPath } from '@/lib/qr';
 import page from '../page.module.css';
@@ -68,6 +68,7 @@ export function QrPay({ checkout, preview, readOrder, shown, onPaid, onPending }
     try {
       const { saved, qr } = await requestQr(checkout.id, input, shown);
       save(checkout.id, saved);
+      if (saved.unlockKey) keepUnlockKey(saved.unlockKey);
       setState('waiting');
       setAttempt({ ...saved, qr });
     } catch (error) { setProblem(error instanceof CheckoutError ? error.message : 'The code couldn’t be made. Nothing was charged.'); } finally { setBusy(false); }
@@ -85,7 +86,7 @@ export function QrPay({ checkout, preview, readOrder, shown, onPaid, onPending }
       {code && state === 'waiting' && <svg viewBox={`0 0 ${code.size} ${code.size}`} role="img" aria-label="QR code to pay with a phone wallet" shapeRendering="crispEdges"><rect width="100%" height="100%" fill="#fff" /><path d={code.path} fill="#000" /></svg>}
       <div>
         <p role="status">{state === 'processing' ? 'The payment was sent and is being confirmed. Don’t pay again.' : code ? 'Scan it with a Solana wallet on your phone. This page notices the payment by itself.' : 'Looking for a payment from the code this page showed before.'}</p>
-        {code && state === 'waiting' && <p className={css.small}>Works until {new Date(attempt.qr!.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Pay with it once.</p>}
+        {code && state === 'waiting' && <p className={css.small}>Works until {new Date(attempt.qr!.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Pay with it once.{attempt.unlockKey && ' What you buy opens in this browser, not on the phone.'}</p>}
         {/* Not in a frame, where the site around it could hide what a click does. */}
         {code && state === 'waiting' && !isFramed() && <a className={css.textButton} href={attempt.qr!.url}>Open a wallet on this device</a>}
       </div>

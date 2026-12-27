@@ -115,7 +115,7 @@ describe("links", () => {
     const anchored = (source: string, hash: string) => source.includes(`id="${hash}"`) || source.includes(`{ id: '${hash}', name:`) || source.includes(`{ id: '${hash}', label:`);
     for (const file of files) {
       for (const [, href] of read(file).matchAll(/(?:href="|'|")((?:\/|#)[a-z][a-z0-9/-]*(?:#[a-z0-9-]+)?|\/#[a-z0-9-]+)["']/g)) {
-        if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|check\/batch|checkout|pay\/links)\b/.test(href)) continue;
+        if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|mcp|check\/batch|checkout|pay\/links)\b/.test(href)) continue;
         const [path = "", hash] = href.split("#");
         const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : `app${path}/page.tsx`;
         if (own !== "home" && !existsSync(resolve(src, own))) problems.push(`${file}: ${href}`);
@@ -126,7 +126,7 @@ describe("links", () => {
   });
   it("offers four footer columns and lists every page", () => {
     expect(groups.map((g) => g.title)).toEqual(["Pay", "Tools", "Developers", "Network"]);
-    expect(groups.map((g) => g.links.length)).toEqual([3, 8, 7, 3]);
+    expect(groups.map((g) => g.links.length)).toEqual([3, 9, 7, 3]);
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));
     for (const page of Object.values(pages)) expect(linked.has(page.path)).toBe(true);
     expect(home.cta.href).toBe("/check");

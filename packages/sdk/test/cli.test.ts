@@ -354,8 +354,45 @@ describe("pq402 verify", () => {
     expect(JSON.parse(json.stdout)).toMatchObject({ valid: true, trustedSigner: false });
   });
 
+  it("checks what is required of the payment", async () => {
+    const receipt = JSON.stringify(makeReceipt(12, { settledAt: new Date().toISOString() }));
+    const verify = (...args: string[]) => cli(["verify", receipt, "--key", trustedKey, ...args]);
+    const matching = ["--pay-to", ADDRESS, "--min-amount", "1000", "--amount", "1000", "--asset", "SOL", "--network", "solana-edgenet-pq", "--resource", "https://example.com/report", "--max-age", "60"];
+    expect((await verify("--offline", ...matching)).code).toBe(0);
+    for (const [option, value, reason] of [
+      ["--pay-to", "x", "pay_to_mismatch"], ["--min-amount", "1001", "insufficient_amount"], ["--amount", "999", "amount_mismatch"], ["--asset", "USDC", "asset_mismatch"],
+      ["--network", "solana-mainnet-bridge", "network_mismatch"], ["--resource", "https://example.com/", "resource_mismatch"], ["--order", "ab".repeat(32), "order_mismatch"], ["--checkout", "cs_1", "order_required"],
+    ] as const) {
+      const result = await verify(...matching, option, value, "--json");
+      expect([result.code, JSON.parse(result.stdout)], option).toMatchObject([1, { valid: false, reason, trustedSigner: true }]);
+    }
+    expect((await verify("--min-amount", "1001")).stdout).toBe("Refused: the signature is valid, but insufficient_amount\n");
+    const old = await cli(["verify", JSON.stringify(makeReceipt()), "--key", trustedKey, "--max-age", "60"]);
+    expect([old.code, old.stdout]).toEqual([1, "Refused: the signature is valid, but receipt_too_old\n"]);
+    // An unknown signer comes second to a mismatch.
+    expect((await cli(["verify", receipt, "--amount", "1"])).code).toBe(1);
+    expect((await cli(["verify", receipt, "--amount", "1000"])).code).toBe(3);
+  });
+
+  it("refuses a requirement that is empty or malformed, as from an unset variable", async () => {
+    const receipt = JSON.stringify(makeReceipt());
+    for (const args of [["--pay-to", ""], ["--pay-to="], ["--amount", "1.5"], ["--min-amount", "-1"], ["--max-age", "0"], ["--max-age", "1d"], ["--order", "x"], ["--payto", "x"]]) {
+      expect((await cli(["verify", receipt, "--key", trustedKey, ...args])).code, args.join(" ")).toBe(2);
+    }
+  });
+
+  it("never uses the network, and refuses a name that comes twice", async () => {
+    const receipt = JSON.stringify(makeReceipt());
+    const fetch = () => { throw new Error("used the network"); };
+    expect((await cli(["verify", receipt, "--key", trustedKey], { fetch })).code).toBe(0);
+    const twice = await cli(["verify", "-", "--key", trustedKey, "--json"], { stdin: receipt.replace('"amount":"1000"', '"amount":"9","amount":"1000"') });
+    expect([twice.code, JSON.parse(twice.stdout)]).toMatchObject([1, { reason: "invalid_receipt" }]);
+  });
+
   it("exits with 2 for input it can't read", async () => {
-    for (const input of ["{", "{}", "null", dir]) expect((await cli(["verify", input])).code).toBe(2);
+    const big = join(dir, "big.json");
+    writeFileSync(big, " ".repeat(1_000_001));
+    for (const input of ["{", "{}", "null", dir, big]) expect((await cli(["verify", input])).code).toBe(2);
     expect((await cli(["verify", JSON.stringify(makeReceipt()), "--key", "c2hvcnQ="])).code).toBe(2);
   });
 });

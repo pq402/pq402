@@ -1,15 +1,17 @@
 import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { bridgeFetch, BridgePaymentError, type BridgePaymentOptions, type PreparedBridgePayment } from "../client/bridge.js";
-import { preparePayment, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
+import { claimed, prepareWithSigner, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
 import { readTerms } from "../client/payment.js";
 import { isUnclear } from "../client/unclear.js";
 import { isSecureUrl } from "../client/url.js";
 import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
+import { bytesToBase64 } from "../bytes.js";
 import { deriveMlDsa65Keypair, randomWalletSeed, type MlDsaKeypair } from "../crypto/mldsa.js";
 import { sessionIdOf, signSessionOpen, type SignedSessionOpen } from "../sessions/messages.js";
-import { orderFromTerms } from "./order.js";
+import { createUnlockKey, unlockFulfillment, unlockKeyPair, type UnlockProblem } from "./fulfillment.js";
+import { assertOwnFulfillment, orderFromTerms } from "./order.js";
 import { isMerchantToken } from "./token.js";
-import type { CheckoutOrder, CheckoutSessionInput, CustomerDetails, PaymentLinkInput, PublicCheckout } from "./types.js";
+import type { CheckoutOrder, CheckoutSessionInput, CustomerDetails, Fulfillment, FulfillmentInput, PaymentLinkInput, PublicCheckout, UnlockKey } from "./types.js";
 
 const CHECKOUT_ID = /^(?:pl|cs)_[1-9A-HJ-NP-Za-km-z]{16}$/;
 const RESEND_MS = 180_000;
@@ -24,6 +26,8 @@ export class CheckoutError extends Error {
   /** Whether money moved. If "unknown", send `payment` again with `sendPayment`, or look up its transaction, before you pay anew. */
   readonly paid: "no" | "unknown";
   readonly payment: PreparedPayment | null;
+  /** For a checkout with instant access, once a payment was signed. Keep it unless `paid` is "no". */
+  unlockKey: UnlockKey | null = null;
   constructor(code: string, message: string, more: { status?: number; paid?: "no" | "unknown"; payment?: PreparedPayment; cause?: unknown } = {}) {
     super(message, { cause: more.cause });
     this.name = "CheckoutError";
@@ -134,8 +138,10 @@ export interface PayCheckoutOptions extends PreparePaymentOptions, Partial<Omit<
   customer?: CustomerDetails;
   /** For `agent-credits` only: the ML-DSA-65 key that will sign the vouchers. A new one is made without it. */
   creditKey?: MlDsaKeypair;
-  /** Called with the signed payment before it is sent. Save it, and a crash can't cost you what you paid for. */
-  onSigned?: (payment: PreparedPayment | PreparedBridgePayment) => Promise<void> | void;
+  /** For a checkout with instant access: opens what you buy. A new one is made without it, and the result has it. */
+  unlockKey?: UnlockKey;
+  /** Called with the signed payment before it is sent. Save it, and the unlock key if there is one, and a crash can't cost you what you paid for. */
+  onSigned?: (payment: PreparedPayment | PreparedBridgePayment, unlockKey?: UnlockKey) => Promise<void> | void;
 }
 
 export interface PaidCheckout {
@@ -150,6 +156,12 @@ export interface PaidCheckout {
   redirectUrl?: string;
   /** For `agent-credits`: sign vouchers for the seller's API with `key`. Keep it secret. */
   credit?: { open: SignedSessionOpen; key: MlDsaKeypair };
+  /** What the purchase unlocked. It is the seller's own text, which PQ402 hasn't checked. */
+  fulfillment?: Fulfillment;
+  /** Why it couldn't be opened, although the payment went through. Try `getFulfillment` with `unlockKey` later. */
+  fulfillmentProblem?: UnlockProblem | "fulfillment_unavailable";
+  /** Opens the same purchase again, on any device. Keep it secret. */
+  unlockKey?: UnlockKey;
 }
 
 /**
@@ -165,25 +177,33 @@ export async function payCheckout(checkout: string, options: PayCheckoutOptions 
   const endpoint = `${api}/pay/${id}`;
   const { promoCode, customer } = options;
 
+  let { unlockKey } = options;
+
   const quote = async (credit?: SignedSessionOpen): Promise<Quote> => {
     const answer = await fetchImpl(endpoint, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      body: JSON.stringify({ promoCode, customer, credit }),
+      body: JSON.stringify({ promoCode, customer, credit, kemPublicKey: unlockKey && bytesToBase64(unlockKeyPair(unlockKey).publicKey) }),
       redirect: "error",
       signal: AbortSignal.timeout(60_000),
     });
     return readQuote(answer, id);
   };
-  const first = await quote();
-  const paid =
-    first.terms.network === NETWORK_MAINNET_BRIDGE
-      ? await payMainnet(endpoint, first, { ...options, api, fetch: fetchImpl })
-      : await payEdgenet(endpoint, first, quote, { ...options, api, fetch: fetchImpl });
-  const { result, payment, credit } = paid;
-  const body = (await result.response.json().catch(() => ({}))) as { redirectUrl?: unknown } | null;
+  const first = await quote().catch((error: unknown) => {
+    if (unlockKey || !(error instanceof CheckoutError) || error.code !== "fulfillment_key_required") throw error;
+    unlockKey = createUnlockKey(id);
+    return quote();
+  });
+  const ready: Ready = { ...options, unlockKey, api, fetch: fetchImpl, onSigned: (payment) => options.onSigned?.(payment, unlockKey) };
+  const paying = first.terms.network === NETWORK_MAINNET_BRIDGE ? payMainnet(endpoint, first, ready) : payEdgenet(endpoint, first, quote, ready);
+  const { result, payment, credit } = await paying.catch((error: unknown) => {
+    if (error instanceof CheckoutError && error.payment) error.unlockKey = unlockKey ?? null;
+    throw error;
+  });
+  const body = (await result.response.json().catch(() => ({}))) as { redirectUrl?: unknown; fulfillment?: unknown } | null;
   const { customerSalt, order } = payment.terms.extra!;
   return {
+    ...(unlockKey && { unlockKey, ...(await opened(body?.fulfillment, { order: order as CheckoutOrder, receipt: result.receipt! }, unlockKey, payment.receiptKey, options)) }),
     id: result.receipt!.hash,
     order: order as CheckoutOrder,
     receipt: result.receipt!,
@@ -192,6 +212,49 @@ export async function payCheckout(checkout: string, options: PayCheckoutOptions 
     ...(typeof body?.redirectUrl === "string" && { redirectUrl: body.redirectUrl }),
     ...(credit && { credit }),
   };
+}
+
+/**
+ * Opens a purchase again, with the unlock key from when it was paid. The receipt has to be PQ402's own, or signed with
+ * `receiptKey`. The encrypted value is public, and only this key opens it.
+ */
+export async function getFulfillment(
+  purchase: { order: CheckoutOrder; receipt: SignedDeliveryReceipt },
+  unlockKey: UnlockKey,
+  options: CheckoutApiOptions & { receiptKey?: Uint8Array | string } = {},
+): Promise<Fulfillment> {
+  const response = await (options.fetch ?? fetch)(`${apiBase(options)}/pay/receipts/${purchase.receipt.hash}/fulfillment`, { signal: AbortSignal.timeout(60_000) });
+  const { envelope } = await answered(response);
+  const result = await unlockFulfillment({ ...purchase, envelope, unlockKey }, options.receiptKey);
+  if (!result.unlocked) throw new CheckoutError(result.reason, `The purchase can't be opened: ${result.reason}`);
+  return result.fulfillment;
+}
+
+/** The money has moved by now, so whatever fails here is reported and not thrown. */
+async function opened(
+  envelope: unknown,
+  purchase: { order: CheckoutOrder; receipt: SignedDeliveryReceipt },
+  unlockKey: UnlockKey,
+  receiptKey: Uint8Array,
+  options: CheckoutApiOptions,
+): Promise<Pick<PaidCheckout, "fulfillment" | "fulfillmentProblem">> {
+  try {
+    if (envelope === undefined) return { fulfillment: await getFulfillment(purchase, unlockKey, { ...options, receiptKey }) };
+    const result = await unlockFulfillment({ ...purchase, envelope, unlockKey }, receiptKey);
+    return result.unlocked ? { fulfillment: result.fulfillment } : { fulfillmentProblem: result.reason };
+  } catch {
+    return { fulfillmentProblem: "fulfillment_unavailable" };
+  }
+}
+
+/**
+ * Replaces what a link or session unlocks, or removes it with null. Whoever has paid, or has an order that is still good for
+ * 15 minutes, keeps what they were sold. A checkout that was made without instant access can't get it later.
+ */
+export async function setFulfillment(checkout: string, fulfillment: FulfillmentInput | null, options: MerchantOptions & { merchantToken: string }): Promise<PublicCheckout> {
+  const id = checkoutId(checkout, apiBase(options));
+  const { link, session } = await create(`${id.startsWith("pl_") ? "/pay/links/" : "/checkout/sessions/"}${id}`, { fulfillment }, options);
+  return (link ?? session) as PublicCheckout;
 }
 
 interface Quote {
@@ -245,7 +308,8 @@ async function payMainnet(endpoint: string, { answer, order }: Quote, options: R
 
 async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: SignedSessionOpen) => Promise<Quote>, options: Ready): Promise<Paid> {
   const { terms: asked, order } = quoted;
-  let payment = await preparePayment(endpoint, quoted.answer, options);
+  const prepared = await prepareWithSigner(endpoint, quoted.answer, options);
+  let { payment } = prepared;
   let credit: PaidCheckout["credit"];
   // Without a session open there is no order for credit yet, only its price and lifetime.
   const offer = asked.extra?.credit as { lifetimeSeconds?: unknown } | undefined;
@@ -273,7 +337,8 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
     if (!same || terms.extra!.feePayer !== asked.extra!.feePayer || named?.creditSessionId !== sessionIdOf(open.fields)) {
       throw invalidAnswer("The checkout changed its terms after the payment was signed, so nothing was sent");
     }
-    payment = { ...payment, terms, payload: { ...payment.payload, accepted: terms } };
+    assertOwnFulfillment(terms, options.unlockKey?.fulfillmentKey);
+    payment = claimed({ ...payment, terms, payload: { ...payment.payload, accepted: terms } }, prepared.signer);
   } else if (!order) {
     throw invalidAnswer("The checkout names no order, so nothing was sent");
   }

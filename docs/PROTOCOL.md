@@ -61,6 +61,8 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 | `X-PAYMENT` | Request | Accepted as another name for `PAYMENT-SIGNATURE` |
 | `PAYMENT-RESPONSE` | Response, paid | Base64 of the JSON settlement summary |
 | `X-PQ402-RECEIPT` | Response, paid | Base64 of the JSON signed receipt |
+| `X-PQ402-RECEIPT` | Request, to a route that takes receipts | The receipt, as below or in the [short form](#access-by-receipt) |
+| `X-PQ402-RECEIPT-PROOF` | Request, with it | A [proof](#access-by-receipt) that the sender is the payer |
 | `X-PQ402-KEM-Public-Key` | Request, optional | Base64 of an ML-KEM-768 public key, 1,184 bytes. The paid APIs then [encrypt their answer](#encrypted-responses) |
 | `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID, 64 hex characters. Also sent when settling fails, so the payer can look it up |
 
@@ -217,6 +219,49 @@ What a receipt proves: this facilitator saw this payment confirmed. What it does
 - The exact amount sent. `amount` is the price, and a payer may send more.
 - The `resource`, beyond the word of whoever called `/settle`. The SDK's paywalls fill it in themselves and ignore what the payer wrote.
 
+`verifyReceipt(receipt, options)`, from 0.8.0, has PQ402's key built in and makes no network call. It also refuses JSON in which a name comes twice, base64 in any but its standard form, and a payment that doesn't match the options. With `payTo` and a split payment, the amounts count only that address's share.
+
+## Access by receipt
+
+From 0.8.0. A server can let someone in who has paid before. **Receipts are public, so a receipt alone proves nothing about who sent it.** The payer also signs a short-lived proof with the key that paid:
+
+| Receipt | Key | How the receipt names it |
+|---|---|---|
+| Edgenet, `local-sim` | ML-DSA-44, the wallet | `payer` is its address |
+| Mainnet Bridge | ML-DSA-65, the authorization key | `authorizationHash` is the hash of an authorization, whose `payerPublicKey` is the key |
+| Bridge without `authorizationHash`, or another network | None | Refused with `payer_not_provable` |
+
+The signed bytes, with the context string `pq402-receipt-proof`:
+
+```text
+"pq402-receipt-proof-v1" || 0x00 || canonical_json({ issuedAt, method, nonce, receipt, url })
+```
+
+- `method` is in capitals, and `url` is the full URL with its query and without a fragment.
+- `receipt` is the receipt's `hash`.
+- `issuedAt` is a time such as `2026-12-26T12:00:00.000Z`. `nonce` is 16 random bytes as base64url, 22 characters.
+
+Two headers carry it. Each has three parts in base64url without padding, with a dot between them:
+
+```text
+X-PQ402-RECEIPT:       canonical_json(fields) . signature . publicKey
+X-PQ402-RECEIPT-PROOF: canonical_json({ issuedAt, nonce, authorization }) . signature . publicKey
+```
+
+`authorization` is only for Bridge: the authorization's `fields` without `payerPublicKey`, because that is the last part. `method`, `url` and `receipt` aren't sent. The server fills in what it was asked for, so a proof for something else fails as a signature.
+
+If the receipt is signed with the hosted facilitator's published key, `createReceiptProof` leaves out the first header's `publicKey`, and the server adds it. It is 2.6 KB, and with it a Bridge payment's headers could pass Node.js's 16 KB. The key still has to be one that the server trusts.
+
+The server, all offline:
+
+1. Refuses a path that isn't in its normalized form, because a router could read `/a/../b` differently.
+2. Reads both headers, up to 16,000 characters each, and refuses a proof that is older than 60 seconds or more than 30 seconds ahead.
+3. Checks the receipt: signature, signer, `payTo`, `network`, `asset`, `minAmount`, `resource`, and age and order if asked to.
+4. Checks that the proof's key is the payer's, by the table above, and then its signature.
+5. Claims the nonce in one step. A second use is refused, and if the store fails, nobody gets in.
+
+The server takes the origin in `url` from its settings, never from the `Host` header. Otherwise another site could pass on a proof that a buyer made for it. The proof doesn't cover the request's body.
+
 ## Encrypted responses
 
 From 0.7.0. A buyer can ask for a paid answer that only the holder of one key can read. The buyer sends an ML-KEM-768 public key (FIPS 203), in base64, in `X-PQ402-KEM-Public-Key`. The seller settles the payment, encrypts the answer and returns this envelope:
@@ -256,7 +301,7 @@ From 0.7.0, on Edgenet with test SOL. A session replaces one transaction per cal
 
 1. **Ask.** `POST /sessions/open` with `{ "cap": "1000000" }` answers 402. `extra.session` in the terms has the limits, the server's time and the price of each endpoint.
 2. **Open.** The agent signs an ordinary Edgenet payment of exactly `cap` to `payTo`, and an open request with the session's own ML-DSA-65 key. It sends both to `/sessions/open` as `{ "open": …, "paymentPayload": … }`.
-3. **Call.** `POST /sessions/call` with `{ "endpoint": …, "input": …, "voucher": … }`.
+3. **Call.** `POST /sessions/call` with `{ "endpoint": …, "input": …, "voucher": … }`. With `kemPublicKey`, the answer is [encrypted](#encrypted-session-calls).
 4. **Close.** `POST /sessions/close` with `{ "close": … }` sends the unspent balance back to the address that paid the deposit, and returns a signed statement.
 
 ### Session messages
@@ -278,7 +323,7 @@ Each message is `{ "fields": …, "signature": … }`. The signed bytes are `dom
 | Statement | `network`, `sessionId`, `facilitator`, `payer`, `cap`, `calls` (a number), `spent`, `refunded`, `depositTransaction`, `refundTransaction` or null, `finalVoucherHash` or null, `closedAt` |
 
 - `sessionId` is BLAKE3 of the open request's signed bytes, in hex. So it can't be chosen, and only the holder of that key can use the deposit.
-- `requestHash` is BLAKE3 of `"pq402-session-request-v1" || 0x00 || canonical_json({ "endpoint": …, "input": … })`. Without an input, `input` is `{}`.
+- `requestHash` is BLAKE3 of `"pq402-session-request-v1" || 0x00 || canonical_json({ "endpoint": …, "input": … })`. Without an input, `input` is `{}`. With an ML-KEM-768 key, the object also has `"kemPublicKey": …`, in base64.
 - `amount` is everything spent so far, this call included. The newest voucher replaces all the others.
 
 ### Which vouchers are accepted
@@ -304,6 +349,17 @@ Every refusal has `charged`. `false` means that this request cost nothing. `"unk
 - An expired session makes no more calls, but can be closed for 7 days after it expires. **After that it is deleted, and nobody can claim the balance.** Nothing is refunded without a close.
 - If the refund would leave the payer's account below Solana's minimum balance, the answer is `refund_blocked`, with the lamports to add in `missingLamports`.
 
+### Encrypted session calls
+
+From 0.8.0. Send a new ML-KEM-768 public key as `kemPublicKey`, in base64, and sign the voucher over a `requestHash` that includes it. The answer then has `encrypted` instead of `result`: the same envelope as the paid APIs, with the voucher's hash as its `receiptId`. That hash is BLAKE3 of the voucher's signed bytes.
+
+- The voucher covers the key, so nobody on the way can swap it. A repeated voucher needs the same key.
+- A bad key is refused as `invalid_kem_public_key`, before anything is charged.
+- Without the field, every message and hash is the same as in 0.7.0.
+- `call(endpoint, input, { encrypt: true })` does all of this in the SDK.
+
+The request, the price and the length of the answer aren't encrypted. The server makes the answer and keeps the last one until the session closes, so this protects it on the way, not from PQ402.
+
 ### Limits and prices
 
 A cap is 1,000,000 to 10,000,000 lamports. A session lasts 60 seconds to an hour.
@@ -313,6 +369,32 @@ A cap is 1,000,000 to 10,000,000 lamports. A session lasts 60 seconds to an hour
 | `edgenet/slot` | None | 10,000 |
 | `txv2/size` | `signers`, `otherAccounts`, `instructions`, `accountRefs`, `dataBytes` | 10,000 |
 | `mldsa44/address` | `publicKey`, in base64 | 20,000 |
+
+## Paid MCP tools
+
+From 0.8.0, on Edgenet with test SOL. `POST /api/v1/mcp` is an [MCP](https://modelcontextprotocol.io) server over Streamable HTTP. It sells the three session endpoints as the tools `edgenet_slot`, `txv2_size` and `mldsa44_address`, at the same prices and through the same code. Try it at [`/sandbox`](https://pq402.com/sandbox).
+
+It follows revision 2026-07-28, which is stateless, and also answers clients of 2025-11-25 and 2025-06-18 that open with `initialize`. There is no stream and no MCP session, so GET and DELETE answer 405. Batches are refused. A browser on another site gets 403. A body is at most 16,384 bytes.
+
+1. **List.** `tools/list` has each tool's input schema, and its price in `_meta["com.pq402/price"]`.
+2. **Ask.** `tools/call` without a payment gets a result with `isError: true`. Its `structuredContent` is an x402 `PaymentRequired`, repeated as text in `content`. `accepts` asks for the smallest session deposit, and `extra.mcp` has the price of the call, `openUrl` and `closeUrl`.
+3. **Open** a session at `openUrl`, as [above](#sessions).
+4. **Call** again with these keys in `_meta`:
+
+| Key | Value |
+|---|---|
+| `com.pq402/voucher` | The signed voucher, for the session endpoint and this input |
+| `com.pq402/kem-public-key` | Optional: an ML-KEM-768 public key, for an [encrypted](#encrypted-session-calls) answer |
+
+The result is in `structuredContent`, or its envelope is. `_meta["com.pq402/session"]` has `charged`, `repeated` and the session, and `_meta["com.pq402/server-ms"]` the server's time. A refused voucher gets `isError: true` with the [codes of sessions](#from-sessions).
+
+The terms follow [x402's transport for MCP](https://github.com/x402-foundation/x402/blob/main/specs/transports-v2/mcp.md). The payment differs:
+
+- One deposit pays for many calls, and it is opened over HTTP, not in the tool call. A payment in `_meta["x402/payment"]` isn't settled and costs nothing, because without a session key nobody could claim the rest back.
+- There is no `x402/payment-response`, since a call settles nothing on-chain. The session's closing statement is the proof.
+- A refused voucher gets its reason, not new terms, so that a client doesn't pay a second deposit.
+
+A malformed message gets a JSON-RPC error. After `-32603`, send the identical request again. Code `429` means too many requests, and that one cost nothing.
 
 ## Signed webhooks
 
@@ -392,6 +474,31 @@ An ordinary Solana transaction with:
 
 It may also set compute limits and fees. The payer pays the network fee. A transaction signature is public, so the memo is what stops other people from using it: a stranger can't make another authorization with the same hash.
 
+### The digest of the exact transaction
+
+From 0.8.0. The authorization can carry `transactionDigest`, which fixes every byte of the transaction's message. The memo holds the authorization's hash, so the authorization can't hold a plain hash of the final bytes. The digest therefore leaves out that hash, and nothing else:
+
+```text
+message           = the serialized message of the legacy transaction, which is what Ed25519 signs
+slot              = the 64 hex characters after "pq402:" in the message's one PQ402 memo
+transactionDigest = SHA-256("pq402-bridge-transaction-v1" || 0x00 || message with the slot set to 64 characters "0"), in hex
+```
+
+- **A PQ402 memo** is an instruction of the program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr` whose data starts with `pq402:`. There must be exactly one, and its data must be exactly those 6 bytes and 64 lowercase hex characters. With none, with two, even if they are the same, or with a malformed one, there is no digest and the transaction is refused.
+- **Every other instruction is covered as it is**, including other memos, and so are the header, the accounts and their order, and the blockhash.
+- **Legacy only.** The transaction has one signature and one signer. A versioned message, a length that isn't in its shortest form or leftover bytes have no digest.
+- The Ed25519 signature isn't covered. It is checked against the message by itself.
+
+Whoever checks a payment compares two things: the digest with `transactionDigest`, and the slot with the authorization's `hash`. The first fixes every byte outside the slot, and the second fixes the slot. So for one signed authorization there is exactly one message.
+
+A client builds the transaction with 64 characters `0` in the slot, takes the digest, signs the authorization, puts its hash into the slot and compares the digest again. After the wallet has signed, it does so once more with the signed bytes. **If the wallet changed anything, nothing is sent.**
+
+A payment with the field is refused with `transaction_digest_mismatch` if the transaction differs. A seller that [sends the transfer](#when-the-seller-sends-the-transfer) checks this before it sends, so nothing is paid. The finalized bytes are compared too. For a payment that the buyer sent, that is the only check a facilitator can make, and the money has moved by then.
+
+The receipt repeats `transactionDigest`, and adds `messageSha256` and `messageBlake3`: SHA-256 and BLAKE3 of the final message, with the hash in its slot. Anyone who has the transaction can compare them without this format.
+
+Without the field, nothing changes: the authorization, its hash and the receipt have the same bytes as before. A facilitator older than 0.8.0 ignores the field and leaves it out of its receipt, and the client then reports a receipt problem. [`bridge-transaction.json`](../spec/vectors/bridge-transaction.json) has test vectors, and `digestBridgeTransaction` in the SDK computes all of this.
+
 ### An optional review digest
 
 From 0.7.0. With the optional integration with `@qavvi/capsules`, the authorization can carry `qavviCapsuleReview`, the digest of a review that passed. The authorization's signature covers it, and the receipt repeats it.
@@ -401,7 +508,9 @@ challenge = the authorization's hash, computed without qavviCapsuleReview
 digest    = SHA-256("pq402-qavvi-review-v1" || 0x00 || canonical_json(evidence)), in hex
 ```
 
-The review names the challenge, and the authorization then names the review. So the final `hash`, which the memo and receipt hold, isn't the challenge. `verifyQavviReviewBinding` checks both links with the evidence, which the buyer keeps private because it holds the payment in clear text.
+The review names the challenge, and the authorization then names the review. So the final `hash`, which the memo and receipt hold, isn't the challenge. `verifyQavviReviewBinding` checks both links, and the exact transaction if it is given, with the evidence, which the buyer keeps private because it holds the payment in clear text.
+
+From 0.8.0, a payment with a review always has a [`transactionDigest`](#the-digest-of-the-exact-transaction). The digest comes first, and the challenge covers it like every other field. So a review can't be used for another transaction, and PQ402 refuses other bytes. **That doesn't make it a review of those bytes.**
 
 The digest shows which review the buyer relied on. The facilitator copies it, and doesn't run or check the review. Qavvi reviews the payment's terms through a stand-in transfer, not the exact signed transaction. A facilitator older than 0.7.0 leaves the digest out of its receipt, and the client then reports a receipt problem.
 
@@ -416,6 +525,7 @@ In this order, and it stops at the first failure:
 5. The RPC server is on Mainnet, by its genesis hash, and reports the transaction as `finalized`. It waits up to about 20 seconds.
 6. The transaction succeeded, has the memo, and has exactly one transfer to the seller, of at least the authorized amount. The seller's balance grew by at least that much.
 7. The transaction landed before the authorization expired, and no more than 24 hours ago.
+8. If the authorization has a `transactionDigest`, the finalized bytes have [that digest](#the-digest-of-the-exact-transaction), and a valid Ed25519 signature.
 
 `/settle` does all of this again. Then it claims the transaction signature in the replay store in one step, and signs the receipt. The claim lasts 48 hours, twice as long as a transaction can be used. A refused payment is never claimed, so a buyer can send a good one again after a temporary problem. If Mainnet or the store can't be reached, nothing is accepted.
 
@@ -428,6 +538,7 @@ The receipt has the network `solana-mainnet-bridge`, the Mainnet signature as `t
 - Before anything is signed, it checks that the terms name the URL it requested, that the seller uses the facilitator it trusts, and that this facilitator can check Mainnet now.
 - `review` runs next, if there is one, and returns the [review digest](#an-optional-review-digest) for the authorization. Then `beforeSign` gets the terms, the authorization and the unsigned transaction. If either throws, nothing is signed.
 - After the wallet signs, it checks that the transfer and memo are unchanged. Only then does it send the transaction.
+- With `review` or `bindTransaction: true`, it puts the [digest of the exact transaction](#the-digest-of-the-exact-transaction) into the authorization, and then no byte may change. Without a review this is off by default, because some browser wallets add instructions of their own.
 - It accepts a receipt only for this transaction, payer, seller, amount, asset, URL and authorization.
 
 ## Payments to several recipients
@@ -474,6 +585,8 @@ The document never has the customer's details in clear text, only a commitment t
 customerCommitment = SHA-256("pq402-checkout-customer-v1" || 0x00 || salt || canonical_json(details)), in hex
 ```
 
+An order with [instant access](#instant-access) has two more fields, always both: `fulfillmentKey` and `fulfillmentCommitment`. Without it they are absent, and the document is the same as before.
+
 `details` can hold `email`, `reference` and `orderId`. Whoever has the salt can prove the details, and nobody else can guess them.
 
 The facilitator signs the digest that the seller's requirements name. It never sees the document, so a receipt shows that a payment was made for this order. It doesn't show that the wallet's owner agreed to sell it.
@@ -505,17 +618,47 @@ A **link** (`pl_…`) can be paid any number of times. A **session** (`cs_…`) 
 
 ### Pay a checkout
 
-1. `POST /pay/<id>` with `{ "promoCode"?, "customer"?, "credit"? }`. The answer is 402 with one offer, for exactly this order: `extra.order`, `extra.orderDigest`, `extra.recentBlockhash` and `extra.lastValidBlockHeight`. With customer details, `extra.customerSalt` opens the commitment. It is left out when the session has an `orderId`, which it would let others guess. The server computes every amount, so a client never sends a price.
+1. `POST /pay/<id>` with `{ "promoCode"?, "customer"?, "credit"?, "kemPublicKey"? }`. The answer is 402 with one offer, for exactly this order: `extra.order`, `extra.orderDigest`, `extra.recentBlockhash` and `extra.lastValidBlockHeight`. With customer details, `extra.customerSalt` opens the commitment. It is left out when the session has an `orderId`, which it would let others guess. The server computes every amount, so a client never sends a price.
 2. Check the order, build the payment and sign it.
 3. `POST /pay/<id>` with `{ "orderDigest", "paymentPayload" }`. PQ402 checks the payment, writes it down, sends it, waits and answers 200 with `{ ok, id, order, receipt, repeated }`, and `customerSalt` and `redirectUrl` if there are any.
 
 **If the answer is lost, send the identical request again.** It gives the same receipt, never a second charge. An order can be paid for 15 minutes after it was priced. A session waits for one payment at a time, and takes another only once the first can no longer land. If two payments for one order land anyway, both get a receipt, and the seller sees `duplicate: true` on the second and should send it back.
 
-A plain `GET`, as other x402 clients send it, works if the checkout needs no customer details, review or credit.
+A plain `GET`, as other x402 clients send it, works if the checkout needs no customer details, review, credit or key.
+
+### Instant access
+
+From 0.8.0. A checkout can hold a secret for its buyer: `fulfillment: { kind, value, label? }`. `url` and `invite` are HTTPS addresses, `license` is one line and `text` can have several. Anyone sees `kind` and `label`. The value is released only once the payment has settled, and only encrypted to a key that the buyer made before paying. The payment, the receipt and its ID are public, so none of them is enough.
+
+1. The buyer makes an [ML-KEM-768](#encrypted-responses) key pair and sends the public key as `kemPublicKey` when asking for the terms. Without it, the answer is `fulfillment_key_required`, before any payment. `extra.fulfillment` of the terms says `{ kind, label, requires: "kemPublicKey" }`.
+2. The order names the key and the value:
+
+   ```text
+   fulfillmentKey        = SHA-256("pq402-checkout-fulfillment-key-v1" || 0x00 || the 1,184 bytes of the public key), in hex
+   fulfillmentCommitment = SHA-256("pq402-checkout-fulfillment-v1" || 0x00 || canonical_json(document)), in hex
+   document              = { v: 1, kind, label, value, salt }
+   ```
+
+   `salt` is 32 random bytes in hex, so nobody can guess a short value. **The buyer checks that `fulfillmentKey` is their own before signing.** Otherwise a server in between could have the buyer pay for what it gets.
+3. The payment is tied to that order. On Mainnet, the ML-DSA-65 authorization names the order's digest, and the transfer names the authorization. An Edgenet transaction names no order, so the paying wallet signs one more message, sent as `fulfillmentClaim` next to `orderDigest`, in base64:
+
+   ```text
+   ML-DSA-44, context "pq402-fulfillment-claim", over
+   "pq402-checkout-fulfillment-claim-v1" || 0x00 || canonical_json({ orderDigest, transaction })
+   ```
+
+   Whoever gets hold of the signed transaction first can't put another key to it. PQ402 checks the claim with the key that signed the transaction, before it co-signs or sends anything.
+4. The paid answer has `fulfillment`, an [encrypted response](#encrypted-responses) bound to the receipt. Its content is the document, with spaces after it up to a multiple of 1,024 bytes. `GET /pay/receipts/<receipt ID>/fulfillment` returns the same envelope again. The buyer verifies the receipt, decrypts, and compares the commitment.
+
+A QR code delivers to the key of the page that showed it, not to the phone. A second payment that moved money gets its own envelope.
+
+PQ402 stores the value under AES-256-GCM. The key is in the server's environment, not in the store, and the ciphertext is bound to the checkout and the kind. Nobody can read a value back through the API. With the merchant token, `POST /pay/links/<id>` or `/checkout/sessions/<id>` with `{ fulfillment }` replaces it, or removes it with null. Whoever has paid keeps what they bought, and so does an order that was priced up to 15 minutes before. It can't be added to a checkout that was made without it.
+
+**The key is the only way in.** If the buyer loses it, only the seller can help.
 
 ### Merchant accounts
 
-There is no sign-up. The first link or session makes an account and returns its `merchantToken`: `pqm_` and 43 characters, shown once and stored only as a hash. Send it as `Authorization: Bearer`, never in an address. It reads the account's payments, pauses links and sends webhooks. It can't change where money goes: apart from a link's status, nothing about a checkout can be changed after it was made.
+There is no sign-up. The first link or session makes an account and returns its `merchantToken`: `pqm_` and 43 characters, shown once and stored only as a hash. Send it as `Authorization: Bearer`, never in an address. It reads the account's payments, pauses links and sends webhooks. It can't change where money goes: apart from a link's status and what a purchase unlocks, nothing about a checkout can be changed after it was made.
 
 `Idempotency-Key` needs a token: for 24 hours, the same key and body give the same session. An `orderId` can be paid once for each account. A new session replaces an open one for the same order, and is refused while a payment is on its way.
 
@@ -529,7 +672,7 @@ The seller gets the signed open in the webhook and the dashboard. Its server acc
 
 ### QR codes
 
-Mainnet only, and not with a required review. A plain transfer link can't carry a split or an authorization, so the code is a Solana Pay transaction request.
+Mainnet only, and not with a required review. The authorization can't have a `transactionDigest`, because it is signed before the phone's wallet is known. A plain transfer link can't carry a split or an authorization, so the code is a Solana Pay transaction request.
 
 1. The page asks for the terms and signs the authorization with its own ML-DSA-65 key.
 2. `POST /pay/<id>/qr` with `{ orderDigest, authorization }` returns `{ attemptId, url, expiresAt }`. The code holds `url` and is good for up to 10 minutes.
@@ -607,6 +750,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `bridge_transfer_unconfirmed` | A valid authorization, but no Mainnet transaction, or this facilitator doesn't check them |
 | `pay_to_mismatch`, `asset_mismatch` | A bridge authorization for other terms, or a `payTo` that Mainnet can't spend from |
 | `resource_mismatch` | A bridge authorization for another URL |
+| `transaction_digest_mismatch` | The transaction isn't, byte for byte, the one that the authorization names with [`transactionDigest`](#the-digest-of-the-exact-transaction) |
 | `transaction_not_finalized` | Mainnet hasn't finalized the transaction, or doesn't know it. Send the same payment again shortly |
 | `transaction_failed` | The Mainnet transaction failed, so no money moved |
 | `authorization_not_in_transaction` | The transaction's memo doesn't name this authorization |
@@ -625,6 +769,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `invalid_json`, `invalid_request`, `body_too_large` | The body can't be read, has an unknown field or is too long |
 | `invalid_cap`, `invalid_expiry` | Outside the [limits](#limits-and-prices) |
 | `invalid_open`, `invalid_payment`, `invalid_voucher`, `invalid_close` | A missing or malformed message |
+| `invalid_kem_public_key` | `kemPublicKey` isn't an ML-KEM-768 public key in base64 |
 | `invalid_deposit` | The payment fails [verify](#from-verify). `reason` says why |
 | `deposit_mismatch` | The open request names another deposit or amount |
 | `deposit_not_settled`, `deposit_expired`, `deposit_failed` | Edgenet refused the deposit, its blockhash is too old, or it failed on-chain. Nothing was paid |
@@ -659,9 +804,13 @@ Refusals have the form `{ "ok": false, "error", "message", "charged" }`. `charge
 | `idempotency_key_reused` | The key was used for another request |
 | `link_paused`, `checkout_expired`, `checkout_replaced` | The checkout can't be paid any more |
 | `order_already_paid`, `order_processing`, `payment_processing` | The order is paid, or another payment for it is on its way |
-| `promo_code_invalid`, `customer_required`, `credit_required` | What the order still needs |
+| `promo_code_invalid`, `customer_required`, `credit_required`, `fulfillment_key_required` | What the order still needs |
+| `invalid_fulfillment_claim` | Edgenet: the paying wallet didn't sign that this payment is for this order. Nothing was paid |
+| `fulfillment_not_configured`, `fulfillment_not_found` | The checkout has no instant access to replace, or no such payment unlocked anything |
+| `fulfillment_unavailable` | This server has no key to store instant access with, or can't open it now. Nothing is sold then, and what was paid for is kept for later |
 | `order_digest_required`, `order_expired` | Ask for the terms first, then pay with their `orderDigest` within 15 minutes |
 | `qavvi_review_required` | The authorization names no review |
+| `transaction_digest_required` | The seller requires a review, and the authorization names no `transactionDigest`. SDK 0.7.0 doesn't send one, so it gets this before anything is sent. Update to 0.8.0 |
 | `invalid_credit`, `credit_mismatch` | The signed session doesn't fit this checkout, or is for another payment |
 | `network_mismatch`, `amount_mismatch`, `transaction_mismatch`, `payer_is_recipient`, `invalid_transfer_signature` | The payment isn't the one in the terms. The codes from [verify](#from-verify) apply too |
 | `payment_already_used` | It paid for something else |
@@ -677,7 +826,7 @@ A webhook delivery has one of these in `problem`, or `null`:
 - **The address is refused:** `url_malformed`, `url_too_long`, `url_not_https`, `url_has_port`, `url_has_credentials`, `url_host_not_public`, `host_not_public`.
 - **It didn't arrive, or not with a 2xx answer:** `host_not_found`, `timeout`, `connection_failed`, `certificate_invalid`, `redirect_not_followed`, `http_status`.
 
-In the SDK, `CheckoutError` has these codes, and also `invalid_answer`, `invalid_receipt`, `not_paid` and `outcome_unknown`. `verifyCheckoutReceipt` returns `invalid_order`, `order_mismatch` or `payment_mismatch`, besides the reasons of `verifyDeliveryReceipt`.
+In the SDK, `CheckoutError` has these codes, and also `invalid_answer`, `invalid_receipt`, `not_paid` and `outcome_unknown`. `verifyCheckoutReceipt` returns `invalid_order`, `order_mismatch` or `payment_mismatch`, besides the reasons of `verifyDeliveryReceipt`. `unlockFulfillment` returns these too, and `no_fulfillment`, `wrong_unlock_key`, `invalid_envelope`, `decryption_failed` or `fulfillment_mismatch`, which means that the value isn't the one in the order.
 
 ### From encrypted responses
 
@@ -696,6 +845,24 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 | 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall |
 | 413 `payment_too_large`, 400 `invalid_request` | Express only: the body is too long or can't be read |
 
+### From access by receipt
+
+`requireReceipt` answers with `{ error, message }`, and `reason` for `receipt_not_accepted`:
+
+| Status and code | Meaning |
+|---|---|
+| 401 `receipt_required`, `proof_required` | The receipt or the proof is missing |
+| 401 `invalid_receipt` | The receipt can't be read |
+| 401 `invalid_proof` | The proof can't be read, or isn't for this method, URL and receipt |
+| 401 `proof_expired`, `proof_replayed` | Make a new proof for each request |
+| 403 `receipt_not_accepted` | `reason` says what doesn't match |
+| 403 `not_the_payer` | Another key than the payer's signed the proof |
+| 403 `payer_not_provable` | The receipt names no key that could prove who paid |
+| 400 `invalid_request` | The path isn't in its normalized form |
+| 503 `nonce_store_unavailable` | The nonce couldn't be recorded |
+
+`verifyReceipt` gives the reasons of `verifyDeliveryReceipt` and `verifyCheckoutReceipt`, and also `receipt_too_large`, `network_mismatch`, `asset_mismatch`, `pay_to_mismatch`, `insufficient_amount`, `amount_mismatch`, `resource_mismatch`, `order_required` (a checkout's ID can be checked only with its order), `checkout_mismatch`, `receipt_too_old` or `receipt_in_future`.
+
 ### From the agent tools
 
 `Pq402AgentError` and the tool's result use these codes. `paid` says whether money moved.
@@ -706,7 +873,7 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 
 ### From a review check
 
-`verifyQavviReviewBinding` returns `invalid_evidence`, `invalid_authorization`, `invalid_receipt`, `authorization_mismatch`, `no_review_digest`, `review_digest_mismatch` or `review_challenge_mismatch`.
+`verifyQavviReviewBinding` returns `invalid_evidence`, `invalid_authorization`, `invalid_receipt`, `authorization_mismatch`, `no_review_digest`, `review_digest_mismatch`, `review_challenge_mismatch`, `no_transaction_digest` if the authorization, the receipt or both leave out what is compared, or `transaction_digest_mismatch`.
 
 ### From batch checks
 
@@ -724,11 +891,12 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /settle` | Settles a payment and returns a receipt | 30, and part of the same 120 |
 | `POST /pay/links`, `/checkout/sessions` | A [payment link or checkout](#pq402-pay) | 60, together with QR codes. In an hour also 600 for each visitor, 600 for each account, 20 new accounts for each visitor and 5,000 in total |
 | `GET /pay/links/<id>`, `/checkout/sessions/<id>` | The public part of a checkout | 120, for everything of PQ402 Pay that is read |
-| `POST /pay/links/<id>` | Pauses or resumes a link, with the merchant token | Shared with reading |
-| `GET`, `POST /pay/<id>` | The terms of a checkout, and its payment | 60, and 600 Mainnet requests for everyone together. In an hour also 200 orders with a promo code or customer details, together with QR codes |
+| `POST /pay/links/<id>`, `/checkout/sessions/<id>` | Pauses or resumes a link, or replaces what a checkout unlocks, with the merchant token | Shared with reading |
+| `GET`, `POST /pay/<id>` | The terms of a checkout, and its payment | 60, and 600 Mainnet requests for everyone together. In an hour also 200 orders with a promo code, customer details or a key, together with QR codes |
 | `POST /pay/<id>/qr` | A QR code for a phone wallet | Shared with creating |
 | `GET`, `POST /pay/qr/<attempt>`, `GET /pay/qr/<attempt>/status` | What the phone wallet asks for, and whether it paid | Shared with reading |
 | `GET /pay/receipts/<id>` | A public receipt with its order | Shared with reading |
+| `GET /pay/receipts/<id>/fulfillment` | What a payment unlocked, encrypted to its buyer | Shared with reading |
 | `GET /pay/dashboard` | An account's links, sessions and payments, or a wallet's public ones | Shared with reading |
 | `POST /pay/webhooks/test`, `/pay/webhooks/retry` | Sends a test event, or an event again | 30 |
 | `GET /feed` | The last 25 settlements: public transaction ID, network, asset, size and time | 60 |
@@ -740,6 +908,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /paid/solana-snapshot` | Mainnet's slot, epoch and priority fees, and Edgenet's health, for 1,000,000 lamports | Shared, as above |
 | `POST /agent-policy/execute` | A payment under an owner-signed spending limit | 30 |
 | `POST /sessions/open`, `/sessions/call`, `/sessions/close` | A [prepaid session](#sessions) on Edgenet | 20, 300 and 20 |
+| `POST /mcp` | The session endpoints as [paid MCP tools](#paid-mcp-tools) | 300. Asking for terms: 20, shared with `/sessions/open` |
 | `POST /check/batch` | Exposure and grades for up to 25 Mainnet addresses: `{ "addresses": […] }` | 5 full batches, shared with `/check` |
 | `POST /check` | Whether a Mainnet address exposes its Ed25519 key: `{ "address": "…", "history": true }` | 20, and 120 for all visitors together |
 

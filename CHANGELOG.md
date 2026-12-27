@@ -4,6 +4,37 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.8.0] - Not on npm or crates.io yet
+
+Instant access for checkouts, access by receipt, a readiness scanner, a live agent sandbox, and the digest of the exact Mainnet transaction. The Rust crate has no API changes.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Added
+
+- **Instant access** in PQ402 Pay: a private link, an invite, a license key or a text that opens for the buyer once the payment has settled. `fulfillment` in `createPaymentLink` and `createCheckoutSession`. The value is stored encrypted, and released only encrypted to an ML-KEM-768 key that the buyer's client makes before paying and the paid order names. [How it works](docs/PROTOCOL.md#instant-access).
+  - `payCheckout` makes the key and returns `fulfillment` and `unlockKey`. `getFulfillment` opens a purchase again, and `setFulfillment` replaces or removes what a checkout unlocks.
+  - `createUnlockKey`, `unlockKeyPair`, `unlockFulfillment`, `fulfillmentKeyHash`, `fulfillmentCommitment`, `signFulfillmentClaim`, `verifyFulfillmentClaim` and `isFulfillmentUrl`, for other clients.
+  - `GET /api/v1/pay/receipts/{id}/fulfillment` and `POST /api/v1/checkout/sessions/{id}`.
+  - Versions before 0.8.0 can't pay such a checkout. They are refused before anything is paid.
+- **The digest of the exact Mainnet transaction** in the Bridge Mode authorization: `transactionDigest`. With `bindTransaction: true`, and always with a `review`, any changed byte is refused: by the client and by a server that sends the transfer before money moves, and by the facilitator on the finalized transaction. The receipt repeats it, with `messageSha256` and `messageBlake3`. `digestBridgeTransaction` computes them, with [test vectors](spec/vectors/bridge-transaction.json). Without it, every message is the same as before. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+- `verifyQavviReviewBinding` also takes the `transaction`, and has the reasons `no_transaction_digest` and `transaction_digest_mismatch`. With the optional integration with `@qavvi/capsules`, the review's challenge now commits to the digest of the exact transaction, so a review can't be used for another one. Qavvi still reviews a stand-in with the same terms.
+- **Access by receipt**: `requireReceipt` in `@pq402xyz/sdk/next`, `/hono` and `/express` lets someone who has paid come back, checked offline. Receipts are public, so the payer also signs a proof with the key that paid: `createReceiptProof` makes the headers. A proof is for one method and URL, and works once. [How it works](docs/PROTOCOL.md#access-by-receipt)
+- **`verifyReceipt`** checks any PQ402 receipt with no network call: signature, hash, signer, and what you require of the payment, such as `payTo`, `minAmount`, `resource` and `maxAgeSeconds`.
+- `pq402 verify` takes requirements: `--pay-to`, `--min-amount`, `--amount`, `--asset`, `--network`, `--resource`, `--order`, `--checkout` and `--max-age`. It also takes a PQ402 Pay receipt with its order. The exit codes are the same.
+- [`/verify`](https://pq402.com/verify) opens pq402.com receipt links and IDs, shows each check by itself, and says which step used the network.
+- **Readiness scanner**: `pq402 scan` looks in TypeScript, JavaScript and Rust code for what Solana's larger transactions, TransactionV2 or ML-DSA-44 wallets will break. Each finding has a file, a line and what to do, as text, Markdown or JSON. It works offline and never runs the code. The score only measures findings by [these rules](docs/READINESS-SCAN.md), and isn't an audit.
+- A **GitHub Action** for it, in `.github/actions/solana3-scan`.
+- **Encrypted session calls**: `call(endpoint, input, { encrypt: true })` gets the answer encrypted to a new ML-KEM-768 key that the voucher covers. `sessionRequestHash` and `verifySessionVoucher` take the key, and `POST /api/v1/sessions/call` takes `kemPublicKey`. Without it, every message is the same as before.
+- **Paid MCP tools** on Edgenet, at `POST /api/v1/mcp`: the session endpoints as MCP tools over Streamable HTTP, with x402 terms and a signed voucher for each call.
+- **Agent-to-agent sandbox** at [`/sandbox`](https://pq402.com/sandbox): one program buys a tool call from another, with every request, check and measured time on the page. A run that fails is refunded.
+
+### Changed
+
+- A payment with a `review` is no longer sent if the wallet changes anything in the transaction, such as the priority fee.
+- A PQ402 Pay checkout with `requireQavviCapsule` also requires `transactionDigest`. SDK 0.7.0 doesn't send it: it gets `transaction_digest_required` with `charged: false`, before anything is sent. Update to pay such a checkout.
+- `pq402 verify` and `/verify` refuse a receipt whose JSON has a name twice in one object, or whose signature or key isn't in standard base64.
+
 ## [0.7.0] - 2026-12-26
 
 Payment links and checkouts, encrypted answers, prepaid sessions, drop-in paywalls, agent tools and signed webhooks. The Rust crate has no API changes.
@@ -158,6 +189,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.8.0]: https://github.com/pq402/pq402/releases/tag/v0.8.0
 [0.7.0]: https://github.com/pq402/pq402/releases/tag/v0.7.0
 [0.6.0]: https://github.com/pq402/pq402/releases/tag/v0.6.0
 [0.5.0]: https://www.npmjs.com/package/@pq402xyz/sdk/v/0.5.0

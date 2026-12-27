@@ -1,11 +1,12 @@
 import { base58Encode } from "../base58.js";
-import { base64ToBytes } from "../bytes.js";
+import { base64ToBytes, bytesToBase64, bytesToUtf8 } from "../bytes.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { assertWithinLimit, createPaymentPayload, readTerms } from "../client/payment.js";
 import { isSecureUrl } from "../client/url.js";
 import { ASSET_SOL, NETWORK_EDGENET_PQ, PQ402_API_BASE } from "../constants.js";
 import { generateMlDsa65Keypair, type MlDsaKeypair } from "../crypto/mldsa.js";
+import { decryptPaidResponse, generateKemKeypair, type EncryptedResponse, type KemKeypair } from "../encryption/kem.js";
 import type { EdgenetRpc } from "../solana/rpc.js";
 import { computeTransactionId, type TxV2Signer } from "../solana/txv2.js";
 import type { PaymentPayload } from "../x402/types.js";
@@ -95,6 +96,9 @@ export interface SessionCallResult<Result = Record<string, unknown>> {
   serverMs: number;
   /** The first answer was lost, and this is the same one again. It was charged once. */
   repeated: boolean;
+  /** Only with `encrypt`: the answer as it arrived, and how long decrypting it took here. */
+  encrypted?: EncryptedResponse;
+  decryptMs?: number;
 }
 
 export interface SessionCloseResult {
@@ -117,11 +121,16 @@ export class SessionError extends Error {
   }
 }
 
+export interface SessionCallOptions {
+  /** Sends a new ML-KEM-768 key, which the voucher covers, and decrypts the answer here. */
+  encrypt?: boolean;
+}
+
 export interface SessionClient {
   /** Pays the deposit once. After `outcome_unknown`, call it again: it sends the same deposit, never a second one. */
   open(options: { cap: bigint | number | string; lifetimeMs?: number }): Promise<SessionOpenResult>;
   /** Signs the next voucher and makes one call. Calls run one after another. Never signs above the cap. */
-  call<Result = Record<string, unknown>>(endpoint: string, input?: object): Promise<SessionCallResult<Result>>;
+  call<Result = Record<string, unknown>>(endpoint: string, input?: object, options?: SessionCallOptions): Promise<SessionCallResult<Result>>;
   /** Ends the session and waits for the refund. Safe to call again. */
   close(): Promise<SessionCloseResult>;
   /** This client's own count, not what the server says. Null until the session is open. */
@@ -157,6 +166,7 @@ interface Pending {
   input: object;
   voucher: SignedSessionVoucher;
   price: bigint;
+  kem: (KemKeypair & { text: string }) | null;
 }
 
 const LAMPORTS = /^[1-9][0-9]{0,18}$/;
@@ -294,10 +304,10 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     return { session, receipt, depositTransaction: fields.depositTransaction, depositBytes: depositWire(payment).length, roundTripMs: answer.ms };
   }
 
-  async function send({ endpoint, input, voucher, price }: Pending): Promise<SessionCallResult> {
+  async function send({ endpoint, input, voucher, price, kem }: Pending): Promise<SessionCallResult> {
     let answer: Answer;
     try {
-      answer = await settle("call", { endpoint, input, voucher });
+      answer = await settle("call", { endpoint, input, voucher, ...(kem && { kemPublicKey: kem.text }) });
     } catch (error) {
       // Refused, so the voucher bought nothing and the next one takes its place.
       if (error instanceof SessionError && error.code !== "outcome_unknown") pending = null;
@@ -305,23 +315,37 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     }
     pending = null;
     state = { ...state!, spent: BigInt(voucher.fields.amount), nonce: voucher.fields.nonce, calls: state!.calls + 1 };
-    if (!isObject(answer.body.result)) throw new SessionError("invalid_answer", "The answer has no result");
+    const { result, ...opened } = kem ? await decrypt(answer.body.encrypted, kem, voucher) : { result: answer.body.result };
+    if (!isObject(result)) throw new SessionError("invalid_answer", "The answer has no result");
     return {
-      result: answer.body.result,
+      result,
       lamports: price.toString(),
       voucher,
       roundTripMs: answer.ms,
       serverMs: Number(answer.body.serverMs),
       repeated: answer.body.repeated === true,
+      ...opened,
     };
   }
 
-  async function call(endpoint: string, input: object = {}): Promise<SessionCallResult> {
+  /** The envelope has to name this voucher, so an answer to another call doesn't pass for this one's. */
+  async function decrypt(envelope: unknown, { secretKey }: KemKeypair, voucher: SignedSessionVoucher) {
+    const encrypted = envelope as EncryptedResponse;
+    const started = performance.now();
+    try {
+      const body = await decryptPaidResponse({ secretKey, receiptId: sessionVoucherHash(voucher.fields), envelope: encrypted });
+      return { result: JSON.parse(bytesToUtf8(body)) as unknown, encrypted, decryptMs: performance.now() - started };
+    } catch {
+      throw new SessionError("invalid_answer", "The answer isn't encrypted to this call's key and voucher");
+    }
+  }
+
+  async function call(endpoint: string, input: object = {}, { encrypt = false }: SessionCallOptions = {}): Promise<SessionCallResult> {
     if (!state || state.closed) throw new SessionError("not_open", "The session is not open");
     if (pending) {
       // The last voucher may have been accepted. Until that is known, nothing can be built on it.
       const unknown = pending;
-      const same = unknown.voucher.fields.requestHash === sessionRequestHash(endpoint, input);
+      const same = encrypt === (unknown.kem !== null) && unknown.voucher.fields.requestHash === sessionRequestHash(endpoint, input, unknown.kem?.text);
       const settled = await send(unknown).catch((error: unknown) => {
         if (same || pending) throw error;
         return null;
@@ -332,6 +356,8 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     if (price === null) throw new SessionError("unknown_endpoint", `The session has no endpoint ${endpoint}`);
     const amount = state.spent + price;
     if (amount > state.cap) throw new SessionError("cap_exceeded", `This call costs ${price} lamports, and ${state.cap - state.spent} are left of the session's cap`);
+    const pair = encrypt ? generateKemKeypair() : null;
+    const kem = pair && { ...pair, text: bytesToBase64(pair.publicKey) };
     const voucher = signSessionVoucher(
       {
         network: NETWORK_EDGENET_PQ,
@@ -340,11 +366,11 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
         nonce: state.nonce + 1,
         amount: amount.toString(),
         endpoint,
-        requestHash: sessionRequestHash(endpoint, input),
+        requestHash: sessionRequestHash(endpoint, input, kem?.text),
       },
       sessionKey,
     );
-    pending = { endpoint, input, voucher, price };
+    pending = { endpoint, input, voucher, price, kem };
     return send(pending);
   }
 
@@ -378,7 +404,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
 
   return {
     open: (request) => inTurn(() => open(request)),
-    call: <Result>(endpoint: string, input?: object) => inTurn(() => call(endpoint, input)) as Promise<SessionCallResult<Result>>,
+    call: <Result>(endpoint: string, input?: object, how?: SessionCallOptions) => inTurn(() => call(endpoint, input, how)) as Promise<SessionCallResult<Result>>,
     close: () => inTurn(close),
     get state() {
       return state && { ...state };

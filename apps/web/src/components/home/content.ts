@@ -34,7 +34,7 @@ export const showcase = {
   eyebrow: 'Products',
   title: 'One payment stack, for people and agents',
   pay: { ...link('PQ402 Pay', '/pay'), tag: 'Non-custodial · Solana Mainnet', body: `One checkout link that a person or an AI agent can pay. ${MAINNET_NOTE}` },
-  agent: { ...link('Prepaid agent sessions', '/agent'), tag: 'Solana Edgenet · Test SOL', body: 'Pay one deposit, which PQ402 holds. Off-chain ML-DSA-65 vouchers then pay for each call, up to the cap.' },
+  agent: { ...link('Prepaid agent sessions', '/agent'), tag: 'Solana Edgenet · Test SOL', body: 'Pay one deposit, which PQ402 holds. Off-chain ML-DSA-65 vouchers then pay for each call, up to the cap.', more: link('Agent-to-agent sandbox', '/sandbox') },
   encrypted: { ...link('Encrypted API responses', '/directory'), tag: 'Solana Edgenet · Test SOL', body: 'Pay for a call and send an ML-KEM-768 key with it. The answer comes back encrypted, and only that key opens it.' },
   proof: { ...link('Wallet risk score', '/check'), tag: 'Read-only · No signature', body: 'See if a Mainnet wallet’s key is exposed. Then open a post-quantum transaction and read it byte by byte.', more: link('TxV2 inspector', '/inspector') },
 };

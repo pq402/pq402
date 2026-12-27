@@ -60,7 +60,9 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 | Ask a client for too much, or in an asset it didn't expect | Refused before anything is signed. SOL and USDC have separate limits, with no default | `bridge-mainnet.test.ts` |
 | Get an ordinary client or the MCP server to spend real money | Refused. Only `bridgeFetch` and `prepareBridgePayment` do | `bridge-mainnet.test.ts` |
 | Have the wallet change the payment while signing | Not sent | `bridge-mainnet.test.ts` |
+| Change any byte of a transaction whose digest was authorized: an instruction, the fee, the blockhash or the order of accounts | `transaction_digest_mismatch`. The client and a server that sends the transfer refuse before money moves, and the finalized bytes are compared too | `bridge-digest.test.ts`, `pay-api.test.ts` |
 | Fail the optional Qavvi review, or answer it for another payment | Nothing is signed | `qavvi.test.ts` |
+| Use a Qavvi review for another transaction, even with the same terms | Refused before signing. The review's challenge covers the digest of the exact transaction | `bridge-digest.test.ts` |
 | Change or remove the review's digest in an authorization or receipt | The signature fails, or the client reports the receipt | `qavvi-binding.test.ts` |
 | Answer with a receipt for something else | Reported, by URL, asset, amount and authorization | `bridge-mainnet.test.ts` |
 
@@ -71,7 +73,8 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 - **The seller can lie about the facilitator.** So the client compares the terms with the facilitator it trusts, before it pays.
 - **The Ed25519 key is yours to protect.** `mainnetWalletFromSecretKey` keeps it in memory. Use a wallet with only what you are willing to spend, or pass a signer of your own.
 - **Redis has to keep its data.** If it is wiped, a transaction from the last 24 hours could be used again by the buyer who made it.
-- **The optional Qavvi review covers the terms, not the signed transaction.** Its worker sees a stand-in with the same payer, recipient, amount and blockhash. Using it means trusting `@qavvi/capsules` and running it in the same process as your wallet key. PQ402 hasn't audited it, and never loads it unless you use the guard. A review digest in a receipt shows which review the buyer named, not that PQ402 checked it.
+- **The optional Qavvi review covers the terms, not the signed transaction.** Its worker sees a stand-in with the same payer, recipient, amount and blockhash. From 0.8.0 its challenge commits to the digest of the exact transaction, so it can't be used for another one, and PQ402 compares the bytes. Nobody but PQ402's own code and the wallet looks at what else is in them. Using it means trusting `@qavvi/capsules` and running it in the same process as your wallet key. PQ402 hasn't audited it, and never loads it unless you use the guard. A review digest in a receipt shows which review the buyer named, not that PQ402 checked it.
+- **The transaction's digest is optional.** Without `bindTransaction` or a review, a wallet may add instructions, and only the transfer and the memo are checked. With it, a transaction that a buyer sends by some other program is compared only after it landed: a different one buys nothing, and its money doesn't come back.
 - **The hosted API has a shared limit on Mainnet checks.** Someone could use it up and delay other payments. The proofs stay good.
 
 ## Encrypted responses
@@ -93,6 +96,9 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Anyone who gets the session key can spend up to the cap.** They can't redirect the refund: it goes only to the address that paid the deposit.
 - **A voucher can't be forged, raised or used twice** without the session's key. It is tied to one session, facilitator, endpoint and input, and has to claim exactly one more call than the last.
 - **A voucher is a claim, not a payment.** To anyone but this facilitator, it shows what the agent signed, not that money moved. The closing statement is the facilitator's own account, checked by the client against what it signed.
+- **An encrypted answer is closed on the way, not to PQ402.** The server makes the answer and keeps the last one until the session closes. The voucher covers the ML-KEM-768 key, so a proxy can't swap it for its own.
+- **The MCP endpoint has no money rules of its own.** `/api/v1/mcp` uses the code and the rate limits of the session endpoints. It refuses pages of other sites, and settles no payment sent inside a tool call.
+- **The sandbox keeps a session key in the browser.** [`/sandbox`](https://pq402.com/sandbox) saves the key and the signed deposit in local storage before it pays, and removes them after the refund. The next visit closes a run that was cut off. The key can only spend that deposit on calls or send it back to the wallet that paid. That wallet is temporary, and holds only test SOL.
 - **Sessions need the shared store.** If it is down, requests are refused with `charged: "unknown"`, and sending the same one again is safe. If it loses its data, open sessions and their refunds are lost.
 - **Rate limits count on each server instance**, so the real limit can be higher. The cap is the same on all of them.
 
@@ -102,6 +108,31 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Replay is limited, not gone.** Within the time window, a copied webhook is still valid. Pass `seen`, and record each event ID in one atomic step.
 - **The key has to be pinned.** Checking against a key that came with the webhook checks nothing.
 
+## Access by receipt
+
+`requireReceipt` opens a route to whoever paid for it. Receipts are public pages, so it asks for a signature by the key that paid.
+
+| Attack | Result | Where it's tested |
+|---|---|---|
+| Send a copy of someone else's receipt | `proof_required`, or `not_the_payer` with a proof by another key | `require-receipt.test.ts` |
+| Present a buyer's whole Bridge Mode authorization, which the seller has seen | `invalid_proof`. Its signature isn't a proof, and only its key can make one | `require-receipt.test.ts` |
+| Send a captured proof again, or two at once | `proof_replayed`. One request wins | `require-receipt.test.ts` |
+| Use a proof for another method or URL, or one made for another site | `invalid_proof`. The origin comes from the settings, not from `Host` | `require-receipt.test.ts` |
+| Pay a different seller, less, in test SOL, or give the seller one percent of a split | `receipt_not_accepted` | `require-receipt.test.ts` |
+| Sign a receipt with your own key, or pass off another signed message as one | `facilitator_key_mismatch` or `invalid_receipt_signature` | `receipts.test.ts` |
+| Show one value and have another checked, with a name that comes twice in the JSON | `invalid_receipt` | `receipts.test.ts` |
+| Write the path so that the router and the proof disagree | `invalid_request` | `require-receipt.test.ts` |
+| Take the nonce store down | Nobody gets in | `require-receipt.test.ts` |
+
+What it doesn't do:
+
+- **It can't stop a buyer from sharing.** Whoever has the paying key can sign for others, or pass on what they download. The same receipt opens the route again and again, until `maxAgeSeconds`.
+- **The payer chooses a receipt's `resource`, and can name any `order`.** A buyer can settle with the facilitator directly, with terms of their own. `verifyReceipt` therefore takes an order digest or a checkout ID only together with `payTo` and an amount. The payment itself is real, so set `minAmount` to the price of what the route opens.
+- **The default nonce store is one process's memory.** On several servers, a captured proof works once on each until they share a store.
+- **A proof doesn't cover the body**, and TLS has to protect it on the way.
+- **It doesn't know about refunds**, or a payment that was sent back.
+- **`allowBearer` turns the proof off.** Anyone with the receipt then gets in.
+
 ## PQ402 Pay
 
 [Payment links and checkouts](PROTOCOL.md#pq402-pay). The money goes straight to the seller's wallets, and PQ402 never holds it.
@@ -109,10 +140,10 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 | Who | What they can do | What they can't |
 |---|---|---|
 | **Anyone with a checkout's link** | Read what it says, and pay it | See payments, customers, the webhook, promo codes or order IDs |
-| **Anyone with a receipt's link** | Read the order, the paying wallet and the transaction, for good | Read customer details. The order holds only a salted hash |
+| **Anyone with a receipt's link** | Read the order, the paying wallet and the transaction, for good | Read customer details, or what the payment unlocked. The order holds only salted hashes |
 | **Anyone who knows a wallet** | List its links and payments, without invoices or receipts | See more than that. The payments are public on the network anyway |
-| **Whoever gets a merchant token** | Read the account's payments, customer details and order IDs, pause links, create checkouts and send webhooks again | Move money, or change where an existing checkout pays |
-| **Whoever controls pq402.com** | Show buyers other recipients, sign false receipts and webhooks, read customer details, or refuse service | Move money out of a wallet that hasn't signed for it, or change a payment after it is signed |
+| **Whoever gets a merchant token** | Read the account's payments, customer details and order IDs, pause links, replace what a checkout unlocks, create checkouts and send webhooks again | Read what a checkout unlocks, move money, or change where an existing checkout pays |
+| **Whoever controls pq402.com** | Show buyers other recipients, sign false receipts and webhooks, read customer details and what checkouts unlock, or refuse service | Move money out of a wallet that hasn't signed for it, or change a payment after it is signed |
 
 - **Sellers aren't verified.** Anyone can create a checkout with any name, and one that pays somebody else's wallet. A page on pq402.com is no recommendation. Buyers should know who they are paying, and there is no refund.
 - **A signed webhook proves that PQ402 sent it, not that the checkout is yours.** Anyone can create one with your URL, any `orderId` and a price of their own. Match `checkoutId` with the checkouts that you created before you deliver.
@@ -124,8 +155,17 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Frames.** Other sites can show only the checkout page in a frame, and a site could disguise that frame. A wallet that is set to approve by itself would then pay on one click. So in a frame, a Mainnet wallet payment opens in a new window, where the buyer sees the page itself.
 - **Webhooks to private networks** are refused. The address has to be public and use HTTPS. It is resolved once, and the connection goes to the address that was checked, with no redirects.
 - **Agent credit is a promise by the seller.** The money is the seller's at once. PQ402 doesn't hold it and can't enforce the credit.
-- **A required review isn't checked by PQ402.** With `requireQavviCapsule`, it checks only that the authorization names a digest.
+- **A required review isn't checked by PQ402.** With `requireQavviCapsule`, it checks only that the authorization names a review's digest and the digest of the exact transaction, and that the transaction is that one. Someone who doesn't use Qavvi can put any 64 hex characters there for the review.
 - **Customer details** are deleted from PQ402 90 days after the payment. The JSON and CSV exports from the dashboard include them, so treat those files as private.
+- **Instant access goes to a key, not to whoever has the receipt.** The buyer's ML-KEM-768 key is in the order that the payment is tied to, and the value leaves the server only encrypted to it. On Edgenet that tie is a separate signature by the paying wallet. Someone who steals a signed Edgenet transaction before it is sent can still waste it, by settling it for nothing. They can't get the value.
+  - **PQ402 can read the values.** They are encrypted in the store, and the server has the key. Someone who can only read the store can't read them. Someone who can write to it could change prices or orders and buy a value for less. Someone who controls the server can read them, and can also change what the checkout page does.
+  - **The label isn't in the order**, only in the hash of what is unlocked. The checkout page compares it before signing. With the SDK, the buyer sees it after paying.
+  - **A merchant token can check a guess** at a session's value, if its holder also knows the `Idempotency-Key` and the rest of the request.
+  - **The ciphertext shows the value's length** in steps of 1,024 bytes.
+  - **Every buyer of a link gets the same value**, and can pass it on. For a value that one buyer should have, use a session.
+  - **PQ402 doesn't check the value.** It can be a harmful link or a used license key. The commitment only shows that the buyer got what was stored when the order was priced.
+  - **The buyer's key is in the browser's storage** for pq402.com, or in the file that the buyer downloaded. Whoever has it can open that one purchase.
+  - **A QR code delivers to the page that shows it.** Paying somebody else's code buys it for them.
 - **Everything is in one Redis store.** If it is down, nothing is sold and nothing is charged. If it loses its data, links and receipt pages are gone. The signed receipt in the buyer's hands can still be verified.
 
 ## Who you trust

@@ -28,6 +28,9 @@ const receiptFields = z.strictObject({
   qavviCapsuleReview: z.string().optional(),
   splits: z.array(split).max(3).optional(),
   order: z.string().optional().describe("Digest of the checkout order that was paid for"),
+  transactionDigest: z.string().optional().describe("Digest of the exact Mainnet transaction that the payer authorized"),
+  messageSha256: z.string().optional(),
+  messageBlake3: z.string().optional(),
 });
 
 const receiptObject = z.strictObject({

@@ -1,6 +1,7 @@
 import type {
-  CheckoutAsset, CheckoutLineItem, CheckoutMode, CheckoutNetwork, CheckoutOrder, CustomerDetails, CustomerFieldRules, PromoCodeInput, SignedBridgeAuthorization, SignedSessionOpen, SplitShare, WebhookDelivery,
+  BridgeTransactionDigests, CheckoutAsset, CheckoutLineItem, CheckoutMode, CheckoutNetwork, CheckoutOrder, CustomerDetails, CustomerFieldRules, PromoCodeInput, SignedBridgeAuthorization, SignedSessionOpen, SplitShare, WebhookDelivery,
 } from '@pq402xyz/sdk';
+import type { OrderedFulfillment, SealedFulfillment } from './pay-vault';
 
 /** What a seller asked for, after it was checked. Never changed afterwards. */
 export interface CheckoutTerms {
@@ -38,6 +39,8 @@ export interface CheckoutRecord {
   createdAt: string;
   expiresAt: string | null;
   terms: CheckoutTerms;
+  /** What a purchase unlocks, encrypted. The seller can replace or remove it, so it isn't one of the terms. */
+  fulfillment?: SealedFulfillment;
   /** Links only. */
   paused: boolean;
   /** Sessions only, all of the rest. */
@@ -60,6 +63,7 @@ export interface PricedOrder {
   order: CheckoutOrder;
   customer: StoredCustomer | null;
   credit: SignedSessionOpen | null;
+  fulfillment?: OrderedFulfillment;
   pricedAt: string;
 }
 
@@ -75,12 +79,15 @@ export interface SentAttempt {
   order: CheckoutOrder;
   customer: StoredCustomer | null;
   credit: SignedSessionOpen | null;
+  fulfillment?: OrderedFulfillment;
   resource: string;
   payer: string;
   /** The signed transaction, base64. Sending it again is safe: the chain accepts it once. */
   wire: string;
   authorizationHash: string | null;
   review: string | null;
+  /** Digests of the exact Mainnet transaction, if the authorization names one. Not in records from before 0.8.0. */
+  bound?: BridgeTransactionDigests;
   /** The transaction can't land in a block after this one. */
   lastValidHeight: number;
   startedAt: string;
@@ -109,6 +116,7 @@ export interface QrRecord {
   digest: string;
   order: CheckoutOrder;
   customer: StoredCustomer | null;
+  fulfillment?: OrderedFulfillment;
   resource: string;
   authorization: SignedBridgeAuthorization;
   /** An address in the transaction by which it is found on Mainnet. */

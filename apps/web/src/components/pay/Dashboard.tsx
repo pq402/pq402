@@ -1,8 +1,8 @@
 'use client';
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
-import type { PaymentLinkStatus } from '@pq402xyz/sdk';
+import type { FulfillmentInput, PaymentLinkStatus } from '@pq402xyz/sdk';
 import {
-  collectPayments, isMerchantToken, isWalletAddress, loadPage, mergePages, retryWebhook, setLinkStatus,
+  collectPayments, isMerchantToken, isWalletAddress, loadPage, mergePages, retryWebhook, setFulfillment, setLinkStatus,
   type Access, type DashboardPage, type MerchantPage,
 } from '@/lib/pay-dashboard-client';
 import { exportFileName, paymentsCsv, paymentsJson, saveFile } from '@/lib/pay-export';
@@ -127,6 +127,12 @@ export function Dashboard() {
     const link = await setLinkStatus(access.token, linkId, status);
     patch((page) => ({ ...page, links: page.links.map((item) => (item.id === linkId ? { ...item, ...link } : item)) }));
   }
+  async function replace(id: string, fulfillment: FulfillmentInput | null) {
+    if (access?.kind !== 'token') return;
+    const next = await setFulfillment(access.token, id, fulfillment);
+    const update = <T extends { id: string }>(items: T[]) => items.map((item) => (item.id === id ? { ...item, ...next } : item));
+    patch((page) => ({ ...page, links: update(page.links), sessions: update(page.sessions) }));
+  }
   async function retry(paymentId: string) {
     if (access?.kind !== 'token') return;
     const webhook = await retryWebhook(access.token, paymentId);
@@ -189,8 +195,8 @@ export function Dashboard() {
       {data.view === 'merchant' ? (
         <>
           <DashboardPayments payments={data.payments} more={Boolean(data.nextCursor)} retry={retry} />
-          <DashboardLinks links={data.links} toggle={toggle} />
-          <DashboardSessions sessions={data.sessions} />
+          <DashboardLinks links={data.links} toggle={toggle} replace={replace} />
+          <DashboardSessions sessions={data.sessions} replace={replace} />
         </>
       ) : (
         <><PublicPayments payments={data.payments} /><PublicLinks links={data.links} /></>

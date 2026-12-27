@@ -14,6 +14,8 @@ export const payKeys = {
   receipt: (id: string) => `${PREFIX}receipt:${id}`,
   payment: (id: string) => `${PREFIX}payment:${id}`,
   customer: (id: string) => `${PREFIX}customer:${id}`,
+  /** What a settled payment unlocked, encrypted to its buyer. */
+  fulfillment: (id: string) => `${PREFIX}fulfillment:${id}`,
   account: (hash: string) => `${PREFIX}account:${hash}`,
   /** Which session a seller's own order belongs to, and whether it is paid. */
   orderLock: (account: string, hash: string) => `${PREFIX}order-id:${account}:${hash}`,

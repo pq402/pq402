@@ -46,6 +46,7 @@ pnpm bench --check
 node benchmarks/ml-dsa-bench.mjs --check
 pnpm --filter @pq402xyz/sdk exec vitest run --coverage
 node scripts/size.mjs
+node scripts/build-scan-action.mjs --check
 ```
 
 If you changed Rust code or the vectors:
@@ -77,7 +78,7 @@ The files in `spec/vectors` are the contract between the TypeScript SDK and the 
 - Branch from `main`, and keep each pull request to one change.
 - Write the title as a short instruction, such as "Refuse receipts with extra fields".
 - Say what problem it solves, and how you tested it. The template has a checklist.
-- All five CI jobs must pass.
+- All six CI jobs must pass.
 - Add user-visible changes to [CHANGELOG.md](CHANGELOG.md) under Unreleased.
 
 ## Rules for changes

@@ -33,6 +33,7 @@ export {
 export {
   createSessionClient,
   SessionError,
+  type SessionCallOptions,
   type SessionCallResult,
   type SessionClient,
   type SessionClientOptions,

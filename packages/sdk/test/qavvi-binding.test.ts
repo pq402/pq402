@@ -123,11 +123,14 @@ describe("a payment with a bound review", () => {
     expect(beforeSign.mock.calls[0]![0].authorization).toEqual(authorization);
 
     const { evidence } = review;
+    const { transactionDigest } = authorization.fields;
+    expect(transactionDigest).toMatch(/^[0-9a-f]{64}$/);
     const key = { receiptKey: receiptKey.publicKey };
-    expect(verifyQavviReviewBinding({ evidence, authorization, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: true });
+    expect(verifyQavviReviewBinding({ evidence, authorization, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: true, transactionDigest, transactionChecked: false });
+    expect(verifyQavviReviewBinding({ evidence, authorization, transaction: payment!.signedTransaction })).toMatchObject({ valid: true, transactionChecked: true });
     expect(verifyQavviReviewBinding({ evidence, authorization }).valid).toBe(true);
     // A receipt alone can't show which hash the review should name, and the answer says so.
-    expect(verifyQavviReviewBinding({ evidence, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: false });
+    expect(verifyQavviReviewBinding({ evidence, receipt: receipt!, ...key })).toEqual({ valid: true, digest, challengeChecked: false, transactionDigest, transactionChecked: false });
     // Saved as JSON and read back, in another key order.
     const saved = Object.fromEntries(Object.entries(JSON.parse(JSON.stringify(evidence))).reverse());
     expect(verifyQavviReviewBinding({ evidence: saved, authorization }).valid).toBe(true);

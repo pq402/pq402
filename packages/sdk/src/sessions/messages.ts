@@ -187,8 +187,9 @@ const no = (reason: string): SessionCheck => ({ valid: false, reason });
 export const sessionIdOf = (fields: SessionOpenFields): string => OPEN.hash(fields);
 export const sessionVoucherHash = (fields: SessionVoucherFields): string => VOUCHER.hash(fields);
 export const sessionStatementHash = (fields: SessionStatementFields): string => STATEMENT.hash(fields);
-export const sessionRequestHash = (endpoint: string, input: unknown = {}): string =>
-  canonicalHashHex("pq402-session-request-v1", { endpoint, input });
+/** With a `kemPublicKey`, the voucher also covers the key that the answer is encrypted to, so nobody can swap or remove it. */
+export const sessionRequestHash = (endpoint: string, input: unknown = {}, kemPublicKey?: string): string =>
+  canonicalHashHex("pq402-session-request-v1", kemPublicKey === undefined ? { endpoint, input } : { endpoint, input, kemPublicKey });
 
 export function signSessionOpen(fields: Omit<SessionOpenFields, "sessionPublicKey">, sessionKey: MlDsaKeypair): SignedSessionOpen {
   return OPEN.sign({ ...fields, sessionPublicKey: bytesToBase64(sessionKey.publicKey) }, sessionKey);
@@ -231,14 +232,14 @@ function sessionProblem(fields: SessionCloseFields, expected: ExpectedSession): 
  */
 export function verifySessionVoucher(
   voucher: unknown,
-  expected: ExpectedSession & { endpoint: string; input?: unknown },
+  expected: ExpectedSession & { endpoint: string; input?: unknown; /** From the request, in base64. */ kemPublicKey?: string },
 ): SessionCheck {
   if (!VOUCHER.isWellFormed(voucher)) return no("invalid_voucher");
   const { fields } = voucher;
   const problem = sessionProblem(fields, expected);
   if (problem) return no(problem);
   if (fields.endpoint !== expected.endpoint) return no("endpoint_mismatch");
-  if (fields.requestHash !== sessionRequestHash(expected.endpoint, expected.input)) return no("request_mismatch");
+  if (fields.requestHash !== sessionRequestHash(expected.endpoint, expected.input, expected.kemPublicKey)) return no("request_mismatch");
   return VOUCHER.isSignedBy(voucher, expected.publicKey) ? { valid: true } : no("invalid_signature");
 }
 

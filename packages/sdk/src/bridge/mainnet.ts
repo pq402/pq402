@@ -1,7 +1,8 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58Decode, base58Encode } from "../base58.js";
-import { bytesToUtf8, concatBytes, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
-import { ASSET_SOL, ASSET_USDC, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
+import { base64ToBytes, bytesToHex, bytesToUtf8, concatBytes, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
+import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
+import { blake3Hash, sha256Hash } from "../crypto/hash.js";
 import { createProgramAddress, isOnCurve } from "../solana/address.js";
 import { EdgenetRpc, type RpcClientOptions, type SignatureStatus } from "../solana/rpc.js";
 
@@ -9,6 +10,7 @@ const GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+const MEMO_PREFIX = "pq402:";
 const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const COMPUTE_UNITS = 100_000;
 /** What Mainnet takes. */
@@ -98,6 +100,15 @@ export class MainnetRpc extends EdgenetRpc {
     ]);
   }
 
+  /** The same transaction as the bytes that were signed. Null if the server doesn't have it as finalized. */
+  async getFinalizedBytes(signature: string): Promise<Uint8Array | null> {
+    const found = await this.call<{ transaction: [string, string] } | null>("getTransaction", [
+      signature,
+      { encoding: "base64", commitment: "finalized", maxSupportedTransactionVersion: 1 },
+    ]);
+    return found && base64ToBytes(found.transaction[0]);
+  }
+
   /** The highest finalized block. Past a blockhash's last valid block, its transactions can't land. */
   getFinalizedBlockHeight(): Promise<number> {
     return this.call("getBlockHeight", [{ commitment: "finalized" }]);
@@ -163,7 +174,7 @@ export function usdcAccount(owner: string): string {
 
 /** What the payment's transaction must say, tying it to one authorization. It reveals nothing but a hash. */
 export function bridgeMemo(authorizationHash: string): string {
-  return `pq402:${authorizationHash}`;
+  return `${MEMO_PREFIX}${authorizationHash}`;
 }
 
 /** One recipient of a transfer with several. `SplitPayment` fits. */
@@ -285,6 +296,45 @@ export function parseLegacyTransaction(wire: Uint8Array): {
   return { signature, messageBytes, message: { numRequiredSignatures, accountKeys, instructions }, recentBlockhash };
 }
 
+/** Lowercase hex, 64 characters each. */
+export interface BridgeTransactionDigests {
+  /** SHA-256 of a domain, a zero byte and the message, with the 64 characters of the hash in its PQ402 memo set to `0`. */
+  transactionDigest: string;
+  /** SHA-256 of the message as it is. */
+  messageSha256: string;
+  /** BLAKE3 of the message as it is. */
+  messageBlake3: string;
+}
+
+/**
+ * The digests of a serialized legacy transaction, signed or not. The memo holds the authorization's hash, so the
+ * authorization can't hold a hash of the final bytes. `transactionDigest` leaves that hash out. Together with the memo's
+ * `authorizationHash`, it fixes every byte of the message.
+ *
+ * Throws unless exactly one memo starts with `pq402:`, and 64 lowercase hex characters are the rest of it.
+ */
+export function digestBridgeTransaction(transaction: Uint8Array): BridgeTransactionDigests & { authorizationHash: string } {
+  const { messageBytes, message } = parseLegacyTransaction(transaction);
+  const memos = message.instructions.filter(
+    ({ programIdIndex, data }) => message.accountKeys[programIdIndex] === MEMO_PROGRAM && bytesToUtf8(data).startsWith(MEMO_PREFIX),
+  );
+  const memo = memos[0]?.data;
+  const authorizationHash = memo ? bytesToUtf8(memo).slice(MEMO_PREFIX.length) : "";
+  if (memos.length !== 1 || memo!.length !== MEMO_PREFIX.length + 64 || !/^[0-9a-f]{64}$/.test(authorizationHash)) {
+    throw new Error("The transaction needs exactly one PQ402 memo");
+  }
+  // A copy, also of a Node.js Buffer, whose slice() would share the caller's memory.
+  const open = Uint8Array.from(messageBytes);
+  const slot = memo!.byteOffset - messageBytes.byteOffset + MEMO_PREFIX.length;
+  open.fill(0x30, slot, slot + 64);
+  return {
+    transactionDigest: bytesToHex(sha256Hash(concatBytes(utf8ToBytes(`${BRIDGE_TRANSACTION_DOMAIN}\0`), open))),
+    messageSha256: bytesToHex(sha256Hash(messageBytes)),
+    messageBlake3: bytesToHex(blake3Hash(messageBytes)),
+    authorizationHash,
+  };
+}
+
 /** `amount` is the total. `destination` is the account of the first recipient, and `destinations` has all of them. */
 export type BridgeTransfer = { payer: string; amount: bigint; destination: number; destinations: number[] };
 type Refusal = { reason: string };
@@ -392,12 +442,13 @@ export function checkBridgeTransaction(
 
 /**
  * Checks a signed transaction before anyone sends it: the payment in it is exactly the expected one, and the Ed25519
- * signature is valid. Wallets may add instructions of their own, such as a priority fee. Takes untrusted bytes.
+ * signature is valid. Wallets may add instructions of their own, such as a priority fee, unless `transactionDigest` is
+ * given: then every byte of the message has to be the authorized one, and `digests` is in the answer. Takes untrusted bytes.
  */
 export function checkSignedBridgeTransaction(
   signed: Uint8Array,
-  expected: ExpectedTransfer & { amount: bigint; payer?: string },
-): { payer: string; transaction: string; recentBlockhash: string } | Refusal {
+  expected: ExpectedTransfer & { amount: bigint; payer?: string; transactionDigest?: string },
+): { payer: string; transaction: string; recentBlockhash: string; digests?: BridgeTransactionDigests } | Refusal {
   let parsed: ReturnType<typeof parseLegacyTransaction>;
   try {
     if (signed.length > MAX_LEGACY_BYTES) return { reason: "invalid_payload" };
@@ -410,8 +461,18 @@ export function checkSignedBridgeTransaction(
   if (found.amount !== expected.amount) return { reason: "insufficient_amount" };
   // The only signer is the first account, so it is the payer.
   if (expected.payer !== undefined && found.payer !== expected.payer) return { reason: "payer_mismatch" };
+  let digests: BridgeTransactionDigests | undefined;
+  if (expected.transactionDigest !== undefined) {
+    try {
+      const { transactionDigest, messageSha256, messageBlake3 } = digestBridgeTransaction(signed);
+      digests = { transactionDigest, messageSha256, messageBlake3 };
+    } catch {
+      // Another PQ402 memo. Without a digest, nothing says which bytes were authorized.
+    }
+    if (digests?.transactionDigest !== expected.transactionDigest) return { reason: "transaction_digest_mismatch" };
+  }
   if (!ed25519.verify(parsed.signature, parsed.messageBytes, base58Decode(found.payer))) return { reason: "invalid_transfer_signature" };
-  return { payer: found.payer, transaction: base58Encode(parsed.signature), recentBlockhash: parsed.recentBlockhash };
+  return { payer: found.payer, transaction: base58Encode(parsed.signature), recentBlockhash: parsed.recentBlockhash, ...(digests && { digests }) };
 }
 
 /** An account that didn't exist has no entry, which counts as zero. */

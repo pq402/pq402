@@ -570,7 +570,7 @@
           "PQ402 Pay"
         ],
         "summary": "Create a payment link",
-        "description": "Anyone can create one. The money goes straight from the payer to `payTo`, and PQ402 never holds it. Nothing about\na link can be changed afterwards, except that it can be paused.\n\nWithout a merchant token, the answer has a new one. Per hour, one visitor can create 600 checkouts and 20 merchant\naccounts, one account can create 600, and everyone together 5,000.\n",
+        "description": "Anyone can create one. The money goes straight from the payer to `payTo`, and PQ402 never holds it. Nothing about\na link can be changed afterwards, except that it can be paused and that `fulfillment` can be replaced or removed.\n\nWithout a merchant token, the answer has a new one. Per hour, one visitor can create 600 checkouts and 20 merchant\naccounts, one account can create 600, and everyone together 5,000.\n",
         "x-rate-limit": {
           "requests": 60,
           "windowSeconds": 60
@@ -757,7 +757,8 @@
         "tags": [
           "PQ402 Pay"
         ],
-        "summary": "Pause or resume a payment link",
+        "summary": "Pause or resume a payment link, or replace what it unlocks",
+        "description": "Send `status`, `fulfillment` or both. Null removes what the link unlocks, for good. Whoever has paid keeps what they\nbought, and an order that was priced in the last 15 minutes still gets the old value.\n",
         "x-rate-limit": {
           "requests": 120,
           "windowSeconds": 60
@@ -769,20 +770,28 @@
         ],
         "requestBody": {
           "required": true,
-          "description": "At most 1,024 bytes.",
+          "description": "At most 32,768 bytes.",
           "content": {
             "application/json": {
               "schema": {
                 "type": "object",
                 "additionalProperties": false,
-                "required": [
-                  "status"
-                ],
+                "minProperties": 1,
                 "properties": {
                   "status": {
                     "enum": [
                       "active",
                       "paused"
+                    ]
+                  },
+                  "fulfillment": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/FulfillmentInput"
+                      },
+                      {
+                        "type": "null"
+                      }
                     ]
                   }
                 }
@@ -792,7 +801,7 @@
         },
         "responses": {
           "200": {
-            "description": "The link with its new status.",
+            "description": "The link as it is now.",
             "headers": {
               "Cache-Control": {
                 "required": true,
@@ -829,6 +838,9 @@
           },
           "404": {
             "$ref": "#/components/responses/CheckoutNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/FulfillmentConflict"
           },
           "413": {
             "$ref": "#/components/responses/PayBodyTooLarge"
@@ -1059,6 +1071,103 @@
           },
           "404": {
             "$ref": "#/components/responses/CheckoutNotFound"
+          },
+          "429": {
+            "$ref": "#/components/responses/PayRateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/PayUnavailable"
+          }
+        }
+      },
+      "post": {
+        "operationId": "setCheckoutSessionFulfillment",
+        "tags": [
+          "PQ402 Pay"
+        ],
+        "summary": "Replace what a checkout session unlocks",
+        "description": "Null removes it, for good. Nothing else about a session can be changed.\n",
+        "x-rate-limit": {
+          "requests": 120,
+          "windowSeconds": 60
+        },
+        "security": [
+          {
+            "MerchantToken": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 32,768 bytes.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "fulfillment"
+                ],
+                "properties": {
+                  "fulfillment": {
+                    "oneOf": [
+                      {
+                        "$ref": "#/components/schemas/FulfillmentInput"
+                      },
+                      {
+                        "type": "null"
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The session as it is now.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "ok",
+                    "session"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "session": {
+                      "$ref": "#/components/schemas/PublicCheckout"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/PayInvalid"
+          },
+          "401": {
+            "$ref": "#/components/responses/MerchantTokenRefused"
+          },
+          "404": {
+            "$ref": "#/components/responses/CheckoutNotFound"
+          },
+          "409": {
+            "$ref": "#/components/responses/FulfillmentConflict"
+          },
+          "413": {
+            "$ref": "#/components/responses/PayBodyTooLarge"
           },
           "429": {
             "$ref": "#/components/responses/PayRateLimited"
@@ -1805,6 +1914,106 @@
                   "properties": {
                     "error": {
                       "enum": [
+                        "receipt_not_found"
+                      ]
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/PayRateLimited"
+          },
+          "503": {
+            "$ref": "#/components/responses/PayUnavailable"
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/pay/receipts/{receiptId}/fulfillment": {
+      "parameters": [
+        {
+          "name": "receiptId",
+          "in": "path",
+          "required": true,
+          "description": "The `hash` of the receipt.",
+          "schema": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$"
+          }
+        }
+      ],
+      "get": {
+        "operationId": "getFulfillment",
+        "tags": [
+          "PQ402 Pay"
+        ],
+        "summary": "Get what a payment unlocked, encrypted to its buyer",
+        "description": "Anyone can ask, and only the ML-KEM-768 key that the paid order names in `fulfillmentKey` opens the answer.\n",
+        "x-rate-limit": {
+          "requests": 120,
+          "windowSeconds": 60
+        },
+        "responses": {
+          "200": {
+            "description": "The envelope.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "ok",
+                    "id",
+                    "envelope"
+                  ],
+                  "properties": {
+                    "ok": {
+                      "const": true
+                    },
+                    "id": {
+                      "$ref": "#/components/schemas/Digest",
+                      "description": "The `hash` of the receipt."
+                    },
+                    "envelope": {
+                      "$ref": "#/components/schemas/EncryptedResponse"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such payment, or it unlocked nothing.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {
+                      "$ref": "#/components/schemas/PayRefused"
+                    }
+                  ],
+                  "properties": {
+                    "error": {
+                      "enum": [
+                        "fulfillment_not_found",
                         "receipt_not_found"
                       ]
                     }
@@ -3022,6 +3231,11 @@
                   },
                   "voucher": {
                     "$ref": "#/components/schemas/SessionVoucher"
+                  },
+                  "kemPublicKey": {
+                    "type": "string",
+                    "pattern": "^[A-Za-z0-9+/]{1579}=$",
+                    "description": "Optional ML-KEM-768 public key, 1,184 bytes in base64. The voucher's `requestHash` has to include it. The answer then has `encrypted` and no `result`."
                   }
                 }
               }
@@ -3046,11 +3260,22 @@
                   "required": [
                     "ok",
                     "endpoint",
-                    "result",
                     "charged",
                     "repeated",
                     "session",
                     "serverMs"
+                  ],
+                  "oneOf": [
+                    {
+                      "required": [
+                        "result"
+                      ]
+                    },
+                    {
+                      "required": [
+                        "encrypted"
+                      ]
+                    }
                   ],
                   "properties": {
                     "ok": {
@@ -3149,6 +3374,10 @@
                         }
                       ]
                     },
+                    "encrypted": {
+                      "$ref": "#/components/schemas/EncryptedResponse",
+                      "description": "The result, for a request with `kemPublicKey`. Its `receiptId` is the hash of the voucher."
+                    },
                     "charged": {
                       "$ref": "#/components/schemas/Lamports",
                       "description": "What this call cost. A repeat shows it too, and isn't charged again."
@@ -3184,7 +3413,8 @@
                         "invalid_request",
                         "unknown_endpoint",
                         "invalid_input",
-                        "invalid_voucher"
+                        "invalid_voucher",
+                        "invalid_kem_public_key"
                       ]
                     }
                   }
@@ -3498,6 +3728,291 @@
         "responses": {
           "204": {
             "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
+    "/mcp": {
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      },
+      "get": {
+        "operationId": "openMcpStream",
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Refused, because there is no stream",
+        "responses": {
+          "405": {
+            "description": "The endpoint takes only POST.",
+            "headers": {
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "const": "POST, OPTIONS"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "operationId": "endMcpSession",
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "Refused, because there is no MCP session",
+        "responses": {
+          "405": {
+            "description": "The endpoint takes only POST.",
+            "headers": {
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "const": "POST, OPTIONS"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "callMcp",
+        "tags": [
+          "Sessions"
+        ],
+        "summary": "The session endpoints as paid MCP tools",
+        "description": "An MCP server over Streamable HTTP, for revision 2026-07-28 and for clients of 2025-11-25 and 2025-06-18 that open with\n`initialize`. Each POST is one JSON-RPC message, and each answer is one JSON body. Nothing is kept between requests.\n\n`tools/call` without a voucher answers with x402 terms. With a voucher in `_meta[\"com.pq402/voucher\"]` it is the same\npaid call as `/sessions/call`. PROTOCOL.md has the format. Asking for terms counts against the limit of `/sessions/open` too.\n",
+        "x-rate-limit": {
+          "requests": 300,
+          "windowSeconds": 60
+        },
+        "parameters": [
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "description": "Needed on every request but `initialize`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Mcp-Method",
+            "in": "header",
+            "description": "The body's `method`. Needed from revision 2026-07-28.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Mcp-Name",
+            "in": "header",
+            "description": "The tool's name. Needed for `tools/call` from revision 2026-07-28.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 16,384 bytes.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ],
+                "properties": {
+                  "jsonrpc": {
+                    "const": "2.0"
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "A notification has none."
+                  },
+                  "method": {
+                    "type": "string",
+                    "examples": [
+                      "tools/list",
+                      "tools/call"
+                    ]
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, or a JSON-RPC error for an unknown tool.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "result"
+                      ],
+                      "properties": {
+                        "jsonrpc": {
+                          "const": "2.0"
+                        },
+                        "id": {
+                          "type": [
+                            "string",
+                            "integer"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "For `tools/call`: `content`, `structuredContent`, `isError` and `_meta`."
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/McpError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification was accepted. The body is empty."
+          },
+          "400": {
+            "description": "The message or its headers are wrong. Nothing was charged.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "A page of another site sent it.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Accept leaves out `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type isn't `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests. Nothing was charged.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The outcome isn't known. Send the identical request again.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
           }
         }
       }
@@ -4629,7 +5144,7 @@
           "Access-Control-Allow-Headers": {
             "required": true,
             "schema": {
-              "const": "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED, X-PQ402-KEM-Public-Key, Idempotency-Key"
+              "const": "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED, X-PQ402-KEM-Public-Key, Idempotency-Key, MCP-Protocol-Version, Mcp-Method, Mcp-Name"
             }
           },
           "Access-Control-Expose-Headers": {
@@ -4834,8 +5349,27 @@
           }
         }
       },
+      "FulfillmentConflict": {
+        "description": "The checkout was made without instant access, or it was removed. It can't be added.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "allOf": [
+                {
+                  "$ref": "#/components/schemas/PayRefused"
+                }
+              ],
+              "properties": {
+                "error": {
+                  "const": "fulfillment_not_configured"
+                }
+              }
+            }
+          }
+        }
+      },
       "CheckoutForbidden": {
-        "description": "The review that the seller asks for is missing, or the credit was signed for another payment.",
+        "description": "The review that the seller asks for or the digest of the exact transaction is missing, the credit was signed for another payment, or the paying wallet didn't sign for this order.",
         "content": {
           "application/json": {
             "schema": {
@@ -4848,7 +5382,9 @@
                 "error": {
                   "enum": [
                     "qavvi_review_required",
-                    "credit_mismatch"
+                    "transaction_digest_required",
+                    "credit_mismatch",
+                    "invalid_fulfillment_claim"
                   ]
                 }
               }
@@ -4973,6 +5509,7 @@
                 "error": {
                   "enum": [
                     "pay_store_unavailable",
+                    "fulfillment_unavailable",
                     "edgenet_unavailable",
                     "mainnet_unavailable",
                     "payment_processing",
@@ -5253,6 +5790,52 @@
             "type": "string",
             "pattern": "^[A-Za-z0-9+/]+={0,2}$",
             "description": "AES-256-GCM output with its 16-byte tag at the end."
+          }
+        }
+      },
+      "McpError": {
+        "type": "object",
+        "required": [
+          "jsonrpc",
+          "error"
+        ],
+        "properties": {
+          "jsonrpc": {
+            "const": "2.0"
+          },
+          "id": {
+            "type": [
+              "string",
+              "integer"
+            ],
+            "description": "Missing if the request had no usable one."
+          },
+          "error": {
+            "type": "object",
+            "required": [
+              "code",
+              "message"
+            ],
+            "properties": {
+              "code": {
+                "enum": [
+                  -32700,
+                  -32600,
+                  -32601,
+                  -32602,
+                  -32603,
+                  -32020,
+                  -32022,
+                  429
+                ]
+              },
+              "message": {
+                "type": "string"
+              },
+              "data": {
+                "type": "object"
+              }
+            }
           }
         }
       },
@@ -6598,6 +7181,30 @@
                 "$ref": "#/components/schemas/SessionTerms",
                 "description": "Only from `/sessions/open`."
               },
+              "mcp": {
+                "type": "object",
+                "description": "Only in the terms of a paid MCP tool: the price of the call, where to open and close a session, and the names of the `_meta` keys.",
+                "properties": {
+                  "endpoint": {
+                    "$ref": "#/components/schemas/SessionEndpoint"
+                  },
+                  "price": {
+                    "$ref": "#/components/schemas/Lamports"
+                  },
+                  "openUrl": {
+                    "type": "string"
+                  },
+                  "closeUrl": {
+                    "type": "string"
+                  },
+                  "voucher": {
+                    "type": "string"
+                  },
+                  "kemPublicKey": {
+                    "type": "string"
+                  }
+                }
+              },
               "splits": {
                 "$ref": "#/components/schemas/Splits",
                 "description": "Only with the scheme `exact-split`."
@@ -6633,7 +7240,36 @@
               },
               "requireQavviCapsule": {
                 "const": true,
-                "description": "The authorization has to name a review."
+                "description": "The authorization has to name a review and a `transactionDigest`."
+              },
+              "fulfillment": {
+                "type": "object",
+                "description": "Only from a checkout with instant access. Ask for the terms with your `kemPublicKey`, or they have no `order`.",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "label",
+                  "requires"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "url",
+                      "invite",
+                      "license",
+                      "text"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "requires": {
+                    "const": "kemPublicKey"
+                  }
+                }
               },
               "credit": {
                 "type": "object",
@@ -6825,6 +7461,16 @@
             ],
             "pattern": "^[0-9a-f]{64}$",
             "description": "Only for agent credits."
+          },
+          "fulfillmentKey": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Only with instant access, like the next field. Hash of the buyer's ML-KEM-768 key, the only one that the value is released to."
+          },
+          "fulfillmentCommitment": {
+            "type": "string",
+            "pattern": "^[0-9a-f]{64}$",
+            "description": "Salted hash of the value."
           }
         }
       },
@@ -6916,7 +7562,10 @@
           "order_digest_required",
           "network_mismatch",
           "qr_not_available",
-          "authorization_expires_soon"
+          "authorization_expires_soon",
+          "invalid_fulfillment",
+          "invalid_kem_public_key",
+          "fulfillment_key_required"
         ]
       },
       "PayPaymentProblem": {
@@ -6991,6 +7640,37 @@
             "type": "string",
             "maxLength": 100,
             "description": "An order or account ID that the buyer knows."
+          }
+        }
+      },
+      "FulfillmentInput": {
+        "type": "object",
+        "description": "What the buyer gets once the payment has settled. It is stored encrypted, and nobody can read it back, not even the\nseller. Every buyer of a link gets the same value.\n",
+        "required": [
+          "kind",
+          "value"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "kind": {
+            "enum": [
+              "url",
+              "invite",
+              "license",
+              "text"
+            ],
+            "description": "`url` and `invite` are HTTPS addresses, `license` is one line, and `text` can have several."
+          },
+          "value": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "description": "A secret. An address can have 2,048 characters, and no user name or password. Control, invisible and direction-changing characters are refused."
+          },
+          "label": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Public, and shown before the payment."
           }
         }
       },
@@ -7099,7 +7779,7 @@
           },
           "requireQavviCapsule": {
             "type": "boolean",
-            "description": "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review."
+            "description": "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction."
           },
           "creditLifetimeSeconds": {
             "type": "integer",
@@ -7107,6 +7787,9 @@
             "maximum": 31536000,
             "default": 2592000,
             "description": "Only for `agent-credits`."
+          },
+          "fulfillment": {
+            "$ref": "#/components/schemas/FulfillmentInput"
           },
           "redirectUrl": {
             "type": "string",
@@ -7221,7 +7904,7 @@
           },
           "requireQavviCapsule": {
             "type": "boolean",
-            "description": "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review."
+            "description": "Mainnet only, and not with `splits`. The payment has to name a review by the optional `@qavvi/capsules`. PQ402 records its digest and doesn't check the review. The payment also has to name the `transactionDigest` of the exact transaction."
           },
           "creditLifetimeSeconds": {
             "type": "integer",
@@ -7229,6 +7912,9 @@
             "maximum": 31536000,
             "default": 2592000,
             "description": "Only for `agent-credits`."
+          },
+          "fulfillment": {
+            "$ref": "#/components/schemas/FulfillmentInput"
           },
           "orderId": {
             "type": "string",
@@ -7274,6 +7960,7 @@
           "customerFields",
           "requireQavviCapsule",
           "creditLifetimeSeconds",
+          "fulfillment",
           "redirectUrl",
           "successUrl",
           "cancelUrl",
@@ -7382,6 +8069,38 @@
               "null"
             ]
           },
+          "fulfillment": {
+            "description": "What the buyer gets after paying, without the value.",
+            "oneOf": [
+              {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "kind",
+                  "label"
+                ],
+                "properties": {
+                  "kind": {
+                    "enum": [
+                      "url",
+                      "invite",
+                      "license",
+                      "text"
+                    ]
+                  },
+                  "label": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "redirectUrl": {
             "type": [
               "string",
@@ -7461,6 +8180,11 @@
               "credit": {
                 "$ref": "#/components/schemas/SessionOpen",
                 "description": "For `agent-credits`. The `facilitator` is the seller's `payTo`, `cap` is the total, and `depositTransaction` is the payment that you are about to send."
+              },
+              "kemPublicKey": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{1579}=$",
+                "description": "Required if the checkout has `fulfillment`. Your ML-KEM-768 public key, 1,184 bytes in base64. Make a new one for each purchase and keep its secret key."
               }
             }
           },
@@ -7477,6 +8201,11 @@
               },
               "credit": {
                 "$ref": "#/components/schemas/SessionOpen"
+              },
+              "fulfillmentClaim": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9+/]{3227}=$",
+                "description": "Required on Edgenet if the order has `fulfillmentKey`. The paying wallet's ML-DSA-44 signature over the order's digest and the transaction ID. PROTOCOL.md has the exact bytes."
               },
               "paymentPayload": {
                 "$ref": "#/components/schemas/PaymentPayload"
@@ -7501,7 +8230,7 @@
           },
           "error": {
             "type": "string",
-            "description": "Why it wasn't served. `customer_required` and `credit_required` say what the next request needs."
+            "description": "Why it wasn't served. `customer_required`, `credit_required` and `fulfillment_key_required` say what the next request needs."
           },
           "resource": {
             "$ref": "#/components/schemas/Resource"
@@ -7546,6 +8275,10 @@
           "redirectUrl": {
             "type": "string",
             "format": "uri"
+          },
+          "fulfillment": {
+            "$ref": "#/components/schemas/EncryptedResponse",
+            "description": "What the payment unlocked, for the key that the order names. If it is missing although the order has `fulfillmentKey`, get it from `/pay/receipts/<id>/fulfillment`."
           },
           "repeated": {
             "type": "boolean",
@@ -8064,6 +8797,10 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$",
                 "description": "Optional digest of a review of the terms by `@qavvi/capsules`. The facilitator copies it to the receipt and doesn't check the review."
+              },
+              "transactionDigest": {
+                "$ref": "#/components/schemas/Digest",
+                "description": "Optional digest of the exact transaction, without the authorization's hash in its memo. Any other transaction is refused. PROTOCOL.md defines it."
               }
             }
           },
@@ -8150,6 +8887,16 @@
                   "amount": {
                     "$ref": "#/components/schemas/Lamports",
                     "description": "What the transfer sent, in the asset's smallest unit."
+                  },
+                  "transactionDigest": {
+                    "$ref": "#/components/schemas/Digest",
+                    "description": "This and the next two only if the authorization names the exact transaction."
+                  },
+                  "messageSha256": {
+                    "$ref": "#/components/schemas/Digest"
+                  },
+                  "messageBlake3": {
+                    "$ref": "#/components/schemas/Digest"
                   }
                 }
               }
@@ -8224,6 +8971,7 @@
           "transaction_not_finalized",
           "transaction_failed",
           "authorization_not_in_transaction",
+          "transaction_digest_mismatch",
           "missing_mainnet_transfer",
           "transaction_too_old",
           "mainnet_unavailable",
@@ -8451,6 +9199,18 @@
                 "type": "string",
                 "pattern": "^[0-9a-f]{64}$",
                 "description": "Bridge Mode only, if the authorization has it."
+              },
+              "transactionDigest": {
+                "$ref": "#/components/schemas/Digest",
+                "description": "Bridge Mode only, if the authorization has it. It was compared with the finalized transaction."
+              },
+              "messageSha256": {
+                "$ref": "#/components/schemas/Digest",
+                "description": "SHA-256 of the finalized transaction's message. Goes with `transactionDigest`."
+              },
+              "messageBlake3": {
+                "$ref": "#/components/schemas/Digest",
+                "description": "BLAKE3 of the same bytes."
               },
               "splits": {
                 "$ref": "#/components/schemas/Splits",

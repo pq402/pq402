@@ -13,6 +13,7 @@ import {
   createPaymentPayload,
   customerCommitment,
   createPq402Client,
+  createUnlockKey,
   createSessionClient,
   decodeHeaderJson,
   decryptPaidResponse,
@@ -31,6 +32,7 @@ import {
   signSessionClose,
   signSessionOpen,
   signSessionVoucher,
+  unlockKeyPair,
   verifyCheckoutReceipt,
   verifyDeliveryReceipt,
   verifySettlementWebhook,
@@ -489,13 +491,13 @@ describe("answers from the real handlers match the document", () => {
     const first = bodies[CALL]!;
     expect((await call("POST", CALL, { body: first })).body).toMatchObject({ repeated: true, session: { spent: "10000", calls: 1 } });
     await client.call("txv2/size", { signers: 2, otherAccounts: 1, instructions: 1, accountRefs: 2, dataBytes: 12 });
-    await client.call("mldsa44/address", { publicKey: bytesToBase64(wallet(2).publicKey) });
+    await client.call("mldsa44/address", { publicKey: bytesToBase64(wallet(2).publicKey) }, { encrypt: true });
 
     const key = deriveMlDsa65Keypair(fill(51)), endpoint = "edgenet/slot", ids = { network, sessionId: session.id, facilitator: session.facilitator } as const;
     const voucher = (change: Partial<SessionVoucherFields> = {}, by = key) => ({ endpoint, voucher: signSessionVoucher({ ...ids, nonce: 4, amount: "50000", endpoint, requestHash: sessionRequestHash(endpoint), ...change }, by) });
     const good = voucher(), stranger = deriveMlDsa65Keypair(fill(52));
     for (const [body, status, error] of [
-      ["{", 400, "invalid_json"], [{ ...good, more: 1 }, 400, "invalid_request"], [{ ...good, endpoint: "x" }, 400, "unknown_endpoint"], [{ ...good, input: { x: 1 } }, 400, "invalid_input"], [{ endpoint }, 400, "invalid_voucher"],
+      ["{", 400, "invalid_json"], [{ ...good, more: 1 }, 400, "invalid_request"], [{ ...good, endpoint: "x" }, 400, "unknown_endpoint"], [{ ...good, input: { x: 1 } }, 400, "invalid_input"], [{ endpoint }, 400, "invalid_voucher"], [{ ...good, kemPublicKey: "AAAA" }, 400, "invalid_kem_public_key"],
       [voucher({}, stranger), 403, "invalid_signature"], [voucher({ requestHash: "0".repeat(64) }), 403, "request_mismatch"], [voucher({ endpoint: "txv2/size" }), 403, "endpoint_mismatch"], [voucher({ network: "local-sim" }), 403, "network_mismatch"], [voucher({ facilitator: address === session.facilitator ? session.payer : address }), 403, "facilitator_mismatch"], [voucher({ amount: "1000001" }), 403, "cap_exceeded"],
       [voucher({ sessionId: "0".repeat(64) }), 404, "session_not_found"],
       [first, 409, "voucher_replayed"], [voucher({ nonce: 3 }), 409, "nonce_not_increasing"], [voucher({ amount: "40000" }), 409, "amount_not_increasing"], [voucher({ amount: "50001" }), 409, "amount_mismatch"],
@@ -539,6 +541,28 @@ describe("answers from the real handlers match the document", () => {
     await refused(OPEN, bodies[OPEN], 503, "session_store_unavailable");
     await refused(CALL, good, 503, "session_store_unavailable");
     await refused(CLOSE, closing(), 503, "session_store_unavailable");
+  });
+
+  it("POST /mcp: the transport, terms and every kind of refusal", async () => {
+    const path = "/mcp", version = "2026-07-28";
+    const _meta = { "io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {} };
+    const send = async (rpc: string, params: Json = {}, headers: Record<string, string> = {}) =>
+      call("POST", path, { body: { jsonrpc: "2.0", id: 1, method: rpc, params: { ...params, _meta } }, headers: { "MCP-Protocol-Version": version, "Mcp-Method": rpc, ...(typeof params.name === "string" && { "Mcp-Name": params.name }), ...headers } });
+    const { tools } = (await send("tools/list")).body.result as { tools: { name: string }[] };
+    expect(tools).toHaveLength(3);
+    const unpaid = (await send("tools/call", { name: tools[0]!.name })).body.result as { isError: boolean; structuredContent: PaymentRequired };
+    expect(unpaid).toMatchObject({ isError: true, structuredContent: { accepts: [{ amount: "1000000" }] } });
+    expectValid("/components/schemas/PaymentRequirements", unpaid.structuredContent.accepts[0], "terms of a tool");
+    expect((await send("tools/call", { name: "x" })).body.error).toMatchObject({ code: -32602 });
+    expect((await call("POST", path, { body: { jsonrpc: "2.0", method: "notifications/initialized" }, headers: { "MCP-Protocol-Version": "2025-11-25" } })).status).toBe(202);
+    for (const [status, answer] of [
+      [400, await send("tools/list", {}, { "Mcp-Method": "x" })], [403, await send("tools/list", {}, { origin: "https://other.example" })], [404, await send("x")], [406, await send("tools/list", {}, { accept: "text/html" })],
+      [413, await call("POST", path, { body: "x".repeat(17_000) })], [415, await send("tools/list", {}, { "content-type": "text/plain" })], [405, await call("GET", path)], [405, await call("DELETE", path)],
+    ] as const) expect(answer.status).toBe(status);
+    await load({ PQ402_MLDSA44_SEED: "x" });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await send("tools/call", { name: tools[0]!.name })).status).toBe(503);
+    log.mockRestore();
   });
 
   it("POST /agent-policy/execute: price, settled, refused and malformed", async () => {
@@ -662,12 +686,13 @@ describe("answers from the real handlers match the document", () => {
       const { status, headers, body } = await send();
       expect(status, `${method} ${path}`).toBe(429);
       const wait = Number(headers.get("Retry-After"));
-      expect(body.retryAfterSeconds).toBe(wait);
+      // JSON-RPC has a place of its own for details.
+      expect(path === "/mcp" ? (body.error as { data: Json }).data.retryAfterSeconds : body.retryAfterSeconds).toBe(wait);
       // The window started with the first request, a moment ago.
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(33);
+    expect(limited).toHaveLength(36);
 
     // /check also has a limit that all visitors share.
     await load();
@@ -818,7 +843,8 @@ describe("answers from the real handlers match the document", () => {
       expect((await change({ status: "gone" })).status).toBe(400);
       expect((await change({ status: "paused" }, unknownToken)).status).toBe(401);
       expect((await call("POST", "/pay/links/{id}", { body: { status: "paused" }, headers: bearer(token) })).status).toBe(404);
-      expect((await change(`"${"a".repeat(2_000)}"`)).status).toBe(413);
+      expect((await change(`"${"a".repeat(33_000)}"`)).status).toBe(413);
+      expect(await change({ fulfillment: { kind: "text", value: "x" } })).toMatchObject({ status: 409, body: { error: "fulfillment_not_configured" } });
       expect((await change({ status: "paused" })).body.link).toMatchObject({ status: "paused" });
       for (const method of ["GET", "POST"]) expect((await call(method, "/pay/{id}", { params })).body.error).toBe("link_paused");
       for (const method of ["GET", "POST"]) expect((await call(method, "/pay/{id}")).status).toBe(404);
@@ -915,6 +941,8 @@ describe("answers from the real handlers match the document", () => {
       const inHeader = { "PAYMENT-SIGNATURE": encodeHeaderJson(refused.at(-1)!.paymentPayload) };
       expect((await call("GET", "/pay/{id}", { ...unreviewed, headers: inHeader })).status).toBe(403);
       expect((await call("GET", "/pay/{id}", unreviewed)).body).toMatchObject({ error: "qavvi_review_required", accepts: [] });
+      const evidenced = await pay(reviewed.id, { ...mainnetKeys, review: ({ challenge }) => ({ evidence: { challenge } }) });
+      expect(evidenced.receipt.fields).toMatchObject({ transactionDigest: expect.stringMatching(/^[0-9a-f]{64}$/), qavviCapsuleReview: expect.stringMatching(/^[0-9a-f]{64}$/) });
       // A refused payment moves nothing.
       const changed = structuredClone(seen.at(-1)!) as { paymentPayload: { payload: { signedTransaction: string; transaction: string } } };
       changed.paymentPayload.payload.transaction = base58Encode(new Uint8Array(64).fill(9));
@@ -975,6 +1003,35 @@ describe("answers from the real handlers match the document", () => {
       expect((await call("POST", "/pay/links", { body: input(onMainnet), headers: bearer(token) })).body.error).toBe("too_many_links");
     });
 
+    it("instant access: sold, opened, replaced and refused", async () => {
+      const fulfillment = { kind: "url", value: "https://files.example.com/a", label: "Files" };
+      const { id, token } = await create("sessions", { fulfillment });
+      const params = { id };
+      const headers = bearer(token);
+      expect((await call("GET", "/pay/{id}", { params })).body).toMatchObject({ error: "fulfillment_key_required" });
+      expect((await call("POST", "/pay/{id}", { params, body: {} })).body.error).toBe("fulfillment_key_required");
+      const change = (body: unknown, more: object = { headers }) => call("POST", "/checkout/sessions/{id}", { params, body, ...more });
+      expect((await change({ fulfillment: { ...fulfillment, label: "New" } })).body.session).toMatchObject({ fulfillment: { kind: "url", label: "New" } });
+      expect((await change({ fulfillment: { kind: "url", value: "http://x.example" } })).body.error).toBe("invalid_fulfillment");
+      expect((await change({ fulfillment }, {})).status).toBe(401);
+      expect((await call("POST", "/checkout/sessions/{id}", { body: { fulfillment }, headers })).status).toBe(404);
+      expect((await change(big.body)).status).toBe(413);
+      const seen: Json[] = [];
+      const paid = await pay(id, {}, seen);
+      expect(paid.fulfillment).toEqual({ ...fulfillment, label: "New" });
+      const { fulfillmentClaim, ...rest } = seen.at(-1)!;
+      expect(typeof fulfillmentClaim).toBe("string");
+      const other = await create("links", { fulfillment });
+      const own = createUnlockKey(other.id);
+      const terms = (await call("POST", "/pay/{id}", { params: { id: other.id }, body: { kemPublicKey: bytesToBase64(unlockKeyPair(own).publicKey) } })).body as unknown as { accepts: Array<{ extra: { orderDigest: string } }> };
+      expect((await call("POST", "/pay/{id}", { params: { id: other.id }, body: { ...rest, orderDigest: terms.accepts[0]!.extra.orderDigest } })).status).toBe(409);
+      const envelope = await call("GET", "/pay/receipts/{receiptId}/fulfillment", { params: { receiptId: paid.id } });
+      expect(envelope.body).toMatchObject({ envelope: { v: "pq402-kem1", receiptId: paid.id } });
+      expect((await call("GET", "/pay/receipts/{receiptId}/fulfillment")).body.error).toBe("fulfillment_not_found");
+      expect((await change({ fulfillment: null })).body.session).toMatchObject({ fulfillment: null });
+      expect((await change({ fulfillment })).status).toBe(409);
+    });
+
     it("refuses everything while its store is down", async () => {
       await loadMainnet();
       const { id, token } = await create("links", onMainnet);
@@ -984,7 +1041,7 @@ describe("answers from the real handlers match the document", () => {
       const headers = bearer(token);
       const requests: Array<[string, string, Parameters<typeof call>[2]?]> = [
         ["POST", "/pay/links", { body: input(onMainnet) }], ["GET", "/pay/links/{id}"], ["POST", "/pay/links/{id}", { body: { status: "paused" }, headers }],
-        ["POST", "/checkout/sessions", { body: input(onMainnet) }], ["GET", "/checkout/sessions/{id}"], ["GET", "/pay/{id}"], ["POST", "/pay/{id}", { body: seen.at(-1) }],
+        ["POST", "/checkout/sessions", { body: input(onMainnet) }], ["GET", "/checkout/sessions/{id}"], ["POST", "/checkout/sessions/{id}", { body: { fulfillment: null }, headers }], ["GET", "/pay/receipts/{receiptId}/fulfillment"], ["GET", "/pay/{id}"], ["POST", "/pay/{id}", { body: seen.at(-1) }],
         ["POST", "/pay/{id}/qr", { body: {} }], ["GET", "/pay/qr/{attemptId}"], ["POST", "/pay/qr/{attemptId}", { body: { account: buyer.address } }], ["GET", "/pay/qr/{attemptId}/status"],
         ["GET", "/pay/receipts/{receiptId}"], ["GET", "/pay/dashboard", { headers }], ["POST", "/pay/webhooks/test", { body: { checkoutId: id }, headers }], ["POST", "/pay/webhooks/retry", { body: { paymentId: "0".repeat(64) }, headers }],
       ];

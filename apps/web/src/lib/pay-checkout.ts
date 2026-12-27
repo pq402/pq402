@@ -1,17 +1,18 @@
 import {
-  ASSET_USDC, base58Encode, BRIDGE_NOTICE, bytesToBase64, bytesToHex, canonicalJson, generateMerchantToken, randomBytes, USDC_DECIMALS, USDC_MINT, X402_VERSION,
-  type PaymentRequired, type PublicCheckout,
+  ASSET_USDC, base58Encode, BRIDGE_NOTICE, bytesToBase64, bytesToHex, canonicalJson, decodeKemPublicKey, fulfillmentKeyHash, generateMerchantToken, randomBytes, USDC_DECIMALS, USDC_MINT, X402_VERSION,
+  type FulfillmentInput, type PaymentRequired, type PublicCheckout,
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { assertRecipients, chainDown, isMainnet, requirementsFor, rpcFor } from './pay-chain';
-import { checkoutTerms, customerDetails, isPromoCode, needsCustomer, normalCode, sessionOrderId, sessionSeconds, smallestShares, type Fields } from './pay-input';
-import { buildOrder, orderDigest } from './pay-order';
+import { checkoutTerms, customerDetails, fulfillmentInput, isPromoCode, needsCustomer, normalCode, sessionOrderId, sessionSeconds, smallestShares, type Fields } from './pay-input';
+import { buildOrder, orderDigest, type OrderKeys } from './pay-order';
 import { parse, type CheckoutRecord, type IdempotencyRecord, type OrderLock, type PricedOrder, type StoredCustomer } from './pay-records';
 import { invalid, orElse, PayRefusal, storeDown } from './pay-refusal';
 import { MERCHANT_TOKEN, PAY_CREATE_LIMITS, PAY_KEEP, PAY_LIMITS, PAY_ORDERS_PER_VISITOR } from './pay-rules';
-import { ACCOUNT, basePrice, currentStatus, hashText, loadCheckout, lockKey, mustLoad, releaseLive, score, signedCredit, type LoadedCheckout } from './pay-settle';
+import { ACCOUNT, basePrice, currentStatus, hashText, keyRequired, loadCheckout, lockKey, mustLoad, releaseLive, score, signedCredit, type LoadedCheckout } from './pay-settle';
 import { receiptOf, refusalFor } from './pay-state';
 import { ANY, commit, countUse, KEEP_TTL, payKeys, read, sizes, touch, trimIndex, type Change, type IndexChange } from './pay-store';
+import { assertOpens, assertVault, reseal, seal, type OrderedFulfillment } from './pay-vault';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 /** Sixteen random base58 characters, each equally likely: 93 bits. */
@@ -26,7 +27,7 @@ export function publicCheckout({ value: record, lock }: Pick<LoadedCheckout, 'va
   return {
     id, kind, status: currentStatus({ value: record, lock, text: '' }), mode: terms.mode, merchantName: terms.merchantName, title: terms.title, description: terms.description, network: terms.network, asset: terms.asset, payTo: terms.payTo,
     lineItems: terms.lineItems, subtotal: terms.subtotal, splits: terms.splits, invoiceNumber: terms.invoiceNumber, acceptsPromoCodes: terms.promoCodes.length > 0, customerFields: terms.customerFields,
-    requireQavviCapsule: terms.requireQavviCapsule, creditLifetimeSeconds: terms.creditLifetimeSeconds, redirectUrl: terms.redirectUrl, successUrl: terms.successUrl, cancelUrl: terms.cancelUrl,
+    requireQavviCapsule: terms.requireQavviCapsule, creditLifetimeSeconds: terms.creditLifetimeSeconds, fulfillment: record.fulfillment ? { kind: record.fulfillment.kind, label: record.fulfillment.label } : null, redirectUrl: terms.redirectUrl, successUrl: terms.successUrl, cancelUrl: terms.cancelUrl,
     createdAt, expiresAt, url: `${origin}/pay/${id}`, endpoint: `${origin}/api/v1/pay/${id}`, receiptId: kind === 'session' ? receiptOf(record, lock?.value ?? null) : null,
   };
 }
@@ -96,17 +97,26 @@ export async function tidy(account: string, wallet: string | null): Promise<void
 // Links and sessions
 
 const blank = { v: 1, paused: false, orderId: null, salt: null, live: null, paid: null, replacedBy: null } as const;
+/** Asked first, so that nothing is made or counted that this server couldn't store. */
+function givenFulfillment({ fulfillment }: Fields): FulfillmentInput | null {
+  if (fulfillment === undefined || fulfillment === null) return null;
+  const input = fulfillmentInput(fulfillment);
+  assertVault();
+  return input;
+}
 export interface Created { checkout: LoadedCheckout; merchantToken?: string }
 
 export async function createLink(body: Fields, token: string | null, visitor: string): Promise<Created> {
   const terms = checkoutTerms(body, 'link');
+  const fulfillment = givenFulfillment(body);
   const { account, isNew, token: secret } = await creator(token, visitor);
   await assertRecipients(terms.network, terms.asset, smallestShares(terms));
   const [count] = await orElse(sizes([payKeys.accountIndex(account, 'links')]), storeDown);
   if (count! >= PAY_LIMITS.linksPerAccount) throw new PayRefusal(409, 'too_many_links', `An account can have ${PAY_LIMITS.linksPerAccount} links. Use checkout sessions for single orders.`);
 
   const now = Date.now();
-  const record: CheckoutRecord = { ...blank, id: newId('pl'), kind: 'link', account, createdAt: new Date(now).toISOString(), expiresAt: null, terms };
+  const id = newId('pl');
+  const record: CheckoutRecord = { ...blank, id, kind: 'link', account, createdAt: new Date(now).toISOString(), expiresAt: null, terms, ...(fulfillment && { fulfillment: seal(id, fulfillment) }) };
   const text = JSON.stringify(record);
   const at = score();
   // Invoices aren't listed by wallet, because that list is public.
@@ -115,11 +125,20 @@ export async function createLink(body: Fields, token: string | null, visitor: st
   return { checkout: { value: record, text, lock: null }, ...(isNew && token === null && { merchantToken: secret }) };
 }
 
-export async function setLinkStatus(token: string | null, id: string, status: unknown): Promise<LoadedCheckout> {
-  if (status !== 'active' && status !== 'paused') throw invalid('invalid_status', 'status must be active or paused.');
+/**
+ * What a seller can change: whether a link takes payments, and what a purchase unlocks. Orders that were priced before keep the
+ * value they name. Instant access can't be added later, because the orders without it name no key to deliver to.
+ */
+export async function changeCheckout(token: string | null, id: string, { status, fulfillment }: Fields): Promise<LoadedCheckout> {
+  if (status !== undefined && status !== 'active' && status !== 'paused') throw invalid('invalid_status', 'status must be active or paused.');
+  if (status === undefined && fulfillment === undefined) throw invalid('invalid_json', 'Send what to change.');
+  const input = givenFulfillment({ fulfillment });
   for (let i = 0; i < 5; i += 1) {
     const link = await ownCheckout(token, id);
-    const value = { ...link.value, paused: status === 'paused' };
+    const { fulfillment: current, ...rest } = link.value;
+    if (fulfillment !== undefined && !current) throw new PayRefusal(409, 'fulfillment_not_configured', 'This checkout was made without instant access, or it was removed. Create a new one.');
+    const next = fulfillment === undefined ? current : input ? seal(id, input) : undefined;
+    const value: CheckoutRecord = { ...rest, ...(status !== undefined && { paused: status === 'paused' }), ...(next && { fulfillment: next }) };
     const text = JSON.stringify(value);
     if (await orElse(commit([{ key: payKeys.checkout(id), from: link.text, to: text, ttl: KEEP_TTL }]), storeDown)) return { ...link, value, text };
   }
@@ -138,9 +157,11 @@ export async function createSession(body: Fields, token: string | null, visitor:
     if (token === null) throw invalid('merchant_token_required', 'Idempotency-Key needs a merchant token, because the first answer is given again.');
   }
   const terms = checkoutTerms(body, 'session');
+  const fulfillment = givenFulfillment(body);
   const orderId = sessionOrderId(body.orderId);
   const seconds = sessionSeconds(body.expiresInSeconds);
-  const request = hashText(canonicalJson(body));
+  // A short license key could be guessed from a plain hash in the store. With the token, which isn't stored, it can't.
+  const request = hashText(`${fulfillment ? token : ''}${canonicalJson(body)}`);
   const repeatKey = idempotencyKey === null ? null : payKeys.idempotency(accountOf(token!), hashText(idempotencyKey));
   const repeat = async (): Promise<Created | null> => {
     const earlier = repeatKey && parse<IdempotencyRecord>((await orElse(read([repeatKey]), storeDown))[0])?.value;
@@ -164,9 +185,10 @@ export async function createSession(body: Fields, token: string | null, visitor:
       throw new PayRefusal(409, 'order_processing', 'A payment for this order is on its way. If it doesn’t land, try again in a minute or two.');
     }
     const now = Date.now();
+    const id = newId('cs');
     const record: CheckoutRecord = {
-      ...blank, id: newId('cs'), kind: 'session', account, createdAt: new Date(now).toISOString(), expiresAt: new Date(now + seconds * 1000).toISOString(), terms, orderId,
-      salt: orderId === null ? null : bytesToHex(randomBytes(32)),
+      ...blank, id, kind: 'session', account, createdAt: new Date(now).toISOString(), expiresAt: new Date(now + seconds * 1000).toISOString(), terms, orderId,
+      salt: orderId === null ? null : bytesToHex(randomBytes(32)), ...(fulfillment && { fulfillment: seal(id, fulfillment) }),
     };
     const text = JSON.stringify(record);
     const newLock: OrderLock | null = orderKey ? { session: record.id, paid: null } : null;
@@ -201,7 +223,7 @@ export async function countOrder(visitor: string): Promise<void> {
 }
 
 /** Prices an order and, unless anyone could compute it again, keeps it by its digest. */
-export async function priceOrder({ value: record }: LoadedCheckout, { promoCode, customer: details, credit }: Fields, visitor: string): Promise<{ priced: PricedOrder; digest: string; customer: StoredCustomer | null }> {
+export async function priceOrder({ value: record, text }: LoadedCheckout, { promoCode, customer: details, credit, kemPublicKey }: Fields, visitor: string): Promise<{ priced: PricedOrder; digest: string; customer: StoredCustomer | null }> {
   const { terms } = record;
   let promo;
   if (promoCode !== undefined && promoCode !== null && promoCode !== '') {
@@ -211,12 +233,29 @@ export async function priceOrder({ value: record }: LoadedCheckout, { promoCode,
   const known = customerDetails(details, terms.customerFields);
   const customer = known && { details: known, salt: bytesToHex(randomBytes(32)) };
   const signed = credit === undefined || credit === null ? null : signedCredit(record, credit);
-  if (!promo && !customer && !signed) { const priced = basePrice(record); return { priced, digest: orderDigest(priced.order), customer: null }; }
+  const fulfillment = record.fulfillment ? await orderedFulfillment(record, text, kemPublicKey) : undefined;
+  if (!promo && !customer && !signed && !fulfillment) { const priced = basePrice(record); return { priced, digest: orderDigest(priced.order), customer: null }; }
   await countOrder(visitor);
-  const priced: PricedOrder = { checkoutId: record.id, order: buildOrder(record, { promo, customer, credit: signed }), customer, credit: signed, pricedAt: new Date().toISOString() };
+  const priced: PricedOrder = { checkoutId: record.id, order: buildOrder(record, { promo, customer, credit: signed, keys: fulfillment?.keys }), customer, credit: signed, ...(fulfillment && { fulfillment: fulfillment.ordered }), pricedAt: new Date().toISOString() };
   const digest = orderDigest(priced.order);
   await orElse(commit([{ key: payKeys.order(digest), from: ANY, to: JSON.stringify(priced), ttl: PAY_KEEP.order }]), storeDown);
   return { priced, digest, customer };
+}
+
+/** The value as it is now, tied to the buyer's key. Refused before anything is paid if there is no key, or if this server couldn't deliver. */
+async function orderedFulfillment(record: CheckoutRecord, text: string, kemPublicKey: unknown): Promise<{ ordered: OrderedFulfillment; keys: OrderKeys }> {
+  let sealed = record.fulfillment!;
+  if (kemPublicKey === undefined || kemPublicKey === null) throw keyRequired();
+  let publicKey: Uint8Array;
+  try { publicKey = decodeKemPublicKey(kemPublicKey as string); } catch { throw invalid('invalid_kem_public_key', 'kemPublicKey must be an ML-KEM-768 public key: 1,184 bytes in base64.'); }
+  assertOpens(record.id, sealed);
+  const renewed = reseal(record.id, sealed);
+  if (renewed) {
+    sealed = renewed;
+    // If the record has changed in between, the next order does it.
+    await orElse(commit([{ key: payKeys.checkout(record.id), from: text, to: JSON.stringify({ ...record, fulfillment: renewed }), ttl: KEEP_TTL }]), storeDown);
+  }
+  return { ordered: { sealed, kemPublicKey: kemPublicKey as string }, keys: { fulfillmentKey: fulfillmentKeyHash(publicKey), fulfillmentCommitment: sealed.commitment } };
 }
 
 type LatestBlockhash = { blockhash: string; lastValidBlockHeight: number };
@@ -236,17 +275,17 @@ export async function latestBlockhash(network: CheckoutRecord['terms']['network'
  */
 export async function termsFor(id: string, body: Fields | null, resource: string, visitor: string): Promise<PaymentRequired> {
   const checkout = await payable(id);
-  const { terms } = checkout.value;
+  const { terms, fulfillment } = checkout.value;
   const mainnet = isMainnet(terms.network);
   const required = (accepts: PaymentRequired['accepts'], error = 'PAYMENT-SIGNATURE header is required'): PaymentRequired =>
     ({ x402Version: X402_VERSION, error, resource: { url: resource, description: terms.title, mimeType: 'application/json' }, accepts });
-  const missing = needsCustomer(terms.customerFields) ? 'customer_required' : terms.requireQavviCapsule ? 'qavvi_review_required' : null;
-  if (body === null && mainnet && !terms.splits && missing) return required([], missing);
+  const missing = needsCustomer(terms.customerFields) ? 'customer_required' : fulfillment ? 'fulfillment_key_required' : terms.requireQavviCapsule ? 'qavvi_review_required' : null;
+  if (body === null && mainnet && (!terms.splits || fulfillment) && missing) return required([], missing);
 
   const facilitator = getFacilitator();
   const { keys } = facilitator;
-  // Without details that the seller requires there is no order to pay yet. For a request with a body that is an error.
-  const askFirst = body === null && needsCustomer(terms.customerFields);
+  // Without details that the seller requires, or a key to deliver to, there is no order to pay yet. For a request with a body that is an error.
+  const askFirst = body === null && (needsCustomer(terms.customerFields) || fulfillment !== undefined);
   const { priced, digest, customer } = askFirst ? { priced: basePrice(checkout.value), digest: undefined, customer: null } : await priceOrder(checkout, body ?? {}, visitor);
   // The session key can only sign for a payment that exists, so the first terms are for building it.
   const withoutCredit = terms.mode === 'agent-credits' && priced.credit === null;
@@ -264,10 +303,11 @@ export async function termsFor(id: string, body: Fields | null, resource: string
           asset: terms.asset, feePayer: base58Encode(keys.mldsa44.address), feePayerPublicKey: bytesToBase64(keys.mldsa44.publicKey), feePayerBump: keys.mldsa44.bump, transactionVersion: 2, signatureScheme: 'ml-dsa-44',
           ...(terms.mode === 'agent-credits' && { credit: { facilitator: terms.payTo, cap: priced.order.total, lifetimeSeconds: terms.creditLifetimeSeconds } }),
         }),
+    ...(fulfillment && { fulfillment: { kind: fulfillment.kind, label: fulfillment.label, requires: 'kemPublicKey' } }),
     receiptPublicKey: bytesToBase64(keys.mldsa65.publicKey), recentBlockhash: blockhash, lastValidBlockHeight, checkoutId: id,
     ...(isFinal && { order: priced.order, orderExpiresAt: new Date(Date.parse(priced.pricedAt) + PAY_KEEP.orderValid * 1000).toISOString() }),
     // The commitment then also covers the seller's private order ID, which the salt would let anyone guess.
     ...(customer && checkout.value.orderId === null && { customerSalt: customer.salt }),
   };
-  return required([requirementsFor(priced.order, isFinal ? digest : undefined, extra)], askFirst ? 'customer_required' : withoutCredit ? 'credit_required' : undefined);
+  return required([requirementsFor(priced.order, isFinal ? digest : undefined, extra)], askFirst ? missing! : withoutCredit ? 'credit_required' : undefined);
 }

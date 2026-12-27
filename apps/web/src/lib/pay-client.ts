@@ -1,4 +1,4 @@
-import type { CheckoutAsset, CheckoutLineItem, CheckoutMode, CheckoutNetwork, CustomerFieldRules, PaymentLinkInput, PromoCodeInput, PublicCheckout, SplitShare } from '@pq402xyz/sdk';
+import type { CheckoutAsset, CheckoutLineItem, CheckoutMode, CheckoutNetwork, CustomerFieldRules, FulfillmentInput, FulfillmentKind, PaymentLinkInput, PromoCodeInput, PublicCheckout, SplitShare } from '@pq402xyz/sdk';
 import { PAY_LIMITS } from './pay-rules';
 
 /**
@@ -94,12 +94,16 @@ export interface BuilderForm {
   webhookUrl: string;
   requireQavviCapsule: boolean;
   creditDays: '1' | '7' | '30' | '90';
+  /** What the buyer gets after paying. The value is a secret. */
+  unlockKind: '' | FulfillmentKind;
+  unlockValue: string;
+  unlockLabel: string;
 }
 
 export const EMPTY_FORM: BuilderForm = {
   mode: 'product', network: MAINNET, asset: 'USDC', merchantName: '', title: '', description: '', payTo: '', price: '', invoiceNumber: '',
   items: [{ description: '', quantity: '1', price: '' }], splits: [], promoCodes: [], email: '', reference: '',
-  redirectUrl: '', webhookUrl: '', requireQavviCapsule: false, creditDays: '30',
+  redirectUrl: '', webhookUrl: '', requireQavviCapsule: false, creditDays: '30', unlockKind: '', unlockValue: '', unlockLabel: '',
 };
 const preset = (changes: Partial<BuilderForm>): BuilderForm => ({ ...EMPTY_FORM, ...changes });
 
@@ -137,6 +141,24 @@ function lineItems(form: BuilderForm): { description: string; quantity: number; 
     quantity: /^[1-9]\d{0,6}$/.test(item.quantity.trim()) ? Number(item.quantity) : 0,
     unitAmount: parseAmount(item.price, form.asset),
   }));
+}
+export const UNLOCK_KINDS: Record<FulfillmentKind, string> = { url: 'Private link', invite: 'Invite link', license: 'License key', text: 'Private text' };
+/** What the server takes, or what is wrong with it. The dashboard uses it too. */
+export function unlockInput(kind: FulfillmentKind, raw: string, rawLabel: string): { input: FulfillmentInput; errors: null } | { input: null; errors: { unlockValue?: string; unlockLabel?: string } } {
+  const errors: { unlockValue?: string; unlockLabel?: string } = {};
+  const value = raw.trim(), label = rawLabel.trim();
+  const link = kind === 'url' || kind === 'invite';
+  const max = link ? PAY_LIMITS.fulfillmentUrl : PAY_LIMITS.fulfillmentText;
+  if (!value) errors.unlockValue = 'Enter what the buyer gets.';
+  else if (value.length > max) errors.unlockValue = `Use at most ${max.toLocaleString('en-US')} characters.`;
+  else if (HIDDEN.test(kind === 'text' ? value.replace(/\r?\n/g, '') : value)) errors.unlockValue = kind === 'text' ? 'Remove tabs and invisible characters.' : 'Remove line breaks and invisible characters.';
+  else if (link && !isPrivateLink(value)) errors.unlockValue = 'Enter an https:// address without a user name or password.';
+  if (label.length > PAY_LIMITS.fulfillmentLabel) errors.unlockLabel = `Use at most ${PAY_LIMITS.fulfillmentLabel} characters.`;
+  else if (HIDDEN.test(label)) errors.unlockLabel = 'Remove line breaks and invisible characters.';
+  return errors.unlockValue || errors.unlockLabel ? { input: null, errors } : { input: { kind, value, ...(label && { label }) }, errors: null };
+}
+function isPrivateLink(text: string): boolean {
+  try { const url = new URL(text); return url.protocol === 'https:' && !url.username && !url.password && url.hostname.includes('.'); } catch { return false; }
 }
 const customerRules = (form: BuilderForm): CustomerFieldRules => ({ ...(form.email && { email: form.email }), ...(form.reference && { reference: form.reference }) });
 
@@ -201,6 +223,8 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
   for (const field of ['redirectUrl', 'webhookUrl'] as const) {
     if (form[field].trim() && !safeUrl(form[field].trim())) errors[field] = 'Enter an https:// address on a public host.';
   }
+  const fulfillment = form.unlockKind ? unlockInput(form.unlockKind, form.unlockValue, form.unlockLabel) : null;
+  Object.assign(errors, fulfillment?.errors);
   if (Object.keys(errors).length) return { input: null, errors };
 
   const customerFields = customerRules(form);
@@ -218,6 +242,7 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
       ...(form.webhookUrl.trim() && { webhookUrl: form.webhookUrl.trim() }),
       ...(form.requireQavviCapsule && { requireQavviCapsule: true }),
       ...(form.mode === 'agent-credits' && { creditLifetimeSeconds: Number(form.creditDays) * 86_400 }),
+      ...(fulfillment?.input && { fulfillment: fulfillment.input }),
     },
   };
 }
@@ -234,6 +259,7 @@ export function previewOf(raw: BuilderForm): PublicCheckout {
     splits: shares.length ? shares : null, invoiceNumber: form.mode === 'invoice' ? form.invoiceNumber.trim() || null : null,
     acceptsPromoCodes: form.promoCodes.length > 0, customerFields: customerRules(form), requireQavviCapsule: form.requireQavviCapsule,
     creditLifetimeSeconds: form.mode === 'agent-credits' ? Number(form.creditDays) * 86_400 : null,
+    fulfillment: form.unlockKind ? { kind: form.unlockKind, label: form.unlockLabel.trim() || null } : null,
     redirectUrl: null, successUrl: null, cancelUrl: null, createdAt: '', expiresAt: null, url: '', endpoint: '', receiptId: null,
   };
 }
