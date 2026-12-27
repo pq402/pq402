@@ -1,3 +1,4 @@
+import { StarCard } from '@/components/GitHubStar';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import { ReadinessTool } from '@/components/tools/ReadinessTool';
 import css from '@/components/page.module.css';
@@ -14,6 +15,7 @@ export default function Page() {
       <PageIntro page="readiness" eyebrow="Tool">Which public repositories have code that Solana’s larger transactions, TransactionV2 (0x82) or post-quantum signatures will break? These are static heuristic checks at one commit, not security audits.</PageIntro>
       <Sections>
         <ReadinessTool reports={baseline.reports} />
+        <StarCard>The scanner and all its rules are open source under the MIT license.</StarCard>
         <Row id="method" title="How it works" intro={<>Every score comes from the engine of <code>pq402 scan</code>, which reads code as text. The same commit and rules always give the same score.</>}>
           <Prose>
             <h3>What the rules look for</h3>

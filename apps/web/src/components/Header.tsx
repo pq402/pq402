@@ -6,13 +6,14 @@ import type { NavGroup } from '@/content/site-map';
 import { site } from '@/config/site';
 import { useIsMobile, useReducedMotion } from '@/lib/media';
 import { getLenis, useScroll } from '@/lib/scroll';
+import { StarPill } from './GitHubStar';
 import { icons } from './social-icons';
 import { Button, Mark, Wordmark } from './ui';
 import css from './Header.module.css';
 
 const Squares = () => <svg viewBox="0 0 12 12" aria-hidden><rect x="1.1" y="1.1" width="4.3" height="4.3" /><rect x="6.6" y="1.1" width="4.3" height="4.3" /><rect x="6.6" y="6.6" width="4.3" height="4.3" /><rect x="1.1" y="6.6" width="4.3" height="4.3" /></svg>;
 
-export function Header({ groups }: { groups: NavGroup[] }) {
+export function Header({ groups, stars }: { groups: NavGroup[]; stars: number | null }) {
   const root = useRef<HTMLElement>(null);
   const collapse = useRef<gsap.core.Timeline>(null);
   const toggle = useRef<HTMLButtonElement>(null);
@@ -62,6 +63,7 @@ export function Header({ groups }: { groups: NavGroup[] }) {
           <ul data-nav>{groups.map((g) => (g.href ? <Plain key={g.title} title={g.title} href={g.href} /> : <Group key={g.title} title={g.title} links={g.links} />))}</ul>
         </nav>
         <div className={css.actions}>
+          <StarPill stars={stars} />
           <Button className={css.cta} href={cta.href}>{cta.label}</Button>
           <button ref={toggle} type="button" className={css.toggle} aria-label="Open menu" aria-expanded={open} aria-controls="menu" onClick={() => setOpen(true)}><Squares /></button>
         </div>

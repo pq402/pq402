@@ -10,6 +10,7 @@ import { Header } from "@/components/Header";
 import { ScrollRoot } from "@/components/ScrollRoot";
 import { site } from "@/config/site";
 import { CRATE, EMAIL, GITHUB, groups, NPM, X } from "@/content/site-map";
+import { githubStars } from "@/lib/github-stars";
 import { rootMetadata } from "@/lib/metadata";
 
 export const metadata = rootMetadata;
@@ -33,7 +34,8 @@ const structuredData = {
   ],
 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const stars = await githubStars();
   return (
     <html lang="en">
       <body id="top">
@@ -42,7 +44,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <ScrollRoot />
-        <Header groups={groups} />
+        <Header groups={groups} stars={stars} />
         <div className="page">
           <main id="content" tabIndex={-1} style={{ outline: "none" }}>
             {children}

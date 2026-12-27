@@ -1,0 +1,12 @@
+.pill { display: inline-flex; align-items: center; gap: .8rem; flex: none; height: var(--control-height); padding: 0 var(--control-pad-x); border: var(--card-border); border-radius: var(--radius-pill); background: var(--color-surface-quiet); color: var(--color-text); font-size: calc(16 * var(--t)); white-space: nowrap; transition: border-color .3s; }
+.pill:focus-visible { border-color: var(--color-accent); }
+@media (hover: hover) { .pill:hover { border-color: var(--color-accent); } }
+.pill svg { flex: none; width: 1.6rem; height: 1.6rem; fill: currentColor; }
+.count { padding-left: .8rem; border-left: 1px solid var(--color-line); font-variant-numeric: tabular-nums; }
+.card { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 1.6rem; margin-block: 6.4rem; padding: 1.6rem 1.6rem 1.6rem 2.4rem; border: var(--card-border); border-radius: var(--radius-m); background: var(--color-surface); }
+.card p { max-width: 66rem; font-size: max(var(--type-body-size), 14px); line-height: 1.45; color: var(--color-text-long); }
+.card .pill { height: max(var(--control-height), 36px); font-size: max(calc(16 * var(--t)), 14px); }
+@media (max-width: 799px) {
+  .card { padding: 1.6rem; margin-block: 4.8rem; }
+  .card .pill { height: 44px; }
+}

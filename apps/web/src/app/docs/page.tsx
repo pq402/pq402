@@ -1,6 +1,7 @@
 import { DropIn } from '@/components/pay/DropIn';
 import { Code } from '@/components/Code';
 import { CodeTabs, type CodeTab } from '@/components/CodeTabs';
+import { StarCard } from '@/components/GitHubStar';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import css from '@/components/page.module.css';
 import { QavviReviewOption } from '@/components/tools/QavviReviewOption';
@@ -145,6 +146,7 @@ export default function Page() {
         <nav aria-label="On this page" className={css.actions} style={{ marginBottom: '6.4rem' }}>
           {contents.map(([label, href]) => <a key={href} href={href} className={css.button} data-quiet>{label}</a>)}
         </nav>
+        <StarCard>The SDK, MCP server, Rust crate and this site are open source under the MIT license.</StarCard>
 
         <Row id="mcp" title="AI Agent Quickstart (MCP)" intro={<>Give Claude, Cursor or another MCP client five PQ402 tools. Add the server, then ask your agent to pay. You don’t need a wallet or an account.</>}>
           <Prose>

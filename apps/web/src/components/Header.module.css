@@ -5,7 +5,7 @@
 .markBox i { position: absolute; left: 0; top: 0; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--control-bg); opacity: 0; }
 .markBox > span { position: relative; display: block; transform-origin: 0 0; }
 .nav { position: absolute; left: 70rem; top: 3.24rem; }
-.nav > ul { display: flex; gap: 5.6rem; }
+.nav > ul { display: flex; gap: 4rem; }
 .group { position: relative; }
 .group button, .plain a { position: relative; display: block; font-size: max(var(--type-body-size), 12px); }
 .group button span, .plain a span { position: relative; display: block; transition: transform .4s ease; }
