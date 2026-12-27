@@ -27,7 +27,7 @@
 .more summary::-webkit-details-marker { display: none; }
 .more summary::before { content: '+'; width: 1.2rem; font-family: var(--font-mono); color: var(--color-accent); }
 .more[open] summary::before { content: '−'; }
-.more summary span { margin-left: auto; min-width: 0; font-size: max(var(--type-caption-size), 12px); color: var(--color-text-quiet); text-align: right; }
+.more summary > span:last-child { margin-left: auto; min-width: 0; font-size: max(var(--type-caption-size), 12px); color: var(--color-text-quiet); text-align: right; }
 .more > .list { padding: .8rem 0 2.4rem; }
 .check { display: grid; gap: .8rem; }
 .check label { display: flex; align-items: center; gap: 1rem; min-height: 28px; font-size: max(var(--type-body-size), 14px); cursor: pointer; }

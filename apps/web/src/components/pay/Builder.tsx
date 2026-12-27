@@ -5,6 +5,7 @@ import { api, CheckoutError } from '@/lib/pay-client-flow';
 import { EDGENET, EMPTY_FORM, MAINNET, MAINNET_NOTICE, PRESETS, previewOf, settle, toLinkInput, UNLOCK_KINDS, type BuilderForm, type FormErrors } from '@/lib/pay-client';
 import { MERCHANT_TOKEN, PAY_LIMITS } from '@/lib/pay-rules';
 import { Created } from './BuilderCreated';
+import { Render } from '../Render';
 import { Checkout } from './Checkout';
 import { Choices, Field, Select } from './fields';
 import page from '../page.module.css';
@@ -140,7 +141,7 @@ export function Builder() {
         )}
 
         <details className={css.more}>
-          <summary>Instant access after payment<span>{form.unlockKind ? UNLOCK_KINDS[form.unlockKind] : 'Off'}</span></summary>
+          <summary><Render name="vault" size="inline" />Instant access after payment<span>{form.unlockKind ? UNLOCK_KINDS[form.unlockKind] : 'Off'}</span></summary>
           <div className={css.list}>
             <div className={css.fields}>
               <Select id={`${id}unlockKind`} label="The buyer gets" value={form.unlockKind} options={UNLOCKS} onChange={(unlockKind) => change({ unlockKind, ...(unlockKind === '' && { unlockValue: '', unlockLabel: '' }) })} />

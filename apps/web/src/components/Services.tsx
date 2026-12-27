@@ -5,10 +5,13 @@ import { within } from '@/lib/math';
 import { useProgress } from '@/lib/scroll';
 import { BridgeDiagram, FacilitatorDiagram, SdkDiagram } from './CardDiagrams';
 import { Copy } from './Code';
+import { Render, type RenderName } from './Render';
 import { Button, Command, Heading, Unbroken } from './ui';
 import css from './Services.module.css';
 
 const diagrams = [SdkDiagram, FacilitatorDiagram, BridgeDiagram];
+/** The kit, its two ML-DSA-44 signers, and the receipt that Bridge Mode returns. */
+const renders: RenderName[] = ['code', 'pens', 'receipt'];
 
 export function Services() {
   const stack = useRef<HTMLDivElement>(null);
@@ -26,7 +29,7 @@ export function Services() {
               <div className={css.demo} data-dark={i === 1 || undefined}><Diagram /></div>
               <div className={css.info}>
                 <div className={css.meta}><b>{String(i + 1).padStart(2, '0')}</b><span>{s.tag}</span></div>
-                <h3 className={`title ${css.title}`}>{s.title}</h3>
+                <div className={css.top}><h3 className="title">{s.title}</h3><Render name={renders[i]!} /></div>
                 {s.command && <div className={css.command}><Command>{s.command}</Command><Copy text={s.command} what={`command for ${s.title}`} /></div>}
                 <ol className={css.points}>{s.points.map((p, k) => <li key={p} className="label"><span>{String(k + 1).padStart(2, '0')}</span><span><Unbroken>{p}</Unbroken></span></li>)}</ol>
                 <Button href={s.action.href}>{s.action.label}</Button>

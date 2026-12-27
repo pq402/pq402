@@ -4,7 +4,11 @@
 .card { position: relative; grid-column: span 5; display: flex; flex-direction: column; min-width: 0; border: var(--card-border); border-radius: var(--card-radius); background: var(--card-bg); overflow: hidden; transition: border-color var(--motion-hover-duration) var(--ease-out-expo); }
 .card[data-wide] { grid-column: span 7; }
 .stage { flex: 1; display: grid; align-items: center; justify-items: center; padding: 3.2rem; background: var(--color-surface-quiet); }
-.info { padding: 2.4rem; border-top: 1px solid var(--color-line); }
+.info { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto 1fr auto; column-gap: 2.4rem; padding: 2.4rem; border-top: 1px solid var(--color-line); }
+/* The object stands in the text area and reaches up over the preview's stage. */
+.info > span { grid-area: 1 / 2 / -1 / auto; align-self: end; margin: -4rem -.8rem -1.2rem 0; }
+.info > :is(h3, p) { grid-column: 1; }
+.info > .foot { grid-column: 1; }
 .info p { margin-top: 1.2rem; max-width: 62ch; font-size: max(var(--type-body-size), 14px); line-height: 1.4; color: var(--color-text-long); text-wrap: pretty; }
 .cover { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; }
 .cover::after { content: ''; position: absolute; inset: 0; }
@@ -117,7 +121,7 @@
   .grid { grid-template-columns: minmax(0, 1fr); margin-top: 3.2rem; }
   .card, .card[data-wide] { grid-column: auto; }
   .stage { padding: 1.6rem; }
-  .info { padding: 2rem 1.6rem; }
+  .info { column-gap: 1.6rem; padding: 2rem 1.6rem; }
   .info p { font-size: calc(15 * var(--t)); }
   .window { padding: 1.6rem; }
   .pay { grid-template-columns: minmax(0, 1fr); padding: 0; }

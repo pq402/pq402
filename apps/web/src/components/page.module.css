@@ -2,6 +2,13 @@
 .intro { padding-top: 17rem; }
 .title { grid-column: 1 / span 7; display: grid; gap: 1.6rem; justify-items: start; }
 .lead { grid-column: 8 / -1; align-self: end; font-size: max(var(--type-body-size), 14px); line-height: 1.35; color: var(--color-text-long); }
+.object { display: none; }
+@media (min-width: 800px) {
+  .intro[data-render] .title { grid-column-end: span 5; align-self: end; }
+  .intro[data-render] .lead { grid-column: 6 / span 4; }
+  /* The object fills the space above the title and stands on the rule, so the tool below stays where it was. */
+  .object { grid-column: 10 / -1; align-self: start; justify-self: end; display: block; margin: -9.4rem 0 -5.6rem; }
+}
 .rule { margin: 6.4rem var(--space-margin) 0; }
 .section { margin: 6.4rem var(--space-margin) 0; scroll-margin-top: 10rem; }
 .row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-gap); row-gap: 3.2rem; scroll-margin-top: 10rem; }

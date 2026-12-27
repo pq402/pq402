@@ -140,7 +140,7 @@ const errors = [
 export default function Page() {
   return (
     <>
-      <PageIntro page="docs" eyebrow="Developers">Create quantum-safe Solana wallets, sign TransactionV2 with ML-DSA-44 and settle on Edgenet. Then put it to work in an API or an AI agent.</PageIntro>
+      <PageIntro page="docs" render="code" eyebrow="Developers">Create quantum-safe Solana wallets, sign TransactionV2 with ML-DSA-44 and settle on Edgenet. Then put it to work in an API or an AI agent.</PageIntro>
       <Sections>
         <nav aria-label="On this page" className={css.actions} style={{ marginBottom: '6.4rem' }}>
           {contents.map(([label, href]) => <a key={href} href={href} className={css.button} data-quiet>{label}</a>)}
