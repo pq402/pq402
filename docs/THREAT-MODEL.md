@@ -172,6 +172,13 @@ What it doesn't do:
   - **A QR code delivers to the page that shows it.** Paying somebody else's code buys it for them.
 - **Everything is in one Redis store.** If it is down, nothing is sold and nothing is charged. If it loses its data, links and receipt pages are gone. The signed receipt in the buyer's hands can still be verified.
 
+## Readiness scans on pq402.com
+
+- **A score isn't a verdict on security.** It counts what static, heuristic rules found in one commit. It can be wrong in both directions, and a project can hide findings with `pq402-scan-ignore` comments. The report counts those.
+- **The server fetches only from GitHub.** Input has to be a repository on github.com, so it can't point the server at another host. The size and time of a download, and what it unpacks to, are limited.
+- **Scanned code is untrusted text.** It is never run or written to disk. Reports hold file names and line numbers from it, and no code. Each scan has its own thread, without the server’s settings, and is stopped if it takes too much time or memory.
+- **A badge shows a past scan.** The code may have changed since, and whoever controls the README can show any picture there. The report names the commit.
+
 ## Who you trust
 
 **As a payer, you trust the seller to deliver.** Payment comes first, and there is no refund. You don't have to trust the seller or the facilitator with your keys, and neither can change what you signed.

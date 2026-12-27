@@ -577,7 +577,7 @@ function checkSource(source, language, options) {
       const open = Array.from({ length: 12 }, (_, n) => i + 2 + n).find((k) => follows(k, "Set", "(", "["));
       if (open !== void 0 && at(open - 1) === "new") {
         let two = false;
-        for (let k = open + 3; tokens[k] && at(k) !== "]"; k++) two ||= isNumber(k, 2);
+        for (let k = open + 3; tokens[k] && at(k) !== "]" && k - open < 100; k++) two ||= isNumber(k, 2);
         if (!two) add("wallet-versions", i, "a list without version 2");
       }
     }
@@ -701,34 +701,47 @@ function read(path) {
 var isBundled = (text) => text.split("\n").some((line) => line.length > LIMITS.lineLength);
 function readFiles(root) {
   const start = realpathSync(root);
+  const one = !lstatSync(start).isDirectory();
+  const base = one ? dirname(start) : start;
+  return collect({
+    list(path) {
+      if (one) return [{ name: basename(start), kind: "file" }];
+      try {
+        return readdirSync(join(base, ...path), { withFileTypes: true }).map((entry) => ({ name: entry.name, kind: entry.isDirectory() ? "directory" : entry.isFile() ? "file" : "other" }));
+      } catch {
+        return null;
+      }
+    },
+    read: (path) => read(join(base, ...path))
+  });
+}
+function collect(source) {
   const result = { files: [], skipped: { large: 0, bundled: 0, unreadable: 0 }, truncated: false };
   let entries = 0;
-  const add = (path, relative2) => {
+  const add = (path) => {
     if (result.files.length >= LIMITS.files) {
       result.truncated = true;
       return;
     }
-    const text = read(path);
+    const text = source.read(path);
     if (text === null) result.skipped.unreadable++;
     else if (text === "large") result.skipped.large++;
     else if (isBundled(text)) result.skipped.bundled++;
-    else result.files.push({ path: relative2, text });
+    else result.files.push({ path: path.join("/"), text });
   };
-  const walk = (directory, path, inherited) => {
+  const walk = (path, inherited) => {
     if (path.length > LIMITS.depth) {
       result.truncated = true;
       return;
     }
-    let list;
-    try {
-      list = readdirSync(directory, { withFileTypes: true }).sort((a, b) => compare(a.name, b.name));
-    } catch {
+    const list = source.list(path)?.sort((a, b) => compare(a.name, b.name));
+    if (!list) {
       result.skipped.unreadable++;
       return;
     }
     let rules = inherited;
-    if (list.some((entry) => entry.name === ".gitignore" && entry.isFile())) {
-      const text = read(join(directory, ".gitignore"));
+    if (list.some((entry) => entry.name === ".gitignore" && entry.kind === "file")) {
+      const text = source.read([...path, ".gitignore"]);
       if (text !== null && text !== "large") rules = [...inherited, ...parseIgnore(text, path)];
     }
     for (const entry of list) {
@@ -736,20 +749,20 @@ function readFiles(root) {
         result.truncated = true;
         return;
       }
-      const { name } = entry;
+      const { name, kind } = entry;
       const inner = [...path, name];
-      const isDirectory = entry.isDirectory();
-      if (isDirectory ? name.startsWith(".") || SKIPPED_DIRECTORIES.has(name) : !entry.isFile() || !isScanned(name)) continue;
+      const isDirectory = kind === "directory";
+      if (isDirectory ? isSkipped(name) : kind !== "file" || !isScanned(name)) continue;
       if (isIgnored(rules, inner, isDirectory)) continue;
-      if (isDirectory) walk(join(directory, name), inner, rules);
-      else add(join(directory, name), inner.join("/"));
+      if (isDirectory) walk(inner, rules);
+      else add(inner);
     }
   };
-  if (lstatSync(start).isDirectory()) walk(start, [], []);
-  else if (isScanned(basename(start))) add(join(dirname(start), basename(start)), basename(start));
+  walk([], []);
   result.files.sort((a, b) => compare(a.path, b.path));
   return result;
 }
+var isSkipped = (directory) => directory.startsWith(".") || SKIPPED_DIRECTORIES.has(directory);
 var isScanned = (name) => MANIFEST.test(name) || SOURCE.test(name) && !NOT_SOURCE.test(name);
 
 // src/cli/scan/scan.ts
@@ -779,8 +792,8 @@ function scoreOf(findings) {
   return Math.max(0, score);
 }
 var RULE_ORDER = Object.keys(RULES);
-function scan(root) {
-  const { files, skipped, truncated } = readFiles(root);
+var scan = (root) => check(readFiles(root));
+function check({ files, skipped, truncated }) {
   const directoryOf = (path) => path.slice(0, path.lastIndexOf("/") + 1);
   const isManifest = (path) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/.test(path);
   const solanaDirectories = files.filter(({ path, text }) => isManifest(path) && namesSolana(text)).map(({ path }) => directoryOf(path));
@@ -835,7 +848,11 @@ var WHEN = { now: "Matters now", activation: "After activation" };
 var plural = (count, word) => `${count} ${word}${count === 1 ? "" : "s"}`;
 function groups(findings) {
   const map = /* @__PURE__ */ new Map();
-  for (const finding of findings) map.set(finding.rule, [...map.get(finding.rule) ?? [], finding]);
+  for (const finding of findings) {
+    const group = map.get(finding.rule);
+    if (group) group.push(finding);
+    else map.set(finding.rule, [finding]);
+  }
   return [...map];
 }
 var scoreText = ({ score }) => score === null ? "No Solana code found, so there is no score" : `${score} of 100`;

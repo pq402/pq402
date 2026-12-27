@@ -4,6 +4,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Fixed
+
+- `pq402 scan` took minutes on code that repeats one finding tens of thousands of times. It now takes seconds. Scores and findings are the same.
+
 ## [0.9.0] - 2026-12-26
 
 Webhooks that need only the body and a timestamp to check, paid routes in three lines, a discovery file, and more for the optional integration with `@qavvi/capsules`, which is off unless you turn it on. It also fixes a security problem in the Express paywalls, so update if you use them. The Rust crate has no API changes.

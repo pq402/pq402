@@ -75,6 +75,7 @@ It also has single-use checkouts for an order, splits between up to three wallet
 | [Agent-to-agent sandbox](https://pq402.com/sandbox) | One program buys a tool call from another over MCP: x402 terms, a prepaid session, an ML-DSA-65 voucher and an ML-KEM-768 encrypted result. Shows every request with its measured time. Uses Edgenet test SOL |
 | [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
 | [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
+| [Solana 3.0 Readiness Index](https://pq402.com/readiness) | Scans a public GitHub repository for code that Solana's larger transactions or TransactionV2 will break, and lists scores of known ones by commit. A static heuristic check, not an audit |
 | [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser, from JSON, a file or a pq402.com receipt link. Once the page has loaded, JSON and files work offline |
 
 ## Command line

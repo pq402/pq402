@@ -17,7 +17,11 @@ const plural = (count: number, word: string) => `${count} ${word}${count === 1 ?
 
 function groups(findings: Finding[]): Array<[RuleId, Finding[]]> {
   const map = new Map<RuleId, Finding[]>();
-  for (const finding of findings) map.set(finding.rule, [...(map.get(finding.rule) ?? []), finding]);
+  for (const finding of findings) {
+    const group = map.get(finding.rule);
+    if (group) group.push(finding);
+    else map.set(finding.rule, [finding]);
+  }
   return [...map];
 }
 

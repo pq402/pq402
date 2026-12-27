@@ -530,7 +530,7 @@ export function checkSource(source: string, language: "js" | "rs", options: { so
       const open = Array.from({ length: 12 }, (_, n) => i + 2 + n).find((k) => follows(k, "Set", "(", "["));
       if (open !== undefined && at(open - 1) === "new") {
         let two = false;
-        for (let k = open + 3; tokens[k] && at(k) !== "]"; k++) two ||= isNumber(k, 2);
+        for (let k = open + 3; tokens[k] && at(k) !== "]" && k - open < 100; k++) two ||= isNumber(k, 2);
         if (!two) add("wallet-versions", i, "a list without version 2");
       }
     }

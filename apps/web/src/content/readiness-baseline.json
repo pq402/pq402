@@ -1,0 +1,2141 @@
+{
+ "engine": "0.9.0",
+ "reports": [
+  {
+   "repo": "coinbase/x402",
+   "commitSha": "0e6e8c55d86b4f14234fb6e49a4052074fb93e57",
+   "scannedAt": "2026-12-27T03:36:46.164Z",
+   "engine": "0.9.0",
+   "score": 18,
+   "summary": {
+    "complete": true,
+    "filesScanned": 1405,
+    "high": 0,
+    "medium": 37,
+    "low": 0,
+    "info": 18,
+    "now": 4,
+    "activation": 33,
+    "inTests": 61,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-0",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/payment-channels/signer.ts",
+     "line": 129,
+     "found": "maxSupportedTransactionVersion: 0",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/payment-channels/signer.ts#L129"
+    },
+    {
+     "rule": "rpc-version-0",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/signer.ts",
+     "line": 715,
+     "found": "maxSupportedTransactionVersion: 0",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/signer.ts#L715"
+    },
+    {
+     "rule": "rpc-version-0",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/signer.ts",
+     "line": 733,
+     "found": "maxSupportedTransactionVersion: 0",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/signer.ts#L733"
+    },
+    {
+     "rule": "legacy-size-limit",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/payment-channels/open.ts",
+     "line": 79,
+     "found": "1232",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/payment-channels/open.ts#L79"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "typescript/packages/extensions/src/sign-in-with-x/verify.ts",
+     "line": 179,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/extensions/src/sign-in-with-x/verify.ts#L179"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/exact/facilitator/signatureVerification.ts",
+     "line": 52,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/exact/facilitator/signatureVerification.ts#L52"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/payment-channels/onchain.ts",
+     "line": 113,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/payment-channels/onchain.ts#L113"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/payment-channels/voucher.ts",
+     "line": 94,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/payment-channels/voucher.ts#L94"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "typescript/packages/extensions/src/sign-in-with-x/solana.ts",
+     "line": 138,
+     "found": "verify()",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/extensions/src/sign-in-with-x/solana.ts#L138"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/exact/facilitator/signatureVerification.ts",
+     "line": 85,
+     "found": "verifySignature()",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/exact/facilitator/signatureVerification.ts#L85"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/payment-channels/voucher.ts",
+     "line": 107,
+     "found": "verify()",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/payment-channels/voucher.ts#L107"
+    },
+    {
+     "rule": "ed25519-program",
+     "severity": "medium",
+     "file": "typescript/packages/mechanisms/svm/src/payment-channels/onchain.ts",
+     "line": 49,
+     "found": "the Ed25519 program's address",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/mechanisms/svm/src/payment-channels/onchain.ts#L49"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/advanced/package.json",
+     "line": 30,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/advanced/package.json#L30"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/axios/package.json",
+     "line": 20,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/axios/package.json#L20"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/batch-settlement/package.json",
+     "line": 19,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/batch-settlement/package.json#L19"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/custom/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/custom/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/fetch/package.json",
+     "line": 20,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/fetch/package.json#L20"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/offer-receipt/package.json",
+     "line": 19,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/offer-receipt/package.json#L19"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/clients/sign-in-with-x/package.json",
+     "line": 20,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/sign-in-with-x/package.json#L20"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/facilitator/advanced/package.json",
+     "line": 31,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/advanced/package.json#L31"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/facilitator/basic/package.json",
+     "line": 19,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/basic/package.json#L19"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/facilitator/batch-settlement/package.json",
+     "line": 19,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/batch-settlement/package.json#L19"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/facilitator/upto/package.json",
+     "line": 19,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/upto/package.json#L19"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/fullstack/next/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/fullstack/next/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/advanced/package.json",
+     "line": 34,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/advanced/package.json#L34"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/batch-settlement/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/batch-settlement/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/bazaar/package.json",
+     "line": 17,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/bazaar/package.json#L17"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/cloudfront-lambda-edge/lambda/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/cloudfront-lambda-edge/lambda/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/express/package.json",
+     "line": 16,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/express/package.json#L16"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/fastify/package.json",
+     "line": 16,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/fastify/package.json#L16"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/hono/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/hono/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/offer-receipt/package.json",
+     "line": 19,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/offer-receipt/package.json#L19"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/sign-in-with-x/package.json",
+     "line": 17,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/sign-in-with-x/package.json#L17"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/upfront/package.json",
+     "line": 16,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/upfront/package.json#L16"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/typescript/servers/upto/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/upto/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "typescript/packages/http/paywall/package.json",
+     "line": 41,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/http/paywall/package.json#L41"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "typescript/site/package.json",
+     "line": 33,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/site/package.json#L33"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/advanced/all_networks.ts",
+     "line": 243,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/advanced/all_networks.ts#L243"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/advanced/builder-pattern.ts",
+     "line": 34,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/advanced/builder-pattern.ts#L34"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/advanced/preferred-network.ts",
+     "line": 33,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/advanced/preferred-network.ts#L33"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/axios/index.ts",
+     "line": 34,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/axios/index.ts#L34"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/batch-settlement/index.ts",
+     "line": 85,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/batch-settlement/index.ts#L85"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/custom/index.ts",
+     "line": 113,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/custom/index.ts#L113"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/fetch/index.ts",
+     "line": 49,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/fetch/index.ts#L49"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/offer-receipt/index.ts",
+     "line": 46,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/offer-receipt/index.ts#L46"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/clients/sign-in-with-x/index.ts",
+     "line": 27,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/clients/sign-in-with-x/index.ts#L27"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/facilitator/advanced/all_networks.ts",
+     "line": 398,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/advanced/all_networks.ts#L398"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/facilitator/advanced/bazaar.ts",
+     "line": 260,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/advanced/bazaar.ts#L260"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/facilitator/basic/index.ts",
+     "line": 44,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/basic/index.ts#L44"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/facilitator/batch-settlement/index.ts",
+     "line": 157,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/batch-settlement/index.ts#L157"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/facilitator/upto/index.ts",
+     "line": 146,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/facilitator/upto/index.ts#L146"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/servers/batch-settlement/index.ts",
+     "line": 100,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/batch-settlement/index.ts#L100"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/typescript/servers/upto/index.ts",
+     "line": 32,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/examples/typescript/servers/upto/index.ts#L32"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "typescript/packages/legacy/x402/src/shared/svm/wallet.ts",
+     "line": 45,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/packages/legacy/x402/src/shared/svm/wallet.ts#L45"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "typescript/site/app/facilitator/index.ts",
+     "line": 115,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/coinbase/x402/blob/0e6e8c55d86b4f14234fb6e49a4052074fb93e57/typescript/site/app/facilitator/index.ts#L115"
+    }
+   ],
+   "rules": {
+    "rpc-version-0": {
+     "title": "Transaction reads stop at version 0",
+     "severity": "medium",
+     "when": "now",
+     "why": "Version 1 transactions are live on Mainnet. Reading one with this setting gives error -32015. Reading your own version 0 transactions still works.",
+     "fix": "If the transaction may come from someone else, handle version 1 and set maxSupportedTransactionVersion to 1. Plan for 2.",
+     "link": "https://solana.com/docs/rpc/http/gettransaction"
+    },
+    "legacy-size-limit": {
+     "title": "Transaction size capped at 1,232 bytes",
+     "severity": "medium",
+     "when": "now",
+     "why": "1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.",
+     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md"
+    },
+    "signature-length": {
+     "title": "Signature assumed to be 64 bytes",
+     "severity": "medium",
+     "when": "activation",
+     "why": "In version 2 only an Ed25519 signature is 64 bytes. An ML-DSA-44 signature is 2,420, and follows its scheme, bump and public key.",
+     "fix": "Take the length from the scheme: 64 for 0x00, 2,420 for 0x01. Check storage columns, buffers and base58 length checks too.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-program": {
+     "title": "Relies on the Ed25519 signature program",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Solana's Ed25519 program checks Ed25519 signatures only, and SIMD-0759 adds no program like it for ML-DSA-44. An ML-DSA-44 key can't meet this check.",
+     "fix": "Where a wallet must approve something, let it sign the transaction itself: a program sees an ML-DSA-44 signer as an ordinary signer.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "x402-svm": {
+     "title": "@x402/svm has no version 2 or ML-DSA-44",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Read in the source of @x402/svm 2.35.0: it builds and accepts versions 0 and 1 only, and has no ML-DSA code. An ML-DSA-44 wallet can't pay, or be charged, through it.",
+     "fix": "Keep it for Ed25519 wallets. Check its release notes for version 2, and keep payment building behind an interface so that you can add another scheme.",
+     "link": "https://www.npmjs.com/package/@x402/svm"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "anza-xyz/kit",
+   "commitSha": "68a76502621c7a18106eef1395e23440fef681d2",
+   "scannedAt": "2026-12-27T03:36:44.114Z",
+   "engine": "0.9.0",
+   "score": 56,
+   "summary": {
+    "complete": true,
+    "filesScanned": 1505,
+    "high": 0,
+    "medium": 12,
+    "low": 3,
+    "info": 5,
+    "now": 0,
+    "activation": 15,
+    "inTests": 174,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/keys/src/signatures.ts",
+     "line": 67,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/keys/src/signatures.ts#L67"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/keys/src/signatures.ts",
+     "line": 69,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/keys/src/signatures.ts#L69"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/keys/src/signatures.ts",
+     "line": 145,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/keys/src/signatures.ts#L145"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/keys/src/signatures.ts",
+     "line": 147,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/keys/src/signatures.ts#L147"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/transactions/src/codecs/transaction-codec.ts",
+     "line": 130,
+     "found": "64 bytes for each signature",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/transactions/src/codecs/transaction-codec.ts#L130"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/transactions/src/codecs/transaction-codec.ts",
+     "line": 195,
+     "found": "64 bytes for each signature",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/transactions/src/codecs/transaction-codec.ts#L195"
+    },
+    {
+     "rule": "curve-check",
+     "severity": "medium",
+     "file": "packages/addresses/src/curve.ts",
+     "line": 71,
+     "found": "isOffCurveAddress()",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/addresses/src/curve.ts#L71"
+    },
+    {
+     "rule": "curve-check",
+     "severity": "medium",
+     "file": "packages/addresses/src/curve.ts",
+     "line": 83,
+     "found": "assertIsOffCurveAddress()",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/addresses/src/curve.ts#L83"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "examples/deserialize-transaction/src/example.ts",
+     "line": 211,
+     "found": "verifySignature()",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/examples/deserialize-transaction/src/example.ts#L211"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/offchain-messages/src/signatures.ts",
+     "line": 253,
+     "found": "verifySignature()",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/offchain-messages/src/signatures.ts#L253"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/wallet-account-signer/src/wallet-account-message-signer.ts",
+     "line": 64,
+     "found": "verifySignature()",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/wallet-account-signer/src/wallet-account-message-signer.ts#L64"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/webcrypto-ed25519-polyfill/src/secrets.ts",
+     "line": 251,
+     "found": "verifyAsync()",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/webcrypto-ed25519-polyfill/src/secrets.ts#L251"
+    },
+    {
+     "rule": "v1-size-limit",
+     "severity": "low",
+     "file": "packages/transactions/src/transaction-message-size.ts",
+     "line": 49,
+     "found": "V1_TRANSACTION_SIZE_LIMIT",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/transactions/src/transaction-message-size.ts#L49"
+    },
+    {
+     "rule": "v1-size-limit",
+     "severity": "low",
+     "file": "packages/transactions/src/transaction-size-limits.ts",
+     "line": 29,
+     "found": "V1_TRANSACTION_SIZE_LIMIT",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/transactions/src/transaction-size-limits.ts#L29"
+    },
+    {
+     "rule": "v1-size-limit",
+     "severity": "low",
+     "file": "packages/transactions/src/transaction-size.ts",
+     "line": 71,
+     "found": "V1_TRANSACTION_SIZE_LIMIT",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/transactions/src/transaction-size.ts#L71"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/deserialize-transaction/src/example.ts",
+     "line": 77,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/examples/deserialize-transaction/src/example.ts#L77"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/signers/src/example.ts",
+     "line": 130,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/examples/signers/src/example.ts#L130"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/token-airdrop/src/example.ts",
+     "line": 49,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/examples/token-airdrop/src/example.ts#L49"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transfer-lamports/src/example.ts",
+     "line": 41,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/examples/transfer-lamports/src/example.ts#L41"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "packages/signers/src/lazy-keypair-signer.ts",
+     "line": 86,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/anza-xyz/kit/blob/68a76502621c7a18106eef1395e23440fef681d2/packages/signers/src/lazy-keypair-signer.ts#L86"
+    }
+   ],
+   "rules": {
+    "signature-length": {
+     "title": "Signature assumed to be 64 bytes",
+     "severity": "medium",
+     "when": "activation",
+     "why": "In version 2 only an Ed25519 signature is 64 bytes. An ML-DSA-44 signature is 2,420, and follows its scheme, bump and public key.",
+     "fix": "Take the length from the scheme: 64 for 0x00, 2,420 for 0x01. Check storage columns, buffers and base58 length checks too.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "curve-check": {
+     "title": "On-curve check may decide who can sign",
+     "severity": "medium",
+     "when": "activation",
+     "why": "The address of an ML-DSA-44 wallet is off the Ed25519 curve by rule, like a program-derived address, and yet it can sign and pay fees in version 2.",
+     "fix": "Don't refuse an address, or call it a program's, because it is off the curve. Look at the account's owner and at who signed.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "v1-size-limit": {
+     "title": "Transaction size capped at 4,096 bytes",
+     "severity": "low",
+     "when": "activation",
+     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "solana-foundation/solana-web3.js",
+   "commitSha": "7e01fff866bec36da6d25a74b028903b2905aa89",
+   "scannedAt": "2026-12-27T03:36:42.099Z",
+   "engine": "0.9.0",
+   "score": 10,
+   "summary": {
+    "complete": true,
+    "filesScanned": 202,
+    "high": 0,
+    "medium": 23,
+    "low": 0,
+    "info": 11,
+    "now": 5,
+    "activation": 18,
+    "inTests": 146,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-0",
+     "severity": "medium",
+     "file": "examples/basics/src/compute-budget.ts",
+     "line": 68,
+     "found": "maxSupportedTransactionVersion: 0",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/compute-budget.ts#L68"
+    },
+    {
+     "rule": "rpc-version-0",
+     "severity": "medium",
+     "file": "examples/basics/src/v0-lookup-table.ts",
+     "line": 104,
+     "found": "maxSupportedTransactionVersion: 0",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/v0-lookup-table.ts#L104"
+    },
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "examples/basics/src/v1-fee-estimation.ts",
+     "line": 78,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/v1-fee-estimation.ts#L78"
+    },
+    {
+     "rule": "legacy-size-limit",
+     "severity": "medium",
+     "file": "packages/web3.js/src/loader.ts",
+     "line": 19,
+     "found": "PACKET_DATA_SIZE",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/loader.ts#L19"
+    },
+    {
+     "rule": "legacy-size-limit",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/constants.ts",
+     "line": 8,
+     "found": "PACKET_DATA_SIZE",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/constants.ts#L8"
+    },
+    {
+     "rule": "legacy-size-limit",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 935,
+     "found": "PACKET_DATA_SIZE",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L935"
+    },
+    {
+     "rule": "version-byte",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/versioned.ts",
+     "line": 130,
+     "found": "V1_MESSAGE_PREFIX",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/versioned.ts#L130"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/connection.ts",
+     "line": 3998,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/connection.ts#L3998"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/kit-adapters/signing.ts",
+     "line": 92,
+     "found": "SIGNATURE_LENGTH_IN_BYTES",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/kit-adapters/signing.ts#L92"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/constants.ts",
+     "line": 18,
+     "found": "SIGNATURE_LENGTH_IN_BYTES",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/constants.ts#L18"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 50,
+     "found": "SIGNATURE_LENGTH_IN_BYTES",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L50"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 824,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L824"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 920,
+     "found": "64 bytes for each signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L920"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 926,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L926"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 927,
+     "found": "64 bytes for each signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L927"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/legacy.ts",
+     "line": 932,
+     "found": "64 bytes for each signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/legacy.ts#L932"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/versioned.ts",
+     "line": 28,
+     "found": "SIGNATURE_LENGTH_IN_BYTES",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/versioned.ts#L28"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/web3.js/src/transaction/versioned.ts",
+     "line": 213,
+     "found": "a comparison with the length of an Ed25519 signature",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/transaction/versioned.ts#L213"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/wallet-adapter/src/sign-in.ts",
+     "line": 34,
+     "found": "verifySignIn()",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/wallet-adapter/src/sign-in.ts#L34"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/web3.js/src/keypair.ts",
+     "line": 153,
+     "found": "verifySignature()",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/keypair.ts#L153"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/web3.js/src/publickey.ts",
+     "line": 157,
+     "found": "verifySignature()",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/publickey.ts#L157"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/web3.js/src/utils/ed25519.ts",
+     "line": 44,
+     "found": "verifySignature()",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/utils/ed25519.ts#L44"
+    },
+    {
+     "rule": "ed25519-program",
+     "severity": "medium",
+     "file": "packages/web3.js/src/programs/ed25519.ts",
+     "line": 44,
+     "found": "Ed25519Program",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/programs/ed25519.ts#L44"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/compute-budget.ts",
+     "line": 19,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/compute-budget.ts#L19"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/partial-sign.ts",
+     "line": 16,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/partial-sign.ts#L16"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/spl-token.ts",
+     "line": 26,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/spl-token.ts#L26"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/system-transfer.ts",
+     "line": 17,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/system-transfer.ts#L17"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/v0-lookup-table.ts",
+     "line": 22,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/v0-lookup-table.ts#L22"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/v1-fee-estimation.ts",
+     "line": 18,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/v1-fee-estimation.ts#L18"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/basics/src/ws-subscriptions.ts",
+     "line": 20,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/basics/src/ws-subscriptions.ts#L20"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/ecosystem/anchor/src/swap.ts",
+     "line": 44,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/examples/ecosystem/anchor/src/swap.ts#L44"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "packages/test-wallet/src/browser.ts",
+     "line": 24,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/test-wallet/src/browser.ts#L24"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "packages/web3.js/src/keypair.ts",
+     "line": 59,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/keypair.ts#L59"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "packages/web3.js/src/programs/ed25519.ts",
+     "line": 131,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/7e01fff866bec36da6d25a74b028903b2905aa89/packages/web3.js/src/programs/ed25519.ts#L131"
+    }
+   ],
+   "rules": {
+    "rpc-version-0": {
+     "title": "Transaction reads stop at version 0",
+     "severity": "medium",
+     "when": "now",
+     "why": "Version 1 transactions are live on Mainnet. Reading one with this setting gives error -32015. Reading your own version 0 transactions still works.",
+     "fix": "If the transaction may come from someone else, handle version 1 and set maxSupportedTransactionVersion to 1. Plan for 2.",
+     "link": "https://solana.com/docs/rpc/http/gettransaction"
+    },
+    "rpc-version-1": {
+     "title": "Reads stop at transaction version 1",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Reading a version 2 transaction, or a block that holds one, with this setting gives error -32015. Edgenet, where version 2 is active, answers this way today.",
+     "fix": "Once your library can read version 2, set maxSupportedTransactionVersion to 2. Until then, handle the error, so that one transaction can't stop an indexer.",
+     "link": "https://solana.com/docs/rpc/http/getblock"
+    },
+    "legacy-size-limit": {
+     "title": "Transaction size capped at 1,232 bytes",
+     "severity": "medium",
+     "when": "now",
+     "why": "1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.",
+     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md"
+    },
+    "version-byte": {
+     "title": "Parser compares with version byte 0x81 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Version 2 starts with 0x82. Its message is laid out like version 1, but its signatures are typed: a scheme byte, then for ML-DSA-44 a bump, a 1,312-byte key and a 2,420-byte signature.",
+     "fix": "Add a branch for 0x82 that reads typed signatures, and refuse unknown versions by name instead of parsing them as another one.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "signature-length": {
+     "title": "Signature assumed to be 64 bytes",
+     "severity": "medium",
+     "when": "activation",
+     "why": "In version 2 only an Ed25519 signature is 64 bytes. An ML-DSA-44 signature is 2,420, and follows its scheme, bump and public key.",
+     "fix": "Take the length from the scheme: 64 for 0x00, 2,420 for 0x01. Check storage columns, buffers and base58 length checks too.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-program": {
+     "title": "Relies on the Ed25519 signature program",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Solana's Ed25519 program checks Ed25519 signatures only, and SIMD-0759 adds no program like it for ML-DSA-44. An ML-DSA-44 key can't meet this check.",
+     "fix": "Where a wallet must approve something, let it sign the transaction itself: a program sees an ML-DSA-44 signer as an ordinary signer.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "otter-sec/anchor",
+   "commitSha": "bcc23b3d53cddae86db1a5aebe1d4ff758199cfc",
+   "scannedAt": "2026-12-27T03:36:46.700Z",
+   "engine": "0.9.0",
+   "score": 78,
+   "summary": {
+    "complete": true,
+    "filesScanned": 1031,
+    "high": 0,
+    "medium": 4,
+    "low": 0,
+    "info": 12,
+    "now": 2,
+    "activation": 2,
+    "inTests": 63,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "ts/packages/anchor/src/provider.ts",
+     "line": 208,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/ts/packages/anchor/src/provider.ts#L208"
+    },
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "ts/packages/anchor/src/provider.ts",
+     "line": 387,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/ts/packages/anchor/src/provider.ts#L387"
+    },
+    {
+     "rule": "legacy-size-limit",
+     "severity": "medium",
+     "file": "cli/src/program/deploy_v3.rs",
+     "line": 185,
+     "found": "PACKET_DATA_SIZE",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/program/deploy_v3.rs#L185"
+    },
+    {
+     "rule": "legacy-size-limit",
+     "severity": "medium",
+     "file": "cli/src/program/deploy_v4.rs",
+     "line": 56,
+     "found": "PACKET_DATA_SIZE",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/program/deploy_v4.rs#L56"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "cli/src/config.rs",
+     "line": 1839,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/config.rs#L1839"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "cli/src/keygen.rs",
+     "line": 196,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/keygen.rs#L196"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "cli/src/legacy_idl.rs",
+     "line": 785,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/legacy_idl.rs#L785"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "cli/src/lib.rs",
+     "line": 1121,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/lib.rs#L1121"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "cli/src/program.rs",
+     "line": 101,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/program.rs#L101"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "cli/src/template.rs",
+     "line": 748,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/cli/src/template.rs#L748"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "client/example/src/blocking.rs",
+     "line": 39,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/client/example/src/blocking.rs#L39"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "client/example/src/nonblocking.rs",
+     "line": 37,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/client/example/src/nonblocking.rs#L37"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "docs-v2/src/content/docs/v1/clients/_declare-program/client.rs",
+     "line": 27,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/docs-v2/src/content/docs/v1/clients/_declare-program/client.rs#L27"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "docs-v2/src/content/docs/v1/clients/_rust/main.rs",
+     "line": 24,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/docs-v2/src/content/docs/v1/clients/_rust/main.rs#L24"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "docs-v2/src/content/docs/v1/clients/_typescript/example_client.ts",
+     "line": 21,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/docs-v2/src/content/docs/v1/clients/_typescript/example_client.ts#L21"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "ts/packages/anchor/src/nodewallet.ts",
+     "line": 25,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/otter-sec/anchor/blob/bcc23b3d53cddae86db1a5aebe1d4ff758199cfc/ts/packages/anchor/src/nodewallet.ts#L25"
+    }
+   ],
+   "rules": {
+    "rpc-version-1": {
+     "title": "Reads stop at transaction version 1",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Reading a version 2 transaction, or a block that holds one, with this setting gives error -32015. Edgenet, where version 2 is active, answers this way today.",
+     "fix": "Once your library can read version 2, set maxSupportedTransactionVersion to 2. Until then, handle the error, so that one transaction can't stop an indexer.",
+     "link": "https://solana.com/docs/rpc/http/getblock"
+    },
+    "legacy-size-limit": {
+     "title": "Transaction size capped at 1,232 bytes",
+     "severity": "medium",
+     "when": "now",
+     "why": "1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.",
+     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "helius-labs/helius-sdk",
+   "commitSha": "8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3",
+   "scannedAt": "2026-12-27T03:36:41.643Z",
+   "engine": "0.9.0",
+   "score": 84,
+   "summary": {
+    "complete": true,
+    "filesScanned": 420,
+    "high": 0,
+    "medium": 2,
+    "low": 1,
+    "info": 17,
+    "now": 0,
+    "activation": 3,
+    "inTests": 9,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "examples/helius/getTransactionsForAddress.ts",
+     "line": 38,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/helius/getTransactionsForAddress.ts#L38"
+    },
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "examples/websockets/transactionSubscribe.ts",
+     "line": 16,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/websockets/transactionSubscribe.ts#L16"
+    },
+    {
+     "rule": "v1-size-limit",
+     "severity": "low",
+     "file": "src/transactions/validateTxMessage.ts",
+     "line": 13,
+     "found": "V1_TRANSACTION_SIZE_LIMIT",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/transactions/validateTxMessage.ts#L13"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/helius/airdrop.ts",
+     "line": 11,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/helius/airdrop.ts#L11"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/helius/kitRpcSubscriptions.ts",
+     "line": 28,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/helius/kitRpcSubscriptions.ts#L28"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/staking/createStakeTransaction.ts",
+     "line": 12,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/staking/createStakeTransaction.ts#L12"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/staking/createUnstakeTransaction.ts",
+     "line": 13,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/staking/createUnstakeTransaction.ts#L13"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/staking/createWithdrawTransaction.ts",
+     "line": 13,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/staking/createWithdrawTransaction.ts#L13"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transactions/createSmartTransaction.ts",
+     "line": 11,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/transactions/createSmartTransaction.ts#L11"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transactions/createSmartTransactionV1.ts",
+     "line": 27,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/transactions/createSmartTransactionV1.ts#L27"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transactions/sendBundleWithSender.ts",
+     "line": 31,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/transactions/sendBundleWithSender.ts#L31"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transactions/sendSmartTransaction.ts",
+     "line": 11,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/transactions/sendSmartTransaction.ts#L11"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transactions/sendTransaction.ts",
+     "line": 13,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/transactions/sendTransaction.ts#L13"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/transactions/sendTransactionWithSender.ts",
+     "line": 11,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/examples/transactions/sendTransactionWithSender.ts#L11"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "src/auth/buildTokenTransfer.ts",
+     "line": 50,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/auth/buildTokenTransfer.ts#L50"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "src/auth/getAddress.ts",
+     "line": 5,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/auth/getAddress.ts#L5"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "src/auth/payWithMemo.ts",
+     "line": 11,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/auth/payWithMemo.ts#L11"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "src/auth/signAuthMessage.ts",
+     "line": 14,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/auth/signAuthMessage.ts#L14"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "src/staking/createStakeTransaction.ts",
+     "line": 50,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/staking/createStakeTransaction.ts#L50"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "src/staking/getStakeInstructions.ts",
+     "line": 38,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/helius-labs/helius-sdk/blob/8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3/src/staking/getStakeInstructions.ts#L38"
+    }
+   ],
+   "rules": {
+    "rpc-version-1": {
+     "title": "Reads stop at transaction version 1",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Reading a version 2 transaction, or a block that holds one, with this setting gives error -32015. Edgenet, where version 2 is active, answers this way today.",
+     "fix": "Once your library can read version 2, set maxSupportedTransactionVersion to 2. Until then, handle the error, so that one transaction can't stop an indexer.",
+     "link": "https://solana.com/docs/rpc/http/getblock"
+    },
+    "v1-size-limit": {
+     "title": "Transaction size capped at 4,096 bytes",
+     "severity": "low",
+     "when": "activation",
+     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "jup-ag/jupiter-quote-api-node",
+   "commitSha": "6dbd33abfaa1f495f28ad122b3c06edf4ce28360",
+   "scannedAt": "2026-12-27T03:36:41.690Z",
+   "engine": "0.9.0",
+   "score": 80,
+   "summary": {
+    "complete": true,
+    "filesScanned": 30,
+    "high": 0,
+    "medium": 2,
+    "low": 0,
+    "info": 1,
+    "now": 1,
+    "activation": 1,
+    "inTests": 0,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-0",
+     "severity": "medium",
+     "file": "example/utils/transactionSender.ts",
+     "line": 94,
+     "found": "maxSupportedTransactionVersion: 0",
+     "url": "https://github.com/jup-ag/jupiter-quote-api-node/blob/6dbd33abfaa1f495f28ad122b3c06edf4ce28360/example/utils/transactionSender.ts#L94"
+    },
+    {
+     "rule": "first-signature-id",
+     "severity": "medium",
+     "file": "example/utils/getSignature.ts",
+     "line": 10,
+     "found": "signatures[0] of a transaction",
+     "url": "https://github.com/jup-ag/jupiter-quote-api-node/blob/6dbd33abfaa1f495f28ad122b3c06edf4ce28360/example/utils/getSignature.ts#L10"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "example/index.ts",
+     "line": 80,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/jup-ag/jupiter-quote-api-node/blob/6dbd33abfaa1f495f28ad122b3c06edf4ce28360/example/index.ts#L80"
+    }
+   ],
+   "rules": {
+    "rpc-version-0": {
+     "title": "Transaction reads stop at version 0",
+     "severity": "medium",
+     "when": "now",
+     "why": "Version 1 transactions are live on Mainnet. Reading one with this setting gives error -32015. Reading your own version 0 transactions still works.",
+     "fix": "If the transaction may come from someone else, handle version 1 and set maxSupportedTransactionVersion to 1. Plan for 2.",
+     "link": "https://solana.com/docs/rpc/http/gettransaction"
+    },
+    "first-signature-id": {
+     "title": "First signature used as the transaction ID",
+     "severity": "medium",
+     "when": "activation",
+     "why": "SIMD-0759 says that code should no longer assume the first signature is a 64-byte Ed25519 signature, or that it identifies the transaction.",
+     "fix": "Put the lookup behind one function, and use the ID that the RPC or your library returns. The new ID is still being discussed in SIMD discussion 763.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "solana-foundation/kora",
+   "commitSha": "ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b",
+   "scannedAt": "2026-12-27T03:36:42.096Z",
+   "engine": "0.9.0",
+   "score": 50,
+   "summary": {
+    "complete": true,
+    "filesScanned": 294,
+    "high": 0,
+    "medium": 7,
+    "low": 1,
+    "info": 13,
+    "now": 0,
+    "activation": 8,
+    "inTests": 48,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "examples/starkraft/client/src/main.rs",
+     "line": 334,
+     "found": "max_supported_transaction_version: 1",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/starkraft/client/src/main.rs#L334"
+    },
+    {
+     "rule": "first-signature-id",
+     "severity": "medium",
+     "file": "crates/lib/src/rpc/failover.rs",
+     "line": 469,
+     "found": "signatures[0] of a transaction",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/crates/lib/src/rpc/failover.rs#L469"
+    },
+    {
+     "rule": "first-signature-id",
+     "severity": "medium",
+     "file": "crates/lib/src/transaction/versioned_transaction.rs",
+     "line": 653,
+     "found": "signatures[0] of a transaction",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/crates/lib/src/transaction/versioned_transaction.rs#L653"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "crates/lib/src/transaction/versioned_transaction.rs",
+     "line": 473,
+     "found": "verify()",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/crates/lib/src/transaction/versioned_transaction.rs#L473"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/x402/demo/api/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/x402/demo/api/package.json#L18"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/x402/demo/client/package.json",
+     "line": 21,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/x402/demo/client/package.json#L21"
+    },
+    {
+     "rule": "x402-svm",
+     "severity": "medium",
+     "file": "examples/x402/demo/facilitator/package.json",
+     "line": 18,
+     "found": "a dependency on @x402/svm",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/x402/demo/facilitator/package.json#L18"
+    },
+    {
+     "rule": "v1-size-limit",
+     "severity": "low",
+     "file": "crates/lib/src/transaction/transaction.rs",
+     "line": 113,
+     "found": "v1::MAX_TRANSACTION_SIZE",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/crates/lib/src/transaction/transaction.rs#L113"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "crates/kora-deploy/src/lib.rs",
+     "line": 341,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/crates/kora-deploy/src/lib.rs#L341"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "crates/kora-deploy/src/main.rs",
+     "line": 72,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/crates/kora-deploy/src/main.rs#L72"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/devnet-deploy-paymaster/src/suite/adversarial.rs",
+     "line": 26,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/devnet-deploy-paymaster/src/suite/adversarial.rs#L26"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/devnet-deploy-paymaster/src/suite/happy.rs",
+     "line": 10,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/devnet-deploy-paymaster/src/suite/happy.rs#L10"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/devnet-deploy-paymaster/src/suite/harness.rs",
+     "line": 112,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/devnet-deploy-paymaster/src/suite/harness.rs#L112"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/getting-started/demo/client/src/full-demo.ts",
+     "line": 48,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/getting-started/demo/client/src/full-demo.ts#L48"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/getting-started/demo/client/src/setup.ts",
+     "line": 164,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/getting-started/demo/client/src/setup.ts#L164"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/jito-bundles/client/src/index.ts",
+     "line": 69,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/jito-bundles/client/src/index.ts#L69"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/pq-key-registry/client/src/main.rs",
+     "line": 106,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/pq-key-registry/client/src/main.rs#L106"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/starkraft/client/src/main.rs",
+     "line": 125,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/starkraft/client/src/main.rs#L125"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/x402/demo/client/src/index.ts",
+     "line": 26,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/x402/demo/client/src/index.ts#L26"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "examples/x402/demo/client/src/setup.ts",
+     "line": 40,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/examples/x402/demo/client/src/setup.ts#L40"
+    },
+    {
+     "rule": "ed25519-signing",
+     "severity": "info",
+     "file": "sdks/ts/examples/basic-usage.ts",
+     "line": 28,
+     "found": "a local Ed25519 key",
+     "url": "https://github.com/solana-foundation/kora/blob/ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b/sdks/ts/examples/basic-usage.ts#L28"
+    }
+   ],
+   "rules": {
+    "rpc-version-1": {
+     "title": "Reads stop at transaction version 1",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Reading a version 2 transaction, or a block that holds one, with this setting gives error -32015. Edgenet, where version 2 is active, answers this way today.",
+     "fix": "Once your library can read version 2, set maxSupportedTransactionVersion to 2. Until then, handle the error, so that one transaction can't stop an indexer.",
+     "link": "https://solana.com/docs/rpc/http/getblock"
+    },
+    "first-signature-id": {
+     "title": "First signature used as the transaction ID",
+     "severity": "medium",
+     "when": "activation",
+     "why": "SIMD-0759 says that code should no longer assume the first signature is a 64-byte Ed25519 signature, or that it identifies the transaction.",
+     "fix": "Put the lookup behind one function, and use the ID that the RPC or your library returns. The new ID is still being discussed in SIMD discussion 763.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "x402-svm": {
+     "title": "@x402/svm has no version 2 or ML-DSA-44",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Read in the source of @x402/svm 2.35.0: it builds and accepts versions 0 and 1 only, and has no ML-DSA code. An ML-DSA-44 wallet can't pay, or be charged, through it.",
+     "fix": "Keep it for Ed25519 wallets. Check its release notes for version 2, and keep payment building behind an interface so that you can add another scheme.",
+     "link": "https://www.npmjs.com/package/@x402/svm"
+    },
+    "v1-size-limit": {
+     "title": "Transaction size capped at 4,096 bytes",
+     "severity": "low",
+     "when": "activation",
+     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
+    },
+    "ed25519-signing": {
+     "title": "Makes or loads Ed25519 keys",
+     "severity": "info",
+     "when": "activation",
+     "why": "Nothing breaks: Ed25519 signers stay valid in every version. But these keys aren't post-quantum, and Solana doesn't move an existing account to a new key.",
+     "fix": "List what these keys own: funds, fee payers, and mint, freeze and upgrade authorities. Plan to move each one to an ML-DSA-44 address after activation.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "metaplex-foundation/umi",
+   "commitSha": "f442dabbe69d5e43cdb0e61e9703268b6ec227fe",
+   "scannedAt": "2026-12-27T03:36:41.713Z",
+   "engine": "0.9.0",
+   "score": 56,
+   "summary": {
+    "complete": true,
+    "filesScanned": 387,
+    "high": 0,
+    "medium": 4,
+    "low": 1,
+    "info": 0,
+    "now": 0,
+    "activation": 5,
+    "inTests": 8,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "packages/umi-rpc-web3js/src/createWeb3JsRpc.ts",
+     "line": 194,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/metaplex-foundation/umi/blob/f442dabbe69d5e43cdb0e61e9703268b6ec227fe/packages/umi-rpc-web3js/src/createWeb3JsRpc.ts#L194"
+    },
+    {
+     "rule": "signature-length",
+     "severity": "medium",
+     "file": "packages/umi-web3js-adapters/src/Transaction.ts",
+     "line": 71,
+     "found": "SIGNATURE_LENGTH_IN_BYTES",
+     "url": "https://github.com/metaplex-foundation/umi/blob/f442dabbe69d5e43cdb0e61e9703268b6ec227fe/packages/umi-web3js-adapters/src/Transaction.ts#L71"
+    },
+    {
+     "rule": "curve-check",
+     "severity": "medium",
+     "file": "packages/umi-eddsa-web3js/src/createWeb3JsEddsa.ts",
+     "line": 32,
+     "found": "isOnCurve()",
+     "url": "https://github.com/metaplex-foundation/umi/blob/f442dabbe69d5e43cdb0e61e9703268b6ec227fe/packages/umi-eddsa-web3js/src/createWeb3JsEddsa.ts#L32"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/umi-eddsa-web3js/src/createWeb3JsEddsa.ts",
+     "line": 49,
+     "found": "verify()",
+     "url": "https://github.com/metaplex-foundation/umi/blob/f442dabbe69d5e43cdb0e61e9703268b6ec227fe/packages/umi-eddsa-web3js/src/createWeb3JsEddsa.ts#L49"
+    },
+    {
+     "rule": "v1-size-limit",
+     "severity": "low",
+     "file": "packages/umi/src/Transaction.ts",
+     "line": 16,
+     "found": "4096",
+     "url": "https://github.com/metaplex-foundation/umi/blob/f442dabbe69d5e43cdb0e61e9703268b6ec227fe/packages/umi/src/Transaction.ts#L16"
+    }
+   ],
+   "rules": {
+    "rpc-version-1": {
+     "title": "Reads stop at transaction version 1",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Reading a version 2 transaction, or a block that holds one, with this setting gives error -32015. Edgenet, where version 2 is active, answers this way today.",
+     "fix": "Once your library can read version 2, set maxSupportedTransactionVersion to 2. Until then, handle the error, so that one transaction can't stop an indexer.",
+     "link": "https://solana.com/docs/rpc/http/getblock"
+    },
+    "signature-length": {
+     "title": "Signature assumed to be 64 bytes",
+     "severity": "medium",
+     "when": "activation",
+     "why": "In version 2 only an Ed25519 signature is 64 bytes. An ML-DSA-44 signature is 2,420, and follows its scheme, bump and public key.",
+     "fix": "Take the length from the scheme: 64 for 0x00, 2,420 for 0x01. Check storage columns, buffers and base58 length checks too.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "curve-check": {
+     "title": "On-curve check may decide who can sign",
+     "severity": "medium",
+     "when": "activation",
+     "why": "The address of an ML-DSA-44 wallet is off the Ed25519 curve by rule, like a program-derived address, and yet it can sign and pay fees in version 2.",
+     "fix": "Don't refuse an address, or call it a program's, because it is off the curve. Look at the account's owner and at who signed.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "v1-size-limit": {
+     "title": "Transaction size capped at 4,096 bytes",
+     "severity": "low",
+     "when": "activation",
+     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
+    }
+   }
+  },
+  {
+   "repo": "anza-xyz/wallet-adapter",
+   "commitSha": "3663416165b9a1af734c451e588b40cacd7091c1",
+   "scannedAt": "2026-12-27T03:36:41.970Z",
+   "engine": "0.9.0",
+   "score": 78,
+   "summary": {
+    "complete": true,
+    "filesScanned": 192,
+    "high": 0,
+    "medium": 3,
+    "low": 9,
+    "info": 0,
+    "now": 0,
+    "activation": 12,
+    "inTests": 0,
+    "suppressed": 0,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/starter/example/src/components/ContextProvider.tsx",
+     "line": 98,
+     "found": "verifySignIn()",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/starter/example/src/components/ContextProvider.tsx#L98"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/starter/example/src/components/SignIn.tsx",
+     "line": 24,
+     "found": "verifySignIn()",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/starter/example/src/components/SignIn.tsx#L24"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/starter/example/src/components/SignMessage.tsx",
+     "line": 24,
+     "found": "verify()",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/starter/example/src/components/SignMessage.tsx#L24"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/coinbase/src/adapter.ts",
+     "line": 61,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/coinbase/src/adapter.ts#L61"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/keystone/src/adapter.ts",
+     "line": 27,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/keystone/src/adapter.ts#L27"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/ledger/src/adapter.ts",
+     "line": 31,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/ledger/src/adapter.ts#L31"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/nightly/src/adapter.ts",
+     "line": 41,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/nightly/src/adapter.ts#L41"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/nufi/src/adapter.ts",
+     "line": 62,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/nufi/src/adapter.ts#L62"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/phantom/src/adapter.ts",
+     "line": 70,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/phantom/src/adapter.ts#L70"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/solflare/src/adapter.ts",
+     "line": 46,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/solflare/src/adapter.ts#L46"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/trezor/src/adapter.ts",
+     "line": 42,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/trezor/src/adapter.ts#L42"
+    },
+    {
+     "rule": "wallet-versions",
+     "severity": "low",
+     "file": "packages/wallets/unsafe-burner/src/adapter.ts",
+     "line": 25,
+     "found": "a list without version 2",
+     "url": "https://github.com/anza-xyz/wallet-adapter/blob/3663416165b9a1af734c451e588b40cacd7091c1/packages/wallets/unsafe-burner/src/adapter.ts#L25"
+    }
+   ],
+   "rules": {
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "wallet-versions": {
+     "title": "Wallet doesn't list transaction version 2",
+     "severity": "low",
+     "when": "activation",
+     "why": "Apps read supportedTransactionVersions to choose what to send. Without 2, they won't offer a version 2 transaction, the only kind an ML-DSA-44 wallet can sign.",
+     "fix": "Add 2 once the wallet can really show and sign version 2. Don't add it before.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  },
+  {
+   "repo": "pq402/pq402",
+   "commitSha": "8fd58e761be5bdd3d834331c94d790104fbb5f4e",
+   "scannedAt": "2026-12-27T03:36:42.080Z",
+   "engine": "0.9.0",
+   "score": 60,
+   "summary": {
+    "complete": true,
+    "filesScanned": 497,
+    "high": 0,
+    "medium": 5,
+    "low": 0,
+    "info": 0,
+    "now": 0,
+    "activation": 5,
+    "inTests": 33,
+    "suppressed": 5,
+    "notShown": 0
+   },
+   "findings": [
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "packages/sdk/src/bridge/mainnet.ts",
+     "line": 102,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L102"
+    },
+    {
+     "rule": "rpc-version-1",
+     "severity": "medium",
+     "file": "packages/sdk/src/bridge/mainnet.ts",
+     "line": 110,
+     "found": "maxSupportedTransactionVersion: 1",
+     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L110"
+    },
+    {
+     "rule": "first-signature-id",
+     "severity": "medium",
+     "file": "packages/sdk/src/bridge/mainnet.ts",
+     "line": 426,
+     "found": "signatures[0] of a transaction",
+     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L426"
+    },
+    {
+     "rule": "curve-check",
+     "severity": "medium",
+     "file": "packages/sdk/src/bridge/mainnet.ts",
+     "line": 148,
+     "found": "isOnCurve()",
+     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L148"
+    },
+    {
+     "rule": "ed25519-verify",
+     "severity": "medium",
+     "file": "packages/sdk/src/bridge/mainnet.ts",
+     "line": 492,
+     "found": "verify()",
+     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L492"
+    }
+   ],
+   "rules": {
+    "rpc-version-1": {
+     "title": "Reads stop at transaction version 1",
+     "severity": "medium",
+     "when": "activation",
+     "why": "Reading a version 2 transaction, or a block that holds one, with this setting gives error -32015. Edgenet, where version 2 is active, answers this way today.",
+     "fix": "Once your library can read version 2, set maxSupportedTransactionVersion to 2. Until then, handle the error, so that one transaction can't stop an indexer.",
+     "link": "https://solana.com/docs/rpc/http/getblock"
+    },
+    "first-signature-id": {
+     "title": "First signature used as the transaction ID",
+     "severity": "medium",
+     "when": "activation",
+     "why": "SIMD-0759 says that code should no longer assume the first signature is a 64-byte Ed25519 signature, or that it identifies the transaction.",
+     "fix": "Put the lookup behind one function, and use the ID that the RPC or your library returns. The new ID is still being discussed in SIMD discussion 763.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "curve-check": {
+     "title": "On-curve check may decide who can sign",
+     "severity": "medium",
+     "when": "activation",
+     "why": "The address of an ML-DSA-44 wallet is off the Ed25519 curve by rule, like a program-derived address, and yet it can sign and pay fees in version 2.",
+     "fix": "Don't refuse an address, or call it a program's, because it is off the curve. Look at the account's owner and at who signed.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    },
+    "ed25519-verify": {
+     "title": "Signature checked with Ed25519 only",
+     "severity": "medium",
+     "when": "activation",
+     "why": "An ML-DSA-44 wallet can't make an Ed25519 signature, and its address is a hash of its key, not the key. This check turns such a wallet away.",
+     "fix": "Choose the check by scheme. For ML-DSA-44, take the public key with the signature, derive the address from it, compare, and then verify.",
+     "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md"
+    }
+   }
+  }
+ ]
+}

@@ -1,5 +1,6 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
+import { gzipSync } from "node:zlib";
 import { Validator } from "@seriousme/openapi-schema-validator";
 import { Ajv2020, type ValidateFunction } from "ajv/dist/2020.js";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -128,6 +129,7 @@ let edgenet: ReturnType<typeof fakeEdgenet>;
 let mainnet: (method: string) => unknown;
 let store: (command: string[]) => unknown;
 let bridge: FakeMainnet;
+let github: (url: URL) => Response;
 
 const base64Seed = (n: number) => bytesToBase64(fill(n));
 /** Loads the routes afresh, since they cache answers and count requests in module state. No request leaves the process. */
@@ -147,8 +149,10 @@ async function load(env: Record<string, string> = {}) {
   };
   store = () => "OK";
   bridge = new FakeMainnet();
+  github = () => { throw new Error("GitHub is down"); };
   vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
     const { host } = new URL(input);
+    if (host === "github.com" || host === "codeload.github.com") return github(new URL(input));
     if (host === "edgenet.solana.com") return edgenet.fetch(input, init);
     const body = JSON.parse(String(init.body)) as { method: string } & string[];
     if (host === "store.example") return Response.json({ result: store(body) });
@@ -199,11 +203,15 @@ async function call(method: string, path: string, init: { body?: unknown; header
   const raw = await response.text();
   if (!content) expect(raw).toBe("");
   else {
-    expect(response.headers.get("content-type")).toBe("application/json");
-    expectValid(`${documented.pointer}/content/application~1json/schema`, JSON.parse(raw), label);
+    const type = response.headers.get("content-type")!;
+    expect(Object.keys(content), label).toEqual([type.split(";")[0]]);
+    const value = type.startsWith("image/") ? raw : (JSON.parse(raw) as unknown);
+    expectValid(`${documented.pointer}/content/${type.split(";")[0]!.replaceAll("/", "~1")}/schema`, value, label);
+    produced.add(label);
+    return { status: response.status, headers: response.headers, body: value as Json };
   }
   produced.add(label);
-  return { status: response.status, headers: response.headers, body: (raw ? JSON.parse(raw) : null) as Json };
+  return { status: response.status, headers: response.headers, body: null as unknown as Json };
 }
 
 const vectors = readVectors<{
@@ -636,6 +644,52 @@ describe("answers from the real handlers match the document", () => {
     expect((await call("POST", "/check", { body: { address: used } })).status).toBe(429);
   });
 
+  it("POST /readiness/scan and GET /readiness/badge", async () => {
+    const sha = "ab".repeat(20);
+    const pkt = (line: string) => (line.length + 4).toString(16).padStart(4, "0") + line;
+    /** One entry of a tar archive. */
+    const entry = (name: string, content: string, type = "0") => {
+      const header = Buffer.alloc(512);
+      header.write(name, 0);
+      header.write("0000644\0" + "0000000\0".repeat(2) + Buffer.byteLength(content).toString(8).padStart(11, "0") + "\0" + "00000000000\0" + " ".repeat(8) + type, 100);
+      header.write("ustar\0" + "00", 257);
+      const sum = header.reduce((total, byte) => total + byte, 0);
+      header.write(`${sum.toString(8).padStart(6, "0")}\0 `, 148);
+      const body = Buffer.alloc(Math.ceil(Buffer.byteLength(content) / 512) * 512);
+      body.write(content);
+      return Buffer.concat([header, body]);
+    };
+    const serve = (files: Record<string, string>) => {
+      const comment = `52 comment=${sha}\n`;
+      const tar = gzipSync(Buffer.concat([entry("pax_global_header", comment, "g"), entry(`app-${sha}/`, "", "5"), ...Object.entries(files).map(([name, content]) => entry(`app-${sha}/${name}`, content)), Buffer.alloc(1_024)]));
+      github = ({ host }) =>
+        host === "github.com"
+          ? new Response(`${pkt("# service=git-upload-pack\n")}0000${pkt(`${sha} HEAD\0symref=HEAD:refs/heads/main agent=git/2\n`)}${pkt(`${sha} refs/heads/main\n`)}0000`, { headers: { "content-type": "application/x-git-upload-pack-advertisement" } })
+          : new Response(new Uint8Array(tar), { headers: { "content-type": "application/x-gzip" } });
+    };
+    const scan = (body: unknown) => call("POST", "/readiness/scan", { body });
+    const badge = (query: string) => call("GET", "/readiness/badge", { query });
+
+    serve({ "package.json": '{"dependencies":{"@x402/svm":"^2.0.0","@solana/web3.js":"^1.98.0"}}', "src/send.ts": 'import { PACKET_DATA_SIZE } from "@solana/web3.js";\nexport const MAX_TX_SIZE = 1232;\n' });
+    const { body } = await scan({ repo: "https://github.com/example/app" });
+    expect(body).toMatchObject({ repo: "example/app", commitSha: sha, summary: { complete: true, filesScanned: 2 } });
+    expect((body.findings as unknown[]).length).toBeGreaterThan(0);
+    expect(body.score).toBeLessThan(100);
+    expect((await badge("?repo=example/app")).status).toBe(200);
+    expect(String((await badge("?repo=nobody/never-scanned")).body)).toContain("not scanned");
+
+    for (const [sent, status, error] of [
+      ["{", 400, "invalid_json"], [{ repo: "https://169.254.169.254/latest" }, 400, "invalid_repo"], [{}, 400, "invalid_repo"], ["x".repeat(2_000), 413, "body_too_large"],
+    ] as const) expect(await scan(sent)).toMatchObject({ status, body: { ok: false, error } });
+    expect((await badge("?repo=http://localhost/a")).body).toMatchObject({ error: "invalid_repo" });
+    serve({ "README.md": "nothing to read" });
+    expect(await scan({ repo: "example/empty" })).toMatchObject({ status: 422, body: { error: "nothing_to_scan" } });
+    github = () => new Response("Not found", { status: 404 });
+    expect(await scan({ repo: "example/missing" })).toMatchObject({ status: 404, body: { error: "repo_not_found" } });
+    github = () => { throw new Error("GitHub is down"); };
+    expect(await scan({ repo: "example/down" })).toMatchObject({ status: 502, body: { error: "github_unavailable" } });
+  });
+
   it("GET /feed, with a payment on each network and without a store", async () => {
     expect((await call("GET", "/feed")).body).toEqual({ ok: true, available: false, count: 0, items: [] });
     await load({ KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "t" });
@@ -692,7 +746,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(36);
+    expect(limited).toHaveLength(38);
 
     // /check also has a limit that all visitors share.
     await load();

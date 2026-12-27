@@ -120,39 +120,95 @@ function read(path: string): string | "large" | null {
 
 const isBundled = (text: string) => text.split("\n").some((line) => line.length > LIMITS.lineLength);
 
+type Text = string | "large" | null;
+/** Where files come from. Paths are from the root, in segments. */
+interface Source {
+  /** Null if the directory can't be read. */
+  list(path: string[]): Array<{ name: string; kind: "file" | "directory" | "other" }> | null;
+  read(path: string[]): Text;
+}
+
 /** Reads the sources and manifests under a directory, or one file. Symbolic links inside it are never followed. */
 export function readFiles(root: string): Files {
   const start = realpathSync(root);
+  const one = !lstatSync(start).isDirectory();
+  const base = one ? dirname(start) : start;
+  return collect({
+    list(path) {
+      if (one) return [{ name: basename(start), kind: "file" }];
+      try {
+        return readdirSync(join(base, ...path), { withFileTypes: true }).map((entry) => ({ name: entry.name, kind: entry.isDirectory() ? "directory" : entry.isFile() ? "file" : "other" }));
+      } catch {
+        return null;
+      }
+    },
+    read: (path) => read(join(base, ...path)),
+  });
+}
+
+/** Whether a file at this path can matter to a scan. Whoever reads an archive needs to keep only these. */
+export function isWanted(path: string): boolean {
+  const directories = path.split("/");
+  const name = directories.pop()!;
+  return (name === ".gitignore" || isScanned(name)) && !directories.some(isSkipped);
+}
+
+/** The same as `readFiles`, for files that are in memory. A file over `LIMITS.fileBytes` is given as "large". */
+export function readMemory(files: Iterable<readonly [path: string, content: Uint8Array | "large"]>): Files {
+  type Directory = Map<string, Directory | Uint8Array | "large">;
+  const root: Directory = new Map();
+  for (const [path, content] of files) {
+    const parts = path.split("/");
+    const name = parts.pop()!;
+    let directory: Directory | undefined = root;
+    for (const part of parts) {
+      let next: Directory | Uint8Array | "large" | undefined = directory.get(part);
+      if (next === undefined) directory.set(part, (next = new Map()));
+      directory = next instanceof Map ? next : undefined;
+      if (!directory) break;
+    }
+    directory?.set(name, content);
+  }
+  const at = (path: string[]) => path.reduce<Directory | Uint8Array | "large" | undefined>((node, part) => (node instanceof Map ? node.get(part) : undefined), root);
+  return collect({
+    list: (path) => [...(at(path) as Directory)].map(([name, node]) => ({ name, kind: node instanceof Map ? "directory" : "file" })),
+    read(path) {
+      const node = at(path);
+      if (node === "large") return node;
+      return node instanceof Uint8Array ? Buffer.from(node.buffer, node.byteOffset, node.byteLength).toString("utf8") : null;
+    },
+  });
+}
+
+function collect(source: Source): Files {
   const result: Files = { files: [], skipped: { large: 0, bundled: 0, unreadable: 0 }, truncated: false };
   let entries = 0;
 
-  const add = (path: string, relative: string) => {
+  const add = (path: string[]) => {
     if (result.files.length >= LIMITS.files) {
       result.truncated = true;
       return;
     }
-    const text = read(path);
+    const text = source.read(path);
     if (text === null) result.skipped.unreadable++;
     else if (text === "large") result.skipped.large++;
     else if (isBundled(text)) result.skipped.bundled++;
-    else result.files.push({ path: relative, text });
+    else result.files.push({ path: path.join("/"), text });
   };
 
-  const walk = (directory: string, path: string[], inherited: IgnoreRule[]) => {
+  const walk = (path: string[], inherited: IgnoreRule[]) => {
     if (path.length > LIMITS.depth) {
       result.truncated = true;
       return;
     }
-    let list;
-    try {
-      list = readdirSync(directory, { withFileTypes: true }).sort((a, b) => compare(a.name, b.name));
-    } catch {
+    const list = source.list(path)?.sort((a, b) => compare(a.name, b.name));
+    if (!list) {
       result.skipped.unreadable++;
       return;
     }
     let rules = inherited;
-    if (list.some((entry) => entry.name === ".gitignore" && entry.isFile())) {
-      const text = read(join(directory, ".gitignore"));
+    if (list.some((entry) => entry.name === ".gitignore" && entry.kind === "file")) {
+      const text = source.read([...path, ".gitignore"]);
       if (text !== null && text !== "large") rules = [...inherited, ...parseIgnore(text, path)];
     }
     for (const entry of list) {
@@ -160,21 +216,21 @@ export function readFiles(root: string): Files {
         result.truncated = true;
         return;
       }
-      const { name } = entry;
+      const { name, kind } = entry;
       const inner = [...path, name];
-      const isDirectory = entry.isDirectory();
-      if (isDirectory ? name.startsWith(".") || SKIPPED_DIRECTORIES.has(name) : !entry.isFile() || !isScanned(name)) continue;
+      const isDirectory = kind === "directory";
+      if (isDirectory ? isSkipped(name) : kind !== "file" || !isScanned(name)) continue;
       if (isIgnored(rules, inner, isDirectory)) continue;
-      if (isDirectory) walk(join(directory, name), inner, rules);
-      else add(join(directory, name), inner.join("/"));
+      if (isDirectory) walk(inner, rules);
+      else add(inner);
     }
   };
 
-  if (lstatSync(start).isDirectory()) walk(start, [], []);
-  else if (isScanned(basename(start))) add(join(dirname(start), basename(start)), basename(start));
+  walk([], []);
   // Directories sort by name alone above, and the report sorts by whole path.
   result.files.sort((a, b) => compare(a.path, b.path));
   return result;
 }
 
+const isSkipped = (directory: string) => directory.startsWith(".") || SKIPPED_DIRECTORIES.has(directory);
 const isScanned = (name: string) => MANIFEST.test(name) || (SOURCE.test(name) && !NOT_SOURCE.test(name));

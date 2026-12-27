@@ -136,6 +136,7 @@ export { handler as GET, handler as POST };
 - [/pay](https://pq402.com/pay): make a payment link, test its webhook, and copy the server examples
 - [/verify](https://pq402.com/verify): check a receipt in the browser
 - [/sandbox](https://pq402.com/sandbox): two agents pay each other on Edgenet, with test SOL
+- [/readiness](https://pq402.com/readiness): Solana 3.0 readiness scores of public repositories, and a live scan of any other. Static heuristic checks, not audits
 - [/.well-known/pq402.json](https://pq402.com/.well-known/pq402.json): version, networks, endpoints and public keys as JSON
 
 ## Check a receipt
@@ -250,6 +251,8 @@ Base URL: `https://pq402.com/api/v1`. No key needed, except the merchant token t
 | `POST /pay/webhooks/retry` | Sends the event of a payment again |
 | `POST /check` | Says whether a Mainnet address exposes its Ed25519 key |
 | `POST /check/batch` | The same for up to 25 addresses, with grades |
+| `POST /readiness/scan` | Scans a public GitHub repository for code that TransactionV2 will break: `{ "repo": "owner/name" }`. A static heuristic check of one commit, not an audit |
+| `GET /readiness/badge` | An SVG badge with a repository's latest score: `?repo=owner/name`. It never starts a scan |
 
 The paid APIs charge Edgenet test SOL. Their input goes in the body next to the payment: `{ "paymentPayload": …, "address": "…" }`. `createPq402Client` replaces the body when it pays, so for these build the payment with `createPaymentPayload`. [The directory](https://pq402.com/directory) has code to copy. An answer with `charged: false` cost nothing.
 

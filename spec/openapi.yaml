@@ -45,6 +45,8 @@ tags:
     description: Prepaid sessions on Edgenet, with test SOL. Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit.
   - name: Mainnet reads
     description: Read-only lookups on Solana Mainnet. They move no money.
+  - name: Readiness
+    description: Static heuristic checks of public GitHub repositories. Not audits.
 
 paths:
   /status:
@@ -1211,6 +1213,102 @@ paths:
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
 
+  /readiness/scan:
+    post:
+      operationId: scanRepository
+      tags: [Readiness]
+      summary: Scan a public GitHub repository
+      description: |
+        Reads the newest commit of the default branch with the engine of `pq402 scan`, and gives its findings and score. A
+        static heuristic check of source text for what Solana's larger transactions, TransactionV2 (`0x82`, SIMD-0759) or
+        ML-DSA-44 wallets will break. **It isn't a security audit**, and 100 doesn't prove that a project is ready.
+
+        The code is read in memory, and never run or stored. The same commit gets the same report for 6 hours. Files that a
+        repository leaves out of its archives (`export-ignore`) aren't seen here. `npx @pq402xyz/sdk scan` on a clone sees them.
+
+        A new scan also counts against 10 in 10 minutes for each visitor, and 120 an hour for everyone together.
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      requestBody:
+        required: true
+        description: At most 1,024 bytes.
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [repo]
+              properties:
+                repo: { type: string, description: "`owner/name`, or `https://github.com/owner/name`. No other address is accepted." }
+            examples:
+              slug: { value: { repo: pq402/pq402 } }
+              address: { value: { repo: "https://github.com/pq402/pq402" } }
+      responses:
+        "200":
+          description: The report of one commit.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/ReadinessReport" }
+        "400":
+          description: The body can't be read, or `repo` isn't a repository on github.com.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content: { application/json: { schema: { type: object, required: [ok, error, message], properties: { ok: { const: false }, error: { enum: [invalid_json, invalid_repo] }, message: { type: string } } } } }
+        "404":
+          description: There is no such public repository.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content: { application/json: { schema: { type: object, required: [ok, error, message], properties: { ok: { const: false }, error: { enum: [repo_not_found] }, message: { type: string } } } } }
+        "413":
+          description: The body or the repository is too large. Scan a large repository with `npx @pq402xyz/sdk scan` instead.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content: { application/json: { schema: { type: object, required: [ok, error, message], properties: { ok: { const: false }, error: { enum: [body_too_large, repo_too_large] }, message: { type: string } } } } }
+        "422":
+          description: The repository has no TypeScript, JavaScript or Rust files to read.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content: { application/json: { schema: { type: object, required: [ok, error, message], properties: { ok: { const: false }, error: { enum: [nothing_to_scan] }, message: { type: string } } } } }
+        "429": { $ref: "#/components/responses/ReadinessLimited" }
+        "502":
+          description: GitHub can't be reached, or gave an answer that can't be read. Try again.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+          content: { application/json: { schema: { type: object, required: [ok, error, message], properties: { ok: { const: false }, error: { enum: [github_unavailable] }, message: { type: string } } } } }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /readiness/badge:
+    get:
+      operationId: getReadinessBadge
+      tags: [Readiness]
+      summary: A README badge with a repository's latest score
+      description: >-
+        Shows the score of the newest live scan from the last 30 days, or of the index on
+        [pq402.com/readiness](https://pq402.com/readiness), or `not scanned`. It never starts a scan, and the score is of the
+        commit that was scanned, not of today's code. A static heuristic check, not an audit.
+      x-rate-limit: { requests: 60, windowSeconds: 60 }
+      parameters:
+        - { name: repo, in: query, required: true, description: "`owner/name`, or `https://github.com/owner/name`.", schema: { type: string } }
+      responses:
+        "200":
+          description: "`N/100`, `no Solana code` or `not scanned`."
+          headers:
+            Cache-Control: { required: true, schema: { type: string, pattern: "^public, max-age=3600(,|$)" } }
+          content:
+            image/svg+xml:
+              schema: { type: string }
+        "400":
+          description: "`repo` isn't a repository on github.com."
+          content: { application/json: { schema: { type: object, required: [ok, error, message], properties: { ok: { const: false }, error: { enum: [invalid_repo] }, message: { type: string } } } } }
+        "429": { $ref: "#/components/responses/RateLimited" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
   /sessions/open:
     post:
       operationId: openSession
@@ -2020,6 +2118,11 @@ components:
       headers:
         Retry-After: { $ref: "#/components/headers/RetryAfter" }
       content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [pay_store_unavailable, fulfillment_unavailable, edgenet_unavailable, mainnet_unavailable, payment_processing, transaction_not_finalized, checkout_busy, service_unavailable] } } } } }
+    ReadinessLimited:
+      description: Too many requests or new scans, or the scanner is busy.
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content: { application/json: { schema: { type: object, required: [ok, error, message, retryAfterSeconds], properties: { ok: { const: false }, error: { enum: [rate_limited, scanner_busy] }, message: { type: string }, retryAfterSeconds: { type: integer, minimum: 1 } } } } }
     RateLimited:
       description: Too many requests.
       headers:
@@ -2297,6 +2400,59 @@ components:
           required: [transaction, lamports]
           properties: { transaction: { type: [string, "null"], pattern: "^[0-9a-f]{64}$" }, lamports: { $ref: "#/components/schemas/Lamports" } }
         missingLamports: { $ref: "#/components/schemas/Lamports", description: Only with `refund_blocked`. }
+
+    ReadinessReport:
+      type: object
+      required: [repo, commitSha, scannedAt, engine, score, summary, findings, rules, cached]
+      properties:
+        repo: { type: string, description: "`owner/name`." }
+        commitSha: { type: string, pattern: "^[0-9a-f]{40}$" }
+        scannedAt: { type: string, format: date-time }
+        engine: { type: string, description: The version of `@pq402xyz/sdk` whose rules were used. }
+        score: { type: [integer, "null"], minimum: 0, maximum: 100, description: "`null` if there is no Solana code. The same files and rules always give the same score." }
+        summary:
+          type: object
+          required: [complete, filesScanned, high, medium, low, info, now, activation, inTests, suppressed, notShown]
+          properties:
+            complete: { type: boolean, description: "`false` if a file couldn't be read, so findings may be missing." }
+            filesScanned: { type: integer, minimum: 1 }
+            high: { type: integer, minimum: 0 }
+            medium: { type: integer, minimum: 0 }
+            low: { type: integer, minimum: 0 }
+            info: { type: integer, minimum: 0, description: For information. They take nothing off the score. }
+            now: { type: integer, minimum: 0, description: How many matter on Mainnet now. }
+            activation: { type: integer, minimum: 0, description: How many matter once Mainnet activates larger transactions or TransactionV2. }
+            inTests: { type: integer, minimum: 0, description: Findings in tests. They aren't counted or listed. }
+            suppressed: { type: integer, minimum: 0, description: Findings hidden by `pq402-scan-ignore` comments. }
+            notShown: { type: integer, minimum: 0, description: How many findings `findings` left out. }
+        findings:
+          type: array
+          maxItems: 100
+          description: The most severe first.
+          items:
+            type: object
+            required: [rule, severity, file, line, found, url]
+            properties:
+              rule: { type: string, description: A key of `rules`. }
+              severity: { enum: [high, medium, low, info] }
+              file: { type: string }
+              line: { type: integer, minimum: 1 }
+              found: { type: string, description: "What the rule saw, in fixed words. Never the repository's code." }
+              url: { type: string, format: uri, description: The line on github.com at this commit. }
+        rules:
+          type: object
+          description: The rules that `findings` names, by ID.
+          additionalProperties:
+            type: object
+            required: [title, severity, when, why, fix, link]
+            properties:
+              title: { type: string }
+              severity: { enum: [high, medium, low, info] }
+              when: { enum: [now, activation] }
+              why: { type: string }
+              fix: { type: string, description: What to change. }
+              link: { type: string, format: uri }
+        cached: { type: boolean, description: Whether this commit had been scanned before. }
 
     BatchExposure:
       type: object

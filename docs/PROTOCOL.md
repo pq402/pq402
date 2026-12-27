@@ -974,6 +974,8 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /mcp` | The session endpoints as [paid MCP tools](#paid-mcp-tools) | 300. Asking for terms: 20, shared with `/sessions/open` |
 | `POST /check/batch` | Exposure and grades for up to 25 Mainnet addresses: `{ "addresses": […] }` | 5 full batches, shared with `/check` |
 | `POST /check` | Whether a Mainnet address exposes its Ed25519 key: `{ "address": "…", "history": true }` | 20, and 120 for all visitors together |
+| `POST /readiness/scan` | A [readiness scan](READINESS-SCAN.md#on-pq402com) of a public GitHub repository: `{ "repo": "owner/name" }` | 30. New scans: 10 in 10 minutes, and 120 an hour for all visitors together |
+| `GET /readiness/badge?repo=owner/name` | An SVG badge with the latest score. It never starts a scan | 60 |
 
 - **`/status`:** `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only.
 - **`/paid/…`:** the 402 makes the same offer twice. The first names the asset `SOL`; the second uses the address of Solana's native mint, for directories that require an address. Either way the payment is one native SOL transfer. The order is input, payment, work, settlement, so a wrong input or a failed lookup isn't charged. `GET` answers with the price. Two equal payments from one wallet with the same blockhash are the same transaction, so ask for new terms before each call.
@@ -981,6 +983,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 - **`/feed`:** lists every payment settled through this API, on Edgenet and Mainnet, newest first. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.
 - **`/check`:** returns a `verdict` of `exposed`, `unused`, `no_key`, `not_wallet` or `unconfirmed`. `chain` holds the balance, account kind and history, or `null` when Mainnet can't be read. An ordinary Solana address is its public key, so a wallet counts as exposed whether or not it has ever signed.
 - **`/check/batch`:** a batch counts against the limits of `/check` as `ceil((1 + addresses) / 7)` checks, repeats left out. If Mainnet can't be read, the answer is still 200, with `complete: false`. The addresses aren't cached, stored or logged.
+- **`/readiness/scan`:** a static heuristic check of one commit, not an audit. Refusals have `error` and `message`: `invalid_json`, `invalid_repo`, `body_too_large`, `repo_not_found` for a private or missing repository, `repo_too_large`, `nothing_to_scan`, `rate_limited`, `scanner_busy` or `github_unavailable`.
 - **Browsers:** every origin may call the API. The payment and receipt headers are listed in `Access-Control-Expose-Headers`, so scripts can read them.
 
 ## Compatibility with x402

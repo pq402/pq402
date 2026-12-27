@@ -88,6 +88,26 @@ The second form covers the whole file.
 - Not what a `.gitignore` inside the scanned path names. It understands `#`, `!`, `*`, `?`, `**` and slashes. It leaves out a pattern with `[`, and scans those files.
 - At most 20,000 files of 5 MB each. A file with a line over 20,000 characters counts as bundled, and is skipped. If a limit is reached or a file can't be read, the report says that it is incomplete.
 
+## On pq402.com
+
+[pq402.com/readiness](https://pq402.com/readiness) lists scores of public Solana repositories, and scans any other public GitHub repository with this same engine. The API does it too:
+
+```sh
+curl https://pq402.com/api/v1/readiness/scan -H 'content-type: application/json' -d '{"repo":"owner/name"}'
+```
+
+- **A score is of one commit.** The report names its SHA and the time of the scan, and each finding links to its line at that commit. Only the default branch is read.
+- **The code is read in memory, and never run or stored.** The report is kept for 6 hours, and the latest score of a repository for 30 days.
+- **It reads GitHub's archive of the commit.** Files that a repository leaves out of its archives, with `export-ignore` in `.gitattributes`, are missing there. A scan of a clone reads them, so the two can differ.
+- **Large repositories are refused**, not scored in part. Scan them with the command.
+- It is the same static heuristic check, **not a security audit** of the projects listed.
+
+A README badge shows the latest score. It never starts a scan, so scan the repository on the page first:
+
+```md
+[![Solana 3.0 Readiness](https://pq402.com/api/v1/readiness/badge?repo=owner/name)](https://pq402.com/readiness?repo=owner/name)
+```
+
 ## GitHub Action
 
 The action has the scanner in one file, so it installs nothing. It needs Node.js 20.19 or later on the runner, which GitHub's own runners have.

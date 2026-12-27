@@ -114,7 +114,13 @@ export const payWebhookRateLimiter = new SlidingWindowRateLimiter({ limit: 30, w
 /** Requests of PQ402 Pay that ask Mainnet, for each server. */
 export const payMainnetTotalLimiter = new SlidingWindowRateLimiter({ limit: 600, windowMs: 60_000 });
 
+/** The readiness scanner. New scans have a tighter limit of their own, in lib/readiness.ts. GitHub's image proxy asks for many badges. */
+export const readinessRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+export const badgeRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+
 export function resetRateLimiters(): void {
+  readinessRateLimiter.reset();
+  badgeRateLimiter.reset();
   payReadRateLimiter.reset();
   payCreateRateLimiter.reset();
   payRateLimiter.reset();

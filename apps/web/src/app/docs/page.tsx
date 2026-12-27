@@ -39,6 +39,8 @@ const api = [
   ['POST', '/sessions/close', 'Settles a session and refunds what is left', '20'],
   ['POST', '/mcp', 'The session endpoints as paid MCP tools', '300, shared'],
   ['POST', '/check/batch', 'Exposure and grades for up to 25 Mainnet addresses', '5 of 25, shared'],
+  ['POST', '/readiness/scan', 'Scans a public GitHub repository for code that TransactionV2 will break. Not an audit', '30, and fewer new scans'],
+  ['GET', '/readiness/badge', 'An SVG badge with a repository’s latest score', '60'],
 ];
 const tabs: CodeTab[] = [
   { id: 'next', name: 'Next.js', file: 'app/api/report/route.ts', code: code.tabNext, notes: <p className={css.note}>Export both methods: GET asks for the price, and POST carries the payment. Your handler runs after it settles.</p> },
@@ -286,6 +288,7 @@ export default function Page() {
           <Prose>
             <p><code>/verify</code> and <code>/settle</code> take the same body: <code>x402Version</code> (2), <code>paymentPayload</code> and <code>paymentRequirements</code>. Limits apply to each IP address, and a 429 says when to retry.</p>
             <p>Every route, field and error is in <a href="/openapi.json">openapi.json</a> (OpenAPI 3.1). Agents can start from <a href="/llms.txt">llms.txt</a>, and find the version, networks and public keys in <a href="/.well-known/pq402.json">pq402.json</a>.</p>
+            <p>The <a href="/readiness">readiness index</a> uses <code>/readiness/scan</code>: the same static checks as <code>pq402 scan</code>, on one commit of a public repository.</p>
           </Prose>
         </Row>
 

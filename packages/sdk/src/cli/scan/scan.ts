@@ -1,4 +1,4 @@
-import { compare, readFiles, type Files } from "./files.js";
+import { compare, readFiles, readMemory, type Files } from "./files.js";
 import { checkPackageJson, checkSource, namesSolana, RULES, type RuleId, type Severity, type When } from "./rules.js";
 
 export interface Finding {
@@ -63,8 +63,12 @@ export function scoreOf(findings: Finding[]): number {
 const RULE_ORDER = Object.keys(RULES);
 
 /** Reads and checks everything under `root`. Runs nothing it finds, and uses no network. */
-export function scan(root: string): ScanResult {
-  const { files, skipped, truncated } = readFiles(root);
+export const scan = (root: string): ScanResult => check(readFiles(root));
+
+/** The same scan, for files that are in memory: each path from the root, with forward slashes, and its bytes. */
+export const scanMemory = (files: Parameters<typeof readMemory>[0]): ScanResult => check(readMemory(files));
+
+function check({ files, skipped, truncated }: Files): ScanResult {
   const directoryOf = (path: string) => path.slice(0, path.lastIndexOf("/") + 1);
   const isManifest = (path: string) => /(?:^|\/)(?:package\.json|Cargo\.toml)$/.test(path);
   const solanaDirectories = files.filter(({ path, text }) => isManifest(path) && namesSolana(text)).map(({ path }) => directoryOf(path));

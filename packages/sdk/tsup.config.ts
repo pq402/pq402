@@ -54,7 +54,9 @@ export default defineConfig((): Options[] => {
       outExtension: () => ({ js: format === "cjs" ? ".cjs" : ".js" }),
     })),
     {
-      entry: { cli: "src/cli/bin.ts" },
+      // pq402.com picks files with `scan`. Not in package.json's exports.
+      entry: { cli: "src/cli/bin.ts", scan: "src/cli/scan/index.ts" },
+      dts: { entry: { scan: "src/cli/scan/index.ts" } },
       format: ["esm"],
       target: "node20.19",
       // The command isn't imported by anyone, and the package has a size budget.

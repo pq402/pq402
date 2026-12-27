@@ -6,7 +6,7 @@ import { site } from '@/config/site';
 
 /** Every path is in openapi.json, which a test checks. */
 export const ENDPOINTS = {
-  verify: '/verify', settle: '/settle', status: '/status', supported: '/supported', resources: '/discovery/resources', feed: '/feed', mcp: '/mcp',
+  verify: '/verify', settle: '/settle', status: '/status', supported: '/supported', resources: '/discovery/resources', feed: '/feed', readinessScan: '/readiness/scan', mcp: '/mcp',
   sessionsOpen: '/sessions/open', sessionsCall: '/sessions/call', sessionsClose: '/sessions/close', paymentLinks: '/pay/links', checkoutSessions: '/checkout/sessions',
 } as const;
 
@@ -33,6 +33,6 @@ export function wellKnown(facilitator: Pick<Facilitator, 'keys' | 'getSupported'
     apiBase,
     endpoints: Object.fromEntries(Object.entries(ENDPOINTS).map(([name, path]) => [name, `${apiBase}${path}`])),
     packages: { sdk: sdk.name, mcp: '@pq402xyz/mcp', rust: 'pq402-wire' },
-    documentation: { llms: page('/llms.txt'), openapi: page('/openapi.json'), docs: page('/docs'), pay: page('/pay'), verify: page('/verify'), sandbox: page('/sandbox'), source: 'https://github.com/pq402/pq402' },
+    documentation: { llms: page('/llms.txt'), openapi: page('/openapi.json'), docs: page('/docs'), pay: page('/pay'), verify: page('/verify'), sandbox: page('/sandbox'), readiness: page('/readiness'), source: 'https://github.com/pq402/pq402' },
   };
 }

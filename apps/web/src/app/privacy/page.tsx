@@ -57,9 +57,15 @@ export default function Page() {
             <p>If you pay in the browser, it keeps the payment and its receipt on your device until you close the tab, so a reload can’t make you pay twice. If you turn on a review by the optional @qavvi/capsules, or the seller requires one, your browser sends the payment’s terms to qavvi.xyz, encrypted for its worker, and Qavvi can see your IP address. The public receipt then holds the review’s ID, policy hash and time.</p>
           </Prose>
         </Row>
+        <Row title="Readiness scans">
+          <Prose>
+            <p>When you scan a repository on <a href="/readiness">/readiness</a>, its name goes to our server, which downloads that public code from GitHub. GitHub sees our server, not you. The code is read in memory, never run, and dropped after the scan. Don’t enter the name of a private repository: we can’t read it, and the name would still reach GitHub.</p>
+            <p>We keep the report in a Redis database for 6 hours, and the repository’s name with its latest score and the time for 30 days, for its badge. None of it says who asked. Anyone can see that score by asking for the badge.</p>
+          </Prose>
+        </Row>
         <Row title="Your IP address">
           <Prose>
-            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to Edgenet, which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
+            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. To limit readiness scans, it also counts them in Redis for up to 10 minutes, under a scrambled value made from your address and a secret on our server. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to Edgenet, which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
           </Prose>
         </Row>
         <Row title="Other sites and contact">
