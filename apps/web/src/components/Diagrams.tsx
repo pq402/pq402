@@ -179,7 +179,7 @@ export function LatticeDiagram() {
   );
 }
 
-/** Notes on the vault. Same 1440 by 1632 frame and crop as the artwork, so they stay on their parts. */
+/** Notes on the hero object. Same 1440 by 1632 frame and crop as the artwork, so they stay on their parts. */
 export function Callouts() {
   const notes = [
     { d: 'M822 150H1010', dot: [822, 150], x: 1028, y: 144, lines: ['Lattice', 'ML-DSA, FIPS 204'] },

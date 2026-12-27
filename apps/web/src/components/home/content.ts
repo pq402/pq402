@@ -1,5 +1,4 @@
-import { help as pillars } from '@/content/home';
-import { install } from '@/content/snippets';
+import { help as pillars, hero as base } from '@/content/home';
 
 /** Copy for the hero, the product cards and the audience list on the homepage. Sources: apps/web/CLAIMS.md */
 const link = (label: string, href: string) => ({ label, href });
@@ -7,28 +6,16 @@ const link = (label: string, href: string) => ({ label, href });
 export const MAINNET_NOTE = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.';
 
 export const hero = {
-  title: 'Post-quantum payment rails for Solana.',
-  intro: 'Non-custodial Solana checkout for people, and HTTP 402 payments for AI agents. Every payment returns a receipt signed with ML-DSA-65.',
+  ...base,
+  intro: 'Post-quantum HTTP 402 payment rails and non-custodial Solana checkout, for people and AI agents. ML-DSA signatures, ML-KEM-768 response encryption and permanent receipts anyone can verify.',
   note: MAINNET_NOTE,
-  /** `live` is shown only after /api/v1/status says that Edgenet is healthy. */
-  status: { idle: 'Edgenet', live: 'Edgenet Live', down: 'Edgenet not responding', facts: 'Dual ML-DSA-44 · 0 Ed25519' },
-  primary: link('Create payment link →', '/pay'),
-  secondary: link('Run live sandbox', '/sandbox'),
-  install,
-  links: [link('Check wallet', '/check'), link('Verify receipt', '/verify'), link('TxV2 Inspector', '/inspector')],
-};
-
-export const architecture = {
-  eyebrow: 'Architecture',
-  title: 'Two post-quantum signers, one transaction',
-  body: 'On Solana Edgenet, the payer signs the payment and the facilitator signs to pay the network fee. Both signatures are ML-DSA-44, and both travel inside the transaction itself.',
-  facts: [
-    ['Dual ML-DSA-44', 'Each signer takes 3,734 bytes: a 1,312-byte key, a 2,420-byte signature and two type bytes.'],
-    ['TransactionV2, 0x82', 'The version byte that marks typed signers. Edgenet allows 8,192 bytes, which is room for both.'],
-    ['0 Ed25519', `No elliptic-curve signature anywhere in an Edgenet payment. ${MAINNET_NOTE}`],
+  /** The first is also the button on a phone. */
+  links: [
+    { ...link('Create payment link', '/pay'), copy: 'Share a checkout page. Payments go straight to your wallet.' },
+    { ...link('Check wallet', '/check'), copy: 'Paste a Mainnet address and get its quantum risk score.' },
+    { ...link('Run the live demo', '/#demo'), copy: 'Settle a real transaction on Edgenet, in about 3 seconds.' },
   ],
-  action: link('Read a transaction byte by byte', '/inspector'),
-} as const;
+};
 
 export const help = {
   ...pillars,
@@ -45,10 +32,11 @@ export const help = {
 
 export const showcase = {
   eyebrow: 'Products',
-  title: 'For agents, private answers and exposed wallets',
+  title: 'One payment stack, for people and agents',
+  pay: { ...link('PQ402 Pay', '/pay'), tag: 'Non-custodial · Solana Mainnet', body: `One checkout link that a person or an AI agent can pay. ${MAINNET_NOTE}` },
   agent: { ...link('Prepaid agent sessions', '/agent'), tag: 'Solana Edgenet · Test SOL', body: 'Pay one deposit, which PQ402 holds. Off-chain ML-DSA-65 vouchers then pay for each call, up to the cap.', more: link('Agent-to-agent sandbox', '/sandbox') },
   encrypted: { ...link('Encrypted API responses', '/directory'), tag: 'Solana Edgenet · Test SOL', body: 'Pay for a call and send an ML-KEM-768 key with it. The answer comes back encrypted, and only that key opens it.' },
-  proof: { ...link('Wallet risk score', '/check'), tag: 'Read-only · No signature', body: 'See if a Mainnet wallet’s key is exposed. The grade depends on the key and how much SOL it guards.', more: link('TxV2 inspector', '/inspector') },
+  proof: { ...link('Wallet risk score', '/check'), tag: 'Read-only · No signature', body: 'See if a Mainnet wallet’s key is exposed. Then open a post-quantum transaction and read it byte by byte.', more: link('TxV2 inspector', '/inspector') },
 };
 
 /**

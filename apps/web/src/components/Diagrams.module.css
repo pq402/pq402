@@ -57,6 +57,7 @@
 .callouts circle { fill: var(--color-accent); stroke: #fff; stroke-width: 3; animation: show .4s linear 2.1s both; }
 .callouts text { fill: var(--ink); font-family: var(--font-mono); font-size: 21px; animation: show .5s linear 2.8s both; }
 .callouts text [data-quiet], .callouts tspan[data-quiet] { fill: var(--color-text-quiet); }
+@media (max-height: 700px) { .callouts { display: none; } }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 @keyframes show { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .accent { stroke-dashoffset: 0; } }
