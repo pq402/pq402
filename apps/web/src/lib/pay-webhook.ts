@@ -1,4 +1,4 @@
-import { signSettlementWebhook, type CheckoutEvent, type CheckoutReceipt, type WebhookDelivery } from '@pq402xyz/sdk';
+import { signPQ402Webhook, signSettlementWebhook, type CheckoutEvent, type CheckoutReceipt, type WebhookDelivery } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { parse, type CheckoutRecord, type PaymentRecord, type Stored, type StoredCustomer } from './pay-records';
 import { orElse, PayRefusal, storeDown } from './pay-refusal';
@@ -9,8 +9,10 @@ export const pendingWebhook = (eventId: string): WebhookDelivery => ({ eventId, 
 
 function sign(event: CheckoutEvent): { headers: Record<string, string>; body: string } {
   const body = JSON.stringify(event);
-  const { headers } = signSettlementWebhook({ body, secretKey: getFacilitator().keys.mldsa65.secretKey, eventId: event.id });
-  return { headers: { 'content-type': 'application/json', 'user-agent': 'PQ402-Webhook/1', ...headers }, body };
+  const { secretKey } = getFacilitator().keys.mldsa65;
+  // Two signatures over the same body. The first is what receivers from before the second one check.
+  const { headers, timestamp } = signSettlementWebhook({ body, secretKey, eventId: event.id });
+  return { headers: { 'content-type': 'application/json', 'user-agent': 'PQ402-Webhook/1', ...headers, ...signPQ402Webhook({ rawBody: body, secretKey, timestamp }).headers }, body };
 }
 
 const loadPayment = async (id: string) => parse<PaymentRecord>((await read([payKeys.payment(id)]))[0]);
@@ -36,8 +38,11 @@ export async function deliverWebhook(id: string, onlyIfAttempts?: number): Promi
   const { order, receipt } = parse<CheckoutReceipt>(receiptText)!.value;
   const customer = parse<StoredCustomer>(customerText)?.value;
   const url = parse<CheckoutRecord>(checkoutText)?.value.terms.webhookUrl;
+  const { transaction, amount, asset, payer, payTo, qavviVerdict } = receipt.fields;
   const event: CheckoutEvent = {
     id: webhook!.eventId, type: 'payment.settled', createdAt: settledAt,
+    eventId: webhook!.eventId, checkoutId, network: order.network, txId: transaction, amount, asset, payer, recipient: payTo, ...(order.splits && { splits: order.splits }),
+    receipt, ...(qavviVerdict && { qavviVerdict }), timestamp: settledAt,
     data: { checkoutId, orderId, duplicate, customer: customer ? { ...customer.details, salt: customer.salt } : null, order, receipt, credit },
   };
   const { headers, body } = sign(event);
@@ -68,7 +73,8 @@ export async function retryWebhook(account: string, paymentId: string): Promise<
 export async function testWebhook({ id: checkoutId, terms }: CheckoutRecord) {
   if (!terms.webhookUrl) throw new PayRefusal(409, 'webhook_not_configured', 'This checkout has no webhook.');
   const id = `evt_test_${crypto.randomUUID()}`;
-  const { headers, body } = sign({ id, type: 'webhook.test', createdAt: new Date().toISOString(), data: { checkoutId } });
+  const at = new Date().toISOString();
+  const { headers, body } = sign({ id, type: 'webhook.test', createdAt: at, data: { checkoutId }, eventId: id, checkoutId, timestamp: at });
   const { status, latencyMs, problem } = await postPublic(terms.webhookUrl, headers, body);
   return { ok: true, eventId: id, httpStatus: status, latencyMs, problem, request: { url: terms.webhookUrl, headers, body } };
 }

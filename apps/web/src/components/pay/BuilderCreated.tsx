@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { api, CheckoutError, receiptKey } from '@/lib/pay-client-flow';
 import { loadSdk } from '@/lib/live-payment';
 import { WEBHOOK_PROBLEMS } from '@/lib/pay-client';
-import { curlSnippet, reactSnippet, scriptSnippet, sdkSnippet } from '@/lib/pay-client-snippets';
+import { curlSnippet, reactSnippet, scriptSnippet, sdkSnippet, webhookSnippet } from '@/lib/pay-client-snippets';
 import { Code, Copy } from '../Code';
 import { CodeTabs } from '../CodeTabs';
 import type { Made } from './Builder';
@@ -41,17 +41,17 @@ export function Created({ made: { link, webhook, newToken }, token, again }: { m
           { id: 'use-agent', name: 'AI agent', file: 'agent.ts', code: sdkSnippet(link), notes: <p className={page.note}>An agent pays the same link. It needs no page and no account.</p> },
           { id: 'use-curl', name: 'curl', file: 'Terminal', code: curlSnippet(link), notes: <p className={page.note}>Answers with HTTP 402 and the payment terms.</p> },
         ]} />
-        {webhook && <WebhookTest checkoutId={link.id} token={token} />}
+        {webhook && <WebhookTest link={link} token={token} />}
       </div>
     </div>
   );
 }
 
 type Test = { eventId: string; httpStatus: number | null; latencyMs: number | null; problem: string | null; request: { url: string; headers: Record<string, string>; body: string } };
-type Result = Test & { signature: string; published: boolean };
+type Result = Test & { signatures: Array<{ name: string; result: string }>; published: boolean };
 
-/** Sends a real event to the seller's server, then checks the signature that went with it in this browser. */
-function WebhookTest({ checkoutId, token }: { checkoutId: string; token: string }) {
+/** Sends a real event to the seller's server, then checks both signatures that went with it in this browser. */
+function WebhookTest({ link, token }: { link: Made['link']; token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [result, setResult] = useState<Result | null>(null);
@@ -59,11 +59,16 @@ function WebhookTest({ checkoutId, token }: { checkoutId: string; token: string 
     if (busy) return;
     setBusy(true); setError(''); setResult(null);
     try {
-      const test = await api<Test>('/pay/webhooks/test', { body: { checkoutId }, token });
+      const test = await api<Test>('/pay/webhooks/test', { body: { checkoutId: link.id }, token });
       const sdk = await loadSdk();
       const { key, published } = await receiptKey(sdk);
-      const checked = await sdk.verifySettlementWebhook({ body: test.request.body, headers: test.request.headers, publicKey: key });
-      setResult({ ...test, signature: checked.valid ? 'Valid' : `Not valid: ${checked.reason}`, published });
+      const { body, headers } = test.request;
+      const checks = await Promise.all([
+        sdk.verifyPQ402Webhook({ rawBody: body, signature: headers[sdk.HEADER_PQ402_SIGNATURE], timestamp: headers[sdk.HEADER_PQ402_TIMESTAMP], publicKey: key }),
+        sdk.verifySettlementWebhook({ body, headers, publicKey: key }),
+      ]);
+      const names = [sdk.HEADER_PQ402_SIGNATURE, sdk.HEADER_WEBHOOK_SIGNATURE];
+      setResult({ ...test, signatures: checks.map((checked, i) => ({ name: names[i]!, result: checked.valid ? 'Valid' : `Not valid: ${checked.reason}` })), published });
     } catch (caught) { setError(caught instanceof CheckoutError ? caught.message : 'The test couldn’t be finished. Try again.'); } finally { setBusy(false); }
   }
   const arrived = result && result.problem === null;
@@ -78,12 +83,16 @@ function WebhookTest({ checkoutId, token }: { checkoutId: string; token: string 
           <dl className={page.rows} role="status">
             <div data-state={arrived ? 'pass' : 'fail'}><dt>Your server</dt><dd>{result.httpStatus === null ? 'No answer' : `HTTP ${result.httpStatus}`}{result.problem && `. ${WEBHOOK_PROBLEMS[result.problem] ?? 'The address was refused.'}`}</dd></div>
             {result.latencyMs !== null && <div><dt>Time to answer</dt><dd>{result.latencyMs.toLocaleString('en-US')} ms, measured by PQ402</dd></div>}
-            <div data-state={result.signature === 'Valid' ? 'pass' : 'fail'}><dt>Signature</dt><dd>{result.signature}. Checked in this browser{result.published ? ' with PQ402’s published ML-DSA-65 key' : ' with the ML-DSA-65 key of this server'}.</dd></div>
+            {result.signatures.map((signature) => <div key={signature.name} data-state={signature.result === 'Valid' ? 'pass' : 'fail'}><dt>{signature.name}</dt><dd>{signature.result}. Checked in this browser{result.published ? ' with PQ402’s published ML-DSA-65 key' : ' with the ML-DSA-65 key of this server'}.</dd></div>)}
           </dl>
           <Code label="Headers that were sent" wrap>{Object.entries(result.request.headers).map(([name, value]) => `${name}: ${value}`).join('\n')}</Code>
           <Code label="Body that was sent" wrap>{result.request.body}</Code>
         </>
       )}
+      <h3 className="subtitle">Verify it on your server</h3>
+      <p className={page.note}>verifyPQ402Webhook comes after @pq402xyz/sdk 0.8.0. Up to 0.8.0, verifySettlementWebhook checks the PQ402-WEBHOOK headers of the same delivery.</p>
+      <div className={page.actions}><Copy text={webhookSnippet(link)} label="Copy verification snippet" /></div>
+      <Code label="app/api/pq402/route.ts">{webhookSnippet(link)}</Code>
     </section>
   );
 }

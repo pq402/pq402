@@ -78,6 +78,8 @@ export const QAVVI_EDGENET_DOMAIN = "pq402-qavvi-edgenet-v1";
 export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 export const WEBHOOK_DOMAIN = "pq402-settlement-webhook-v1";
 export const WEBHOOK_CONTEXT = utf8("pq402-settlement-webhook");
+export const PQ402_WEBHOOK_DOMAIN = "pq402-webhook-v1";
+export const PQ402_WEBHOOK_CONTEXT = utf8("pq402-webhook");
 
 /** The most a client pays for one request unless `maxLamports` says otherwise: 0.01 SOL. */
 export const DEFAULT_MAX_LAMPORTS = 10_000_000n;

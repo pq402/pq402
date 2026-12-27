@@ -21,6 +21,7 @@ import {
 import { createFacilitator, type Facilitator, type FacilitatorStatus } from "../facilitator/core.js";
 import { isMainnetWallet } from "../bridge/mainnet.js";
 import { readShortBody } from "../client/payment.js";
+import { requestUrl } from "./request-url.js";
 import { isLoopback, isSecureUrl } from "../client/url.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import { decodeHeaderJson, encodeHeaderJson } from "../x402/codec.js";
@@ -61,6 +62,19 @@ export interface PaywallOptions {
 export interface PaywallContext {
   settle: SettleResult;
   requirements: PaymentRequirements;
+}
+
+/**
+ * Steps that `withPQ402` and `pq402Middleware` add. A response ends the request there.
+ * @internal
+ */
+export interface PaywallSteps {
+  /** Before the terms go out or a payment is looked at. May add to the terms. */
+  terms?(required: PaymentRequired): Response | undefined;
+  /** The payment is valid, and nothing has claimed or broadcast it yet. */
+  beforeSettle?(payload: PaymentPayload, payer: string | undefined, accepted: PaymentRequirements): Response | undefined;
+  /** Before the handler. */
+  settled?(settle: SettleResult, accepted: PaymentRequirements, resource: string): Response | undefined;
 }
 
 type Networks = NonNullable<PaywallOptions["networks"]>;
@@ -308,7 +322,7 @@ function assertPrice(name: string, price: Price): void {
   }
 }
 
-export function createPaywall(options: PaywallOptions) {
+export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {}) {
   const known: string[] = [NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE];
   const unknown = options.networks?.find((network) => !known.includes(network));
   if (unknown) throw new Error(`Unknown network ${unknown}`);
@@ -336,6 +350,8 @@ export function createPaywall(options: PaywallOptions) {
       // Whoever has already paid keeps the proof and can send it again.
       return Response.json({ error: "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
     }
+    const stopped = steps.terms?.(required);
+    if (stopped) return stopped;
     const payload = await readPaymentPayload(request);
     if (!payload) return paymentRequiredResponse(required);
 
@@ -355,6 +371,7 @@ export function createPaywall(options: PaywallOptions) {
     const verified = (await callFacilitator("verify", envelope, options, facilitator)) as {
       isValid?: boolean;
       invalidReason?: string;
+      payer?: string;
     };
     if (!verified?.isValid) {
       const denied = {
@@ -363,6 +380,9 @@ export function createPaywall(options: PaywallOptions) {
       };
       return paymentRequiredResponse(denied);
     }
+
+    const refused = steps.beforeSettle?.(payload, verified.payer, accepted);
+    if (refused) return refused;
 
     const settled = (await callFacilitator("settle", envelope, options, facilitator)) as SettleResult;
     if (!settled?.success) {
@@ -373,6 +393,9 @@ export function createPaywall(options: PaywallOptions) {
       // The payment may still land, so the payer needs the ID to look it up.
       return paymentRequiredResponse(denied, settled?.transaction);
     }
+
+    const unproven = steps.settled?.(settled, accepted, required.resource!.url);
+    if (unproven) return unproven;
 
     const response = await handler(request, { settle: settled, requirements: accepted });
     const headers = new Headers(response.headers);
@@ -440,8 +463,13 @@ export function expressPaywall(handler: ExpressHandler, options: PaywallOptions)
     next: (error?: unknown) => void,
   ): Promise<void> {
     try {
-      const host = headerValue(req.headers.host) ?? "localhost";
-      const url = `${req.protocol ?? "http"}://${host}${req.originalUrl ?? req.url ?? "/"}`;
+      let url: string;
+      try {
+        url = requestUrl(req.protocol, headerValue(req.headers.host), req.originalUrl ?? req.url ?? "/");
+      } catch {
+        res.status(400).json({ error: "invalid_request", message: "The request has an invalid address." });
+        return;
+      }
       const headers = new Headers();
       for (const [key, value] of Object.entries(req.headers)) {
         if (typeof value === "string") headers.set(key, value);

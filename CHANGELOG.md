@@ -4,12 +4,15 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
-More for the optional integration with `@qavvi/capsules`. Everything here is off unless you turn it on, and without it every message is the same as before.
+Webhooks that need only the body and a timestamp to check, paid routes in three lines, a discovery file, and more for the optional integration with `@qavvi/capsules`, which is off unless you turn it on.
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
 ### Added
 
+- **`verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })`** and `signPQ402Webhook`, for the new headers `X-PQ402-Signature`, `X-PQ402-Timestamp` and `X-PQ402-Key-Id`, signed with ML-DSA-65. PQ402 Pay sends them next to the headers from 0.7.0, which still work. `payment.settled` also has `eventId`, `checkoutId`, `network`, `txId`, `amount`, `asset`, `payer`, `recipient`, `receipt` and `timestamp` at the top level. Both signatures take about 9 KB of headers. [How it works](docs/PROTOCOL.md#one-signature-over-the-body).
+- **`withPQ402`** in `@pq402xyz/sdk/next`, and **`pq402Middleware`** in `/hono` and `/express`: a paid route in three lines, with exact prices such as `"0.01 USDC"`. Your code runs only after the receipt has been checked against the facilitator's key. `requireQavvi` takes only payments with a review.
+- **[`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json)**: the facilitator's version, networks, schemes, endpoints and webhook key.
 - **The whole transaction is decoded and compared** before a review and again before the wallet signs: the compute budget, every transfer and the memo. `inspectBridgeTransaction` and `checkBridgeInstructions` do it for other clients. Qavvi still reviews a stand-in with the same terms.
 - **`qavviVerdict`** in the signed authorization and receipt: the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict` compares them with the payment offline. The facilitator refuses one that doesn't fit with `qavvi_verdict_mismatch`. It never sees the review. [How it works](docs/PROTOCOL.md#what-the-review-said).
 - Reviews of **split payments**, one for each recipient.
@@ -23,6 +26,7 @@ Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authori
 
 ### Fixed
 
+- **Express: a forged `Host` header can no longer change which URL a payment is for.** `paywall` in `@pq402xyz/sdk/express` and `expressPaywall` put the header into the payment's URL unchecked, even with `origin` set. A buyer could pay for one route and get a receipt for another, which `requireReceipt` then accepted if the amount was enough. Anything but a host and port now gets a 400 before the price. This is in 0.8.0 and earlier, so set `minAmount` on `requireReceipt`, and refuse such headers in your proxy until you update.
 - `createQavviBridgeReview` and `createQavviBridgeGuard` check again that the review is still valid after `onReview`, which may have waited for a person.
 
 ## [0.8.0] - 2026-12-26

@@ -1,7 +1,11 @@
 import { bytesToUtf8, concatBytes, HEADER_PAYMENT_SIGNATURE, type PaywallOptions } from "../index.js";
 import { createReceiptGate, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, refusal, unreadablePayment, type Payment } from "./charge.js";
+import { dropInCharge, PQ402OptionsError, type PQ402ErrorCode, type PQ402Options, type VerifiedPayment } from "./drop-in.js";
+import { requestUrl } from "./request-url.js";
 
+export { PQ402OptionsError };
+export type { PQ402ErrorCode, PQ402Options, VerifiedPayment };
 export type { Payment, PaywallOptions, ReceiptAccess, RequireReceiptOptions };
 
 /** A payment is about 25 KB. `express.json()` stops at 100 KB too. */
@@ -38,7 +42,21 @@ export interface ExpressResponse {
  * `res.locals.payment`. If one fails, Express's error response still has the receipt. Put CORS middleware before this one.
  */
 export function paywall(options: PaywallOptions) {
-  const charge = createCharge(options);
+  return chargeFirst(createCharge(options));
+}
+
+/**
+ * Express middleware that charges for the routes after it, in one call. Use it for `GET`, which returns the price, and for
+ * `POST`, which carries the payment. It works with or without `express.json()`. Handlers run once the payment has settled
+ * and its receipt has been verified, and find both in `res.locals.payment`, a `VerifiedPayment`. Runs on Edgenet, with test
+ * SOL, unless `network` says otherwise. Put CORS middleware before this one. Comes after SDK 0.8.0. A wrong option throws a
+ * `PQ402OptionsError` when the server starts.
+ */
+export function pq402Middleware(options: PQ402Options) {
+  return chargeFirst(dropInCharge(options));
+}
+
+function chargeFirst(charge: ReturnType<typeof createCharge>) {
   return async (req: ExpressRequest, res: ExpressResponse, next: (error?: unknown) => void): Promise<void> => {
     let paid: boolean;
     try {
@@ -117,7 +135,7 @@ async function toRequest(req: ExpressRequest): Promise<Request | Response> {
   headers.delete("content-length");
   const host = req.headers.host ?? req.headers[":authority"];
   try {
-    return new Request(`${req.protocol ?? "http"}://${String(host ?? "localhost")}${req.originalUrl ?? req.url}`, { method: req.method, headers, body });
+    return new Request(requestUrl(req.protocol, host, req.originalUrl ?? req.url), { method: req.method, headers, body });
   } catch {
     return refusal(400, "invalid_request", "The request has an invalid address or method.");
   }

@@ -109,7 +109,7 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 
 - **A valid signature shows** that the holder of the key sent this body at this time. It doesn't show that the transaction is final: look it up if it matters.
 - **Replay is limited, not gone.** Within the time window, a copied webhook is still valid. Pass `seen`, and record each event ID in one atomic step.
-- **The key has to be pinned.** Checking against a key that came with the webhook checks nothing.
+- **The key has to be pinned.** Checking against a key that came with the webhook checks nothing. `X-PQ402-Key-Id` is only a hint, and `/.well-known/pq402.json` is only as trustworthy as pq402.com at the moment you read it.
 
 ## Access by receipt
 

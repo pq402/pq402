@@ -7,6 +7,7 @@ const externalSdk = (extension: ".js" | ".cjs"): NonNullable<Options["esbuildPlu
   setup(build) {
     build.onResolve({ filter: /^(\.\.\/)+index\.js$/ }, () => ({ path: `./index${extension}`, external: true }));
     build.onResolve({ filter: /^\.\.\/receipts\/gate\.js$/ }, () => ({ path: `./receipt-gate${extension}`, external: true }));
+    build.onResolve({ filter: /^\.\/drop-in\.js$/ }, () => ({ path: `./drop-in${extension}`, external: true }));
   },
 });
 
@@ -28,6 +29,7 @@ export default defineConfig((): Options[] => {
           agents: "src/agents/index.ts",
           // Not in package.json's exports. The three framework subpaths load it.
           "receipt-gate": "src/receipts/gate.ts",
+          "drop-in": "src/middleware/drop-in.ts",
         },
         format: [format],
         dts: true,

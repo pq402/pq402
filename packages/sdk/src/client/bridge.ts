@@ -195,6 +195,9 @@ export async function prepareBridgePayment(
   if (!isMainnetWallet(wallet.address)) throw new Error("The paying address is not an ordinary Mainnet wallet");
   if (recipients.includes(wallet.address)) throw new Error("The seller's address is the paying wallet");
   const byServer = isServerSubmit(terms);
+  if (terms.extra?.submit === SUBMIT_REVIEWED && !options.review) {
+    throw new Error("The seller takes only payments with a review by the optional @qavvi/capsules, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
+  }
 
   const api = (options.api ?? PQ402_API_BASE).replace(/\/+$/, "");
   if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
@@ -260,6 +263,9 @@ export async function prepareBridgePayment(
     });
     if (evidenceChallenge(review?.evidence) !== challenge) throw new Error("The review is for another payment, so nothing was signed");
     fields.qavviCapsuleReview = qavviReviewDigest(review.evidence);
+    if (review.verdict === undefined && terms.extra?.submit === SUBMIT_REVIEWED) {
+      throw new Error("The seller asks for the review's verdict, and this review has none, so nothing was signed");
+    }
     if (review.verdict !== undefined) {
       fields.qavviVerdict = { ...review.verdict };
       if (checkQavviVerdict({ ...fields, payer: wallet.address }) !== null) throw new Error("The review's verdict is for another payment, so nothing was signed");
@@ -326,10 +332,16 @@ export async function prepareBridgePayment(
   };
 }
 
+/**
+ * `extra.submit` of terms whose buyer sends the transfer, but only with a review and its verdict. SDKs from 0.7.0 refuse a
+ * value that they don't know before they sign, so a buyer without a review keeps the money.
+ */
+export const SUBMIT_REVIEWED = "client-reviewed";
+
 /** Whether the seller sends the transfer. Any other value is a kind of payment that this version doesn't know. */
 function isServerSubmit(terms: PaymentRequirements): boolean {
   const submit = terms.extra?.submit;
-  if (submit !== undefined && submit !== "server") throw new Error("The server asks for a kind of submission that isn't supported");
+  if (submit !== undefined && submit !== "server" && submit !== SUBMIT_REVIEWED) throw new Error("The server asks for a kind of submission that isn't supported");
   return submit === "server";
 }
 

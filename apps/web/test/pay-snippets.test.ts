@@ -1,10 +1,10 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import ts from 'typescript';
-import { DEFAULT_MAX_LAMPORTS } from '@pq402xyz/sdk';
-import { describe, expect, it } from 'vitest';
+import { bytesToBase64, DEFAULT_MAX_LAMPORTS, deriveMlDsa65Keypair, signPQ402Webhook } from '@pq402xyz/sdk';
+import { describe, expect, it, vi } from 'vitest';
 import { EDGENET, MAINNET } from '../src/lib/pay-client';
-import { reactSnippet, scriptSnippet, SDK_LIMIT, sdkSnippet } from '../src/lib/pay-client-snippets';
+import { reactSnippet, scriptSnippet, SDK_LIMIT, sdkSnippet, webhookSnippet } from '../src/lib/pay-client-snippets';
 
 const id = 'pl_1111111111111111';
 const target = {
@@ -35,9 +35,27 @@ describe('code that people copy', () => {
       'usdc.ts': sdkSnippet({ ...target, network: MAINNET, asset: 'USDC' }),
       'sol.ts': sdkSnippet({ ...target, network: MAINNET, customerFields, requireQavviCapsule: true }),
       'button.tsx': reactSnippet(target),
+      'webhook.ts': webhookSnippet(target),
     })).toEqual([]);
   });
   it('would notice a mistake', { timeout: 60_000 }, () => expect(problems({ 'bad.ts': sdkSnippet(target).replace('{ receipt }', '{ reciept }') })).toHaveLength(1));
+  it('runs the webhook route: a signed event passes once, and a changed one is refused', async () => {
+    const key = deriveMlDsa65Keypair(new Uint8Array(32).fill(5));
+    const dir = mkdtempSync(resolve(__dirname, '.snippets-'));
+    const log = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+    vi.stubEnv('PQ402_RECEIPT_KEY', bytesToBase64(key.publicKey));
+    try {
+      writeFileSync(resolve(dir, 'route.ts'), webhookSnippet(target));
+      const { POST } = (await import(resolve(dir, 'route.ts'))) as { POST: (request: Request) => Promise<Response> };
+      const rawBody = JSON.stringify({ eventId: 'evt_1', type: 'payment.settled', checkoutId: id, amount: '5000000', asset: 'SOL', txId: 'tx', payer: 'buyer', data: { duplicate: false } });
+      const { headers } = signPQ402Webhook({ rawBody, secretKey: key.secretKey });
+      const post = (body: string) => POST(new Request('https://shop.example.com/api/pq402', { method: 'POST', headers, body }));
+      expect([(await post(rawBody)).status, (await post(rawBody)).status]).toEqual([204, 204]);
+      expect(log.mock.calls).toEqual([['Deliver', '5000000', 'SOL', 'tx']]);
+      const refused = await post(rawBody.replace('5000000', '1'));
+      expect([refused.status, await refused.json()]).toEqual([400, { error: 'invalid_signature' }]);
+    } finally { log.mockRestore(); vi.unstubAllEnvs(); rmSync(dir, { recursive: true, force: true }); }
+  });
   it('sets a limit on Mainnet and says how the transfer settles', () => {
     const code = sdkSnippet({ ...target, network: MAINNET, asset: 'USDC', subtotal: '29000000' });
     expect(code).toContain('maxUsdc: 29000000n');

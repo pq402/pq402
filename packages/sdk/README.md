@@ -125,6 +125,19 @@ Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on
 | `paywall(options)` from `@pq402xyz/sdk/hono` | Hono middleware. The payment is `c.get("payment")` |
 | `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment` |
 
+After 0.8.0, three lines are enough. The same options work in `pq402Middleware` from `@pq402xyz/sdk/hono` and `/express`:
+
+```ts
+import { withPQ402 } from "@pq402xyz/sdk/next";
+const handler = withPQ402({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }, () => Response.json({ report: "paid content" }));
+export { handler as GET, handler as POST };
+```
+
+- `price` is a string in whole SOL or USDC, or a bigint in the smallest unit. Numbers are refused, because floats round.
+- `network` is Edgenet unless you set it, and `facilitatorUrl` is PQ402's hosted API. Receipts are checked against its key before your handler runs. For a facilitator of your own, set `receiptKey`.
+- `requireQavvi: true` is for Mainnet, and takes only payments that name a review by the optional integration with `@qavvi/capsules`. PQ402 doesn't check Qavvi's signature.
+- They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs#pay-credits).
+
 `OPTIONS` and `HEAD` never charge. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs#next)
 
 An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
@@ -276,6 +289,8 @@ Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. Th
 From 0.7.0, for webhooks between your own servers, and for the ones that PQ402 Pay sends. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
 
 Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs#webhooks)
+
+After 0.8.0, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks the `X-PQ402-Signature` and `X-PQ402-Timestamp` headers that PQ402 Pay sends too. The key is `keys.webhook.publicKey` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json): copy it once, and keep it on your server.
 
 ## Mainnet Bridge Mode
 

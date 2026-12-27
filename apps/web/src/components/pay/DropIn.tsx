@@ -1,0 +1,27 @@
+import { CodeTabs, type CodeTab } from '@/components/CodeTabs';
+import { Prose, Row } from '@/components/Page';
+import page from '@/components/page.module.css';
+import { dropInExpress, dropInHono, dropInNext } from '@/content/drop-in';
+
+const tabs: CodeTab[] = [
+  { id: 'drop-in-next', name: 'Next.js', file: 'app/api/report/route.ts', code: dropInNext, notes: <p className={page.note}>The payment and its verified receipt are in <code>context.payment</code>, the handler’s second argument.</p> },
+  { id: 'drop-in-hono', name: 'Hono', file: 'server.ts', code: dropInHono, notes: <p className={page.note}>Add these lines to an app that has <code>const app = new Hono()</code>. The payment and its verified receipt are in <code>c.get(&quot;payment&quot;)</code>.</p> },
+  { id: 'drop-in-express', name: 'Express', file: 'server.ts', code: dropInExpress, notes: <p className={page.note}>Add these lines to an app that has <code>const app = express()</code>. The payment and its verified receipt are in <code>res.locals.payment</code>.</p> },
+];
+
+/** The three-line server examples under the link builder. */
+export function DropIn() {
+  return (
+    <Row id="drop-in" title="Charge for your own API" intro="Three lines on your server. An unpaid request gets a 402 with your price. A paid one reaches your code once the payment has settled and its receipt is verified.">
+      <CodeTabs label="Server examples" tabs={tabs} />
+      <Prose>
+        <ul>
+          <li><strong>Coming after SDK 0.8.0.</strong> <code>withPQ402</code> and <code>pq402Middleware</code> aren’t in the version on npm yet. Until then, use the <a href="/docs#snippets">0.7.0 examples</a>.</li>
+          <li><strong>Test SOL by default.</strong> These lines run on Edgenet, where SOL has no value. For real SOL or USDC, set <code>network: &quot;solana-mainnet-bridge&quot;</code>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</li>
+          <li><strong>Exact prices.</strong> <code>&quot;0.001&quot;</code> is in whole SOL or USDC, and <code>1_000_000n</code> is in the smallest unit. JavaScript numbers are refused, because floats round.</li>
+          <li><strong>Require a review.</strong> On Mainnet, <code>requireQavvi: true</code> takes only payments that name a review by the optional integration with @qavvi/capsules. PQ402 doesn’t check Qavvi’s signature. PQ402’s client signs nothing without the review. Another client could ignore that and pay first: its request is refused after the money has reached you.</li>
+        </ul>
+      </Prose>
+    </Row>
+  );
+}

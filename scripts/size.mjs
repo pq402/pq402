@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 // Budgets in bytes, slightly above the size measured on Linux, where gzip output is larger than on macOS. Raise one only for a change that is worth it.
-const NPM_PACKAGE_BUDGET = 435_000;
+const NPM_PACKAGE_BUDGET = 450_000;
 const BROWSER_GZIP_BUDGET = 69_500;
 
 const sdk = fileURLToPath(new URL("../packages/sdk/", import.meta.url));

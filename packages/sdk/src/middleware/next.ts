@@ -1,7 +1,10 @@
 import type { PaywallOptions } from "../index.js";
 import { createReceiptGate, targetOf, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, refusal, type Payment } from "./charge.js";
+import { dropInCharge, PQ402OptionsError, type PQ402ErrorCode, type PQ402Options, type VerifiedPayment } from "./drop-in.js";
 
+export { PQ402OptionsError };
+export type { PQ402ErrorCode, PQ402Options, VerifiedPayment };
 export type { Payment, PaywallOptions, ReceiptAccess, RequireReceiptOptions };
 
 /** What Next.js passes to a route handler. */
@@ -20,9 +23,31 @@ export function withPaywall<Context = RouteContext, Req extends Request = Reques
   options: PaywallOptions,
   handler: (request: Req, context: Context & { payment: Payment }) => Promise<Response> | Response,
 ): (request: Req, context: Context) => Promise<Response> {
-  let charge: ReturnType<typeof createCharge> | undefined;
+  return chargeFirst<Context, Req, Payment>(() => createCharge(options), handler);
+}
+
+/**
+ * Charges for a Next.js App Router route in one call. Export the result as both `GET`, which returns the price, and
+ * `POST`, which carries the payment. The handler runs once the payment has settled and its receipt has been verified, and
+ * finds both in `context.payment`. Runs on Edgenet, with test SOL, unless `network` says otherwise. Comes after SDK 0.8.0.
+ *
+ * Options are checked on the first request, so `next build` works without the server's settings. A wrong one throws a
+ * `PQ402OptionsError`.
+ */
+export function withPQ402<Context = RouteContext, Req extends Request = Request>(
+  options: PQ402Options,
+  handler: (request: Req, context: Context & { payment: VerifiedPayment }) => Promise<Response> | Response,
+): (request: Req, context: Context) => Promise<Response> {
+  return chargeFirst<Context, Req, VerifiedPayment>(() => dropInCharge(options), handler);
+}
+
+function chargeFirst<Context, Req extends Request, Paid extends Payment>(
+  create: () => (request: Request) => Promise<{ answer: Response } | { payment: Paid; headers: Array<[string, string]> }>,
+  handler: (request: Req, context: Context & { payment: Paid }) => Promise<Response> | Response,
+): (request: Req, context: Context) => Promise<Response> {
+  let charge: ReturnType<typeof create> | undefined;
   return async (request, context) => {
-    charge ??= createCharge(options);
+    charge ??= create();
     const result = await charge(request);
     if ("answer" in result) return result.answer;
     const { payment, headers } = result;

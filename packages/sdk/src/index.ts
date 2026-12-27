@@ -142,6 +142,7 @@ export {
   prepareBridgePayment,
   broadcastBridgePayment,
   BridgePaymentError,
+  SUBMIT_REVIEWED,
   type BridgePaymentOptions,
   type BridgeResult,
   type BridgeReviewRequest,
@@ -251,5 +252,17 @@ export {
   type WebhookProblem,
   type WebhookVerification,
 } from "./webhooks/index.js";
+export {
+  signPQ402Webhook,
+  verifyPQ402Webhook,
+  webhookKeyId,
+  HEADER_PQ402_SIGNATURE,
+  HEADER_PQ402_KEY_ID,
+  HEADER_PQ402_TIMESTAMP,
+  type SignPQ402WebhookInput,
+  type VerifyPQ402WebhookInput,
+  type PQ402WebhookProblem,
+  type PQ402WebhookVerification,
+} from "./webhooks/portable.js";
 export * from "./sessions/index.js";
 export * from "./checkout/index.js";

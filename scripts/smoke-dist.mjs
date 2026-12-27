@@ -32,7 +32,7 @@ for (const sdk of [esm, cjs]) {
 }
 
 // The subpaths load the library next to them, in the same module format.
-for (const [path, ...names] of [["next", "requireReceipt", "withPaywall"], ["hono", "paywall", "requireReceipt"], ["express", "paywall", "requireReceipt"], ["react", "Pq402CheckoutButton", "openCheckout"], ["agents", "Pq402AgentError", "createPq402Fetch", "createPq402Tool"]]) {
+for (const [path, ...names] of [["next", "PQ402OptionsError", "requireReceipt", "withPQ402", "withPaywall"], ["hono", "PQ402OptionsError", "paywall", "pq402Middleware", "requireReceipt"], ["express", "PQ402OptionsError", "paywall", "pq402Middleware", "requireReceipt"], ["react", "Pq402CheckoutButton", "openCheckout"], ["agents", "Pq402AgentError", "createPq402Fetch", "createPq402Tool"]]) {
   for (const module of [await import(`@pq402xyz/sdk/${path}`), createRequire(import.meta.url)(`@pq402xyz/sdk/${path}`)]) {
     assert.deepEqual(Object.keys(module).filter((name) => name !== "default" && name !== "module.exports").sort(), names, path);
   }

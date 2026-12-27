@@ -55,4 +55,32 @@ const ${result} = await payCheckout("${target.url}", {
   ${limit}: ${target.subtotal}n,${customer}${target.requireQavviCapsule ? '\n  review: createQavviBridgeReview(),' : ''}
 });`;
 }
+/** A route for the seller's server, for the events of one checkout. */
+export const webhookSnippet = ({ id, url }: Pick<Target, 'id' | 'url'>) => `// app/api/pq402/route.ts
+// verifyPQ402Webhook comes after @pq402xyz/sdk 0.8.0. Up to 0.8.0, use verifySettlementWebhook.
+import { verifyPQ402Webhook, type CheckoutEvent } from "@pq402xyz/sdk";
+
+const handled = new Set<string>(); // In production, a unique column in your database.
+
+export async function POST(request: Request) {
+  const rawBody = await request.text(); // The exact text that was signed.
+  const checked = await verifyPQ402Webhook({
+    rawBody,
+    signature: request.headers.get("x-pq402-signature"),
+    timestamp: request.headers.get("x-pq402-timestamp"),
+    // receiptPublicKey from ${originOf(url)}/api/v1/status, saved in your settings.
+    publicKey: process.env.PQ402_RECEIPT_KEY!,
+    maxAgeSec: 300,
+  });
+  if (!checked.valid) return Response.json({ error: checked.reason }, { status: 400 });
+
+  const event = JSON.parse(rawBody) as CheckoutEvent;
+  // Anyone can create a checkout that names your server. Only yours counts.
+  if (event.type === "payment.settled" && event.checkoutId === "${id}" && !handled.has(event.eventId)) {
+    handled.add(event.eventId); // The same event can arrive again.
+    if (event.data.duplicate) console.log("Already paid. Send it back to", event.payer);
+    else console.log("Deliver", event.amount, event.asset, event.txId);
+  }
+  return new Response(null, { status: 204 });
+}`;
 export const curlSnippet = ({ endpoint }: Target) => `curl -i ${endpoint}`;

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
   applySessionVoucher, base58Encode, base64ToBytes, buildBridgeTransaction, bytesToBase64, customerCommitment, decodeHeaderJson, deriveMlDsa65Keypair, digestBridgeTransaction, newSessionLedger, orderDigest, orderFromTerms, sessionIdOf, sessionRequestHash, signBridgeAuthorization, signSessionOpen, signSessionVoucher,
-  mainnetWalletFromSecretKey, verifyCheckoutReceipt, verifySessionVoucher, verifySettlementWebhook, type CheckoutEvent, type CheckoutOrder, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
+  mainnetWalletFromSecretKey, verifyCheckoutReceipt, verifyPQ402Webhook, verifySessionVoucher, verifySettlementWebhook, webhookKeyId, type CheckoutEvent, type CheckoutOrder, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetBlockhash } from "../src/lib/pay-checkout";
@@ -205,11 +205,12 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
       expect((await call("POST", `/pay/${id}`, { paymentPayload })).status).toBe(200);
     });
     it("splits in one transaction, after the discount", async () => {
-      const { id } = await newLink({ splits: twoWays, promoCodes: [{ code: "TEN", percentBps: 1_000 }] });
+      const { id } = await newLink({ splits: twoWays, promoCodes: [{ code: "TEN", percentBps: 1_000 }], webhookUrl: HOOK });
       const paid = await payWith(id, await signEdgenet(id, { promoCode: "TEN" }));
       expect(paid.receipt.fields).toMatchObject({ amount: "1800000", payTo: shop, splits: [{ payTo: shop, bps: 7_000, amount: "1260000" }, { payTo: partner, bps: 3_000, amount: "540000" }] });
       expect(genuine(paid)).toEqual({ valid: true });
       expect(world.edgenet.sent).toHaveLength(1);
+      expect(JSON.parse(posted[0]!.body)).toMatchObject({ amount: "1800000", recipient: shop, splits: paid.receipt.fields.splits });
     });
     it("keeps customer details out of everything public", async () => {
       const { id, token } = await newLink({ customerFields: { email: "required" }, webhookUrl: HOOK });
@@ -783,6 +784,17 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
         expect(verifyCheckoutReceipt(event.data, receiptKey.publicKey)).toEqual({ valid: true });
       }
       expect(posted[0]!.body).toBe(posted[1]!.body);
+      const { body, headers } = posted[0]!;
+      const portable = (rawBody: string) => verifyPQ402Webhook({ rawBody, signature: headers["X-PQ402-Signature"], timestamp: headers["X-PQ402-Timestamp"], publicKey: receiptKey.publicKey });
+      expect(await portable(body)).toMatchObject({ valid: true, eventId: failed!.webhook.eventId });
+      expect(await portable(body.replace("W-1", "W-2"))).toEqual({ valid: false, reason: "invalid_signature" });
+      expect(headers).toMatchObject({ "X-PQ402-Key-Id": webhookKeyId(receiptKey.publicKey), "X-PQ402-Timestamp": headers["PQ402-WEBHOOK-TIMESTAMP"] });
+      const event = JSON.parse(body) as Extract<CheckoutEvent, { type: "payment.settled" }>;
+      const { fields } = event.data.receipt;
+      expect(event).toMatchObject({
+        eventId: event.id, checkoutId: id, network: event.data.order.network, txId: fields.transaction, amount: fields.amount, asset: fields.asset, payer: fields.payer, recipient: shop, receipt: event.data.receipt, timestamp: event.createdAt,
+      });
+      for (const name of ["splits", "qavviVerdict"]) expect(event).not.toHaveProperty(name);
       expect(await verify({ ...posted[0]!, body: posted[0]!.body.replace("W-1", "W-2") })).toEqual({ valid: false, reason: "invalid_signature" });
     });
     it("sends a test, and only for the seller's own checkout", async () => {

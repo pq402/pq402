@@ -1,5 +1,6 @@
 import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
 import type { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE } from "../constants.js";
+import type { QavviVerdict } from "../qavvi/verdict.js";
 import type { SignedSessionOpen } from "../sessions/messages.js";
 
 /** Types of PQ402 Pay. Amounts are strings of whole numbers in the asset's smallest unit. */
@@ -219,13 +220,35 @@ export interface WebhookDelivery {
   problem: string | null;
 }
 
-/** The body of a signed webhook. Its event ID is in `PQ402-WEBHOOK-ID` too, and stays the same when it is sent again. */
+/** In every signed webhook, next to the fields that were there up to 0.8.0. */
+interface CheckoutEventBase {
+  /** The same as `id`, and as the `PQ402-WEBHOOK-ID` header. It stays the same when the event is sent again. */
+  eventId: string;
+  id: string;
+  checkoutId: string;
+  /** The same as `createdAt`: when the payment settled, or the test was made. When it was signed is in the headers. */
+  timestamp: string;
+  createdAt: string;
+}
+
+/** The body of a signed webhook. `eventId`, `checkoutId` and `timestamp`, and the summary of a payment, come after 0.8.0. */
 export type CheckoutEvent =
-  | { id: string; type: "webhook.test"; createdAt: string; data: { checkoutId: string } }
-  | {
-      id: string;
+  | (CheckoutEventBase & { type: "webhook.test"; data: { checkoutId: string } })
+  | (CheckoutEventBase & {
       type: "payment.settled";
-      createdAt: string;
+      network: CheckoutNetwork;
+      /** The transaction's ID: `receipt.fields.transaction`. */
+      txId: string;
+      /** What was paid, in the asset's smallest unit. With `splits`, the total. */
+      amount: string;
+      asset: string;
+      payer: string;
+      /** With `splits`, the first of them. */
+      recipient: string;
+      splits?: SplitPayment[];
+      receipt: SignedDeliveryReceipt;
+      /** Only if the receipt has one. PQ402 checked that it fits the payment, and not the review itself. */
+      qavviVerdict?: QavviVerdict;
       data: {
         checkoutId: string;
         orderId: string | null;
@@ -236,4 +259,4 @@ export type CheckoutEvent =
         /** `agent-credits` only: pass it to `newSessionLedger` and `verifySessionVoucher` on your server. */
         credit: SignedSessionOpen | null;
       };
-    };
+    });

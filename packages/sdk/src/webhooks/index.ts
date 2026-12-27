@@ -1,6 +1,7 @@
 import { base64ToBytes, bytesToBase64, bytesToHex, concatBytes, randomBytes, utf8ToBytes } from "../bytes.js";
-import { ML_DSA65_PUBLIC_KEY_LEN, ML_DSA65_SIGNATURE_LEN, WEBHOOK_CONTEXT, WEBHOOK_DOMAIN } from "../constants.js";
+import { ML_DSA65_SIGNATURE_LEN, WEBHOOK_CONTEXT, WEBHOOK_DOMAIN } from "../constants.js";
 import { signMlDsa65, verifyMlDsa65 } from "../crypto/mldsa.js";
+import { DEFAULT_MAX_BODY_BYTES, DEFAULT_TOLERANCE_SECONDS, EVENT_ID, rawBytes, SIGNATURE, trustedKey } from "./shared.js";
 
 /** Signed webhooks: from PQ402 Pay to a seller's server, or between your own servers. */
 export const HEADER_WEBHOOK_ID = "PQ402-WEBHOOK-ID";
@@ -8,20 +9,9 @@ export const HEADER_WEBHOOK_TIMESTAMP = "PQ402-WEBHOOK-TIMESTAMP";
 /** `v1=` and the base64 of an ML-DSA-65 signature: 4,415 characters. */
 export const HEADER_WEBHOOK_SIGNATURE = "PQ402-WEBHOOK-SIGNATURE";
 
-const DEFAULT_TOLERANCE_SECONDS = 300;
-const DEFAULT_MAX_BODY_BYTES = 1_048_576;
-const EVENT_ID = /^[A-Za-z0-9._:-]{1,128}$/;
-const SIGNATURE = /^v1=([A-Za-z0-9+/]{4412})$/;
-
 /** Neither the ID nor the timestamp can hold a zero byte, so no two messages have the same bytes. */
 function webhookBytes(eventId: string, timestamp: string, body: Uint8Array): Uint8Array {
   return concatBytes(utf8ToBytes(`${WEBHOOK_DOMAIN}\0${eventId}\0${timestamp}\0`), body);
-}
-
-function rawBody(body: string | Uint8Array): Uint8Array {
-  if (typeof body === "string") return utf8ToBytes(body);
-  if (body instanceof Uint8Array) return body;
-  throw new TypeError("The webhook body must be the exact text or bytes that are sent, not a parsed object");
 }
 
 export interface SignSettlementWebhookInput {
@@ -47,7 +37,7 @@ export function signSettlementWebhook(input: SignSettlementWebhookInput): Signed
   const { eventId = `evt_${bytesToHex(randomBytes(16))}`, timestamp = Math.floor(Date.now() / 1000) } = input;
   if (!EVENT_ID.test(eventId)) throw new Error("eventId must be 1 to 128 letters, digits or ._:-");
   if (!Number.isSafeInteger(timestamp) || timestamp < 0) throw new Error("timestamp must be whole Unix seconds");
-  const signature = signMlDsa65(webhookBytes(eventId, String(timestamp), rawBody(input.body)), input.secretKey, { context: WEBHOOK_CONTEXT });
+  const signature = signMlDsa65(webhookBytes(eventId, String(timestamp), rawBytes(input.body)), input.secretKey, { context: WEBHOOK_CONTEXT });
   return {
     eventId,
     timestamp,
@@ -98,7 +88,7 @@ export async function verifySettlementWebhook(input: VerifySettlementWebhookInpu
   if (keys.length === 0) throw new Error("publicKey needs at least one trusted key");
   const tolerance = input.toleranceSeconds ?? DEFAULT_TOLERANCE_SECONDS;
   if (!Number.isFinite(tolerance) || tolerance < 0) throw new Error("toleranceSeconds must be zero or more");
-  const body = rawBody(input.body);
+  const body = rawBytes(input.body);
   if (body.length > (input.maxBodyBytes ?? DEFAULT_MAX_BODY_BYTES)) return fail("body_too_large");
 
   const names = [HEADER_WEBHOOK_ID, HEADER_WEBHOOK_TIMESTAMP, HEADER_WEBHOOK_SIGNATURE];
@@ -125,12 +115,6 @@ export async function verifySettlementWebhook(input: VerifySettlementWebhookInpu
     }
   }
   return { valid: true, eventId, timestamp };
-}
-
-function trustedKey(key: Uint8Array | string): Uint8Array {
-  const bytes = typeof key === "string" ? base64ToBytes(key) : key;
-  if (!(bytes instanceof Uint8Array) || bytes.length !== ML_DSA65_PUBLIC_KEY_LEN) throw new Error("publicKey must be an ML-DSA-65 public key");
-  return bytes;
 }
 
 /** Null if it is absent. A repeated header has a comma, which none of the formats allow. */

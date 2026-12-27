@@ -413,6 +413,23 @@ The signed bytes are `"pq402-settlement-webhook-v1" || 0x00 || id || 0x00 || tim
 - Within that window, a copied webhook is still valid. Pass `seen` to refuse an event ID you already have, and keep the IDs for longer than twice the tolerance.
 - When you send an event again, keep its ID and sign it with a new timestamp.
 
+### One signature over the body
+
+After 0.8.0, PQ402 Pay also sends these headers with every event. They need only the body and the time, so other languages can check them with little code. In the SDK, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` does it, and `signPQ402Webhook` makes them.
+
+| Header | Value |
+|---|---|
+| `X-PQ402-Signature` | `v1=` and the base64 of an ML-DSA-65 signature |
+| `X-PQ402-Timestamp` | Unix seconds |
+| `X-PQ402-Key-Id` | The first 32 hex characters of the BLAKE3 hash of the public key. Only a hint for finding the key you have pinned |
+
+The signed bytes are `"pq402-webhook-v1" || 0x00 || keyId || 0x00 || timestamp || 0x00 || body`, with the context `pq402-webhook`. Compute `keyId` from your pinned key, never from the header. The event's ID is `eventId` in the body, so nothing signs it separately.
+
+- **Get the key from `keys.webhook` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json) once, and keep your own copy.**
+- An event is refused if it is older than `maxAgeSec`, 300 seconds unless you set it, or more than 60 seconds ahead of your clock.
+- **Within that window a copied event is still valid.** Pass `seen` to refuse an `eventId` you already have.
+- Both signatures come with each event and take about 9 KB of headers. Some servers accept only 8 KB in total: raise that limit there.
+
 ## Mainnet Bridge Mode
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
@@ -704,8 +721,18 @@ Each settled payment is sent to the checkout's `webhookUrl`, as a [signed webhoo
 ```json
 {
   "id": "evt_…",
+  "eventId": "evt_…",
   "type": "payment.settled",
   "createdAt": "2026-12-26T12:00:00.000Z",
+  "timestamp": "2026-12-26T12:00:00.000Z",
+  "checkoutId": "cs_…",
+  "network": "solana-edgenet-pq",
+  "txId": "…",
+  "amount": "2000000",
+  "asset": "SOL",
+  "payer": "…",
+  "recipient": "…",
+  "receipt": { "…": "the signed receipt" },
   "data": {
     "checkoutId": "cs_…",
     "orderId": "your own order, or null",
@@ -718,7 +745,9 @@ Each settled payment is sent to the checkout's `webhookUrl`, as a [signed webhoo
 }
 ```
 
-A test event has the type `webhook.test`.
+The fields outside `data`, apart from `id`, `type` and `createdAt`, are new after 0.8.0 and repeat what `data` and the receipt say. `amount` is the total in the smallest unit. A split payment also has `splits`, and `recipient` is then the first of them. `qavviVerdict` is there only if the receipt has one: it is [what the payer's client reported](#what-the-review-said).
+
+A test event has the type `webhook.test`, and no payment fields.
 
 - **Match `checkoutId` with a checkout that you created.** Anyone can create a checkout with your URL, any `orderId` and a price of their own, and PQ402 signs that event too.
 - **Deliver once.** The event can be sent again, always with the same `id`.
@@ -852,7 +881,7 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 
 ### From webhooks
 
-`verifySettlementWebhook` returns `body_too_large`, `missing_header`, `invalid_header`, `timestamp_too_old`, `timestamp_in_future`, `invalid_signature`, `duplicate_event`, or `duplicate_check_failed` if `seen` throws.
+`verifySettlementWebhook` returns `body_too_large`, `missing_header`, `invalid_header`, `timestamp_too_old`, `timestamp_in_future`, `invalid_signature`, `duplicate_event`, or `duplicate_check_failed` if `seen` throws. `verifyPQ402Webhook` has the same reasons, and `invalid_body` for a signed body without a valid `eventId`.
 
 ### From the drop-in paywalls
 
@@ -862,6 +891,18 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 | 500 `handler_failed` | Next.js only: your handler threw after the payment settled. The answer has the receipt |
 | 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall |
 | 413 `payment_too_large`, 400 `invalid_request` | Express only: the body is too long or can't be read |
+
+`withPQ402` and `pq402Middleware` can also answer with these. The first is before anyone pays, and the next three before the payment is settled:
+
+| Status and code | Meaning |
+|---|---|
+| 502 `facilitator_key_mismatch` | The facilitator names another receipt key than the one that the server expects. This request took no payment |
+| 403 `qavvi_review_required` | `requireQavvi` is on, and the authorization names no review or no verdict |
+| 403 `transaction_digest_required` | `requireQavvi` is on, and the authorization names no `transactionDigest` |
+| 403 `qavvi_verdict_mismatch` | The verdict doesn't fit this payment |
+| 502 `receipt_not_verified` | The facilitator took the payment, but its receipt doesn't prove it. Don't pay again. Look up the transaction |
+
+On Mainnet the buyer has already sent the transfer when a server answers 403. Terms with `requireQavvi` therefore have `extra.submit: "client-reviewed"`, which the SDK's client from 0.7.0 refuses before it signs, unless it has the review. A client that ignores it can still lose the money to the seller.
 
 ### From access by receipt
 

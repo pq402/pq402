@@ -1,6 +1,8 @@
 // From the package's main entry, so that the framework subpaths don't each carry a copy of it.
 import { createPaywall, HEADER_PAYMENT_SIGNATURE, type PaywallContext, type PaywallOptions, type SignedDeliveryReceipt } from "../index.js";
 
+export type PaywallSteps = NonNullable<Parameters<typeof createPaywall>[1]>;
+
 /** A settled payment, as the paid handler gets it. */
 export interface Payment extends PaywallContext {
   /** The facilitator's ML-DSA-65 receipt. The buyer gets the same one in a header. */
@@ -18,8 +20,8 @@ export const unreadablePayment = () =>
   refusal(500, "payment_body_unreadable", "Something read the request body before the paywall could. Nothing was charged.");
 
 /** Runs `createPaywall` with a handler that only takes note of the payment. The framework's own handler comes next. */
-export function createCharge(options: PaywallOptions): (request: Request) => Promise<Charge> {
-  const paywall = createPaywall(options);
+export function createCharge(options: PaywallOptions, steps?: PaywallSteps): (request: Request) => Promise<Charge> {
+  const paywall = createPaywall(options, steps);
   return async (request) => {
     // Browsers ask with OPTIONS before they can pay. It must neither charge nor reach what is for sale.
     if (request.method === "OPTIONS") return { answer: new Response(null, { status: 204 }) };

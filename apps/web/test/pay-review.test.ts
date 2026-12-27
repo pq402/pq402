@@ -18,6 +18,13 @@ const qavvi = vi.hoisted(() => ({ sol: vi.fn(), usdc: vi.fn() }));
 vi.mock("@qavvi/capsules/payment", () => ({ reviewMainnetPayment: qavvi.sol }));
 vi.mock("@qavvi/capsules/usdc", async (original) => ({ ...(await original<object>()), reviewMainnetUsdcPayment: qavvi.usdc }));
 
+/** Every webhook that would leave the server. */
+const posted: string[] = [];
+vi.mock("../src/lib/ssrf", async (original) => ({
+  ...(await original<typeof import("../src/lib/ssrf")>()),
+  postPublic: async (_url: string, _headers: object, body: string) => { posted.push(body); return { status: 200, latencyMs: 1, problem: null }; },
+}));
+
 type Asked = { message: string | Uint8Array; sender: string; recipient: string; lamports?: string; amount?: string; challenge: string };
 const splits = [{ payTo: shop, bps: 7_000 }, { payTo: partner, bps: 3_000 }];
 let blockhash = "";
@@ -40,6 +47,7 @@ function answer({ sender, recipient, lamports, amount, challenge }: Asked) {
 
 beforeEach(() => {
   resetWorld();
+  posted.length = 0;
   calls = [];
   signTransaction.mockClear();
   qavvi.sol.mockReset().mockImplementation(async (asked: Asked) => answer(asked));
@@ -73,7 +81,7 @@ describe("the buyer's review toggle", () => {
   });
 
   it.each([["SOL", null, 1], ["USDC", null, 1], ["SOL", splits, 2], ["USDC", splits, 2]] as const)("runs the review before the wallet signs %s (splits: %j)", async (asset, shares, reviews) => {
-    const { id } = await newLink({ ...MAINNET, asset, ...(shares && { splits: shares }) });
+    const { id } = await newLink({ ...MAINNET, asset, ...(shares && { splits: shares }), webhookUrl: "https://shop.example.com/hook" });
     const seen: ReviewShown[] = [];
     const { steps, paid, sent } = await pay(id, { required: false, onReview: (one) => { expect(signTransaction).not.toHaveBeenCalled(); seen.push(one); } }, shownOf({ splits: shares && [...shares] }));
     expect([...steps, "settle"]).toEqual(mainnetSteps(true));
@@ -85,6 +93,7 @@ describe("the buyer's review toggle", () => {
     // The receipt carries the verdict, and all of it can be checked offline.
     const { receipt, order } = paid.receipt;
     expect(receipt.fields.qavviVerdict).toEqual(seen[0]!.verdict);
+    expect(JSON.parse(posted[0]!)).toMatchObject({ qavviVerdict: seen[0]!.verdict, recipient: shop, amount: receipt.fields.amount, asset });
     expect(checkQavviVerdict(receipt.fields)).toBeNull();
     expect(verifyCheckoutReceipt({ order, receipt }, receiptKey.publicKey)).toEqual({ valid: true });
     expect(verifyQavviReviewBinding({ ...sent.review!, receipt, receiptKey: receiptKey.publicKey })).toMatchObject({ valid: true, challengeChecked: true });

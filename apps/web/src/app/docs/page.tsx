@@ -1,3 +1,4 @@
+import { DropIn } from '@/components/pay/DropIn';
 import { Code } from '@/components/Code';
 import { CodeTabs, type CodeTab } from '@/components/CodeTabs';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
@@ -84,6 +85,7 @@ const payTabs: CodeTab[] = [
   { id: 'pay-webhook', name: 'Webhook', file: 'app/api/pq402/route.ts', code: code.sellWebhook, notes: (
     <Prose>
       <p>PQ402 signs each event with the ML-DSA-65 key that signs receipts, and sends it once. If your server doesn’t answer with a 2xx status in 5 seconds, send it again from the <a href="/pay/dashboard">dashboard</a>. The event ID stays the same.</p>
+      <p>Events also have the headers <code>X-PQ402-Signature</code>, <code>X-PQ402-Timestamp</code> and <code>X-PQ402-Key-Id</code>. After SDK 0.8.0, <code>verifyPQ402Webhook</code> checks them with the key from <a href="/.well-known/pq402.json">pq402.json</a>. Copy that key once, and keep it on your server. <a href="/pay">/pay</a> has the code for each link that you make.</p>
       <p><strong>Check the checkout ID against your own records.</strong> The signature says that PQ402 sent the event, not that the checkout is yours: anyone can create one with your URL and any order ID.</p>
     </Prose>
   ) },
@@ -215,6 +217,8 @@ export default function Page() {
           <CodeTabs label="Code examples" tabs={tabs} />
         </Row>
 
+        <DropIn />
+
         <Row id="charge" title="Use case: charge for an API" intro="x402 lets a server ask for payment over HTTP. Wrap a route: unpaid requests get a 402 with your price. Paid ones reach your handler after the payment settles.">
           <Code label="Next.js route handler">{code.charge}</Code>
           <Prose>
@@ -281,7 +285,7 @@ export default function Page() {
           </div>
           <Prose>
             <p><code>/verify</code> and <code>/settle</code> take the same body: <code>x402Version</code> (2), <code>paymentPayload</code> and <code>paymentRequirements</code>. Limits apply to each IP address, and a 429 says when to retry.</p>
-            <p>Every route, field and error is in <a href="/openapi.json">openapi.json</a> (OpenAPI 3.1). Agents can start from <a href="/llms.txt">llms.txt</a>.</p>
+            <p>Every route, field and error is in <a href="/openapi.json">openapi.json</a> (OpenAPI 3.1). Agents can start from <a href="/llms.txt">llms.txt</a>, and find the version, networks and public keys in <a href="/.well-known/pq402.json">pq402.json</a>.</p>
           </Prose>
         </Row>
 

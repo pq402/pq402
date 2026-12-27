@@ -1,12 +1,20 @@
 import { HEADER_PAYMENT_SIGNATURE, type PaywallOptions } from "../index.js";
 import { createReceiptGate, targetOf, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, unreadablePayment, type Payment } from "./charge.js";
+import { dropInCharge, PQ402OptionsError, type PQ402ErrorCode, type PQ402Options, type VerifiedPayment } from "./drop-in.js";
 
+export { PQ402OptionsError };
+export type { PQ402ErrorCode, PQ402Options, VerifiedPayment };
 export type { Payment, PaywallOptions, ReceiptAccess, RequireReceiptOptions };
 
 /** For `new Hono<{ Variables: PaywallVariables }>()`, which gives `c.get("payment")` its type. */
 export interface PaywallVariables {
   payment: Payment;
+}
+
+/** The same for `pq402Middleware`, whose payment always has a receipt. */
+export interface PQ402Variables {
+  payment: VerifiedPayment;
 }
 
 /** For `new Hono<{ Variables: ReceiptVariables }>()`, which gives `c.get("receiptAccess")` its type. */
@@ -35,7 +43,20 @@ export interface HonoReceiptContext {
  * still has the receipt. Put CORS middleware before this one.
  */
 export function paywall(options: PaywallOptions) {
-  const charge = createCharge(options);
+  return chargeFirst(createCharge(options));
+}
+
+/**
+ * Hono middleware that charges for the routes after it, in one call. Use it for `GET`, which returns the price, and for
+ * `POST`, which carries the payment. Handlers run once the payment has settled and its receipt has been verified, and find
+ * both in `c.get("payment")`. Runs on Edgenet, with test SOL, unless `network` says otherwise. Put CORS middleware before
+ * this one. Comes after SDK 0.8.0. A wrong option throws a `PQ402OptionsError` when the server starts.
+ */
+export function pq402Middleware(options: PQ402Options) {
+  return chargeFirst(dropInCharge(options));
+}
+
+function chargeFirst(charge: ReturnType<typeof createCharge>) {
   return async (c: HonoLikeContext, next: () => Promise<void>): Promise<Response | void> => {
     const request = await unreadRequest(c);
     if (!request) return unreadablePayment();

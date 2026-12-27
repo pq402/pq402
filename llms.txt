@@ -114,6 +114,30 @@ Check the installed version first. [Code to copy](https://pq402.com/docs#snippet
 - **Paid MCP tools:** `https://pq402.com/api/v1/mcp` sells the session endpoints as MCP tools over Streamable HTTP. A call without a payment gets x402 terms; a paid one carries the voucher in `_meta["com.pq402/voucher"]`. [Format](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) · [Try it](https://pq402.com/sandbox)
 - **Webhooks:** `signSettlementWebhook` and `await verifySettlementWebhook`. Pin the sender's key, and record each event ID once with `seen`.
 
+## After version 0.8.0
+
+On GitHub, and not on npm yet. If `npm view @pq402xyz/sdk version` says 0.8.0, use `withPaywall`, `paywall` and `verifySettlementWebhook` instead.
+
+A paid route in three lines, for Next.js:
+
+```ts
+import { withPQ402 } from "@pq402xyz/sdk/next";
+const handler = withPQ402({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }, () => Response.json({ report: "paid content" }));
+export { handler as GET, handler as POST };
+```
+
+- `pq402Middleware(options)` from `@pq402xyz/sdk/hono` or `/express` takes the same options. The verified payment is `context.payment`, `c.get("payment")` or `res.locals.payment`.
+- `price` is a string in whole SOL or USDC, such as `"0.5 USDC"`, or a bigint in the smallest unit. Never a number.
+- `network` defaults to Edgenet, and USDC needs `"solana-mainnet-bridge"`, which moves real money. `requireQavvi: true` is Mainnet only, and asks buyers for a review by the optional integration with `@qavvi/capsules`.
+- `await verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks a PQ402 Pay webhook, from the headers `X-PQ402-Signature` and `X-PQ402-Timestamp`. Use the exact body text. Pin `keys.webhook.publicKey` from [pq402.json](https://pq402.com/.well-known/pq402.json).
+
+## Pages
+
+- [/pay](https://pq402.com/pay): make a payment link, test its webhook, and copy the server examples
+- [/verify](https://pq402.com/verify): check a receipt in the browser
+- [/sandbox](https://pq402.com/sandbox): two agents pay each other on Edgenet, with test SOL
+- [/.well-known/pq402.json](https://pq402.com/.well-known/pq402.json): version, networks, endpoints and public keys as JSON
+
 ## Check a receipt
 
 ```ts
