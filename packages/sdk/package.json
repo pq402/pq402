@@ -1,6 +1,6 @@
 {
   "name": "@pq402xyz/sdk",
-  "version": "0.9.0",
+  "version": "0.9.1",
   "description": "Quantum-safe Solana transactions: ML-DSA-44 TransactionV2, ML-DSA-65 receipts and HTTP 402 (x402) payments. Runs on Solana Edgenet.",
   "homepage": "https://pq402.com",
   "repository": {

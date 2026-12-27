@@ -1,11 +1,11 @@
 {
- "engine": "0.9.0",
+ "engine": "0.9.1",
  "reports": [
   {
    "repo": "coinbase/x402",
    "commitSha": "0e6e8c55d86b4f14234fb6e49a4052074fb93e57",
-   "scannedAt": "2026-12-27T03:36:46.164Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:10.765Z",
+   "engine": "0.9.1",
    "score": 18,
    "summary": {
     "complete": true,
@@ -524,8 +524,8 @@
   {
    "repo": "anza-xyz/kit",
    "commitSha": "68a76502621c7a18106eef1395e23440fef681d2",
-   "scannedAt": "2026-12-27T03:36:44.114Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:10.044Z",
+   "engine": "0.9.1",
    "score": 56,
    "summary": {
     "complete": true,
@@ -748,8 +748,8 @@
   {
    "repo": "solana-foundation/solana-web3.js",
    "commitSha": "7e01fff866bec36da6d25a74b028903b2905aa89",
-   "scannedAt": "2026-12-27T03:36:42.099Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:07.065Z",
+   "engine": "0.9.1",
    "score": 10,
    "summary": {
     "complete": true,
@@ -1108,8 +1108,8 @@
   {
    "repo": "otter-sec/anchor",
    "commitSha": "bcc23b3d53cddae86db1a5aebe1d4ff758199cfc",
-   "scannedAt": "2026-12-27T03:36:46.700Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:10.913Z",
+   "engine": "0.9.1",
    "score": 78,
    "summary": {
     "complete": true,
@@ -1284,8 +1284,8 @@
   {
    "repo": "helius-labs/helius-sdk",
    "commitSha": "8af67a1705de36dee7ba2d8e9b5ae6dcb66dfac3",
-   "scannedAt": "2026-12-27T03:36:41.643Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:07.013Z",
+   "engine": "0.9.1",
    "score": 84,
    "summary": {
     "complete": true,
@@ -1492,8 +1492,8 @@
   {
    "repo": "jup-ag/jupiter-quote-api-node",
    "commitSha": "6dbd33abfaa1f495f28ad122b3c06edf4ce28360",
-   "scannedAt": "2026-12-27T03:36:41.690Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:06.886Z",
+   "engine": "0.9.1",
    "score": 80,
    "summary": {
     "complete": true,
@@ -1564,8 +1564,8 @@
   {
    "repo": "solana-foundation/kora",
    "commitSha": "ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b",
-   "scannedAt": "2026-12-27T03:36:42.096Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:07.396Z",
+   "engine": "0.9.1",
    "score": 50,
    "summary": {
     "complete": true,
@@ -1804,8 +1804,8 @@
   {
    "repo": "metaplex-foundation/umi",
    "commitSha": "f442dabbe69d5e43cdb0e61e9703268b6ec227fe",
-   "scannedAt": "2026-12-27T03:36:41.713Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:07.052Z",
+   "engine": "0.9.1",
    "score": 56,
    "summary": {
     "complete": true,
@@ -1908,8 +1908,8 @@
   {
    "repo": "anza-xyz/wallet-adapter",
    "commitSha": "3663416165b9a1af734c451e588b40cacd7091c1",
-   "scannedAt": "2026-12-27T03:36:41.970Z",
-   "engine": "0.9.0",
+   "scannedAt": "2026-12-27T07:39:06.979Z",
+   "engine": "0.9.1",
    "score": 78,
    "summary": {
     "complete": true,
@@ -2043,13 +2043,13 @@
   },
   {
    "repo": "pq402/pq402",
-   "commitSha": "8fd58e761be5bdd3d834331c94d790104fbb5f4e",
-   "scannedAt": "2026-12-27T03:36:42.080Z",
-   "engine": "0.9.0",
+   "commitSha": "b46ff0939ecfc61b7dc763ecbec647410f0ec5ec",
+   "scannedAt": "2026-12-27T07:39:07.432Z",
+   "engine": "0.9.1",
    "score": 60,
    "summary": {
     "complete": true,
-    "filesScanned": 497,
+    "filesScanned": 523,
     "high": 0,
     "medium": 5,
     "low": 0,
@@ -2067,7 +2067,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 102,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L102"
+     "url": "https://github.com/pq402/pq402/blob/b46ff0939ecfc61b7dc763ecbec647410f0ec5ec/packages/sdk/src/bridge/mainnet.ts#L102"
     },
     {
      "rule": "rpc-version-1",
@@ -2075,7 +2075,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 110,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L110"
+     "url": "https://github.com/pq402/pq402/blob/b46ff0939ecfc61b7dc763ecbec647410f0ec5ec/packages/sdk/src/bridge/mainnet.ts#L110"
     },
     {
      "rule": "first-signature-id",
@@ -2083,7 +2083,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 426,
      "found": "signatures[0] of a transaction",
-     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L426"
+     "url": "https://github.com/pq402/pq402/blob/b46ff0939ecfc61b7dc763ecbec647410f0ec5ec/packages/sdk/src/bridge/mainnet.ts#L426"
     },
     {
      "rule": "curve-check",
@@ -2091,7 +2091,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 148,
      "found": "isOnCurve()",
-     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L148"
+     "url": "https://github.com/pq402/pq402/blob/b46ff0939ecfc61b7dc763ecbec647410f0ec5ec/packages/sdk/src/bridge/mainnet.ts#L148"
     },
     {
      "rule": "ed25519-verify",
@@ -2099,7 +2099,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 492,
      "found": "verify()",
-     "url": "https://github.com/pq402/pq402/blob/8fd58e761be5bdd3d834331c94d790104fbb5f4e/packages/sdk/src/bridge/mainnet.ts#L492"
+     "url": "https://github.com/pq402/pq402/blob/b46ff0939ecfc61b7dc763ecbec647410f0ec5ec/packages/sdk/src/bridge/mainnet.ts#L492"
     }
    ],
    "rules": {

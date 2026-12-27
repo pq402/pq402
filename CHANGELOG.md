@@ -4,6 +4,14 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-27
+
+Fixes slow handling of hostile input, above all in `pq402 scan`. Update if you scan repositories that you don't trust. The Rust crate has no changes.
+
+### Added
+
+- **MCP server:** `mcpName` in `package.json`, the name that the official MCP Registry checks.
+
 ### Fixed
 
 - `pq402 scan` took minutes on code that repeats one finding tens of thousands of times. It now takes seconds. Scores and findings are the same.
@@ -221,6 +229,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.9.1]: https://github.com/pq402/pq402/releases/tag/v0.9.1
 [0.9.0]: https://github.com/pq402/pq402/releases/tag/v0.9.0
 [0.8.0]: https://github.com/pq402/pq402/releases/tag/v0.8.0
 [0.7.0]: https://github.com/pq402/pq402/releases/tag/v0.7.0
