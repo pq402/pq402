@@ -1,0 +1,6 @@
+.lattice { position: absolute; z-index: -1; inset: 0 calc(-1 * var(--space-margin)) -9.6rem; width: calc(100% + 2 * var(--space-margin)); height: calc(100% + 9.6rem); fill: none; pointer-events: none; -webkit-mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, #000 20%, transparent); mask-image: radial-gradient(ellipse 62% 58% at 50% 50%, #000 20%, transparent); }
+.net { stroke: var(--color-surface-control); }
+.nodes { stroke: var(--color-surface-control); stroke-width: 6; stroke-linecap: round; }
+.signal { stroke: var(--color-accent); stroke-width: 1.5; stroke-linecap: round; stroke-dasharray: 7 200; stroke-dashoffset: 8; opacity: 0; animation: travel 14s linear calc(var(--i) * 2.6s) infinite; }
+@keyframes travel { 0% { stroke-dashoffset: 8; opacity: 0; } 8% { opacity: .4; } 52% { opacity: .4; } 60%, 100% { stroke-dashoffset: -100; opacity: 0; } }
+@media (max-width: 799px) { .signal:nth-of-type(n + 6) { display: none; } }

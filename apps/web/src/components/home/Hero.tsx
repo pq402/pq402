@@ -1,6 +1,7 @@
 import { Copy } from '../Code';
 import { Button, Command, Unbroken } from '../ui';
 import { hero } from './content';
+import { Lattice } from './Lattice';
 import { ProductCard } from './ProductCard';
 import { StatusPill } from './Status';
 import css from './Hero.module.css';
@@ -9,6 +10,7 @@ import css from './Hero.module.css';
 export function Hero() {
   return (
     <section aria-label="Introduction" className={css.hero}>
+      <Lattice />
       <div className={css.copy}>
         <StatusPill />
         <h1 className={css.title}><Unbroken>{hero.title}</Unbroken></h1>

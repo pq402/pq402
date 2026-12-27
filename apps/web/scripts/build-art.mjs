@@ -75,6 +75,6 @@ const rotor = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="-100 -100 200 20
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const out = path.join(path.dirname(fileURLToPath(import.meta.url)), '../public/art');
-  const files = { 'tile-a.svg': tileA, 'tile-b.svg': tileB, 'rotor.svg': rotor };
+  const files = { 'object-line.svg': picture({ line: true }), 'tile-a.svg': tileA, 'tile-b.svg': tileB, 'rotor.svg': rotor };
   for (const [name, svg] of Object.entries(files)) fs.writeFileSync(path.join(out, name), svg);
 }

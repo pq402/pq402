@@ -178,3 +178,22 @@ export function LatticeDiagram() {
     </Svg>
   );
 }
+
+/** Notes on the vault. Same 1440 by 1632 frame and crop as the artwork, so they stay on their parts. */
+export function Callouts() {
+  const notes = [
+    { d: 'M822 150H1010', dot: [822, 150], x: 1028, y: 144, lines: ['Lattice', 'ML-DSA, FIPS 204'] },
+    { d: 'M1200 1104V1372', dot: [1200, 1104], x: 1194, y: 1410, lines: ['Two signers', '0 × Ed25519'] },
+    { d: 'M692 1250V1470', dot: [692, 1250], x: 686, y: 1508, lines: ['One envelope', 'TransactionV2, 0x82'] },
+  ];
+  return (
+    <svg className={css.callouts} viewBox="0 0 1440 1632" preserveAspectRatio="xMaxYMid slice" aria-hidden>
+      {notes.map((note) => (
+        <g key={note.d}>
+          <path pathLength={1} d={note.d} /><circle cx={note.dot[0]} cy={note.dot[1]} r="7" />
+          <text x={note.x} y={note.y}>{note.lines.map((l, i) => <tspan key={l} x={note.x} dy={i ? 28 : 0} data-quiet={i > 0 || undefined}>{l}</tspan>)}</text>
+        </g>
+      ))}
+    </svg>
+  );
+}

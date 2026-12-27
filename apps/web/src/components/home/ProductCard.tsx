@@ -1,5 +1,5 @@
 'use client';
-import { useId, useRef, useState, type KeyboardEvent } from 'react';
+import { useId, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { AgentTab } from './AgentTab';
 import { CheckoutTab } from './CheckoutTab';
 import { WireTab } from './WireTab';
@@ -21,7 +21,7 @@ export function ProductCard() {
   };
   return (
     <div className={css.shell}>
-      <div ref={list} role="tablist" aria-label="See PQ402 work" className={css.tabs} onKeyDown={move}>
+      <div ref={list} role="tablist" aria-label="See PQ402 work" className={css.tabs} style={{ '--tab': tab } as CSSProperties} onKeyDown={move}>
         {TABS.map((label, i) => (
           <button key={label} type="button" role="tab" id={`${id}t${i}`} aria-controls={`${id}p${i}`} aria-selected={tab === i} tabIndex={tab === i ? 0 : -1} onClick={() => setTab(i)}>{label}</button>
         ))}

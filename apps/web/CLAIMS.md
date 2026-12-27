@@ -56,6 +56,7 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 | The homepage hero pays for a real call and shows its times and receipt hash | `src/components/home/AgentTab.tsx` runs `src/lib/paid-client.ts` against `/api/v1/paid/solana-snapshot` | Edgenet and test SOL. Times are measured in that tab, for that run. Never show a stored run |
 | The hero's checkout | `src/components/home/CheckoutTab.tsx` | An example: always labelled "Example checkout", and its button says "Simulate". Never say that it was paid |
 | "Edgenet Live" and the latest settlement's size in the hero | `/api/v1/status` and `/api/v1/feed` | Shown only when those routes say so. Without them the hero gives the standard sizes and says that they are |
+| The architecture band: two ML-DSA-44 signers, `0x82`, 0 Ed25519 | `src/components/home/content.ts`, with the sizes in this table | About Edgenet payments only, with the Mainnet sentence beside "0 Ed25519" |
 | Customer details are deleted after 90 days, and an unpaid order within three days | `PAY_KEEP` in `apps/web/src/lib/pay-rules.ts` | Exports that a seller has downloaded aren't affected |
 | Webhook addresses in private networks are refused | `apps/web/src/lib/ssrf.ts` | |
 | Mainnet checkouts work | Tested with generated Ed25519 keys and a stand-in for the RPC server | No real Mainnet checkout had been paid when this was written, 26 December 2026. Never say that one has |

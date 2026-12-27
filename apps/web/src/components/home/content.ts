@@ -18,6 +18,18 @@ export const hero = {
   links: [link('Check wallet', '/check'), link('Verify receipt', '/verify'), link('TxV2 Inspector', '/inspector')],
 };
 
+export const architecture = {
+  eyebrow: 'Architecture',
+  title: 'Two post-quantum signers, one transaction',
+  body: 'On Solana Edgenet, the payer signs the payment and the facilitator signs to pay the network fee. Both signatures are ML-DSA-44, and both travel inside the transaction itself.',
+  facts: [
+    ['Dual ML-DSA-44', 'Each signer takes 3,734 bytes: a 1,312-byte key, a 2,420-byte signature and two type bytes.'],
+    ['TransactionV2, 0x82', 'The version byte that marks typed signers. Edgenet allows 8,192 bytes, which is room for both.'],
+    ['0 Ed25519', `No elliptic-curve signature anywhere in an Edgenet payment. ${MAINNET_NOTE}`],
+  ],
+  action: link('Read a transaction byte by byte', '/inspector'),
+} as const;
+
 export const help = {
   ...pillars,
   title: 'For teams whose payments have to last',
