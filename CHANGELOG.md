@@ -4,7 +4,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
-## [0.8.0] - Not on npm or crates.io yet
+## [0.8.0] - 2026-12-26
 
 Instant access for checkouts, access by receipt, a readiness scanner, a live agent sandbox, and the digest of the exact Mainnet transaction. The Rust crate has no API changes.
 

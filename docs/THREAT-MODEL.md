@@ -162,6 +162,7 @@ What it doesn't do:
   - **The label isn't in the order**, only in the hash of what is unlocked. The checkout page compares it before signing. With the SDK, the buyer sees it after paying.
   - **A merchant token can check a guess** at a session's value, if its holder also knows the `Idempotency-Key` and the rest of the request.
   - **The ciphertext shows the value's length** in steps of 1,024 bytes.
+  - **Unpaid requests take up storage.** Each priced order keeps a copy of the encrypted value for an hour. Orders are limited for each visitor, not in total.
   - **Every buyer of a link gets the same value**, and can pass it on. For a value that one buyer should have, use a session.
   - **PQ402 doesn't check the value.** It can be a harmful link or a used license key. The commitment only shows that the buyer got what was stored when the order was priced.
   - **The buyer's key is in the browser's storage** for pq402.com, or in the file that the buyer downloaded. Whoever has it can open that one purchase.
