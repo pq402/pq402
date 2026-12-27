@@ -124,7 +124,7 @@ describe("links", () => {
     }
     expect(problems).toEqual([]);
   });
-  it("offers four footer columns and lists every page", () => {
+  it("offers four menu groups and lists every page", () => {
     expect(groups.map((g) => g.title)).toEqual(["Pay", "Tools", "Developers", "Network"]);
     expect(groups.map((g) => g.links.length)).toEqual([3, 10, 7, 3]);
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));

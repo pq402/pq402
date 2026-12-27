@@ -11,7 +11,7 @@ const link = (label: string, href: string) => ({ label, href });
 
 export const cta = link('Check wallet', '/check');
 
-/** Icon links in the menu. The footer shows the same ones with their names. */
+/** Icon links in the menu. The footer has the first two. */
 export const socials: { icon: SocialIcon; label: string; href: string }[] = [
   { icon: 'x', label: 'PQ402 on X', href: X }, { icon: 'github', label: 'PQ402 on GitHub', href: GITHUB },
   { icon: 'npm', label: 'npm', href: NPM }, { icon: 'crate', label: 'pq402-wire on crates.io', href: CRATE },

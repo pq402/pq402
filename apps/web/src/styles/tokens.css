@@ -10,6 +10,9 @@
   --color-white: #ffffff;
   --color-violet: #594ce9;
   --color-scrim: rgba(0,0,0,0.3);
+  --color-ink: #0f0f10;
+  --color-ink-text: #a1a1aa;
+  --color-ink-line: rgba(255,255,255,0.1);
   --font-display: "Host Grotesk", sans-serif;
   --font-text: "Geist", sans-serif;
   --font-mono: "Geist Mono", monospace;
@@ -49,6 +52,10 @@
   --color-line: var(--color-grey200);
   --color-line-active: var(--color-violet);
   --color-overlay: var(--color-scrim);
+  --color-footer: var(--color-ink);
+  --color-footer-text: var(--color-ink-text);
+  --color-footer-title: var(--color-white);
+  --color-footer-line: var(--color-ink-line);
   --type-display-family: var(--font-display);
   --type-display-size: calc(48 * var(--t));
   --type-display-line-height: 0.9;

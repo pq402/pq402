@@ -1,4 +1,4 @@
-/** Every page and link in the navigation, menu, footer and sitemap comes from here. */
+/** Every page and link in the navigation, menu, footer and sitemap comes from here. The menu lists every page; the footer has its own selection. */
 export type NavLink = { label: string; href: string };
 const link = (label: string, href: string): NavLink => ({ label, href });
 
@@ -9,7 +9,7 @@ export const MCP_NPM = 'https://www.npmjs.com/package/@pq402xyz/mcp';
 export const CRATE = 'https://crates.io/crates/pq402-wire';
 export const EMAIL = 'dev@pq402.com';
 
-/** A group with `href` is a plain link in the header, and has its list in the menu and the footer. */
+/** A group with `href` is a plain link in the header, and has its list in the menu. */
 export type NavGroup = { title: string; href?: string; links: NavLink[] };
 export const groups: NavGroup[] = [
   { title: 'Pay', href: '/pay', links: [
@@ -26,6 +26,23 @@ export const groups: NavGroup[] = [
   ] },
   { title: 'Network', links: [
     link('Network status', '/status'), link('Security model', '/quantum'), link('Roadmap', '/#roadmap'),
+  ] },
+];
+
+/** The footer's four columns. */
+export const footer: NavGroup[] = [
+  { title: 'Developers', links: [
+    link('Documentation', '/docs'), link('Wire Inspector', '/inspector'), link('Agent Discovery', '/llms.txt'), link('Well-Known Spec', '/.well-known/pq402.json'),
+    link('npm SDK', NPM), link('MCP Server', MCP_NPM), link('Rust Crate', CRATE),
+  ] },
+  { title: 'Products', links: [
+    link('PQ402 Pay', '/pay'), link('Agent Sandbox', '/sandbox'), link('Receipt Verifier', '/verify'), link('Solana 3.0 Readiness', '/readiness'), link('Wallet Check', '/check'), link('Autonomous Agent', '/agent'),
+  ] },
+  { title: 'Network', links: [
+    link('Live Feed', '/api/v1/feed'), link('Facilitator Status', '/api/v1/status'), link('Supported Schemes', '/api/v1/supported'), link('GitHub Releases', `${GITHUB}/releases`), link('Security & Claims', '/quantum#trust'),
+  ] },
+  { title: 'Ecosystem', links: [
+    link('402 Index', 'https://402index.io'), link('Qavvi Capsules Guard', '/docs#qavvi'), link('Open Source Repo', GITHUB), link('Issue Tracker', `${GITHUB}/issues`),
   ] },
 ];
 

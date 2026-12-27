@@ -1,5 +1,6 @@
 import type { Viewport } from "next";
 import "@fontsource/host-grotesk/latin-300.css";
+import "@fontsource/host-grotesk/latin-600.css";
 import "@fontsource/host-grotesk/latin-700.css";
 import "@fontsource/geist/latin-400.css";
 import "@fontsource/geist-mono/latin-400.css";
