@@ -39,7 +39,7 @@ export const footer: NavGroup[] = [
     link('PQ402 Pay', '/pay'), link('Agent Sandbox', '/sandbox'), link('Receipt Verifier', '/verify'), link('Solana 3.0 Readiness', '/readiness'), link('Wallet Check', '/check'), link('Autonomous Agent', '/agent'),
   ] },
   { title: 'Network', links: [
-    link('Live Feed', '/api/v1/feed'), link('Facilitator Status', '/api/v1/status'), link('Supported Schemes', '/api/v1/supported'), link('GitHub Releases', `${GITHUB}/releases`), link('Security & Claims', '/quantum#trust'),
+    link('Live Feed', '/status#feed'), link('Facilitator Status', '/status'), link('Supported Schemes', '/docs#api'), link('GitHub Releases', `${GITHUB}/releases`), link('Security & Claims', '/quantum#trust'),
   ] },
   { title: 'Ecosystem', links: [
     link('402 Index', 'https://402index.io'), link('Qavvi Capsules Guard', '/docs#qavvi'), link('Open Source Repo', GITHUB), link('Issue Tracker', `${GITHUB}/issues`),

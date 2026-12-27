@@ -4,7 +4,7 @@
 .brand { display: flex; align-items: center; gap: .8rem; margin-bottom: 2.4rem; color: var(--color-accent); font-size: 2.2rem; }
 .brand svg { width: 2.2rem; height: 2.2rem; }
 .network { position: absolute; top: 0; right: 0; padding: .4em 1em; border-radius: var(--radius-pill); background: var(--color-surface-quiet); font-size: max(var(--type-caption-size), 12px); }
-.total { font-family: var(--font-display); font-weight: 300; font-size: calc(48 * var(--t)); line-height: 1.05; letter-spacing: -.03em; color: var(--color-accent); }
+.total { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(48 * var(--t)); line-height: 1.05; letter-spacing: -.03em; color: var(--color-accent); }
 .lines { margin-top: 1.2rem; }
 .lines th, .lines td { padding-block: 1.1rem; }
 .sums { display: grid; justify-items: end; margin-top: 1.2rem; font-size: max(var(--type-body-size), 14px); }

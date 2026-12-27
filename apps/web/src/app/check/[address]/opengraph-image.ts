@@ -14,9 +14,10 @@ export const contentType = 'image/png';
 // Copies of the site's own fonts. Vercel doesn't keep the links pnpm makes in node_modules, so files there aren't found at run time.
 // Each path is written out in full, so the build bundles these files and nothing else.
 const FILES = [
+  { name: 'Geist', weight: 300, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-latin-300-normal.woff')) },
+  { name: 'Geist', weight: 500, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-latin-500-normal.woff')) },
   { name: 'Geist', weight: 400, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-latin-400-normal.woff')) },
   { name: 'Geist Mono', weight: 400, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-mono-latin-400-normal.woff')) },
-  { name: 'Host Grotesk', weight: 300, load: () => readFile(join(process.cwd(), 'assets/card-fonts/host-grotesk-latin-300-normal.woff')) },
   { name: 'Host Grotesk', weight: 700, load: () => readFile(join(process.cwd(), 'assets/card-fonts/host-grotesk-latin-700-normal.woff')) },
 ] as const;
 const loadFonts = () => Promise.all(FILES.map(async ({ name, weight, load }) => ({ name, weight, style: 'normal' as const, data: await load() })));

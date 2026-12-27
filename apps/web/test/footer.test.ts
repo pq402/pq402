@@ -37,6 +37,18 @@ describe("footer", () => {
     // The live feed is a component that the status page shows.
     if (hash) expect(read(file!) + (read(file!).includes("<LiveFeed") ? read("src/components/LiveFeed.tsx") : "")).toContain(`id="${hash}"`);
   });
+  it("sends people to pages, never to raw API answers", () => {
+    expect(links.filter(({ href }) => href.startsWith("/api/"))).toEqual([]);
+    const network = Object.fromEntries(links.map(({ href, label }) => [label, href]));
+    expect(network).toMatchObject({ "Live Feed": "/status#feed", "Facilitator Status": "/status", "Supported Schemes": "/docs#api" });
+    expect(read("src/app/docs/page.tsx")).toContain("'/supported', 'Accepted schemes, networks and signers'");
+  });
+  it("opens files in a new tab with plain links, and pages in this one", () => {
+    const newTab = [...html.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer"/g)].map(([, href]) => href);
+    expect(newTab).toEqual(["/llms.txt", "/.well-known/pq402.json"]);
+    expect(html.match(/target=/g)).toHaveLength(newTab.length);
+    expect(read("src/components/Footer.tsx")).not.toMatch(/from ['"]next\/link['"]/);
+  });
   it("leaves the site only for our own accounts and packages, and 402 Index", () => {
     expect([...new Set(links.map(({ href }) => href).filter((href) => !/^[/#]/.test(href)))].sort()).toEqual([
       "https://402index.io", "https://crates.io/crates/pq402-wire", "https://github.com/pq402/pq402", "https://github.com/pq402/pq402/issues", "https://github.com/pq402/pq402/releases",

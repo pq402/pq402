@@ -7,7 +7,7 @@
 .table tbody tr:last-child > * { border-bottom: 0; }
 .table tr > :first-child { position: sticky; left: 0; z-index: 1; width: 24%; padding-left: 2.4rem; background: var(--color-surface); }
 .table td { width: 15.2%; color: var(--color-text-quiet); }
-.table thead th { font-family: var(--font-display); font-weight: 300; font-size: calc(20 * var(--t)); letter-spacing: -.03em; white-space: nowrap; }
+.table thead th { font-family: var(--font-display); font-weight: var(--weight-heading); font-size: calc(20 * var(--t)); letter-spacing: -.03em; white-space: nowrap; }
 .table thead a { display: inline-block; padding-block: .4rem; }
 @media (hover: hover) { .table thead a:hover { color: var(--color-accent); } }
 /* PQ402's own column. */

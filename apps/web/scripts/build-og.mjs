@@ -47,11 +47,11 @@ const cards = {
 };
 
 const font = (family, weight, pkg) => `@font-face{font-family:"${family}";font-weight:${weight};src:url("${pathToFileURL(path.join(WEB, `node_modules/@fontsource/${pkg}/files/${pkg}-latin-${weight}-normal.woff2`))}")}`;
-const css = `${font('Host Grotesk', 300, 'host-grotesk')}${font('Host Grotesk', 700, 'host-grotesk')}${font('Geist', 400, 'geist')}${font('Geist Mono', 400, 'geist-mono')}
+const css = `${font('Host Grotesk', 700, 'host-grotesk')}${font('Geist', 300, 'geist')}${font('Geist', 400, 'geist')}${font('Geist', 500, 'geist')}${font('Geist Mono', 400, 'geist-mono')}
 *{margin:0;box-sizing:border-box}html,body{overflow:hidden;background:#fff}
 main{position:absolute;inset:0 auto auto 0;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden;color:${INK};font:400 32px/1.25 Geist;letter-spacing:-.02em;-webkit-font-smoothing:antialiased}
 .logo{position:absolute;left:56px;top:44px;display:flex;gap:13px;align-items:center;font:700 42px/1 "Host Grotesk";letter-spacing:-.03em;color:${VIOLET}}.logo svg{width:46px;height:46px}
-h1{position:absolute;left:52px;top:130px;font:300 92px/.98 "Host Grotesk";letter-spacing:-.04em;white-space:nowrap}
+h1{position:absolute;left:52px;top:130px;font:500 86px/1.04 Geist;letter-spacing:-.05em;white-space:nowrap}
 .sub{position:absolute;left:56px;top:428px;color:#5c5c5c;white-space:nowrap}
 .panel{position:absolute;left:640px;top:0;width:560px;height:${HEIGHT}px;overflow:hidden}
 .light{border-left:2px solid #ebebeb;background:linear-gradient(90deg,#ebebee 2px,transparent 2px) 54px 0/56px 56px,linear-gradient(#ebebee 2px,#f6f6f7 2px) 0 34px/56px 56px}
@@ -59,7 +59,7 @@ h1{position:absolute;left:52px;top:130px;font:300 92px/.98 "Host Grotesk";letter
 .art{position:absolute;inset:0;width:560px;height:630px}.light .art{left:-1px}.art text{font:400 30px "Geist Mono";letter-spacing:0;fill:${INK}}
 .plain{left:610px;width:590px;-webkit-mask-image:linear-gradient(90deg,transparent 24px,#000 200px)}.vault{position:absolute;right:-64px;top:-62px;height:690px;overflow:visible}
 .flow{position:absolute;left:56px;right:48px;top:56px}.flow code{display:block;font:400 30px/1 "Geist Mono";letter-spacing:-.02em;padding-bottom:36px}.flow b{font-weight:400;color:${GLOW}}
-.flow p{display:flex;align-items:center;height:132px;border-top:2px solid #6b6a6a;font-size:26px;letter-spacing:-.02em}.flow i{width:196px;font:300 100px/1 "Host Grotesk";letter-spacing:-.05em}.flow p:last-child i{color:${GLOW}}`;
+.flow p{display:flex;align-items:center;height:132px;border-top:2px solid #6b6a6a;font-size:26px;letter-spacing:-.02em}.flow i{width:196px;font:300 100px/1 Geist;letter-spacing:-.05em}.flow p:last-child i{color:${GLOW}}`;
 const page = ({ title, sub, panel, art: draw }) => `<!doctype html><meta charset="utf-8"><style>${css}</style><main><div class="panel ${panel}">${draw()}</div><div class="logo"><svg viewBox="12 12 232 232"><path fill="currentColor" fill-rule="evenodd" d="${MARK}"/></svg>PQ402</div><h1>${title.join('<br>')}</h1><p class="sub">${sub}</p></main>`;
 
 function findChrome() {

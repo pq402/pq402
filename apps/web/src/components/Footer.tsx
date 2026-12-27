@@ -10,6 +10,9 @@ const Social = ({ href, label, icon }: { href: string; label: string; icon: Soci
   <a href={href} aria-label={label}><svg viewBox="0 0 16 16" aria-hidden fillRule="evenodd"><path d={icons[icon]} /></svg></a>
 );
 
+/** /llms.txt and the discovery document are files, not pages. They open beside the site, with a plain link: next/link would ask for a page that isn't there. */
+const beside = (href: string) => (/^\/.*\.(?:txt|json)$/.test(href) ? { target: '_blank', rel: 'noopener noreferrer' } : {});
+
 export function Footer() {
   return (
     <footer className={css.footer} data-footer>
@@ -29,7 +32,7 @@ export function Footer() {
           {footer.map((group) => (
             <div key={group.title}>
               <h2>{group.title}</h2>
-              <ul>{group.links.map((l) => <li key={l.label}><a href={l.href} className={css.link}>{l.label}</a></li>)}</ul>
+              <ul>{group.links.map((l) => <li key={l.label}><a href={l.href} {...beside(l.href)} className={css.link}>{l.label}</a></li>)}</ul>
             </div>
           ))}
         </nav>

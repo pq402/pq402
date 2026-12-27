@@ -44,7 +44,7 @@
 .score { display: grid; grid-template-columns: 16rem minmax(0, 1fr); gap: 3.2rem; align-items: center; padding-block: 2.4rem; }
 .badge { display: grid; gap: .8rem; align-content: space-between; aspect-ratio: 1; padding: 1.2rem; border: 1px solid var(--color-accent); border-radius: var(--radius-s); background: var(--color-accent); color: var(--color-text-on-accent); }
 .badge > span { font-size: max(var(--type-caption-size), 12px); line-height: 1.15; }
-.badge b { font-family: var(--font-display); font-weight: 300; font-size: calc(104 * var(--t)); line-height: .8; letter-spacing: -.04em; }
+.badge b { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(104 * var(--t)); line-height: .8; letter-spacing: -.04em; }
 /* The key isn't public, so the tile isn't filled either. */
 .badge[data-grade='A'] { background: var(--color-surface); color: var(--color-accent); }
 .badge[data-grade='none'] { border: 1px dashed var(--color-text-quiet); background: var(--color-surface); color: var(--color-text); }
@@ -53,7 +53,7 @@
 .score div > p { min-height: 5.4em; text-wrap: pretty; font-size: max(var(--type-body-size), 14px); line-height: 1.35; color: var(--color-text-long); }
 .balance { display: grid; gap: .8rem; padding-block: 2rem; border-top: 1px solid var(--color-line); }
 .balance p { font-size: max(var(--type-caption-size), 12px); line-height: 1.35; color: var(--color-text-quiet); }
-.balance .amount { font-family: var(--font-display); font-weight: 300; font-size: calc(48 * var(--t)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--color-text); overflow-wrap: anywhere; }
+.balance .amount { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(48 * var(--t)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--color-text); overflow-wrap: anywhere; }
 .card[data-verdict='exposed'] .amount { color: var(--color-accent); }
 .balance .usd { min-height: 1.35em; }
 .usd b { font-weight: 400; color: var(--color-text); }
@@ -62,7 +62,7 @@
 .card dl > div { display: grid; gap: 1rem; align-content: start; padding: 1.6rem .8rem 1.6rem 3.2rem; }
 .card dl > div + div { padding-left: 1.6rem; border-left: 1px solid var(--color-line); }
 .card dt { font-size: max(var(--type-caption-size), 12px); color: var(--color-text-quiet); }
-.card dd { display: grid; gap: .6rem; font-family: var(--font-display); font-weight: 300; font-size: calc(22 * var(--t)); line-height: 1.15; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.card dd { display: grid; gap: .6rem; font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(22 * var(--t)); line-height: 1.15; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .card small { font-family: var(--font-text); font-weight: 400; font-size: max(var(--type-caption-size), 12px); letter-spacing: -.02em; color: var(--color-text-quiet); }
 .card footer { padding-block: 1.4rem; white-space: nowrap; color: var(--color-text-quiet); font-variant-numeric: tabular-nums; }
 
@@ -71,10 +71,10 @@
 .actions svg { width: 1.6rem; height: 1.6rem; margin-right: .8rem; fill: currentColor; }
 
 .part { display: grid; gap: 1.6rem; margin-top: 3.2rem; }
-.part h3 { font-family: var(--font-display); font-weight: 300; font-size: var(--type-subtitle-size); line-height: 1.2; letter-spacing: -.03em; color: var(--color-text); }
+.part h3 { font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--type-subtitle-size); line-height: 1.2; letter-spacing: -.03em; color: var(--color-text); }
 .rubric { border-top: 1px solid var(--color-line); }
 .rubric th, .rubric td { padding-block: 1.1rem; }
-.rubric th { width: 5.6rem; padding-left: 1.6rem; font-family: var(--font-display); font-weight: 300; font-size: max(calc(22 * var(--t)), 16px); line-height: 1; color: var(--color-text); }
+.rubric th { width: 5.6rem; padding-left: 1.6rem; font-family: var(--font-display); font-weight: var(--weight-figure); font-size: max(calc(22 * var(--t)), 16px); line-height: 1; color: var(--color-text); }
 .rubric td span { float: right; margin-left: 1.6rem; color: var(--color-accent); }
 .rubric td:last-child { padding-right: 1.6rem; }
 .rubric tr[data-current] { background: var(--color-surface-quiet); }
@@ -147,8 +147,8 @@
 .list { min-height: 22rem; }
 .summary { display: grid; gap: .8rem; padding: 2.4rem 3.2rem; border: 1px solid var(--color-text); border-radius: var(--card-radius); }
 .summary p { font-size: max(var(--type-caption-size), 12px); line-height: 1.35; color: var(--color-text-quiet); }
-.summary .amount { font-family: var(--font-display); font-weight: 300; font-size: calc(48 * var(--t)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--color-accent); overflow-wrap: anywhere; }
-.batch td[data-grade] { width: 7rem; font-family: var(--font-display); font-weight: 300; font-size: max(calc(28 * var(--t)), 20px); line-height: 1; color: var(--color-accent); }
+.summary .amount { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(48 * var(--t)); line-height: 1; letter-spacing: -.04em; font-variant-numeric: tabular-nums; color: var(--color-accent); overflow-wrap: anywhere; }
+.batch td[data-grade] { width: 7rem; font-family: var(--font-display); font-weight: var(--weight-figure); font-size: max(calc(28 * var(--t)), 20px); line-height: 1; color: var(--color-accent); }
 .batch td[data-grade='none'] { color: var(--color-text-quiet); }
 .batch th[scope='row'] code { display: block; color: var(--color-text); }
 .batch th[scope='row'] span { display: block; margin-top: .4rem; }

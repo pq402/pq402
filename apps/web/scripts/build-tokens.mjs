@@ -6,7 +6,9 @@ const type = (family, size, lh, ls) => ({family, size, lineHeight: lh, letterSpa
 const tokens = {
   primitive: {
     color: {grey700:'#5c5c5c', grey900:'#393838', grey200:'#ebebeb', grey100:'#f5f5f5', white:'#ffffff', violet:'#594ce9', scrim:'rgba(0,0,0,0.3)', violetLight:'#8b82ff', indigo:'#3b2fc9', ink:'#0f0f10', inkText:'#a1a1aa', inkLine:'rgba(255,255,255,0.1)'},
-    font: {display:'"Host Grotesk", sans-serif', text:'"Geist", sans-serif', mono:'"Geist Mono", monospace'},
+    font: {brand:'"Host Grotesk", sans-serif', display:'"Geist", sans-serif', text:'"Geist", sans-serif', mono:'"Geist Mono", monospace'},
+    // Strings, so they stay plain numbers. Figures are light, headings medium, tickers semibold.
+    weight: {figure:'300', text:'400', heading:'500', ticker:'600'},
     space: {gap:d(8,8), margin:d(24,16), s12:d(12,12), s16:d(16,16), s24:d(24,24), s32:d(32,32), s64:d(64,48), s120:d(120,48), section:d(176,92)},
     radius: {s:d(8,8), m:d(12,12), l:d(28,28), pill:'100px', round:'50%'},
     ease: {outExpo:'cubic-bezier(0.19, 1, 0.22, 1)', outQuad:'cubic-bezier(0.25, 0.46, 0.45, 0.94)', standard:'ease', linear:'linear'},
@@ -15,9 +17,9 @@ const tokens = {
   semantic: {
     color: {surface:'{color.white}', surfaceQuiet:'{color.grey100}', surfaceControl:'{color.grey200}', text:'{color.grey900}', textQuiet:'{color.grey700}', textLong:'{color.grey900}', textOnAccent:'{color.white}', accent:'{color.violet}', line:'{color.grey200}', lineActive:'{color.violet}', overlay:'{color.scrim}', footer:'{color.ink}', footerText:'{color.inkText}', footerTitle:'{color.white}', footerLine:'{color.inkLine}', footerAccent:'{color.violetLight}', footerGlow:'{color.indigo}'},
     type: {
-      display:  type('{font.display}', d(48,47), d(0.9,1), -0.03),
-      headline: type('{font.display}', d(48,32), d(1,1.2), -0.03),
-      title:    type('{font.display}', d(32,24), d(1.2,1.2), -0.03),
+      display:  type('{font.display}', d(48,44), d(0.96,1), -0.05),
+      headline: type('{font.display}', d(48,32), d(1.02,1.1), -0.045),
+      title:    type('{font.display}', d(32,24), d(1.15,1.2), -0.04),
       subtitle: type('{font.display}', d(24,20), d(1.2,1.2), -0.03),
       link:     type('{font.display}', d(20,16), d(1,1), -0.02),
       body:     type('{font.text}', d(16,13), d(1.2,1.2), -0.02),

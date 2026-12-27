@@ -6,7 +6,7 @@
 .table td { color: var(--color-text-long); text-wrap: pretty; }
 .table td:nth-child(2) { width: 18%; }
 .table td:nth-child(3) { width: 21%; font-variant-numeric: tabular-nums; }
-.table b { display: block; font-family: var(--font-display); font-weight: 300; font-size: var(--type-subtitle-size); line-height: 1.1; letter-spacing: -.03em; color: var(--color-text); }
+.table b { display: block; font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--type-subtitle-size); line-height: 1.1; letter-spacing: -.03em; color: var(--color-text); }
 .table small { display: block; margin-top: .5rem; font-size: max(calc(14 * var(--t)), 12px); color: var(--color-text-quiet); }
 /* The trust table: three columns of sentences. */
 .table[data-even] tbody th { width: 22%; }

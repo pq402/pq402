@@ -35,7 +35,7 @@
 .socials a:is(:hover, :focus-visible) { color: var(--color-footer-title); border-color: var(--color-accent); box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 45%, transparent); }
 .socials svg { width: 16px; height: 16px; fill: currentColor; }
 .columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 2.4rem; }
-.columns h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; font-family: var(--font-mono); font-weight: 400; font-size: 12px; line-height: 1.4; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--color-footer-title) 90%, transparent); }
+.columns h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; font-family: var(--font-mono); font-weight: 500; font-size: 12px; line-height: 1.4; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--color-footer-title) 90%, transparent); }
 .columns h2::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--color-accent); }
 .columns ul { display: grid; gap: 13px; justify-items: start; }
 .link { display: block; font-size: var(--size); line-height: inherit; transition: color .3s; }

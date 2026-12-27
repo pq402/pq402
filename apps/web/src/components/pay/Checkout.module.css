@@ -17,7 +17,7 @@
 .seller small { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
 .head { display: grid; gap: .8rem; overflow-wrap: anywhere; }
 .head h1, .head h2 { font-family: var(--font-text); font-weight: 400; font-size: max(var(--type-body-size), 15px); line-height: 1.35; letter-spacing: var(--type-body-letter-spacing); }
-.amount { font-family: var(--font-display); font-weight: 300; font-size: calc(44 * var(--t)); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
+.amount { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(44 * var(--t)); line-height: 1.1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; }
 .about { color: var(--color-text-quiet); }
 .access { display: grid; gap: .2rem; margin-top: .8rem; padding: 1.2rem 1.6rem; border-radius: var(--radius-s); background: var(--color-surface); }
 .access strong { font-weight: 400; color: var(--color-accent); }

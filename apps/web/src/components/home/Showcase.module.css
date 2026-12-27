@@ -45,8 +45,8 @@
 /* PQ402 Pay */
 .pay { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 5fr); padding: 0; }
 .order { display: flex; flex-direction: column; align-items: flex-start; padding: 2.4rem; border-right: 1px solid var(--color-line); }
-.product { margin-top: 3.2rem; font-family: var(--font-display); font-size: calc(20 * var(--t)); letter-spacing: -.02em; }
-.amount { margin-top: .4rem; font-family: var(--font-display); font-weight: 300; font-size: calc(40 * var(--t)); line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.product { margin-top: 3.2rem; font-family: var(--font-display); font-weight: var(--weight-heading); font-size: calc(20 * var(--t)); letter-spacing: -.02em; }
+.amount { margin-top: .4rem; font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(40 * var(--t)); line-height: 1.1; letter-spacing: -.04em; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .amount small { font-size: .45em; letter-spacing: -.02em; color: var(--color-text-quiet); }
 .badge { display: flex; align-items: center; gap: .6rem; margin: auto 0 .8rem; padding: .5rem 1rem .5rem .7rem; border-radius: var(--radius-pill); background: var(--color-surface-quiet); font-size: max(var(--type-caption-size), 12px); }
 .badge svg { color: var(--color-accent); }
@@ -64,7 +64,7 @@
 .meter i[data-on] { background-size: 100% 100%; }
 .meter[data-full] i { background-image: linear-gradient(var(--color-text), var(--color-text)); }
 .spent { display: flex; align-items: baseline; gap: .8rem; margin-top: 1.2rem; color: var(--color-text-quiet); font-variant-numeric: tabular-nums; }
-.spent b { font-family: var(--font-display); font-weight: 300; font-size: calc(32 * var(--t)); line-height: 1; letter-spacing: -.03em; color: var(--color-text); }
+.spent b { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(32 * var(--t)); line-height: 1; letter-spacing: -.03em; color: var(--color-text); }
 .spent span:last-child { margin-left: auto; }
 .verdict { display: flex; align-items: center; gap: .8rem; margin-top: 2rem; padding: 1rem 1.2rem; border: 1px solid var(--color-line); border-radius: var(--radius-s); transition: background var(--motion-hover-duration), color var(--motion-hover-duration), border-color var(--motion-hover-duration); }
 .verdict svg { flex: none; color: var(--color-accent); }
@@ -85,7 +85,7 @@
 
 /* Exposure and TransactionV2 */
 .grades { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 1.2rem; border: 1px solid var(--color-line); border-radius: var(--radius-s); overflow: hidden; }
-.grades button { height: max(5.2rem, 44px); font-family: var(--font-display); font-weight: 300; font-size: calc(24 * var(--t)); text-align: center; transition: background var(--motion-hover-duration) var(--ease-out-expo), color var(--motion-hover-duration) var(--ease-out-expo); }
+.grades button { height: max(5.2rem, 44px); font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(24 * var(--t)); text-align: center; transition: background var(--motion-hover-duration) var(--ease-out-expo), color var(--motion-hover-duration) var(--ease-out-expo); }
 .grades button + button { border-left: 1px solid var(--color-line); }
 .grades button[aria-pressed='true'] { background: var(--color-accent); color: var(--color-text-on-accent); }
 .grades button:focus-visible { outline-offset: -4px; }

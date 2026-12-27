@@ -5,7 +5,7 @@
 
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 2.4rem; }
 .readout { display: flex; align-items: flex-end; gap: 1.6rem; }
-.readout strong { font-family: var(--font-display); font-weight: 300; font-size: calc(96 * var(--t)); line-height: .8; letter-spacing: -.05em; font-variant-numeric: tabular-nums; min-width: 2.25em; }
+.readout strong { font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(96 * var(--t)); line-height: .8; letter-spacing: -.05em; font-variant-numeric: tabular-nums; min-width: 2.25em; }
 .readout > span { font-size: max(var(--type-body-size), 13px); display: grid; gap: .4rem; }
 .readout b { font-weight: 400; }
 .readout em { font-style: normal; color: var(--color-text-quiet); }

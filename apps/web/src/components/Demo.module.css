@@ -6,7 +6,7 @@
 .work { display: flex; flex-direction: column; min-width: 0; padding: 3.2rem 3.2rem 1.6rem; }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 2.4rem; padding-bottom: 3.2rem; border-bottom: 1px solid var(--color-line); }
 .total { display: flex; align-items: flex-end; gap: 1.2rem; }
-.total strong { min-width: 2em; font-family: var(--font-display); font-weight: 300; font-size: calc(80 * var(--t)); line-height: .8; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
+.total strong { min-width: 2em; font-family: var(--font-display); font-weight: var(--weight-figure); font-size: calc(80 * var(--t)); line-height: .8; letter-spacing: -.05em; font-variant-numeric: tabular-nums; }
 .total > span { color: var(--color-text-quiet); }
 .box[data-phase='done'] .total > span { color: var(--color-accent); }
 
