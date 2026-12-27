@@ -42,7 +42,9 @@ interface IgnoreRule {
  */
 function parseIgnore(text: string, base: string[]): IgnoreRule[] {
   return text.split(/\r?\n/).flatMap((raw) => {
-    let line = raw.replace(/(?<!\\)\s+$/, "");
+    let line = raw.trimEnd();
+    // A backslash keeps the space after it.
+    if (line.endsWith("\\")) line = raw.slice(0, line.length + 1);
     if (!line || line.startsWith("#") || line.includes("[") || line.length > 1_000) return [];
     const negated = line.startsWith("!");
     if (negated) line = line.slice(1);

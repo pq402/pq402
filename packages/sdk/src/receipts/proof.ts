@@ -1,4 +1,4 @@
-import { bytesToBase64, randomBytes, utf8ToBytes } from "../bytes.js";
+import { bytesToBase64, randomBytes, trimEndChar, utf8ToBytes } from "../bytes.js";
 import { base58Encode } from "../base58.js";
 import type { BridgeAuthorizationFields } from "../bridge/authorization.js";
 import { canonicalBytes, canonicalHashHex, canonicalJson } from "../bridge/canonical.js";
@@ -71,7 +71,7 @@ export function createReceiptProof({ receipt, key, authorization, url: address, 
   };
 }
 
-const standardToUrl = (value: string) => value.replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const standardToUrl = (value: string) => trimEndChar(value.replace(/\+/g, "-").replace(/\//g, "_"), "=");
 const base64Url = (bytes: Uint8Array) => standardToUrl(bytesToBase64(bytes));
 /** Base64 around base64 would add a third, so keys and signatures stand beside the JSON. */
 const parts = (json: unknown, ...keys: string[]) => [base64Url(utf8ToBytes(canonicalJson(json))), ...keys].join(".");

@@ -30,7 +30,7 @@ import {
   type PaymentStore,
 } from "../src/index.js";
 import { base58Encode } from "../src/base58.js";
-import { u32Le, u64Le } from "../src/bytes.js";
+import { trimEndChar, u32Le, u64Le } from "../src/bytes.js";
 import { SYSTEM_PROGRAM } from "../src/constants.js";
 import { FakeRpc } from "./fake-rpc.js";
 
@@ -365,5 +365,17 @@ describe("Express adapter", () => {
     const response = await client.fetch("https://x.test/paid");
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ secret: "ok" });
+  });
+});
+
+describe("trimEndChar", () => {
+  it.each([["https://a.b///", "/", "https://a.b"], ["a//b", "/", "a//b"], ["YQ==", "=", "YQ"], ["===", "=", ""], ["", "/", ""]])("%s without its last %s", (value, char, result) => {
+    expect(trimEndChar(value, char)).toBe(result);
+  });
+  it("takes linear time on a long run that isn't at the end", () => {
+    const value = `${"/".repeat(5_000_000)}x`;
+    const started = performance.now();
+    expect(trimEndChar(value, "/")).toBe(value);
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 });

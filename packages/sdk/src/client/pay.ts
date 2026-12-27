@@ -1,5 +1,5 @@
 import { base58Encode } from "../base58.js";
-import { base64ToBytes } from "../bytes.js";
+import { base64ToBytes, trimEndChar } from "../bytes.js";
 import { digestBridgeTransaction } from "../bridge/mainnet.js";
 import { decodeReceiptKey } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
@@ -98,7 +98,7 @@ export async function prepareWithSigner(
   assertWithinLimit(terms, options.maxLamports);
 
   // The seller also sends a receipt key, but a dishonest seller would send its own.
-  const api = (options.api ?? (local ? `${target.origin}/api/v1` : PQ402_API_BASE)).replace(/\/+$/, "");
+  const api = trimEndChar(options.api ?? (local ? `${target.origin}/api/v1` : PQ402_API_BASE), "/");
   if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
   const status = (await callJson(fetchImpl, `${api}/status`)).body as Partial<FacilitatorStatus>;
   const receiptKey = decodeReceiptKey(status.receiptPublicKey);

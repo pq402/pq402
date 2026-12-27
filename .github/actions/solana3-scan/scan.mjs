@@ -632,7 +632,8 @@ var MANIFEST = /^(?:package\.json|Cargo\.toml)$/;
 var compare = (a, b) => a < b ? -1 : a > b ? 1 : 0;
 function parseIgnore(text, base) {
   return text.split(/\r?\n/).flatMap((raw) => {
-    let line = raw.replace(/(?<!\\)\s+$/, "");
+    let line = raw.trimEnd();
+    if (line.endsWith("\\")) line = raw.slice(0, line.length + 1);
     if (!line || line.startsWith("#") || line.includes("[") || line.length > 1e3) return [];
     const negated = line.startsWith("!");
     if (negated) line = line.slice(1);

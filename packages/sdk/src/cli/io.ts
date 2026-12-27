@@ -1,3 +1,4 @@
+import { trimEndChar } from "../bytes.js";
 import { callJson, isSecureUrl, NETWORK_LOCAL_SIM, PQ402_API_BASE } from "../index.js";
 import { clean, jsonText } from "./text.js";
 
@@ -76,7 +77,7 @@ export function parseUrl(value: string): URL {
 
 export function apiBase(value: string = PQ402_API_BASE): string {
   if (!isSecureUrl(parseUrl(value))) throw new CliError(EXIT.usage, "--api must use https, except on localhost");
-  return value.replace(/\/+$/, "");
+  return trimEndChar(value, "/");
 }
 
 /** Calls a facilitator. Error statuses are returned; no answer, or one that isn't a JSON object, throws. */

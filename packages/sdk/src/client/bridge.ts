@@ -1,5 +1,5 @@
 import { base58Decode } from "../base58.js";
-import { bytesToBase64, randomBytes } from "../bytes.js";
+import { bytesToBase64, randomBytes, trimEndChar } from "../bytes.js";
 import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
 import { checkBridgeInstructions, type BridgeInspection } from "../bridge/instructions.js";
 import {
@@ -199,7 +199,7 @@ export async function prepareBridgePayment(
     throw new Error("The seller takes only payments with a review by the optional @qavvi/capsules, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
   }
 
-  const api = (options.api ?? PQ402_API_BASE).replace(/\/+$/, "");
+  const api = trimEndChar(options.api ?? PQ402_API_BASE, "/");
   if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
   const status = (await callJson(options.fetch ?? fetch, `${api}/status`)).body as Partial<FacilitatorStatus> & {
     replayProtection?: { ready?: boolean };

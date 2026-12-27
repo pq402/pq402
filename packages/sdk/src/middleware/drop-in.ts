@@ -18,6 +18,7 @@ import {
   type PaywallOptions,
   type SignedDeliveryReceipt,
 } from "../index.js";
+import { trimEndChar } from "../bytes.js";
 import { createCharge, refusal, type Charge, type Payment, type PaywallSteps } from "./charge.js";
 
 /** What `withPQ402` and `pq402Middleware` take. An unknown option, or one that is `undefined`, is an error. */
@@ -132,7 +133,7 @@ function safeUrl(value: unknown): string {
   try {
     const { protocol, hostname, search, hash } = new URL(String(value));
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(hostname);
-    if ((protocol === "https:" || (protocol === "http:" && local)) && !search && !hash) return String(value).replace(/\/+$/, "");
+    if ((protocol === "https:" || (protocol === "http:" && local)) && !search && !hash) return trimEndChar(String(value), "/");
   } catch {
     // Reported below.
   }

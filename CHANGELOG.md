@@ -7,6 +7,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 ### Fixed
 
 - `pq402 scan` took minutes on code that repeats one finding tens of thousands of times. It now takes seconds. Scores and findings are the same.
+- `pq402 scan` could take minutes or more on a `.gitignore` with a very long run of spaces, so a hostile repository could hold it up. API addresses and receipt headers were trimmed in the same slow way. All of them now take linear time.
 
 ## [0.9.0] - 2026-12-26
 

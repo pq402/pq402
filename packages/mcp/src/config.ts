@@ -37,7 +37,9 @@ function apiBase(value: string): string {
   if (url.username || url.password || url.search || url.hash) {
     throw new Error("PQ402_API must be a plain base URL, without a login, query or fragment");
   }
-  return url.href.replace(/\/+$/, "");
+  let end = url.href.length;
+  while (url.href[end - 1] === "/") end -= 1;
+  return url.href.slice(0, end);
 }
 
 function lamports(name: string, value: string): number {

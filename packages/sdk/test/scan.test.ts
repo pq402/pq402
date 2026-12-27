@@ -234,6 +234,13 @@ describe("files", () => {
     expect(performance.now() - started).toBeLessThan(5_000);
   });
 
+  it("isn't slowed down by long runs of spaces in .gitignore", () => {
+    write({ "package.json": SOLANA, ".gitignore": `${" ".repeat(1_000_000)}x\ngen/  \t\nkept\\  \n`, "gen/a.ts": big, "kept /a.ts": big, "kept/a.ts": big });
+    const started = performance.now();
+    expect(found(dir)).toEqual(["legacy-size-limit kept/a.ts:1"]);
+    expect(performance.now() - started).toBeLessThan(5_000);
+  });
+
   it("never follows a symbolic link", () => {
     const outside = mkdtempSync(join(tmpdir(), "pq402-outside-"));
     try {

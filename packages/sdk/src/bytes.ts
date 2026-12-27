@@ -46,6 +46,13 @@ export function hexToBytes(hex: string): Uint8Array {
   return out;
 }
 
+/** Drops every `char` from the end. A regex such as /=+$/ takes quadratic time on a long run in the middle. */
+export function trimEndChar(value: string, char: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === char) end -= 1;
+  return value.slice(0, end);
+}
+
 export function bytesToBase64(bytes: Uint8Array): string {
   if (typeof Buffer !== "undefined") {
     return Buffer.from(bytes).toString("base64");

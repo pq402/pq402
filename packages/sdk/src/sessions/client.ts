@@ -1,5 +1,5 @@
 import { base58Encode } from "../base58.js";
-import { base64ToBytes, bytesToBase64, bytesToUtf8 } from "../bytes.js";
+import { base64ToBytes, bytesToBase64, bytesToUtf8, trimEndChar } from "../bytes.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { assertWithinLimit, createPaymentPayload, readTerms, type EdgenetSignRequest } from "../client/payment.js";
@@ -176,7 +176,7 @@ const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === "object" && value !== null && !Array.isArray(value);
 
 export function createSessionClient(options: SessionClientOptions): SessionClient {
-  const api = (options.api ?? PQ402_API_BASE).replace(/\/+$/, "");
+  const api = trimEndChar(options.api ?? PQ402_API_BASE, "/");
   if (!isSecureUrl(new URL(api))) throw new Error("Sessions need https, except on localhost");
   const fetchImpl: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
   const sessionKey = options.sessionKey ?? generateMlDsa65Keypair();

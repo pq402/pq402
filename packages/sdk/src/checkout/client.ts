@@ -5,7 +5,7 @@ import { readTerms } from "../client/payment.js";
 import { isUnclear } from "../client/unclear.js";
 import { isSecureUrl } from "../client/url.js";
 import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
-import { bytesToBase64 } from "../bytes.js";
+import { bytesToBase64, trimEndChar } from "../bytes.js";
 import { deriveMlDsa65Keypair, randomWalletSeed, type MlDsaKeypair } from "../crypto/mldsa.js";
 import { sessionIdOf, signSessionOpen, type SignedSessionOpen } from "../sessions/messages.js";
 import { createUnlockKey, unlockFulfillment, unlockKeyPair, type UnlockProblem } from "./fulfillment.js";
@@ -62,7 +62,7 @@ export interface CreatedCheckout {
 }
 
 function apiBase({ api = PQ402_API_BASE }: CheckoutApiOptions): string {
-  const base = api.replace(/\/+$/, "");
+  const base = trimEndChar(api, "/");
   if (!isSecureUrl(new URL(base))) throw new Error("The checkout API needs https, except on localhost");
   return base;
 }
