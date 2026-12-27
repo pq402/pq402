@@ -1,0 +1,11 @@
+.head { grid-column: 1 / span 5; }
+.body { padding-top: 3.2rem; }
+.body p { max-width: 57.4rem; font-size: max(var(--type-body-size), 14px); line-height: 1.4; text-wrap: pretty; }
+.body a { margin-top: 2.4rem; }
+.list { min-width: 0; padding-top: 3.2rem; }
+@media (max-width: 799px) {
+  .head { grid-column: 1 / -1; }
+  .body { padding-top: 1.6rem; }
+  .body p { font-size: calc(15 * var(--t)); }
+  .list { padding-top: 3.2rem; }
+}

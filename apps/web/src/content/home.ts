@@ -17,17 +17,6 @@ export const socials: { icon: SocialIcon; label: string; href: string }[] = [
   { icon: 'npm', label: 'npm', href: NPM }, { icon: 'crate', label: 'pq402-wire on crates.io', href: CRATE },
 ];
 
-/** The introduction and the links are in components/home/content.ts. */
-export const hero = {
-  title: ['Quantum-safe', 'Solana transactions'],
-  commands: [
-    { label: 'Install the SDK', text: install },
-    { label: 'Call the live API', text: 'curl https://pq402.com/api/v1/status' },
-  ],
-  partnersLabel: 'Built on',
-  partners: ['ML-DSA-44', 'TransactionV2', 'Solana Edgenet', 'BLAKE3', 'ML-DSA-65'],
-};
-
 export const help = {
   eyebrow: 'Who it is for',
   title: 'For teams whose Solana keys have to last',

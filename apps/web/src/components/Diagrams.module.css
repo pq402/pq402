@@ -1,6 +1,6 @@
 /* --ink, --hair, --paper and --glow flip when a diagram sits on charcoal. */
 .svg { width: 100%; height: auto; overflow: visible; fill: none; stroke-width: 1; }
-.svg, .callouts { --ink: var(--color-text); --hair: #d3d3d6; --soft: #a9a9ad; --paper: var(--color-surface); --glow: var(--color-accent); }
+.svg { --ink: var(--color-text); --hair: #d3d3d6; --soft: #a9a9ad; --paper: var(--color-surface); --glow: var(--color-accent); }
 .svg text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; letter-spacing: -.01em; }
 .svg .quiet { fill: var(--color-text-quiet); }
 .svg .violet { fill: var(--glow); }
@@ -52,12 +52,6 @@
   78% { transform: translate(52px, 222px); opacity: 1; } 84%, 100% { transform: translate(52px, 222px); opacity: 0; }
 }
 
-.callouts { fill: none; }
-.callouts path { stroke: var(--ink); stroke-width: 1.8; stroke-dasharray: 1; animation: draw .9s var(--ease-out-quad) 2.2s backwards; }
-.callouts circle { fill: var(--color-accent); stroke: #fff; stroke-width: 3; animation: show .4s linear 2.1s both; }
-.callouts text { fill: var(--ink); font-family: var(--font-mono); font-size: 21px; animation: show .5s linear 2.8s both; }
-.callouts text [data-quiet], .callouts tspan[data-quiet] { fill: var(--color-text-quiet); }
-@media (max-height: 700px) { .callouts { display: none; } }
 @keyframes draw { from { stroke-dashoffset: 1; } }
 @keyframes show { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .accent { stroke-dashoffset: 0; } }
