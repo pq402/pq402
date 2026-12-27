@@ -85,7 +85,7 @@ const payTabs: CodeTab[] = [
   { id: 'pay-webhook', name: 'Webhook', file: 'app/api/pq402/route.ts', code: code.sellWebhook, notes: (
     <Prose>
       <p>PQ402 signs each event with the ML-DSA-65 key that signs receipts, and sends it once. If your server doesn’t answer with a 2xx status in 5 seconds, send it again from the <a href="/pay/dashboard">dashboard</a>. The event ID stays the same.</p>
-      <p>Events also have the headers <code>X-PQ402-Signature</code>, <code>X-PQ402-Timestamp</code> and <code>X-PQ402-Key-Id</code>. After SDK 0.8.0, <code>verifyPQ402Webhook</code> checks them with the key from <a href="/.well-known/pq402.json">pq402.json</a>. Copy that key once, and keep it on your server. <a href="/pay">/pay</a> has the code for each link that you make.</p>
+      <p>Events also have the headers <code>X-PQ402-Signature</code>, <code>X-PQ402-Timestamp</code> and <code>X-PQ402-Key-Id</code>. From SDK 0.9.0, <code>verifyPQ402Webhook</code> checks them with the key from <a href="/.well-known/pq402.json">pq402.json</a>. Copy that key once, and keep it on your server. <a href="/pay">/pay</a> has the code for each link that you make.</p>
       <p><strong>Check the checkout ID against your own records.</strong> The signature says that PQ402 sent the event, not that the checkout is yours: anyone can create one with your URL and any order ID.</p>
     </Prose>
   ) },
@@ -332,7 +332,7 @@ export default function Page() {
               <li><strong>What it doesn’t cover.</strong> Qavvi accepts only a bare transfer, so it reviews a stand-in with the same terms, not the transaction your wallet signs. PQ402 checks that one itself: it decodes every instruction, including the fee settings and the memo, and compares it with the terms. The transfer still settles with Ed25519.</li>
               <li><strong>One transaction only.</strong> From SDK 0.8.0, those fields include the digest of the exact transaction. So the review can’t be used for another one, and PQ402 refuses any other bytes. Without a review, <code>bindTransaction: true</code> does the same. Some browser wallets add instructions of their own, and can’t be used then.</li>
               <li><strong>What the proof says.</strong> The ML-DSA-65 authorization and receipt hold the review’s digest. With the evidence you kept, <code>verifyQavviReviewBinding</code> or <a href="/verify">/verify</a> shows that they name this review. The facilitator copies the digest and doesn’t check the review.</li>
-              <li><strong>What the receipt says about it.</strong> <code>qavviVerdict</code> has the review’s ID, the hash of its policy, the transaction’s digest and the time. <code>checkQavviVerdict</code>, <code>pq402 verify</code> and <a href="/verify">/verify</a> compare them with the payment offline. They are what the payer’s client reported. This comes after SDK 0.8.0, and isn’t on npm yet.</li>
+              <li><strong>What the receipt says about it.</strong> <code>qavviVerdict</code> has the review’s ID, the hash of its policy, the transaction’s digest and the time. <code>checkQavviVerdict</code>, <code>pq402 verify</code> and <a href="/verify">/verify</a> compare them with the payment offline. They are what the payer’s client reported. From SDK 0.9.0.</li>
               <li><strong>If it fails, nothing is signed.</strong> That includes Qavvi being unreachable.</li>
               <li><strong>What it sends.</strong> The payment’s terms, encrypted for the worker, to qavvi.xyz.</li>
             </ul>

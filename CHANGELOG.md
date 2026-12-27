@@ -4,7 +4,9 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
-Webhooks that need only the body and a timestamp to check, paid routes in three lines, a discovery file, and more for the optional integration with `@qavvi/capsules`, which is off unless you turn it on.
+## [0.9.0] - 2026-12-26
+
+Webhooks that need only the body and a timestamp to check, paid routes in three lines, a discovery file, and more for the optional integration with `@qavvi/capsules`, which is off unless you turn it on. It also fixes a security problem in the Express paywalls, so update if you use them. The Rust crate has no API changes.
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
@@ -214,6 +216,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.9.0]: https://github.com/pq402/pq402/releases/tag/v0.9.0
 [0.8.0]: https://github.com/pq402/pq402/releases/tag/v0.8.0
 [0.7.0]: https://github.com/pq402/pq402/releases/tag/v0.7.0
 [0.6.0]: https://github.com/pq402/pq402/releases/tag/v0.6.0

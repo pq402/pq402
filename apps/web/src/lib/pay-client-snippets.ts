@@ -57,7 +57,7 @@ const ${result} = await payCheckout("${target.url}", {
 }
 /** A route for the seller's server, for the events of one checkout. */
 export const webhookSnippet = ({ id, url }: Pick<Target, 'id' | 'url'>) => `// app/api/pq402/route.ts
-// verifyPQ402Webhook comes after @pq402xyz/sdk 0.8.0. Up to 0.8.0, use verifySettlementWebhook.
+// verifyPQ402Webhook needs @pq402xyz/sdk 0.9.0. With an older version, use verifySettlementWebhook.
 import { verifyPQ402Webhook, type CheckoutEvent } from "@pq402xyz/sdk";
 
 const handled = new Set<string>(); // In production, a unique column in your database.

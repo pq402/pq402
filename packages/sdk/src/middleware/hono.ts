@@ -50,7 +50,7 @@ export function paywall(options: PaywallOptions) {
  * Hono middleware that charges for the routes after it, in one call. Use it for `GET`, which returns the price, and for
  * `POST`, which carries the payment. Handlers run once the payment has settled and its receipt has been verified, and find
  * both in `c.get("payment")`. Runs on Edgenet, with test SOL, unless `network` says otherwise. Put CORS middleware before
- * this one. Comes after SDK 0.8.0. A wrong option throws a `PQ402OptionsError` when the server starts.
+ * this one. Needs SDK 0.9.0. A wrong option throws a `PQ402OptionsError` when the server starts.
  */
 export function pq402Middleware(options: PQ402Options) {
   return chargeFirst(dropInCharge(options));

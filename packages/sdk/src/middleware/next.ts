@@ -29,7 +29,7 @@ export function withPaywall<Context = RouteContext, Req extends Request = Reques
 /**
  * Charges for a Next.js App Router route in one call. Export the result as both `GET`, which returns the price, and
  * `POST`, which carries the payment. The handler runs once the payment has settled and its receipt has been verified, and
- * finds both in `context.payment`. Runs on Edgenet, with test SOL, unless `network` says otherwise. Comes after SDK 0.8.0.
+ * finds both in `context.payment`. Runs on Edgenet, with test SOL, unless `network` says otherwise. Needs SDK 0.9.0.
  *
  * Options are checked on the first request, so `next build` works without the server's settings. A wrong one throws a
  * `PQ402OptionsError`.

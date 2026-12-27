@@ -1,6 +1,6 @@
 {
   "name": "@pq402xyz/mcp",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Model Context Protocol server for PQ402: post-quantum Solana payments over HTTP 402. Runs on Solana Edgenet.",
   "homepage": "https://pq402.com",
   "repository": {
@@ -42,7 +42,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@pq402xyz/sdk": "^0.8.0",
+    "@pq402xyz/sdk": "^0.9.0",
     "zod": "4.6.7"
   },
   "peerDependencies": {

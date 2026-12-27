@@ -114,7 +114,7 @@ export const roadmap = {
   eyebrow: 'Roadmap',
   title: 'What works now, and what comes next',
   stages: [
-    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.8.0', lead: 'Quantum-safe payments on Edgenet, a bridge for Mainnet, and tools for agents.', points: [
+    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.9.0', lead: 'Quantum-safe payments on Edgenet, a bridge for Mainnet, and tools for agents.', points: [
       'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana Edgenet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
       'Paid API answers encrypted with ML-KEM-768 (FIPS 203), on request',

@@ -415,7 +415,7 @@ The signed bytes are `"pq402-settlement-webhook-v1" || 0x00 || id || 0x00 || tim
 
 ### One signature over the body
 
-After 0.8.0, PQ402 Pay also sends these headers with every event. They need only the body and the time, so other languages can check them with little code. In the SDK, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` does it, and `signPQ402Webhook` makes them.
+From 0.9.0, PQ402 Pay also sends these headers with every event. They need only the body and the time, so other languages can check them with little code. In the SDK, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` does it, and `signPQ402Webhook` makes them.
 
 | Header | Value |
 |---|---|
@@ -533,7 +533,7 @@ The digest shows which review the buyer relied on. The facilitator copies it, an
 
 ### What the review said
 
-After 0.8.0, the authorization and the receipt can also hold `qavviVerdict`, so the result of the review can be checked offline. It needs `qavviCapsuleReview` and `transactionDigest` next to it, and has exactly four fields:
+From 0.9.0, the authorization and the receipt can also hold `qavviVerdict`, so the result of the review can be checked offline. It needs `qavviCapsuleReview` and `transactionDigest` next to it, and has exactly four fields:
 
 | Field | What it is |
 |---|---|
@@ -745,7 +745,7 @@ Each settled payment is sent to the checkout's `webhookUrl`, as a [signed webhoo
 }
 ```
 
-The fields outside `data`, apart from `id`, `type` and `createdAt`, are new after 0.8.0 and repeat what `data` and the receipt say. `amount` is the total in the smallest unit. A split payment also has `splits`, and `recipient` is then the first of them. `qavviVerdict` is there only if the receipt has one: it is [what the payer's client reported](#what-the-review-said).
+The fields outside `data`, apart from `id`, `type` and `createdAt`, are new in 0.9.0 and repeat what `data` and the receipt say. `amount` is the total in the smallest unit. A split payment also has `splits`, and `recipient` is then the first of them. `qavviVerdict` is there only if the receipt has one: it is [what the payer's client reported](#what-the-review-said).
 
 A test event has the type `webhook.test`, and no payment fields.
 

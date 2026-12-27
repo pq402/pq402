@@ -1,4 +1,4 @@
-/** The tabs on /pay. They need the SDK after 0.8.0. test/drop-in.test.ts compiles and runs them. */
+/** The tabs on /pay. They need SDK 0.9.0. test/drop-in.test.ts compiles and runs them. */
 export const dropInNext = `import { withPQ402 } from "@pq402xyz/sdk/next";
 const handler = withPQ402({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }, () => Response.json({ report: "paid content" }));
 export { handler as GET, handler as POST };`;

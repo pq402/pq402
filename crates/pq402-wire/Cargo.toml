@@ -1,6 +1,6 @@
 [package]
 name = "pq402-wire"
-version = "0.8.0"
+version = "0.9.0"
 authors = ["PQ402 <dev@pq402.com>"]
 description = "Parses and verifies PQ402 payments: Solana TransactionV2 with two ML-DSA-44 signers"
 edition = "2024"

@@ -125,7 +125,7 @@ Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on
 | `paywall(options)` from `@pq402xyz/sdk/hono` | Hono middleware. The payment is `c.get("payment")` |
 | `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment` |
 
-After 0.8.0, three lines are enough. The same options work in `pq402Middleware` from `@pq402xyz/sdk/hono` and `/express`:
+From 0.9.0, three lines are enough. The same options work in `pq402Middleware` from `@pq402xyz/sdk/hono` and `/express`:
 
 ```ts
 import { withPQ402 } from "@pq402xyz/sdk/next";
@@ -290,7 +290,7 @@ From 0.7.0, for webhooks between your own servers, and for the ones that PQ402 P
 
 Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs#webhooks)
 
-After 0.8.0, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks the `X-PQ402-Signature` and `X-PQ402-Timestamp` headers that PQ402 Pay sends too. The key is `keys.webhook.publicKey` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json): copy it once, and keep it on your server.
+From 0.9.0, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks the `X-PQ402-Signature` and `X-PQ402-Timestamp` headers that PQ402 Pay sends too. The key is `keys.webhook.publicKey` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json): copy it once, and keep it on your server.
 
 ## Mainnet Bridge Mode
 
@@ -380,7 +380,7 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 - **The two are tied together.** The review names the hash of the authorization's fields. The ML-DSA-65 authorization and receipt then name the review's digest, so neither can be swapped later.
 - **It fits one transaction only.** From 0.8.0, those fields include the digest of the exact transaction, as with `bindTransaction`. So the review can't be used for another one, and PQ402 refuses any other bytes. Qavvi still sees only the stand-in.
 - **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link and, if you pass the signed `transaction`, that it is the authorized one, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
-- **The receipt holds the result.** After 0.8.0, `qavviVerdict` in the signed receipt has the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline, and `pq402 verify` shows them. It is what the payer's client reported: only the evidence proves it.
+- **The receipt holds the result.** From 0.9.0, `qavviVerdict` in the signed receipt has the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline, and `pq402 verify` shows them. It is what the payer's client reported: only the evidence proves it.
 - **Split payments** get one review for each recipient.
 - **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.

@@ -90,7 +90,7 @@ function WebhookTest({ link, token }: { link: Made['link']; token: string }) {
         </>
       )}
       <h3 className="subtitle">Verify it on your server</h3>
-      <p className={page.note}>verifyPQ402Webhook comes after @pq402xyz/sdk 0.8.0. Up to 0.8.0, verifySettlementWebhook checks the PQ402-WEBHOOK headers of the same delivery.</p>
+      <p className={page.note}>verifyPQ402Webhook needs @pq402xyz/sdk 0.9.0. With an older version, verifySettlementWebhook checks the PQ402-WEBHOOK headers of the same delivery.</p>
       <div className={page.actions}><Copy text={webhookSnippet(link)} label="Copy verification snippet" /></div>
       <Code label="app/api/pq402/route.ts">{webhookSnippet(link)}</Code>
     </section>

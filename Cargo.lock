@@ -265,7 +265,7 @@ dependencies = [
 
 [[package]]
 name = "pq402-wire"
-version = "0.8.0"
+version = "0.9.0"
 dependencies = [
  "blake3",
  "bs58",

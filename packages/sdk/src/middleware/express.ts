@@ -49,7 +49,7 @@ export function paywall(options: PaywallOptions) {
  * Express middleware that charges for the routes after it, in one call. Use it for `GET`, which returns the price, and for
  * `POST`, which carries the payment. It works with or without `express.json()`. Handlers run once the payment has settled
  * and its receipt has been verified, and find both in `res.locals.payment`, a `VerifiedPayment`. Runs on Edgenet, with test
- * SOL, unless `network` says otherwise. Put CORS middleware before this one. Comes after SDK 0.8.0. A wrong option throws a
+ * SOL, unless `network` says otherwise. Put CORS middleware before this one. Needs SDK 0.9.0. A wrong option throws a
  * `PQ402OptionsError` when the server starts.
  */
 export function pq402Middleware(options: PQ402Options) {

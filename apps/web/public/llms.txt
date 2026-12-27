@@ -114,9 +114,9 @@ Check the installed version first. [Code to copy](https://pq402.com/docs#snippet
 - **Paid MCP tools:** `https://pq402.com/api/v1/mcp` sells the session endpoints as MCP tools over Streamable HTTP. A call without a payment gets x402 terms; a paid one carries the voucher in `_meta["com.pq402/voucher"]`. [Format](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) · [Try it](https://pq402.com/sandbox)
 - **Webhooks:** `signSettlementWebhook` and `await verifySettlementWebhook`. Pin the sender's key, and record each event ID once with `seen`.
 
-## After version 0.8.0
+## From version 0.9.0
 
-On GitHub, and not on npm yet. If `npm view @pq402xyz/sdk version` says 0.8.0, use `withPaywall`, `paywall` and `verifySettlementWebhook` instead.
+With an older version, update. Its Express paywalls have a security problem that 0.9.0 fixes.
 
 A paid route in three lines, for Next.js:
 
@@ -184,7 +184,7 @@ const { response, receipt, receiptProblem } = await bridgeFetch(
 console.log(response.status, receipt?.fields.transaction, receiptProblem);
 ```
 
-Optional, and only if the user asks for it: `review: createQavviBridgeReview()` from `@pq402xyz/sdk/qavvi` has the separate package `@qavvi/capsules` review the payment's terms before anything is signed. It reviews a stand-in transfer, not the signed transaction, and the receipt names its digest. From 0.8.0, the review's challenge also covers the digest of the exact transaction, and PQ402 refuses any other bytes, so use a wallet that signs without changes. `bindTransaction: true` does that part without a review. After 0.8.0, PQ402 also compares every instruction with the terms before the review, and the receipt's `qavviVerdict` holds the review's ID, policy hash, transaction digest and time, which `checkQavviVerdict` checks offline. It needs version 0.7.0, `npm install @qavvi/capsules` and Node.js 22.13 or later. It doesn't make the transfer quantum-safe. See the [example](https://github.com/pq402/pq402/tree/main/examples/qavvi-capsule-bridge).
+Optional, and only if the user asks for it: `review: createQavviBridgeReview()` from `@pq402xyz/sdk/qavvi` has the separate package `@qavvi/capsules` review the payment's terms before anything is signed. It reviews a stand-in transfer, not the signed transaction, and the receipt names its digest. From 0.8.0, the review's challenge also covers the digest of the exact transaction, and PQ402 refuses any other bytes, so use a wallet that signs without changes. `bindTransaction: true` does that part without a review. From 0.9.0, PQ402 also compares every instruction with the terms before the review, and the receipt's `qavviVerdict` holds the review's ID, policy hash, transaction digest and time, which `checkQavviVerdict` checks offline. It needs version 0.7.0, `npm install @qavvi/capsules` and Node.js 22.13 or later. It doesn't make the transfer quantum-safe. See the [example](https://github.com/pq402/pq402/tree/main/examples/qavvi-capsule-bridge).
 
 ## Add the MCP server
 

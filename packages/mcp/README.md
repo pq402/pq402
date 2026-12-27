@@ -55,7 +55,7 @@ Set these under `env` in the JSON above, next to `args`. A model can't change th
 
 ## Optional Qavvi guard
 
-An optional integration with [`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules), a separate project. Every payment is checked before it is signed, and a payment above your limit is blocked. It is off by default, needs Node.js 22.13 or later, and comes with the first version after 0.8.0. The package isn't installed with this one, so name both:
+An optional integration with [`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules), a separate project. Every payment is checked before it is signed, and a payment above your limit is blocked. It is off by default, needs Node.js 22.13 or later, and comes with the first version from 0.9.0. The package isn't installed with this one, so name both:
 
 ```json
 {

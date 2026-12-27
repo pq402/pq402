@@ -231,7 +231,7 @@ interface CheckoutEventBase {
   createdAt: string;
 }
 
-/** The body of a signed webhook. `eventId`, `checkoutId` and `timestamp`, and the summary of a payment, come after 0.8.0. */
+/** The body of a signed webhook. `eventId`, `checkoutId` and `timestamp`, and the summary of a payment, are there from 0.9.0. */
 export type CheckoutEvent =
   | (CheckoutEventBase & { type: "webhook.test"; data: { checkoutId: string } })
   | (CheckoutEventBase & {
