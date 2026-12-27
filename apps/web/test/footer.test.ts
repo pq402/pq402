@@ -34,7 +34,8 @@ describe("footer", () => {
     const [path = "", hash] = href.split("#");
     const file = source(path);
     expect(file, href).toBeDefined();
-    if (hash) expect(read(file!)).toContain(`id="${hash}"`);
+    // The live feed is a component that the status page shows.
+    if (hash) expect(read(file!) + (read(file!).includes("<LiveFeed") ? read("src/components/LiveFeed.tsx") : "")).toContain(`id="${hash}"`);
   });
   it("leaves the site only for our own accounts and packages, and 402 Index", () => {
     expect([...new Set(links.map(({ href }) => href).filter((href) => !/^[/#]/.test(href)))].sort()).toEqual([
@@ -46,6 +47,11 @@ describe("footer", () => {
     expect(html).toContain(`© ${new Date().getFullYear()} PQ402`);
     expect(links.slice(-2)).toEqual([{ href: "/privacy", label: "Privacy" }, { href: "/terms", label: "Terms" }]);
     expect(html).toMatch(/<button type="button"[^>]*>Back to top<\/button>/);
+  });
+  it("introduces PQ402, and shows the released version with a link to the live feed", () => {
+    expect(html).toContain("Post-quantum payment rails for Solana.");
+    const { version } = JSON.parse(read("../../packages/sdk/package.json")) as { version: string };
+    expect(links).toContainEqual({ href: "/status#feed", label: `Live feed, Edgenet · v${version}` });
   });
   it("says what settles where today", () => {
     expect(html).toContain("Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.");
@@ -59,7 +65,7 @@ describe("footer", () => {
     expect(html).not.toMatch(/\b[1-9A-HJ-NP-Za-km-z]{32,44}\b/);
   });
   it("takes its dark colors from the tokens", () => {
-    expect(tokens.primitive.color).toMatchObject({ ink: "#0f0f10", inkText: "#a1a1aa", violet: "#594ce9", white: "#ffffff" });
+    expect(tokens.primitive.color).toMatchObject({ ink: "#0f0f10", inkText: "#a1a1aa", violet: "#594ce9", violetLight: "#8b82ff", indigo: "#3b2fc9", white: "#ffffff" });
     expect(read("src/components/Footer.module.css")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
   });
 });

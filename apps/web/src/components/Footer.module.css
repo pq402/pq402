@@ -1,23 +1,49 @@
 .footer {
   --size: max(calc(14 * var(--t)), 14px);
-  position: relative; margin-top: var(--space-section); overflow: hidden; color: var(--color-footer-text); font-size: var(--size); line-height: 1.4;
-  background: radial-gradient(ellipse 60rem 44rem at 0 100%, color-mix(in srgb, var(--color-accent) 18%, transparent), transparent 72%) var(--color-footer);
+  --glass: color-mix(in srgb, var(--color-white) 5%, transparent);
+  position: relative; isolation: isolate; margin-top: var(--space-section); overflow: hidden; color: var(--color-footer-text); font-size: var(--size); line-height: 1.4;
+  background:
+    radial-gradient(ellipse max(68rem, 420px) max(52rem, 460px) at 0 100%, color-mix(in srgb, var(--color-accent) 22%, transparent), transparent 74%),
+    radial-gradient(ellipse max(76rem, 420px) max(40rem, 420px) at 72% 0, color-mix(in srgb, var(--color-footer-glow) 14%, transparent), transparent 76%),
+    var(--color-footer);
 }
+/* The line where the light page ends. */
+.footer::before {
+  content: ''; position: absolute; inset: 0 0 auto; height: 1px; pointer-events: none;
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--color-accent) 60%, transparent) 30%, color-mix(in srgb, var(--color-footer-accent) 35%, transparent) 70%, transparent);
+}
+/* A hairline grid that fades toward the center. */
+.footer::after {
+  --hair: color-mix(in srgb, var(--color-white) 3%, transparent);
+  content: ''; position: absolute; inset: 0; z-index: -1; pointer-events: none;
+  background: linear-gradient(var(--hair) 1px, transparent 1px) 0 -1px / 48px 48px, linear-gradient(90deg, var(--hair) 1px, transparent 1px) -1px 0 / 48px 48px;
+  mask-image: radial-gradient(ellipse 62% 78% at 50% 50%, transparent 20%, var(--color-white));
+}
+.ghost { position: absolute; z-index: -1; right: -4rem; bottom: -7rem; width: max(30rem, 220px); height: auto; overflow: visible; color: var(--color-footer-accent); opacity: .06; pointer-events: none; }
+.ghost path { fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; }
 .footer :focus-visible { outline-color: var(--color-footer-title); }
 .main { display: grid; grid-template-columns: 1.5fr 4fr; column-gap: 4.8rem; margin-inline: var(--space-margin); padding-block: 9.6rem 7.2rem; }
 .brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2rem; }
 .logo { display: flex; align-items: center; gap: 1rem; color: var(--color-footer-title); font-size: max(calc(24 * var(--t)), 22px); line-height: 1; }
 .logo > span { color: inherit; }
 .logo svg { width: 1.2em; height: 1.2em; color: var(--color-accent); }
-.socials { display: flex; gap: 8px; margin-left: -10px; }
-.socials a { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; transition: color .3s, background .3s; }
-.socials a:hover { color: var(--color-footer-title); background: var(--color-footer-line); }
-.socials svg { width: 18px; height: 18px; fill: currentColor; }
+.pill { display: flex; align-items: center; gap: 8px; padding: 6px 12px 6px 10px; border: 1px solid var(--color-footer-line); border-radius: 100px; background: color-mix(in srgb, var(--color-white) 4%, transparent); font-family: var(--font-mono); font-size: 12px; line-height: 1.4; letter-spacing: 0; transition: color .3s, border-color .3s; }
+.pill i { width: 6px; height: 6px; border-radius: 50%; background: var(--color-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 28%, transparent), 0 0 10px 1px var(--color-accent); }
+.pill:is(:hover, :focus-visible) { color: var(--color-footer-title); border-color: color-mix(in srgb, var(--color-footer-accent) 55%, transparent); }
+.socials { display: flex; gap: 8px; }
+.socials a { display: grid; place-items: center; width: 34px; height: 34px; border: 1px solid var(--color-footer-line); border-radius: 8px; background: var(--glass); transition: color .3s, border-color .3s, box-shadow .3s; }
+.socials a:is(:hover, :focus-visible) { color: var(--color-footer-title); border-color: var(--color-accent); box-shadow: 0 0 14px color-mix(in srgb, var(--color-accent) 45%, transparent); }
+.socials svg { width: 16px; height: 16px; fill: currentColor; }
 .columns { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: 2.4rem; }
-.columns h2 { margin-bottom: 20px; font-weight: 600; font-size: var(--size); line-height: inherit; letter-spacing: 0; color: var(--color-footer-title); }
+.columns h2 { display: flex; align-items: center; gap: 8px; margin-bottom: 20px; font-family: var(--font-mono); font-weight: 400; font-size: 12px; line-height: 1.4; letter-spacing: .12em; text-transform: uppercase; color: color-mix(in srgb, var(--color-footer-title) 90%, transparent); }
+.columns h2::before { content: ''; width: 4px; height: 4px; border-radius: 50%; background: var(--color-accent); }
 .columns ul { display: grid; gap: 13px; justify-items: start; }
 .link { display: block; font-size: var(--size); line-height: inherit; transition: color .3s; }
-.link:hover { color: var(--color-footer-title); }
+.link:is(:hover, :focus-visible) { color: var(--color-footer-title); }
+/* A small arrowhead slides in after a link. */
+.columns .link { position: relative; }
+.columns .link::after { content: ''; position: absolute; left: calc(100% + 5px); top: calc(50% - 3px); width: 6px; height: 6px; border: solid var(--color-footer-accent); border-width: 1.5px 1.5px 0 0; opacity: 0; transform: translateX(-5px) rotate(45deg); transition: opacity .3s, transform .3s var(--ease-out-quad); }
+.columns .link:is(:hover, :focus-visible)::after { opacity: 1; transform: rotate(45deg); }
 .note { margin: 0 var(--space-margin) 24px; font-size: 12px; }
 .bottom { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-inline: var(--space-margin); padding-block: 24px; border-top: 1px solid var(--color-footer-line); }
 .bottom small { font-size: inherit; }
@@ -29,6 +55,8 @@
   .main { padding-block: 5.6rem 4.8rem; }
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); row-gap: 40px; }
   .columns h2 { margin-bottom: 10px; }
+  .pill { padding-block: 8px; }
+  .ghost { right: -56px; bottom: -48px; width: 220px; }
   /* The same rhythm, in larger targets for a finger. */
   .columns ul { gap: 1px; }
   .columns .link { padding-block: 6px; }

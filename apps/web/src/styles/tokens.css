@@ -10,6 +10,8 @@
   --color-white: #ffffff;
   --color-violet: #594ce9;
   --color-scrim: rgba(0,0,0,0.3);
+  --color-violet-light: #8b82ff;
+  --color-indigo: #3b2fc9;
   --color-ink: #0f0f10;
   --color-ink-text: #a1a1aa;
   --color-ink-line: rgba(255,255,255,0.1);
@@ -56,6 +58,8 @@
   --color-footer-text: var(--color-ink-text);
   --color-footer-title: var(--color-white);
   --color-footer-line: var(--color-ink-line);
+  --color-footer-accent: var(--color-violet-light);
+  --color-footer-glow: var(--color-indigo);
   --type-display-family: var(--font-display);
   --type-display-size: calc(48 * var(--t));
   --type-display-line-height: 0.9;

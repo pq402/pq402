@@ -1,3 +1,4 @@
+import sdk from '../../../../packages/sdk/package.json';
 import { site } from '@/config/site';
 import { EMAIL, footer, GITHUB, legal, X } from '@/content/site-map';
 import { BackToTop } from './BackToTop';
@@ -12,10 +13,13 @@ const Social = ({ href, label, icon }: { href: string; label: string; icon: Soci
 export function Footer() {
   return (
     <footer className={css.footer} data-footer>
+      <Mark className={css.ghost} />
       <div className={css.main}>
         <div className={css.brand}>
           <a href="/" className={css.logo} aria-label={`${site.name} home`}><Mark /><Wordmark /></a>
+          <p>Post-quantum payment rails for Solana.</p>
           <a href={`mailto:${EMAIL}`} className={css.link}>{EMAIL}</a>
+          <a href="/status#feed" className={css.pill}><i aria-hidden /><span className="sr-only">Live feed, </span>Edgenet · v{sdk.version}</a>
           <div className={css.socials}>
             <Social href={X} label="PQ402 on X" icon="x" />
             <Social href={GITHUB} label="PQ402 on GitHub" icon="github" />
