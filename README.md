@@ -128,6 +128,10 @@ Add this to `claude_desktop_config.json` for Claude Desktop, or `~/.cursor/mcp.j
 
 It pays with Edgenet test SOL only, and at most 0.01 SOL for each payment. The model can lower that cap but not raise it.
 
+## MCP server on Glama
+
+[PQ402 on Glama](https://glama.ai/mcp/servers/pq402/pq402) is the listing for `@pq402xyz/mcp` in Glama's directory of MCP servers.
+
 ## Use the SDK
 
 ```bash
