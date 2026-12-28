@@ -5,7 +5,7 @@ const opening = 'shared by opening a session and asking for terms over MCP';
 const calling = 'shared by calls over HTTP and MCP';
 
 export default <>
-  <p>Pay one deposit, sign a voucher for each call, then close the session to get the rest back. Sessions run on Solana Edgenet with test SOL, which has no value. The SDK’s <code>createSessionClient</code> signs and retries for you: see <a href="/docs/sessions">Sessions and credits</a>.</p>
+  <p>Pay one deposit, sign a voucher for each call, then close the session to get the rest back. Sessions run on the test network with test SOL, which has no value. The SDK’s <code>createSessionClient</code> signs and retries for you: see <a href="/docs/sessions">Sessions and credits</a>.</p>
   <Note title="Who enforces the limit"><p>Vouchers are off-chain ML-DSA-65 claims, settled against the session’s deposit. PQ402’s facilitator holds the deposit and enforces the cap. No on-chain program does. Deposit only what the session needs, and close it when you’re done.</p></Note>
   {operation('POST', '/sessions/open', { limit: opening, variants: { body: ['ask for the terms', 'open the session'] } })}
   {operation('POST', '/sessions/call', { limit: calling, variants: { 'answer.result': ['edgenet/slot', 'txv2/size', 'mldsa44/address'] } })}

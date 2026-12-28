@@ -11,32 +11,32 @@ const status = `{
 }`;
 
 export default <>
-  <p>PQ402 settles on two networks and one simulator. Build on the simulator or Edgenet, where money has no value, then take real SOL and USDC through Mainnet Bridge Mode.</p>
-  <Table label="Networks compared" head={['', 'Edgenet', 'Mainnet Bridge Mode', 'Local simulator']} rows={[
-    ['Network ID', <code key="e">solana-edgenet-pq</code>, <code key="m">solana-mainnet-bridge</code>, <code key="l">local-sim</code>],
-    ['Money', 'Test SOL, no value', 'Real SOL and USDC', 'Simulated SOL'],
-    ['Transfer signature', 'ML-DSA-44, two signers', 'Ed25519', 'ML-DSA-44, two signers'],
-    ['ML-DSA-65 signs', 'The receipt', 'The authorization and the receipt', 'The receipt'],
-    ['Accepted when', 'confirmed', 'finalized', 'At once'],
-    ['Usual time', 'A few seconds', '10 to 30 seconds', 'Immediate'],
-    ['Largest transaction', '8,192 bytes', '1,232 bytes', '8,192 bytes'],
-    ['Network fee', '10,000 lamports, paid by the facilitator', 'Paid by the buyer', '10,000 lamports, simulated'],
+  <p>PQ402 settles on two networks and one simulator. Take real SOL and USDC through Mainnet Bridge Mode. Before that, build on the test network or the simulator, where money has no value.</p>
+  <Table label="Networks compared" head={['', 'Mainnet Bridge Mode', 'Test network', 'Local simulator']} rows={[
+    ['Network ID', <code key="m">solana-mainnet-bridge</code>, <code key="e">solana-edgenet-pq</code>, <code key="l">local-sim</code>],
+    ['Money', 'Real SOL and USDC', 'Test SOL, no value', 'Simulated SOL'],
+    ['Transfer signature', 'Ed25519', 'ML-DSA-44, two signers', 'ML-DSA-44, two signers'],
+    ['ML-DSA-65 signs', 'The authorization and the receipt', 'The receipt', 'The receipt'],
+    ['Accepted when', 'finalized', 'confirmed', 'At once'],
+    ['Usual time', '10 to 30 seconds', 'A few seconds', 'Immediate'],
+    ['Largest transaction', '1,232 bytes', '8,192 bytes', '8,192 bytes'],
+    ['Network fee', 'Paid by the buyer', '10,000 lamports, paid by the facilitator', '10,000 lamports, simulated'],
   ]} />
 
   <H2 id="choose">Choose a network</H2>
-  <p>A paywall takes one network, set in <code>networks</code>. The default is Edgenet. Networks can’t be combined, because test money would then buy what others pay real money for.</p>
+  <p>A paywall takes one network, set in <code>networks</code>. The default is the test network. Networks can’t be combined, because test money would then buy what others pay real money for.</p>
   <Block title="routes.ts" code={samples.twoNetworks} />
   <Fields title="Assets and units">
     <Field name="priceLamports" type="bigint | number | string">The price in SOL, in lamports. 1 SOL is 1,000,000,000 lamports. Works on every network.</Field>
     <Field name="priceUsdc" type="bigint | number | string">The price in millionths of a USDC, so 1 USDC is 1,000,000. Only on <code>solana-mainnet-bridge</code>. Set both prices to let the buyer choose.</Field>
   </Fields>
-  <p>A <a href="/docs/checkout">checkout link</a> has one <code>network</code> and one <code>asset</code>: <code>SOL</code> on Edgenet, or <code>SOL</code> or <code>USDC</code> on Mainnet.</p>
+  <p>A <a href="/docs/checkout">checkout link</a> has one <code>network</code> and one <code>asset</code>: <code>SOL</code> or <code>USDC</code> on Mainnet, or <code>SOL</code> on the test network.</p>
 
-  <H2 id="edgenet">Solana Edgenet</H2>
-  <p>Edgenet is Solana’s test network for the coming transaction format. PQ402 pays there with a TransactionV2 (version byte <code>0x82</code>) that has two ML-DSA-44 signers and no Ed25519 signer.</p>
+  <H2 id="edgenet">Test network</H2>
+  <p>PQ402 uses the Solana test network that runs Solana’s coming transaction format. PQ402 pays there with a TransactionV2 (version byte <code>0x82</code>) that has two ML-DSA-44 signers and no Ed25519 signer.</p>
   <ul>
     <li><strong>Minimum amount.</strong> An address that has never held SOL can’t receive less than 890,880 lamports. Set a higher price or fund the address first.</li>
-    <li><strong>Size.</strong> A payment to a separate recipient is 7,664 bytes, under Edgenet’s limit of 8,192. The two signatures take 7,468 of them.</li>
+    <li><strong>Size.</strong> A payment to a separate recipient is 7,664 bytes, under the network’s limit of 8,192. The two signatures take 7,468 of them.</li>
     <li><strong>Waiting time.</strong> The facilitator waits about 20 seconds for <code>confirmed</code>. After that you get <code>settlement_failed</code> with the transaction ID. The payment may still land, so look it up first.</li>
     <li><strong>Payment lifetime.</strong> A signed payment is good while its blockhash is recent. <code>maxTimeoutSeconds</code> in the terms is only advice.</li>
     <li><strong>Spending limit.</strong> The SDK’s client pays at most 0.01 SOL for a request unless you set <code>maxLamports</code>.</li>
@@ -45,8 +45,8 @@ export default <>
   <p>Get test SOL from the faucet. It sends 1 SOL unless you name another amount in <code>lamports</code>.</p>
   <Block title="Terminal" lang="bash" code={`curl https://pq402.com/api/v1/demo/faucet \\
   -H 'content-type: application/json' \\
-  -d '{"address":"YOUR_EDGENET_ADDRESS"}'`} />
-  <Note kind="warning" title="Edgenet is temporary"><p>Edgenet SOL has no value. Solana resets the network, and transactions disappear when it does. You can still verify an old receipt, but you can’t look up its transaction any more. Don’t keep anything there that you need, and never send Mainnet funds to an Edgenet wallet.</p></Note>
+  -d '{"address":"YOUR_TEST_ADDRESS"}'`} />
+  <Note kind="warning" title="The test network is temporary"><p>Test SOL has no value. Solana may end or reset the network at any time, and its transactions disappear when it does. The network’s own <a href="https://edgenet.solana.com/info.json">info.json</a> gives the current one 14 days from 23 December 2026, so it’s due to end around 6 January 2027. You can still verify an old receipt, but you can’t look up its transaction any more. Don’t keep anything there that you need, and never send Mainnet funds to a test wallet.</p></Note>
 
   <H2 id="mainnet">Mainnet Bridge Mode</H2>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. A Bridge Mode payment is real money and final. PQ402 is in beta and hasn’t had an independent audit, so start with small amounts.</p>
@@ -66,7 +66,7 @@ export default <>
   <ul>
     <li>Every payment and receipt is labeled <code>local-sim</code>. A receipt proves no real payment.</li>
     <li>Clients accept these terms only from localhost, and the hosted facilitator refuses them.</li>
-    <li>It doesn’t model consensus, rent, other programs or confirmation times. A new address can receive any amount, unlike on Edgenet. Test there before you release.</li>
+    <li>It doesn’t model consensus, rent, other programs or confirmation times. A new address can receive any amount, unlike on the test network. Test there before you release.</li>
   </ul>
   <p>See <a href="/docs/local">Local simulator</a> to test your own server.</p>
 
@@ -80,7 +80,7 @@ export default <>
 
   <H2 id="next">Next steps</H2>
   <Cards>
-    <Card href="/docs/quickstart" title="Pay on Edgenet">Create a wallet, get test SOL and pay for a request.</Card>
+    <Card href="/docs/quickstart" title="Pay on the test network">Create a wallet, get test SOL and pay for a request.</Card>
     <Card href="/docs/local" title="Work offline">Test payments against the simulator.</Card>
     <Card href="/docs/bridge" title="Take SOL and USDC">See how a Mainnet payment settles.</Card>
     <Card href="/docs/go-live" title="Go live">Check your setup before you accept real money.</Card>

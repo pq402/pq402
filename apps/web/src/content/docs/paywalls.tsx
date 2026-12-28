@@ -13,10 +13,10 @@ export default <>
   <H2 id="drop-in">Charge for a route</H2>
   <Tabs label="Three-line paywalls" sync="framework">
     <Tab name="Next.js" title="app/api/report/route.ts" code={dropInNext}><p>The payment and its verified receipt are in <code>context.payment</code>, the handler’s second argument.</p></Tab>
-    <Tab name="Hono" title="server.ts" code={inApp(honoApp, dropInHono, 'export default app;')}><p>The payment and its verified receipt are in <code>{'c.get("payment")'}</code>. Create the app with <code>{'new Hono<{ Variables: PQ402Variables }>()'}</code> to give it a type.</p></Tab>
+    <Tab name="Hono" title="server.ts" code={`import { serve } from "@hono/node-server";\n${inApp(honoApp, dropInHono, 'serve({ fetch: app.fetch, port: 3000 });')}`}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. The payment and its verified receipt are in <code>{'c.get("payment")'}</code>. Create the app with <code>{'new Hono<{ Variables: PQ402Variables }>()'}</code> to give it a type.</p></Tab>
     <Tab name="Express" title="server.ts" code={inApp(expressApp, dropInExpress, 'app.listen(3000);')}><p>The payment and its verified receipt are in <code>res.locals.payment</code>. It works with or without <code>express.json()</code>.</p></Tab>
   </Tabs>
-  <p>These lines run on Solana Edgenet with test SOL, which has no value. They need SDK 0.9.0 or later. Start your server and pay for the route from your terminal. The CLI makes a temporary wallet with test SOL:</p>
+  <p>These lines run on the test network with test SOL, which has no value. They need SDK 0.9.0 or later. Start your server and pay for the route from your terminal. The CLI makes a temporary wallet with test SOL:</p>
   <Block title="Terminal" lang="bash" code="npx @pq402xyz/sdk pay http://localhost:3000/api/report" />
   <p>Use your own port and path. In the Hono and Express examples, the path is <code>/report</code>.</p>
   <H3 id="mainnet">Take real money</H3>
@@ -52,7 +52,7 @@ export default <>
   <p>The longer versions take prices in the smallest unit. On Mainnet, one route can offer a SOL and a USDC price together. They pass on the facilitator’s receipt without checking it first.</p>
   <Tabs label="Paywalls with every option" sync="framework">
     <Tab name="Next.js" title="app/api/report/route.ts" code={code.tabNext}><p>Export both methods. GET returns the price, and POST carries the payment. If your handler throws, the buyer gets a 500 that still has the receipt.</p></Tab>
-    <Tab name="Hono" title="server.ts" code={code.tabHono}><p>If your handler throws, Hono’s error response still has the receipt.</p></Tab>
+    <Tab name="Hono" title="server.ts" code={code.tabHono}><p>Install it with <code>{code.honoInstall}</code>. If your handler throws, Hono’s error response still has the receipt.</p></Tab>
     <Tab name="Express" title="server.ts" code={code.tabExpress}><p>Works with or without <code>express.json()</code>. If your handler fails, Express’s error response still has the receipt.</p></Tab>
   </Tabs>
   <Fields title="PaywallOptions">
@@ -61,11 +61,11 @@ export default <>
     <Field name="payTo" type="string">Where the money goes. Required with <code>facilitatorUrl</code>, unless the environment variable <code>PQ402_PAY_TO</code> is set. On Mainnet it has to be an ordinary wallet.</Field>
     <Field name="facilitatorUrl" type="string">The facilitator’s API. Pass <code>PQ402_API_BASE</code> for the hosted one.</Field>
     <Field name="facilitator" type="Facilitator">A facilitator in your own process, from <code>createFacilitator</code>. If you set neither this nor <code>facilitatorUrl</code>, the paywall creates one, so always set one of them.</Field>
-    <Field name="networks" type="array">One network, Edgenet by default. A route can’t combine networks, or test money would buy what others pay real money for.</Field>
+    <Field name="networks" type="array">One network, the test network by default. A route can’t combine networks, or test money would buy what others pay real money for.</Field>
     <Field name="origin" type="string">Your server’s public origin: only a scheme and a host.</Field>
     <Field name="description, mimeType" type="string">As in the options above.</Field>
     <Field name="maxTimeoutSeconds" type="number">The time limit in the terms. The default is 60, and 300 on Mainnet.</Field>
-    <Field name="rpc" type="EdgenetRpc">The Edgenet RPC server that the terms take their blockhash from.</Field>
+    <Field name="rpc" type="EdgenetRpc">The RPC server on the test network that the terms take their blockhash from.</Field>
     <Field name="fetch" type="function">Replaces <code>fetch</code> for calls to the facilitator.</Field>
   </Fields>
   <H3 id="next-paywall">nextPaywall</H3>
@@ -78,7 +78,7 @@ export default <>
   <p><code>expressPaywall</code>, also in the main entry, sends what your handler returns as JSON and needs <code>express.json()</code> before it. For new Express code, use <code>paywall</code> or <code>pq402Middleware</code>.</p>
 
   <H2 id="post">Payments arrive by POST</H2>
-  <p>A signed payment is about 25 KB, which is too large for a header. The buyer’s client asks with GET, gets the 402 and then sends the payment as the JSON body of a POST to the same URL.</p>
+  <p>A signed payment is about 20 KB as a base64 header, more than Node.js accepts by default. The buyer’s client asks with GET, gets the 402 and then sends the payment as the JSON body of a POST to the same URL.</p>
   <ul>
     <li><strong>Accept both methods.</strong> With only GET, buyers see your price and can’t pay it.</li>
     <li><strong>Take input from the URL.</strong> The payment takes the place of the request’s own body, so put parameters in the path or the query. The query is part of the URL that the receipt names.</li>
@@ -127,7 +127,7 @@ export default <>
 
   <H2 id="limits">Limits and pitfalls</H2>
   <ul>
-    <li><strong>Small prices on a new address.</strong> On Edgenet, an address that has never held SOL can’t receive less than 890,880 lamports. Set a higher price or fund the address first.</li>
+    <li><strong>Small prices on a new address.</strong> On the test network, an address that has never held SOL can’t receive less than 890,880 lamports. Set a higher price or fund the address first.</li>
     <li><strong>The payment settles before your handler runs.</strong> Check the input before the paywall, so that nobody pays for a request you can’t serve.</li>
     <li><strong>One payment buys one request.</strong> Sent again, it gets <code>transaction_replayed</code>. If a lost answer would matter, save your result under the transaction ID. To let buyers come back, use <a href="/docs/receipt-access">access by receipt</a>.</li>
     <li><strong>The hosted facilitator has rate limits.</strong> Each paid request makes one <code>/verify</code> and one <code>/settle</code> call from your server’s IP address. The limits are 60 and 30 a minute. Every request to the paywall also reads <code>/status</code>, which allows 60 a minute. Beyond them, buyers get a 402 with <code>rate_limited</code>. For many small calls, use <a href="/docs/sessions">sessions or credits</a>, or run your own facilitator.</li>

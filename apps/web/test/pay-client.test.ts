@@ -98,6 +98,14 @@ describe("the form", () => {
     ["a quantity of zero", { mode: "invoice", invoiceNumber: "1", items: [{ description: "Work", quantity: "0", price: "1" }] }, "items.0.quantity"],
     ["a line without a price", { mode: "invoice", invoiceNumber: "1", items: [{ description: "Work", quantity: "1", price: "abc" }] }, "items.0.price"],
   ])("refuses %s", (_, changes, field) => expect(toLinkInput(filled(changes)).errors).toHaveProperty([field]));
+  it.each([
+    ["99999999999", "SOL", /too large/], ["99999999999", "USDC", /too large/], ["99999999999999999999999", "USDC", /too large/],
+    [".5", "USDC", /decimal point, such as 0\.5/], ["0,5", "SOL", /decimal point, such as 0\.5/], ["1,000", "USDC", /decimal point/], ["abc", "USDC", /decimal point/],
+    ["", "USDC", /above 0/], ["0", "USDC", /above 0/], ["-1", "USDC", /above 0/], ["0.0000001", "USDC", /up to 6 decimals/],
+  ] as const)("says what to change about the price %j in %s", (price, asset, words) => {
+    expect(toLinkInput(filled({ price, asset })).errors!.price).toMatch(words);
+    expect(toLinkInput(filled({ mode: "invoice", invoiceNumber: "1", asset, items: [{ description: "Work", quantity: "1", price }] })).errors!["items.0.price"]).toMatch(words);
+  });
   it("previews an unfinished form without inventing anything", () => {
     const preview = previewOf(EMPTY_FORM);
     expect(preview).toMatchObject({ merchantName: "", title: "", payTo: "", subtotal: "0", receiptId: null, url: "", endpoint: "" });

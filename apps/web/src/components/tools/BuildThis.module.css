@@ -1,0 +1,42 @@
+/* On ink. The tokens that the shared code box, tabs and copy button read are set here, so those components stay as they are. */
+.build { --rule: rgb(255 255 255 / .16); --quiet: rgb(255 255 255 / .74); --color-surface-quiet: rgb(255 255 255 / .07); --color-surface: rgb(255 255 255 / .12); --color-text-long: rgb(255 255 255 / .9); --control-bg: rgb(255 255 255 / .12); --control-radius: 8px; --radius-m: 10px;
+  display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; color: var(--pq-white); font-size: 14px; line-height: 1.4; letter-spacing: -.01em; text-align: left; }
+/* The same arrow as on a payment. */
+.build .toggle { display: flex; align-items: center; justify-content: space-between; min-height: 32px; color: var(--pq-white); font-weight: 500; font-size: 15px; text-align: left; }
+.build .toggle::after { content: ''; width: 6px; height: 6px; margin: 0 4px 3px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.build .toggle[aria-expanded='true']::after { margin-bottom: -3px; transform: rotate(225deg); }
+.build .body { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; }
+.build .body[hidden] { display: none; }
+.build .title { margin: 0; font-weight: 500; font-size: 15px; }
+.build .title:not(:first-child) { margin-top: 6px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.build [role='tablist'] { gap: 6px; }
+.build [role='tablist'] [role='tab'] { min-height: 36px; padding: 4px 14px; font-size: 14px; }
+.build [role='tablist'] [role='tab'][aria-selected='true'] { background: var(--pq-white); color: var(--pq-dark); }
+.build :is(a, button, pre):focus-visible { outline: 2px solid var(--pq-orange); outline-offset: 2px; }
+.build pre:focus-visible { outline-offset: -2px; }
+.build div > pre { max-height: 300px; margin: 0; padding: 10px 14px 14px; font-size: 13px; overscroll-behavior-x: contain; }
+.build[data-compact] div > pre { max-height: 200px; }
+.build pre code { font-size: inherit; }
+
+.build .more { justify-self: start; min-height: 36px; padding: 4px 14px; border-radius: var(--control-radius); background: var(--control-bg); color: var(--pq-white); font-size: 14px; }
+.build .note { display: grid; gap: 8px; }
+.build .note p { margin: 0; color: var(--quiet); overflow-wrap: anywhere; }
+.build .notice { margin: 0; color: var(--quiet); }
+.build .links { display: flex; flex-wrap: wrap; gap: 2px 16px; }
+.build .links a { display: inline-flex; align-items: center; min-height: 28px; color: var(--pq-white); text-decoration: underline; text-underline-offset: .2em; }
+.build .links code { font-family: var(--font-mono); font-size: 13px; overflow-wrap: anywhere; }
+
+.build .steps { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
+.build .steps li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 16px; padding-block: 6px; color: var(--pq-white); }
+.build .steps li + li { border-top: 1px solid rgb(255 255 255 / .1); }
+.build .step { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.build .step b { font-weight: 500; }
+.build .step small { color: var(--quiet); font-size: 13px; }
+
+@media (hover: hover) { .build .links a:hover { color: var(--color-orange-light); } .build .more:hover { background: var(--pq-white); color: var(--pq-dark); } }
+@media (max-width: 899px) {
+  /* The page arrives closed on a phone, before any script has run. */
+  .build .body[data-auto] { display: none; }
+  .build .toggle { min-height: 44px; }
+  .build [role='tablist'] [role='tab'], .build .links a, .build .more { min-height: 44px; }
+}

@@ -129,7 +129,7 @@ describe("links", () => {
     expect(problems).toEqual([]);
   });
   it("the homepage shows the ten bands in order, inside the new navigation and footer", () => {
-    expect([...read("app/page.tsx").matchAll(/^ +<(\w+Band) \/>$/gm)].map(([, band]) => band)).toEqual(["HeroBand", "StepsBand", "ProductBand", "WhyBand", "CapabilitiesBand", "HubBand", "SecurityBand", "TiersBand", "FaqBand", "FinalBand"]);
+    expect([...read("app/page.tsx").matchAll(/^ +<(\w+Band) \/>$/gm)].map(([, band]) => band)).toEqual(["HeroBand", "WhyBand", "StepsBand", "ProductBand", "CapabilitiesBand", "HubBand", "SecurityBand", "TiersBand", "FaqBand", "FinalBand"]);
     expect(read("app/layout.tsx")).toMatch(/<SiteNav[ />][\s\S]*<SiteFooter \/>/);
   });
   it("an old homepage anchor goes to a section that exists", () => {
@@ -143,14 +143,14 @@ describe("links", () => {
   });
   it("offers four menu groups on phones, and lists every page", () => {
     expect(groups.map((g) => g.title)).toEqual(["Product", "Developers", "Network", "Pricing"]);
-    expect(groups.map((g) => g.links.length)).toEqual([9, 10, 4, 0]);
+    expect(groups.map((g) => g.links.length)).toEqual([9, 10, 5, 0]);
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));
     for (const page of Object.values(pages)) expect(linked.has(page.path)).toBe(true);
     expect(read("components/site/SiteNav.tsx")).toContain("{groups.map((g) => (");
     expect(read("components/site/SiteFooter.tsx")).toContain("{legal.map((l) => ");
     expect(home.cta.href).toBe("/pay");
     expect(home.closing.action.href).toBe("/pay");
-    const official = ["https://x.com/pq402dev", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"];
+    const official = ["https://x.com/usepqpay", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"];
     expect(home.socials.map((l) => l.href)).toEqual(official);
     expect(read("app/layout.tsx")).toContain("sameAs: [X, GITHUB, NPM, CRATE]");
   });

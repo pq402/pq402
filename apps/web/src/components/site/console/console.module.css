@@ -8,6 +8,10 @@ div.intro { margin-bottom: 40px; }
 .mat { position: relative; padding: 48px 64px 0; border-radius: 18px; background: var(--pq-pink); overflow: hidden; }
 .dots { position: absolute; inset: auto 0 0; height: 420px; }
 .window { position: relative; display: grid; grid-template-columns: 188px minmax(0, 1fr); border-radius: 12px 12px 0 0; background: var(--pq-white); font-size: 13px; box-shadow: 0 0 0 1px rgb(27 24 30 / .06), 0 18px 50px rgb(27 24 30 / .16); overflow: hidden; }
+/* The chat stands where the window does. Its space is kept while it loads. */
+.window[hidden], .agent[hidden] { display: none; }
+.agent { position: relative; border-radius: 12px 12px 0 0; background: var(--pq-white); box-shadow: 0 0 0 1px rgb(27 24 30 / .06), 0 18px 50px rgb(27 24 30 / .16); overflow: hidden; }
+.wait { display: grid; justify-items: center; align-content: start; min-height: 712px; padding-top: 300px; margin: 0; color: rgb(27 24 30 / .66); font-size: 15px; }
 .window :is(p, h3, h4, dl, dd, ul, ol, pre) { margin: 0; }
 .window code { font-family: var(--font-mono); letter-spacing: 0; }
 .icon { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
@@ -24,8 +28,10 @@ div.intro { margin-bottom: 40px; }
 .bar h3 { font-family: var(--font-text); font-weight: 600; font-size: 21px; line-height: 1.15; letter-spacing: -.04em; }
 .bar p { margin-top: 5px; color: rgb(27 24 30 / .66); font-size: 13px; }
 button.run { min-height: 42px; padding: 10px 16px; }
-button.run[aria-disabled='true'] { background: var(--pq-dark); cursor: default; }
-button.run[aria-disabled='true']::after { width: 11px; border-radius: 50%; background: var(--pq-spark); mask: none; animation: blink 1.2s var(--ease-standard) infinite alternate; }
+button.run[aria-disabled='true'] { background: var(--pq-dark); color: var(--pq-white); cursor: default; }
+button.run[aria-disabled='true']:not([data-running]) { background: var(--color-dark08); color: var(--color-text-quiet); cursor: not-allowed; }
+.window .outage { gap: 4px; padding: 12px 24px; border-radius: 0; background: var(--pq-paper); font-size: 14px; }
+button.run[data-running]::after { width: 11px; border-radius: 50%; background: var(--pq-spark); mask: none; animation: blink 1.2s var(--ease-standard) infinite alternate; }
 @keyframes blink { to { opacity: .3; } }
 
 .body { display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1fr); }
@@ -139,8 +145,10 @@ button.run[aria-disabled='true']::after { width: 11px; border-radius: 50%; backg
   .side b { margin-left: 2px; }
   .inspector { min-height: 552px; }
 }
+@media (max-width: 1023px) { .tabs button { min-height: 44px; } }
 /* One column: the inspector, then the list. */
 @media (max-width: 899px) {
+  .wait { min-height: 829px; }
   .side { gap: 8px; }
   .body { grid-template-columns: minmax(0, 1fr); }
   .inspector, .list { grid-area: auto; }
@@ -153,14 +161,11 @@ button.run[aria-disabled='true']::after { width: 11px; border-radius: 50%; backg
 @media (min-width: 768px) and (max-width: 899px) { .side a svg { display: none; } }
 @media (max-width: 767px) {
   div.intro { margin-bottom: 28px; }
-  .tabs { display: grid; grid-template-columns: repeat(4, auto); width: 100%; margin-top: 8px; }
-  .tabs button { min-height: 44px; padding: 0 4px; text-align: center; font-size: 13px; }
+  .tabs { display: grid; grid-template-columns: repeat(5, auto); width: 100%; margin-top: 8px; }
+  .tabs button { padding: 0 4px; text-align: center; font-size: 13px; }
   .mat { margin: 0 -8px; padding: 24px 14px 0; }
-  /* The name and the five places make three even rows. */
-  .side { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 4px; padding: 8px; }
-  .side :is(nav, ul) { display: contents; }
-  .logo { padding: 0 8px; }
-  .side a { min-height: 44px; }
+  /* No places here, so the part each tab changes is on the first screen. */
+  .side { display: none; }
   .bar { flex-direction: column; align-items: stretch; gap: 14px; padding: 18px 16px; }
   button.run { min-height: 46px; }
   .inspector { padding: 18px 16px; }
@@ -169,6 +174,7 @@ button.run[aria-disabled='true']::after { width: 11px; border-radius: 50%; backg
   .inputs input { height: 44px; font-size: 16px; }
   .copy::after { inset: -13px -10px; }
 }
+@media (max-width: 599px) { .wait { min-height: 1065px; } }
 @media (max-width: 479px) {
   .inspector { min-height: 532px; }
   .pay { grid-template-columns: minmax(0, 1fr); }
@@ -179,10 +185,10 @@ button.run[aria-disabled='true']::after { width: 11px; border-radius: 50%; backg
   .box, .id { font-size: 12px; }
 }
 @media (max-width: 359px) {
+  .wait { min-height: 1173px; }
   .inspector { min-height: 609px; }
   .pair { flex-wrap: wrap; gap: 0 12px; }
   .five, .list > .pair > span { display: none; }
-  .side a { gap: 6px; padding: 0 6px; }
   .wire td:first-child { width: 50px; padding-left: 10px; }
   .wire td:last-child, .boxHead { padding-right: 10px; }
   .boxHead { flex-wrap: wrap; gap: 0 8px; padding-left: 10px; }

@@ -1,13 +1,21 @@
 import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
+import { PAY_KEEP } from "./pay-rules";
 
 const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator; __pq402Payments?: PaymentStore };
+
+/** A QR code accepts a Mainnet transfer for longer than the facilitator itself does, so its record of used ones has to last longer too. */
+class SharedPaymentStore extends RedisRestPaymentStore {
+  override claim(id: string, ttlSeconds: number): Promise<boolean> {
+    return super.claim(id, id.startsWith("mainnet:") ? Math.max(ttlSeconds, PAY_KEEP.mainnetClaim) : ttlSeconds);
+  }
+}
 
 /** Vercel runs several instances, so production needs a store they all share. */
 function sharedPaymentStore(): PaymentStore | undefined {
   const url = process.env.KV_REST_API_URL?.trim() || process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.KV_REST_API_TOKEN?.trim() || process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
-  if (url && token) return new RedisRestPaymentStore({ url, token });
+  if (url && token) return new SharedPaymentStore({ url, token });
   if (process.env.VERCEL) {
     console.warn("[pq402] No shared payment store is configured; simultaneous reuse across instances is not blocked.");
   }

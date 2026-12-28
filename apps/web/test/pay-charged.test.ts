@@ -1,3 +1,4 @@
+import { MainnetRpc } from "@pq402xyz/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { resetRateLimiters } from "../src/lib/rate-limit";
 import { byThemselves, call, MAINNET, newLink, newSession, otherBuyer, payWith, resetWorld, signEdgenet, signMainnet, stubRedis, world, type Signed } from "./pay-helpers";
@@ -59,6 +60,17 @@ describe.each(["memory", "Redis"])("what a refusal says about money, with %s", (
     expect(await call("POST", `/pay/${id}`, { ...body(payment), promoCode: "TEN" })).toMatchObject({ status: 400, charged: "unknown" });
     world.mainnet.down = () => true;
     expect(await call("POST", `/pay/${id}`, { ...body(payment), promoCode: "TEN" })).toMatchObject({ status: 400, error: "order_digest_required", charged: "unknown" });
+  });
+
+  it("answers soon when Mainnet's clock doesn't come, without calling it free", async () => {
+    const { id } = await newLink(MAINNET);
+    const payment = await signMainnet(id);
+    const fetchSlowly: typeof fetch = (url, init) => (String(init!.body).includes("getAccountInfo")
+      ? new Promise((_, reject) => { init!.signal!.addEventListener("abort", () => reject(new Error("timeout"))); }) : world.mainnet.fetch(url, init));
+    Object.assign(world.facilitator, { mainnetRpc: new MainnetRpc({ url: "https://rpc.example", fetch: fetchSlowly, timeoutMs: 100 }) });
+    const started = performance.now();
+    expect(await call("POST", `/pay/${id}`, { ...body(payment), promoCode: "TEN" })).toMatchObject({ status: 400, error: "order_digest_required", charged: "unknown" });
+    expect(performance.now() - started).toBeLessThan(1_000);
   });
 
   it("says that a transfer which failed on Mainnet cost nothing, whoever sent it", async () => {

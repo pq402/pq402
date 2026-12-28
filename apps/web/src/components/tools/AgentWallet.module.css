@@ -1,0 +1,60 @@
+/* Sits under the heading of the agent chat and takes its type size from there. Sizes are real pixels, as in the chat. */
+.strip { display: grid; gap: 10px; min-width: 0; margin-top: 14px; color: var(--pq-dark); line-height: 1.4; letter-spacing: -.01em; text-align: left; }
+/* The height of the row and the line under it, so the page doesn't jump when the server answers. */
+.strip[data-waiting] { min-height: 90px; }
+.strip :is(p, fieldset, legend) { margin: 0; padding: 0; border: 0; }
+.strip b { font-weight: 500; }
+.strip .small, .strip .free { color: rgb(27 24 30 / .72); font-size: 13px; }
+.strip .free { font-size: 14px; }
+.strip :is(.small, .free) b { color: var(--pq-dark); }
+.strip button:focus-visible, .strip [tabindex]:focus-visible { outline: 2px solid var(--pq-orange); outline-offset: 2px; }
+
+.row, .wallets { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.wallet { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 10px; flex: 1 1 0; min-width: 0; overflow-wrap: anywhere; }
+.wallet code { font-family: var(--font-mono); font-size: 14px; white-space: nowrap; }
+.connect, .quiet { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 36px; padding: 6px 14px; border-radius: 8px; background: var(--color-dark08); color: var(--pq-dark); font-size: 14px; transition: background-color .16s var(--ease-out), color .16s var(--ease-out), transform .16s var(--ease-out); }
+.connect { min-height: 44px; padding-inline: 20px; background: var(--pq-orange); font-size: 15px; }
+.quiet[data-second] { background: none; box-shadow: inset 0 0 0 1px rgb(27 24 30 / .2); }
+.quiet small { color: rgb(27 24 30 / .72); font-size: 13px; }
+.quiet span { min-width: 0; overflow-wrap: anywhere; }
+.quiet i { flex: none; width: 20px; height: 20px; border-radius: 5px; background: center / contain no-repeat; }
+.connect:active, .quiet:active { transform: scale(.98); }
+.strip .wallets p { flex: 1; padding: 10px 14px; border-radius: 10px; background: var(--pq-paper); font-size: 14px; }
+
+/* The shared notice, in this strip's sizes. */
+.strip .outage { gap: 4px; padding: 10px 14px; border-radius: 10px; background: var(--pq-paper); font-size: 14px; }
+.quiet[aria-disabled='true'] { background: var(--color-dark08); box-shadow: none; color: var(--color-text-quiet); cursor: not-allowed; }
+
+/* On a phone without a wallet: the ways into a wallet's own browser. */
+.apps { display: flex; flex-wrap: wrap; gap: 8px; }
+.strip .wallets .apps p { flex: 1 0 100%; }
+.apps .quiet { text-decoration: none; }
+.strip .apps button { --control-radius: 8px; min-height: 44px; padding: 6px 14px; background: var(--color-dark08); font-size: 14px; }
+
+/* The same controls as the test budget in the chat. */
+.choices { display: flex; flex-wrap: wrap; gap: 12px 28px; }
+.choices fieldset { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.strip legend { margin-bottom: 6px; color: rgb(27 24 30 / .7); font-size: 13px; }
+.choices label { position: relative; cursor: pointer; }
+.choices input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.choices label > span { display: grid; place-items: center; min-height: 34px; padding: 4px 13px; border-radius: 8px; background: var(--color-dark08); font-family: var(--font-mono); font-size: 14px; transition: background-color .16s var(--ease-out), color .16s var(--ease-out); }
+.choices input:checked + span { background: var(--pq-dark); color: var(--pq-white); }
+.choices input:focus-visible + span { outline: 2px solid var(--pq-orange); outline-offset: 2px; }
+
+/* Always in the page, so a screen reader hears what changes in it. */
+.strip .notice { color: var(--color-rust); font-size: 14px; overflow-wrap: anywhere; }
+.strip .notice:not(:empty) { margin-bottom: 10px; }
+
+@media (hover: hover) {
+  .quiet:hover { background: var(--color-line); }
+  .connect:hover { background: var(--pq-dark); color: var(--pq-white); }
+}
+@media (max-width: 899px) {
+  .quiet, .choices label > span { min-height: 44px; }
+  .choices label > span { min-width: 60px; }
+}
+@media (max-width: 479px) { .strip[data-waiting] { min-height: 170px; } }
+@media (prefers-reduced-motion: reduce) {
+  .strip * { transition: none; }
+  .connect:active, .quiet:active { transform: none; }
+}

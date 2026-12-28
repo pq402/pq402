@@ -8,6 +8,7 @@ import {
 import { exportFileName, paymentsCsv, paymentsJson, saveFile } from '@/lib/pay-export';
 import { DashboardLinks, DashboardSessions, PublicLinks } from './DashboardLinks';
 import { DashboardPayments, PublicPayments } from './DashboardPayments';
+import { useReady } from './use-ready';
 import css from '../page.module.css';
 import own from './Dashboard.module.css';
 
@@ -38,6 +39,13 @@ export function Dashboard() {
   /** Counts what the visitor starts, so a late answer can't replace a newer one or show an account that was closed. */
   const turn = useRef(0);
   const heading = useRef<HTMLHeadingElement>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const ready = useReady(() => {
+    const at = (selector: string) => form.current?.querySelector<HTMLInputElement>(selector);
+    setInput(at(`#${CSS.escape(`${id}-value`)}`)?.value ?? '');
+    if (at('label + label input[type="radio"]')?.checked) setKind('wallet');
+    setKeep(at('input[type="checkbox"]')?.checked ?? false);
+  });
 
   const open = useCallback(async (next: Access, why: 'open' | 'refresh', remember?: boolean) => {
     const mine = ++turn.current;
@@ -142,7 +150,7 @@ export function Dashboard() {
   if (!access || !data) {
     return (
       <div className={css.row}>
-        <form className={`${css.side} ${own.form}`} onSubmit={submit} aria-busy={busy === 'open'}>
+        <form ref={form} className={`${css.side} ${own.form}`} onSubmit={submit} aria-busy={busy === 'open'}>
           <fieldset className={css.choices}>
             <legend>Open with</legend>
             {([['token', 'Merchant token'], ['wallet', 'Wallet address']] as const).map(([value, label]) => (
@@ -159,7 +167,7 @@ export function Dashboard() {
             : 'Read-only · No signature. Shows the public payments and links of any wallet.'}</p>
           {kind === 'token' && <label className={own.check}><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span>Remember until this tab is closed</span></label>}
           {error && <p className={css.error} role="alert">{error}</p>}
-          <button className={css.button} disabled={busy === 'open'}>{busy === 'open' ? 'Opening' : 'Open dashboard'}</button>
+          <button className={css.button} disabled={!ready || busy === 'open'}>{busy === 'open' ? 'Opening' : 'Open dashboard'}</button>
         </form>
         <div className={css.main}>
           <h2 className="title">What the dashboard shows</h2>

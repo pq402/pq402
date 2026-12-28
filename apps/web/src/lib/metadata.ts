@@ -3,26 +3,37 @@ import { site } from '@/config/site';
 import { cardPath, reportPath, shortAddress } from '@/content/check';
 import { pages, type PageKey } from '@/content/site-map';
 
+/** Each card as a short MP4 that loops, for apps that play one in a link preview, such as Messages. The rest show the still card. `pnpm og video` draws them. */
+const videos = {
+  home: '/og/home.mp4?v=4858b4cb',
+  agent: '/og/agent.mp4?v=7c250565',
+  check: '/og/check.mp4?v=a1a7f54d',
+  docs: '/og/docs.mp4?v=889cbeae',
+  quantum: '/og/quantum.mp4?v=298f1cbd',
+} as const;
+const video = (card: keyof typeof videos) => [{ url: videos[card], width: 1200, height: 630, type: 'video/mp4' }];
+
 /** The home page's tags, and the defaults for the rest. Its card comes from app/opengraph-image.png and twitter-image.png. */
 export const rootMetadata: Metadata = {
   metadataBase: new URL(site.url),
   title: site.title,
   description: site.description,
   alternates: { canonical: '/' },
-  openGraph: { type: 'website', url: '/', siteName: site.name, title: site.title, description: site.description },
-  twitter: { card: 'summary_large_image', site: '@pq402dev', title: site.title, description: site.description },
+  openGraph: { type: 'website', url: '/', siteName: site.name, title: site.title, description: site.description, videos: video('home') },
+  twitter: { card: 'summary_large_image', site: '@usepqpay', title: site.title, description: site.description },
 };
 
 /** Social cards, drawn by scripts/build-og.mjs. It also writes the hashes, so a changed card gets a new URL. */
 export const cards = {
-  home: { url: '/og/home.png?v=e167ac8b', alt: 'Post-quantum payments for AI agents. A wallet, a spending limit and a way to pay on Solana. A running hare carrying a coin, drawn in dots.' },
+  home: { url: '/og/home.png?v=baace2dd', alt: 'Post-quantum payments for AI agents. A wallet, a spending limit and a way to pay on Solana. A running hare carrying a coin, drawn in dots.' },
+  agent: { url: '/og/agent.png?v=470f5df1', alt: 'Watch an agent pay. Each square is one byte of a post-quantum signature. A real ML-DSA-65 signature drawn as rows of colored squares.' },
   check: { url: '/og/check.png?v=dff49eab', alt: 'Your wallet’s quantum risk score. Graded A to F, with no wallet connection. An open eye, drawn in dots.' },
   docs: { url: '/og/docs.png?v=1dc5ba2c', alt: 'Build post-quantum payments. Docs for @pq402xyz/sdk: checkout, paywalls and agents. A plug about to meet its socket, drawn in dots.' },
   quantum: { url: '/og/quantum.png?v=b3fadaa0', alt: 'Why Solana needs new signatures. What a quantum computer could do to Ed25519, and what resists it. A six-sided padlock, drawn in dots.' },
 } as const;
 
 /** Every page not named here shows the home card. */
-const cardFor: Partial<Record<PageKey, keyof typeof cards>> = { check: 'check', docs: 'docs', quantum: 'quantum' };
+const cardFor: Partial<Record<PageKey, keyof typeof cards>> = { agent: 'agent', check: 'check', docs: 'docs', quantum: 'quantum' };
 /** Named here because a page's own openGraph block replaces the root one, image included. */
 const image = (key: PageKey) => [{ ...cards[cardFor[key] ?? 'home'], width: 2400, height: 1260, type: 'image/png' }];
 
@@ -36,8 +47,8 @@ export function pageMetadata(key: PageKey): Metadata {
     title,
     description: page.description,
     alternates: { canonical: page.path },
-    openGraph: { type: 'website', url: page.path, siteName: site.name, title, description: page.description, images: image(key) },
-    twitter: { card: 'summary_large_image', site: '@pq402dev', title, description: page.description, images: image(key) },
+    openGraph: { type: 'website', url: page.path, siteName: site.name, title, description: page.description, images: image(key), videos: video(cardFor[key] ?? 'home') },
+    twitter: { card: 'summary_large_image', site: '@usepqpay', title, description: page.description, images: image(key) },
   };
 }
 
@@ -52,7 +63,7 @@ export function privatePageMetadata(title: string, description: string): Metadat
     robots: { index: false, follow: false },
     alternates: { canonical: null },
     openGraph: { type: 'website', siteName: site.name, title, description, images: [] },
-    twitter: { card: 'summary', site: '@pq402dev', title, description, images: [] },
+    twitter: { card: 'summary', site: '@usepqpay', title, description, images: [] },
   };
 }
 
@@ -71,6 +82,6 @@ export function reportMetadata(address: string): Metadata {
     robots: { index: false },
     alternates: { canonical: pages.check.path },
     openGraph: { type: 'website', url: reportPath(address), siteName: site.name, title, description, images },
-    twitter: { card: 'summary_large_image', site: '@pq402dev', title, description, images },
+    twitter: { card: 'summary_large_image', site: '@usepqpay', title, description, images },
   };
 }

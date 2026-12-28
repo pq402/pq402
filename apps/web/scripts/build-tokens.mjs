@@ -76,7 +76,7 @@ ${desktop.map(line).join('\n')}
 }
 @media (max-width: 799px) {
   :root {
-  --u: calc(100vw / 390);
+  --u: min(calc(100vw / 390), 1.2px);      /* stops growing at 468, so tablets keep phone-sized text */
   --t: var(--u);
   --grid-columns: 4;
 ${mobile.map(line).join('\n')}

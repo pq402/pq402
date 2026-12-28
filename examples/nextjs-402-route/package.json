@@ -2,7 +2,7 @@
   "name": "@pq402/example-nextjs-402-route",
   "version": "0.0.0",
   "private": true,
-  "description": "Charge for a Next.js route handler with quantum-safe Solana payments.",
+  "description": "Charge for a Next.js route handler with post-quantum Solana payments.",
   "license": "MIT",
   "type": "module",
   "engines": {

@@ -14,8 +14,8 @@ const tiers = [
   },
   {
     name: 'Hosted Facilitator', art: meter(24, 'P'), scope: 'For the fastest start', price: 'Free beta', featured: true,
-    points: ['No account or API key to call it', 'Edgenet network fees paid by PQ402', 'SOL and USDC through Mainnet Bridge'],
-    action: { label: 'Launch PQ402 Pay', href: '/pay' },
+    points: ['No account or API key to call it', 'Test network fees paid by PQ402', 'SOL and USDC through Mainnet Bridge'],
+    action: { label: 'Create checkout link', href: '/pay' },
   },
   {
     name: 'Self-Hosted', art: meter(96, 'K'), scope: 'For your own servers', price: 'MIT License',
@@ -29,8 +29,8 @@ export function TiersBand() {
     <section id="pricing" className={`${site.band} ${site.paper}`}>
       <div className={site.container}>
         <div className={`${site.split} ${css.split}`} data-rise>
-          <h2 className={site.h2}><span>Open source forever,</span> <span>hosted when you want</span></h2>
-          <p className={site.sub}>Run the SDK and Rust wire crate yourself, or use the hosted Edgenet facilitator and payment links out of the box.</p>
+          <h2 className={site.h2}><span>Host agent payments</span> <span>or let us run them</span></h2>
+          <p className={site.sub}>The SDK is MIT licensed, and our hosted facilitator is in free beta.</p>
         </div>
         <div className={`${site.three} ${css.cards}`} data-rise-each>
           {tiers.map((tier) => (

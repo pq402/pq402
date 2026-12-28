@@ -4,12 +4,15 @@ import type { TxV2Signer } from '@pq402xyz/sdk';
 import { askPrice, ensureFunds, payWithCertificate, readBack, RunError, serverNow, testSol } from '@/lib/agent-policy-client';
 import { ENDPOINTS, formatSol, RANGES, type Certificate, type Endpoint } from '@/lib/agent-policy-rules';
 import { loadSdk, newAgent } from '@/lib/live-payment';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { Copy, Code } from '../Code';
+import { TestNetworkNotice } from './TestNetworkNotice';
 import { AgentTrace, IDLE_RUN, type Run } from './AgentTrace';
 import css from './AgentTool.module.css';
 
 const LIFETIMES = [{ label: '15m', ms: 900_000 }, { label: '1h', ms: 3_600_000 }, { label: '24h', ms: 86_400_000 }] as const;
-const NAMES = Object.keys(ENDPOINTS) as Endpoint[];
+/** The Mainnet lookups have fixed prices, so they can’t show a payment over the limit. */
+const NAMES = (Object.keys(ENDPOINTS) as Endpoint[]).filter((name) => name.startsWith('edgenet/'));
 const STEP = { maxPerRequest: 1_000_000, sessionCap: 5_000_000 };
 const WITHIN = 2_000_000;
 
@@ -31,6 +34,7 @@ export function AgentTool() {
   const [busy, setBusy] = useState<'' | 'sign' | 'fund' | 'run'>('');
   const [error, setError] = useState('');
   const [run, setRun] = useState<Run>(IDLE_RUN);
+  const off = useTestNetwork().state !== 'up';
   const lock = useRef(false);
   const box = useRef<HTMLDivElement>(null);
   const trace = useRef<HTMLDivElement>(null);
@@ -52,7 +56,7 @@ export function AgentTool() {
   });
 
   async function sign() {
-    if (lock.current) return;
+    if (lock.current || off) return;
     lock.current = true; setBusy('sign'); setError('');
     reveal(box.current, true);
     try {
@@ -62,11 +66,11 @@ export function AgentTool() {
       setAgent(holder); setSigned({ certificate, limits, ends: Date.now() + limits.lifetimeMs }); setSpent(0); setRun(IDLE_RUN);
       setBusy('fund');
       await ensureFunds(holder.address);
-    } catch (caught) { setError(explain(caught)); } finally { lock.current = false; setBusy(''); }
+    } catch (caught) { setError(explain(caught)); recheckTestNetwork(); } finally { lock.current = false; setBusy(''); }
   }
 
   async function pay(kind: 'within' | 'over') {
-    if (lock.current || !agent || !signed || !ready) return;
+    if (lock.current || off || !agent || !signed || !ready) return;
     lock.current = true; setBusy('run'); setError('');
     const order = { endpoint: target, amount: kind === 'within' ? within : over };
     const started = performance.now();
@@ -88,6 +92,7 @@ export function AgentTool() {
     } catch (caught) {
       if (caught instanceof RunError && caught.session) setSpent(Number(caught.session.spent));
       setRun((now) => ({ ...now, phase: 'failed', error: explain(caught), checks: (caught instanceof RunError && caught.checks) || now.checks }));
+      recheckTestNetwork();
     } finally { lock.current = false; setBusy(''); }
   }
 
@@ -95,13 +100,14 @@ export function AgentTool() {
   const status = busy === 'sign' ? 'Creating the owner’s key and signing.' : busy === 'fund' ? 'Signed. Getting 1 test SOL for the agent.'
     : stale ? 'Limits changed. Sign again to use them.'
       : signed ? <>{expired ? 'Expired at' : 'Signed. Expires at'} <Clock at={signed.certificate.fields.expiresAt} />.{expired && ' Sign again to keep paying.'}</> : 'Not signed yet.';
-  const blockedRun = !ready || busy !== '';
+  const blockedRun = !ready || off || busy !== '';
 
   return (
     <div className={css.wrap}>
+      <TestNetworkNotice />
       <div ref={box} className={css.box}>
         <div className={css.controls}>
-          <div className={css.head}><h2 className="subtitle">Set the agent’s budget</h2><span>Solana Edgenet · Test SOL</span></div>
+          <div className={css.head}><h2 className="subtitle">Set the agent’s budget</h2><span>Solana test network · Test SOL</span></div>
 
           <div className={css.two}>
             <Slider id={`${id}max`} label="Limit per payment" value={limits.maxPerRequest} range={RANGES.maxPerRequest} step={STEP.maxPerRequest} onChange={setMax} locked={busy !== ''} />
@@ -124,7 +130,7 @@ export function AgentTool() {
           </div>
 
           <div className={css.sign} data-stale={stale || expired || undefined}>
-            <button type="button" className={css.button} data-quiet={ready || undefined} aria-disabled={busy !== ''} onClick={() => void sign()} onPointerEnter={warm} onFocus={warm}>
+            <button type="button" className={css.button} data-quiet={ready || undefined} aria-disabled={busy !== '' || off} onClick={() => void sign()} onPointerEnter={warm} onFocus={warm}>
               {stale ? 'Sign new limits' : signed ? 'Sign again' : 'Sign the budget'}
             </button>
             <p id={`${id}status`} role="status" data-state={stale || expired ? 'stale' : signed ? 'signed' : 'none'}>{status}</p>

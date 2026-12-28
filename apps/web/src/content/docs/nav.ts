@@ -5,9 +5,9 @@ const page = (slug: string, title: string, description: string, wide?: boolean):
 
 export const docGroups: DocGroup[] = [
   { title: 'Get started', pages: [
-    page('quickstart', 'Quickstart', 'Make a real post-quantum payment on Solana Edgenet in about ten lines of TypeScript.'),
+    page('quickstart', 'Quickstart', 'Make a real post-quantum payment on the test network in about ten lines of TypeScript.'),
     page('how-it-works', 'How PQ402 works', 'What happens between a request, an HTTP 402 answer, a signed payment and a receipt.'),
-    page('networks', 'Networks', 'Where payments settle: Solana Edgenet, Mainnet Bridge Mode and the local simulator.'),
+    page('networks', 'Networks', 'Where payments settle: Mainnet Bridge Mode, the test network and the local simulator.'),
     page('go-live', 'Go-live checklist', 'What to check before you accept real SOL or USDC.'),
   ] },
   { title: 'Accept payments', pages: [
@@ -20,8 +20,10 @@ export const docGroups: DocGroup[] = [
     page('review', 'Optional payment review', 'Review a Mainnet payment’s terms before signing, with an optional integration.'),
   ] },
   { title: 'AI agents', pages: [
+    page('agent-chat', 'Run an agent', 'Ask an agent a question, give it a budget and watch it pay for the answer.'),
     page('agents', 'Agent payments', 'Give an agent its own wallet, a spending limit and one tool that pays.'),
     page('mcp', 'MCP server', 'Let Claude, Cursor or any MCP client pay for a URL and verify the receipt.'),
+    page('agent-skill', 'Agent Skill', 'Teach a coding agent to pay, charge and verify receipts with one SKILL.md file.'),
     page('sessions', 'Sessions and credits', 'Pay one deposit, then sign a voucher for each call.'),
     page('encryption', 'Encrypted responses', 'Encrypt a paid answer to the buyer with ML-KEM-768.'),
   ] },

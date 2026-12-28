@@ -58,6 +58,8 @@ export class FakeMainnet {
         return { value: this.blockhashValid };
       case "getMinimumBalanceForRentExemption":
         return 890_880;
+      case "simulateTransaction":
+        return { value: { err: null, logs: [] } };
       case "getMultipleAccounts":
         return { value: (first as string[]).map((address) => this.account(address)) };
       case "getSignaturesForAddress":

@@ -1,8 +1,8 @@
 # @pq402xyz/sdk
 
-Quantum-safe Solana transactions for Node.js and the browser. Create ML-DSA-44 wallets, build and check TransactionV2 (`0x82`), and pay or charge for HTTP requests.
+Post-quantum Solana transactions for Node.js and the browser. Create ML-DSA-44 wallets, build and check TransactionV2 (`0x82`), and pay or charge for HTTP requests.
 
-**Beta.** It has had no independent security audit. Quantum-safe settlement runs on Solana Edgenet, a temporary test network whose SOL has no value. [Bridge Mode](#mainnet-bridge-mode) takes real payments on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+**Beta.** It has had no independent security audit. Post-quantum settlement runs on Solana Edgenet, a temporary test network whose SOL has no value. [Bridge Mode](#mainnet-bridge-mode) takes real payments on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
 ```bash
 npm install @pq402xyz/sdk
@@ -186,7 +186,7 @@ The signer has to be pq402.com's published key, or one of your `trustedKeys`. An
 
 ## Payment links and checkouts
 
-From 0.7.0. [PQ402 Pay](https://pq402.com/pay) hosts the page, and the money goes straight to your wallet. On your server:
+From 0.7.0. [Checkout Links](https://pq402.com/pay) hosts the page, and the money goes straight to your wallet. On your server:
 
 ```ts
 import { createCheckoutSession } from "@pq402xyz/sdk";
@@ -286,15 +286,15 @@ Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. Th
 
 ## Sign webhooks
 
-From 0.7.0, for webhooks between your own servers, and for the ones that PQ402 Pay sends. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
+From 0.7.0, for webhooks between your own servers, and for the ones that Checkout Links sends. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
 
 Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs/webhooks)
 
-From 0.9.0, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks the `X-PQ402-Signature` and `X-PQ402-Timestamp` headers that PQ402 Pay sends too. The key is `keys.webhook.publicKey` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json): copy it once, and keep it on your server.
+From 0.9.0, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks the `X-PQ402-Signature` and `X-PQ402-Timestamp` headers that Checkout Links sends too. The key is `keys.webhook.publicKey` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json): copy it once, and keep it on your server.
 
 ## Mainnet Bridge Mode
 
-**Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Bridge Mode does not make a Mainnet wallet or transfer quantum-safe. It moves real money, and payments can't be reversed. Start with small amounts.
+**Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Bridge Mode does not make a Mainnet wallet or transfer post-quantum. It moves real money, and payments can't be reversed. Start with small amounts.
 
 To charge in SOL, USDC or both:
 

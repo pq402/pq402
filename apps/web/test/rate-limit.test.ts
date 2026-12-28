@@ -40,3 +40,18 @@ describe("SlidingWindowRateLimiter", () => {
     expect(limiter.size).toBe(2);
   });
 });
+
+describe('who counts as one visitor', () => {
+  it('is a whole IPv6 network, but a single IPv4 address', async () => {
+    const { networkOf } = await import('@/lib/rate-limit');
+    expect(networkOf('2001:db8:1:2::1')).toBe(networkOf('2001:0DB8:1:2:aaaa:bbbb:cccc:dddd'));
+    expect(networkOf('2001:db8:1:3::1')).not.toBe(networkOf('2001:db8:1:2::1'));
+    expect(networkOf('192.0.2.1')).toBe('192.0.2.1');
+    expect(networkOf('::ffff:192.0.2.1')).not.toBe(networkOf('::ffff:192.0.2.2'));
+  });
+  it('shares one agent chat budget', async () => {
+    const { countVisitor, VISITOR_MESSAGES_PER_HOUR } = await import('@/lib/agent-chat-store');
+    for (let i = 0; i < VISITOR_MESSAGES_PER_HOUR; i++) await countVisitor(`2001:db8:9:9::${i + 1}`);
+    expect(await countVisitor('2001:db8:9:9::ffff')).not.toEqual(await countVisitor('2001:db8:9:8::1'));
+  });
+});

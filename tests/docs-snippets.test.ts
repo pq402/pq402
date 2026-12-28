@@ -63,6 +63,7 @@ const modules: Record<string, () => unknown> = {
     requireReceipt: (options: nextAdapter.RequireReceiptOptions, handler: () => Response) => nextAdapter.requireReceipt({ ...options, trustedKeys: receiptKey.publicKey }, handler),
   }),
   hono: () => from("hono-paywall")("hono"),
+  "@hono/node-server": () => from("hono-paywall")("@hono/node-server"),
   express: () => from("express-paywall")("express"),
 };
 let logged: unknown[][];
@@ -132,7 +133,7 @@ it("Next.js", async () => {
 });
 
 it("Hono", async () => {
-  const { default: app } = (await run(snippets.tabHono)) as unknown as { default: { fetch: (request: Request) => Promise<Response> } };
+  const { default: app } = (await run(snippets.tabHono.replace("serve({ fetch: app.fetch, port: 3000 });", "export default app;"))) as unknown as { default: { fetch: (request: Request) => Promise<Response> } };
   sites["shop.example"] = (request) => app.fetch(request);
   await buy("https://shop.example/report");
 });

@@ -130,6 +130,7 @@ let mainnet: (method: string) => unknown;
 let store: (command: string[]) => unknown;
 let bridge: FakeMainnet;
 let github: (url: URL) => Response;
+let claude: () => Response;
 
 const base64Seed = (n: number) => bytesToBase64(fill(n));
 /** Loads the routes afresh, since they cache answers and count requests in module state. No request leaves the process. */
@@ -138,6 +139,7 @@ async function load(env: Record<string, string> = {}) {
   vi.unstubAllEnvs();
   const names = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"];
   names.push("PQ402_PAY_TO", "PQ402_EDGENET_RPC_URL", "PQ402_MAINNET_RPC_URL", "PQ402_DEMO_PRICE_LAMPORTS", "VERCEL");
+  names.push("ANTHROPIC_API_KEY", "PQ402_AGENT_MODEL", "PQ402_AGENT_DAILY_USD", "PQ402_AGENT_PAY_TO");
   for (const name of names) vi.stubEnv(name, "");
   // The keys the vectors were made with.
   const keys = { PQ402_MLDSA44_SEED: base64Seed(1), PQ402_MLDSA65_SEED: base64Seed(3), PQ402_AUTO_AIRDROP: "false" };
@@ -149,19 +151,29 @@ async function load(env: Record<string, string> = {}) {
   };
   store = () => "OK";
   bridge = new FakeMainnet();
+  claude = () => { throw new Error("The model is down"); };
   github = () => { throw new Error("GitHub is down"); };
   vi.stubGlobal("fetch", async (input: string, init: RequestInit) => {
     const { host } = new URL(input);
     if (host === "github.com" || host === "codeload.github.com") return github(new URL(input));
     if (host === "edgenet.solana.com") return edgenet.fetch(input, init);
+    if (host === "api.anthropic.com") return claude();
     const body = JSON.parse(String(init.body)) as { method: string } & string[];
     if (host === "store.example") return Response.json({ result: store(body) });
+    // The chain's own clock, which the shared stand-in doesn't have. Without it, no refusal may say that nothing was charged.
+    if (host === "mainnet.test" && body.method === "getAccountInfo") {
+      const clock = new DataView(new ArrayBuffer(40));
+      clock.setBigUint64(0, BigInt(bridge.height + 1), true);
+      clock.setBigInt64(32, BigInt(Math.floor(Date.now() / 1000)), true);
+      return Response.json({ jsonrpc: "2.0", id: 1, result: { context: { slot: bridge.height + 1 }, value: { data: [bytesToBase64(new Uint8Array(clock.buffer)), "base64"] } } });
+    }
     if (host === "mainnet.test") return bridge.fetch(input, init);
     if (host === "api.mainnet-beta.solana.com") return Response.json({ result: mainnet(body.method) });
     throw new Error(`Unexpected request to ${host}`);
   });
   delete (globalThis as { __pq402Facilitator?: unknown }).__pq402Facilitator;
   delete (globalThis as { __pq402Pay?: unknown }).__pq402Pay;
+  delete (globalThis as { __pq402AgentChat?: unknown }).__pq402AgentChat;
 
   const entries = routeFiles.map(async (file) => [`/${dirname(file).replace(/\[(\w+)\]/g, "{$1}")}`, (await import(resolve(api, file))) as Record<string, Handler>] as const);
   routes = Object.fromEntries(await Promise.all(entries));
@@ -605,6 +617,40 @@ describe("answers from the real handlers match the document", () => {
     expect(await call("POST", path, { body: third })).toMatchObject({ status: 503, body: { error: "resource_unavailable" } });
   });
 
+  it("GET and POST /agent/chat", async () => {
+    const path = "/agent/chat", headers = { origin: "https://pq402.com" };
+    const chat = (body: unknown) => call("POST", path, { body, headers });
+    expect((await call("GET", path)).body).toEqual({ available: false, usedUp: false });
+    expect(await chat({ text: "Hi" })).toMatchObject({ status: 503, body: { error: "chat_unavailable" } });
+
+    await load({ ANTHROPIC_API_KEY: "test" });
+    expect((await call("GET", path)).body).toEqual({ available: true, usedUp: false });
+    expect(await chat({ text: "Hi" })).toMatchObject({ status: 503, body: { error: "service_unavailable" } });
+    const answer = (content: Json[], stop_reason: string) => () =>
+      Response.json({ id: "msg_1", type: "message", role: "assistant", model: "claude-opus-5-6", content, stop_reason, stop_sequence: null, usage: { input_tokens: 900, output_tokens: 50, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 } });
+    claude = answer([{ type: "tool_use", id: "toolu_1", name: "check_wallet", input: { address } }], "tool_use");
+    const asked = await chat({ text: "Is this wallet exposed?" });
+    expect(asked.body).toMatchObject({ text: "", calls: [{ id: "toolu_1", name: "check_wallet", input: { address } }], messagesLeft: 7 });
+    const { conversation } = asked.body;
+    claude = answer([{ type: "text", text: "Its key is on Mainnet." }], "end_turn");
+    const results = [{ id: "toolu_1", status: "paid", lamports: 2_000_000, transaction: "ab".repeat(32), data: { status: "exposed" } }];
+    expect((await chat({ conversation, results })).body).toMatchObject({ text: "Its key is on Mainnet.", calls: [], messagesLeft: 7 });
+    expect((await chat({ conversation, results })).body.error).toBe("invalid_request");
+
+    claude = answer([], "refusal");
+    expect(await chat({ conversation, text: "No" })).toMatchObject({ status: 422, body: { error: "model_refused" } });
+    claude = answer([{ type: "text", text: "Yes." }], "end_turn");
+    for (let i = 0; i < 7; i += 1) expect((await chat({ conversation, text: "And?" })).status).toBe(200);
+    expect(await chat({ conversation, text: "And?" })).toMatchObject({ status: 409, body: { error: "conversation_over" } });
+    expect(await chat({ conversation: "0".repeat(32), text: "Hi" })).toMatchObject({ status: 404, body: { error: "conversation_not_found" } });
+    expect(await chat("{")).toMatchObject({ status: 400, body: { error: "invalid_json" } });
+    expect(await chat("x".repeat(100_000))).toMatchObject({ status: 413, body: { error: "body_too_large" } });
+    expect((await call("POST", path, { body: { text: "Hi" }, headers: { origin: "https://shop.example" } })).body.error).toBe("invalid_request");
+
+    await load({ ANTHROPIC_API_KEY: "test", PQ402_AGENT_DAILY_USD: "0.0001" });
+    expect(await chat({ text: "Hi" })).toMatchObject({ status: 429, body: { error: "daily_limit" } });
+  });
+
   it("POST /check", async () => {
     const onCurve = base58Encode(fill(1));
     const signature = "5".repeat(88);
@@ -750,7 +796,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(39);
+    expect(limited).toHaveLength(44);
 
     // /check also has a limit that all visitors share.
     await load();
@@ -866,6 +912,50 @@ describe("answers from the real handlers match the document", () => {
     const mainnetKeys = { wallet: buyer, authorizationKey: deriveMlDsa65Keypair(fill(54)), maxUsdc: 50_000_000n };
     const pay = (id: string, options: PayCheckoutOptions = {}, seen: Json[] = []) => payCheckout(id, { fetch: hosted(seen), signer: wallet(2), ...options });
     const reason = (promise: Promise<unknown>) => promise.then(() => "no error", (error: unknown) => (error as CheckoutError).code);
+
+    it("the agent's tools for real money, on Mainnet", async () => {
+      const paths = ["/paid/mainnet/quantum-audit", "/paid/mainnet/solana-snapshot"] as const;
+      await loadMainnet();
+      for (const path of paths) {
+        const query = path.endsWith("audit") ? `?address=${partner}` : "";
+        expect((await call("GET", path, { query: "?status" })).body).toEqual({ available: false });
+        for (const method of ["GET", "POST"]) expect(await call(method, path, { query })).toMatchObject({ status: 503, body: { error: "mainnet_payments_unavailable", charged: false } });
+      }
+
+      const redis = await loadMainnet();
+      vi.stubEnv("PQ402_AGENT_PAY_TO", shopWallet);
+      mainnet = (method) => (method === "getEpochInfo" ? { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10 } : method === "getRecentPrioritizationFees" ? [{ slot: 9, prioritizationFee: 7 }] : method === "getAccountInfo" ? { value: null } : []);
+      bridge.sol.set(shopWallet, 1_000_000n);
+      expect((await call("GET", paths[0], { query: "?status" })).body).toEqual({ available: true, assets: ["SOL", "USDC"] });
+      for (const [path, limits] of [[paths[0], { maxUsdc: 20_000n }], [paths[1], { maxUsdc: 0n, maxLamports: 100_000n }]] as const) {
+        const query = path === paths[0] ? `?address=${partner}` : "";
+        const seen: Json[] = [];
+        const web = (async (url: string, init?: RequestInit) => {
+          if (init?.body) seen.push(JSON.parse(String(init.body)) as Json);
+          const { status, body, headers } = await call(init?.method ?? "GET", url.split("/api/v1")[1]!.split("?")[0]!, { body: init?.body as string | undefined, headers: Object.fromEntries(new Headers(init?.headers)), ...(url.includes("?") && { query }) });
+          return Response.json(body, { status, headers });
+        }) as typeof fetch;
+        const { response, receiptProblem } = await bridgeFetch(`https://pq402.com/api/v1${path}${query}`, undefined, { ...mainnetKeys, ...limits, fetch: web });
+        expect([response.status, receiptProblem]).toEqual([200, null]);
+        const paid = (await response.json()) as Json;
+        const again = { body: seen.at(-1), query };
+        expect((await call("POST", path, again)).body).toEqual({ ...paid, repeated: true });
+        const headers = { "PAYMENT-SIGNATURE": encodeHeaderJson(seen.at(-1)!.paymentPayload) };
+        expect((await call("GET", path, { headers, query })).body).toEqual({ ...paid, repeated: true });
+        expect((await call("POST", path, { query })).body.accepts).toHaveLength(2);
+        const elsewhere = (id: string) => redis.values.set(`pq402:pay:attempt:${paid.transaction as string}`, redis.values.get(`pq402:pay:attempt:${paid.transaction as string}`)!.replace(/"checkoutId":"[^"]+"/, `"checkoutId":"${id}"`));
+        elsewhere("pl_1111111111111111");
+        expect((await call("GET", path, { headers, query })).status).toBe(409);
+        elsewhere(`paid-${path.split("/").at(-1)!}`);
+        expect(await call("POST", path, { ...again, body: { ...seen.at(-1), orderDigest: "0".repeat(64) } })).toMatchObject({ status: 409, body: { error: "payment_already_used", charged: "unknown" } });
+        for (const key of redis.values.keys()) if (key.startsWith("pq402:agent:mainnet-result:")) redis.values.delete(key);
+        expect((await call("POST", path, again)).status).toBe(410);
+        expect((await call("GET", path, { headers, query })).status).toBe(410);
+        expect((await call("POST", path, { query, ...big })).status).toBe(413);
+        for (const method of ["GET", "POST"]) expect((await call(method, path, { query: "?x=1" })).status).toBe(400);
+      }
+      expect(bridge.landed.size).toBe(2);
+    });
 
     it("links: created, read, paused, paid and refused", async () => {
       const { id, token } = await create("links", {

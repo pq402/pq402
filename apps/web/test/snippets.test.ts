@@ -17,6 +17,7 @@ it("every documentation snippet type-checks", () => {
   const options: ts.CompilerOptions = { strict: true, noEmit: true, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: ["node"], paths: {
     // The site doesn't use these frameworks. The examples do.
     hono: [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono")],
+    "@hono/node-server": [resolve(dir, "../../../../examples/hono-paywall/node_modules/@hono/node-server")],
     "hono/cors": [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono/dist/middleware/cors/index.d.ts")],
     express: [resolve(dir, "../../../../examples/express-paywall/node_modules/@types/express")],
   } };

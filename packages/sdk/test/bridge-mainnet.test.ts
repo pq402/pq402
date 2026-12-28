@@ -296,6 +296,37 @@ describe("the facilitator checks the transaction itself", () => {
     expect(await refused((tx) => (last(tx.transaction.message.instructions).data = base58Encode(new TextEncoder().encode("pq402:00"))))).toBe(reason);
   });
 
+  it.each<[string, string, string?]>([
+    ["another payment's memo", `pq402:${"cd".repeat(32)}`],
+    ["one of the first Memo program", `pq402:${"cd".repeat(32)}`, "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo"],
+    ["one that only starts like it", "pq402:"],
+    ["capitals", `PQ402:${"CD".repeat(32)}`],
+    ["a space in front", ` pq402:${"cd".repeat(32)}`],
+    ["a line break in it", `pq402\n:${"cd".repeat(32)}`],
+    ["a zero-width space in it", `pq\u200b402:${"cd".repeat(32)}`],
+    ["zero bytes in between", [..."pq402:cd"].join("\0")],
+    ["fullwidth letters", "\uff50\uff51\uff14\uff10\uff12\uff1a" + "cd".repeat(32)],
+    ["text in front", `invoice 7, pq402:${"cd".repeat(32)}`],
+    ["data for another program", `\u0001pq402:${"cd".repeat(32)}`, thief.address],
+  ])("takes no transfer that could pay twice: a second memo with %s", async (_name, text, program) => {
+    const data = base58Encode(new TextEncoder().encode(text));
+    const add = (tx: MainnetTransaction) => {
+      const { accountKeys, instructions } = tx.transaction.message;
+      if (program !== undefined) accountKeys.push(program);
+      return { programIdIndex: program === undefined ? last(instructions).programIdIndex : accountKeys.length - 1, accounts: [], data };
+    };
+    expect(await refused((tx) => tx.transaction.message.instructions.push(add(tx)))).toBe("unexpected_transaction_contents");
+    // The same from inside another program, which only the Memo programs count for.
+    if (program === thief.address) return;
+    expect(await refused((tx) => (tx.meta!.innerInstructions = [{ instructions: [add(tx)] }]))).toBe("unexpected_transaction_contents");
+  });
+  it("doesn't decode a huge memo from inside another program, and takes a transfer with an ordinary one", async () => {
+    const inner = (tx: MainnetTransaction, text: string) => (tx.meta!.innerInstructions = [{ instructions: [{ programIdIndex: last(tx.transaction.message.instructions).programIdIndex, data: base58Encode(new TextEncoder().encode(text)) }] }]);
+    expect(await refused((tx) => inner(tx, "x".repeat(3_000)))).toBe("unexpected_transaction_contents");
+    expect(await refused((tx) => inner(tx, "thanks"))).toBeUndefined();
+    expect(await refused((tx) => (tx.meta!.innerInstructions = null))).toBeUndefined();
+  });
+
   it("wants a transfer to exactly payTo", async () => {
     const reason = "missing_mainnet_transfer";
     expect(await refused((tx) => (tx.transaction.message.accountKeys[1] = thief.address))).toBe(reason);

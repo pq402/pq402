@@ -22,7 +22,7 @@ export type GuardCase = 'within' | 'over';
 /** What the guard did in this run. `ms` is time in this tab, with Qavvi's answer in it. */
 export type GuardRun = {
   kind: GuardCase; limit: number; deposit: number; state: 'waiting' | 'reviewing' | 'passed' | 'blocked' | 'failed'; ms: number | null;
-  review: QavviEdgenetReview | null; refused: { reason: string; amount: string; maxLamports: string; /** Read from Edgenet afterwards. */ balance: string | null } | null;
+  review: QavviEdgenetReview | null; refused: { reason: string; amount: string; maxLamports: string; /** Read from the test network afterwards. */ balance: string | null } | null;
 };
 export type SandboxRun = {
   guard: GuardRun | null;
@@ -146,7 +146,7 @@ function guardHook({ update, stopped }: Pick<Controls, 'update' | 'stopped'>, on
       const ms = performance.now() - started, { code, reason, amount, maxLamports, message } = error as QavviPolicyError;
       if (code === 'qavvi_policy_refused') { put({ state: 'blocked', ms, refused: { reason, amount, maxLamports, balance: null } }); throw error; }
       put({ state: 'failed', ms });
-      throw new Failed(`The review didn’t finish, so nothing was signed. ${error instanceof TypeError ? 'Qavvi or Edgenet couldn’t be reached.' : message}`);
+      throw new Failed(`The review didn’t finish, so nothing was signed. ${error instanceof TypeError ? 'Qavvi or the test network couldn’t be reached.' : message}`);
     }
     const [review] = passed;
     must(review, 'No review came back, so nothing was signed. Try again.');
@@ -207,7 +207,7 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
       balance = await rpcServer.getBalance(wallet.address).catch(() => null);
     }
     must(balance === null || balance >= BigInt(offer.amount), 'The test SOL hasn’t arrived yet. Run it again in a moment.');
-    pass({ ms: fundMs, serverMs: null }, [balance === null ? 'Test SOL sent. The balance couldn’t be read' : `Balance read from Edgenet: ${testSol(balance.toString())}`]);
+    pass({ ms: fundMs, serverMs: null }, [balance === null ? 'Test SOL sent. The balance couldn’t be read' : `Balance read from the test network: ${testSol(balance.toString())}`]);
 
     begin('open');
     const seed = crypto.getRandomValues(new Uint8Array(32));
@@ -279,7 +279,7 @@ export async function claimBack(open: Open, { update, keep, send = recorder(upda
 async function funded(send: Recorder, address: string): Promise<void> {
   const { status, body } = await send('fund', `${API}/demo/faucet`, 'Test SOL from the faucet', { address, lamports: 1_000_000_000 });
   if (status === 429) throw new Failed('Too many requests for test SOL. Try again in a minute.');
-  if (status !== 200 || typeof body.signature !== 'string') throw new Failed('Edgenet’s faucet didn’t send test SOL. Try again in a few minutes.');
+  if (status !== 200 || typeof body.signature !== 'string') throw new Failed('The test network’s faucet didn’t send test SOL. Try again in a few minutes.');
 }
 
 function inputFor(endpoint: SessionEndpoint, publicKey: string): object {
@@ -288,7 +288,7 @@ function inputFor(endpoint: SessionEndpoint, publicKey: string): object {
 
 function explain(error: unknown, step: SandboxStep): string {
   if (error instanceof Stopped) return 'You stopped the run.';
-  if ((error as { code?: string } | null)?.code === 'outcome_unknown') return step === 'open' ? 'Edgenet didn’t confirm the deposit in time.' : 'PQ402 didn’t confirm the last request. It can’t be charged twice.';
+  if ((error as { code?: string } | null)?.code === 'outcome_unknown') return step === 'open' ? 'The test network didn’t confirm the deposit in time.' : 'PQ402 didn’t confirm the last request. It can’t be charged twice.';
   if (error instanceof TypeError) return 'PQ402 couldn’t be reached. Check your connection.';
   return error instanceof Error ? error.message : 'The run stopped. Try again.';
 }

@@ -2,6 +2,7 @@
 .home h2 { font-family: var(--font-serif); font-weight: 400; font-size: 34px; line-height: 1.12; letter-spacing: -.03em; }
 .home section { margin-top: 88px; }
 .hero { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: center; gap: 40px; padding: 52px 52px 56px; border-radius: 20px; background: var(--pq-pink); color: var(--pq-dark); }
+.hero :focus-visible { outline-color: var(--pq-dark); }
 .eyebrow { font-family: var(--font-pixel); font-size: 14px; }
 .hero h1 { margin: 12px 0 16px; font-family: var(--font-serif); font-weight: 400; font-size: 68px; line-height: 1; letter-spacing: -.045em; }
 .lead { max-width: 520px; margin-bottom: 30px; font-size: 19px; line-height: 1.5; letter-spacing: -.015em; }
@@ -58,4 +59,11 @@
   .index a { min-height: 44px; }
   .paths > li { flex-direction: column; align-items: flex-start; padding: 22px; gap: 30px; }
   .more a { min-height: 44px; }
+}
+/* The heading and the two buttons break the same way before and after the fonts load, so nothing below them moves. */
+@media (max-width: 411px) {
+  .hero h1 { max-width: 6em; }
+}
+@media (max-width: 399px) {
+  .actions { flex-direction: column; align-items: flex-start; }
 }

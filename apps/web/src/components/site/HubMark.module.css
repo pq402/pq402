@@ -1,0 +1,30 @@
+/* Timed with HubWires: the last dot of a payment reaches the hub 3.4, 5.1, 6.8 and 8.5 seconds into each 13.6. That is 25, 37.5, 50 and 62.5 percent.
+   Its leading dot is .32 seconds ahead, so the light and the coin are too: they answer the moment a payment touches the hub. */
+.mark { --lead: -.32s; display: block; width: 165px; height: 190px; overflow: visible; }
+.light { opacity: 0; }
+/* The coin's own center is its origin. */
+.coin { transform-origin: 0 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .light { animation: light 13.6s calc(var(--lead) + var(--band) * .04s) linear infinite; }
+  .coin { animation: turn 13.6s var(--lead) infinite; }
+}
+@keyframes light {
+  0%, 25%, 30%, 37.5%, 42.5%, 50%, 55%, 62.5%, 67.5%, 100% { opacity: 0; }
+  26.5%, 39%, 51.5%, 64% { opacity: 1; }
+}
+/* One full turn for each payment. A coin seen from the side is thin, so its width goes through zero twice. */
+@keyframes turn {
+  0%, 25%, 31%, 37.5%, 43.5%, 50%, 56%, 62.5%, 68.5%, 100% { transform: scaleX(1); animation-timing-function: ease-in-out; }
+  28%, 40.5%, 53%, 65.5% { transform: scaleX(-1); animation-timing-function: ease-in-out; }
+}
+/* Below 1024px the wires are hidden, so nothing sets the times: one payment every 3.4 seconds. The change of name also starts the
+   light and the wires together when a tablet turns or a window grows. */
+@media (max-width: 1023px) and (prefers-reduced-motion: no-preference) {
+  .light { animation-name: lightAlone; animation-duration: 3.4s; }
+  .coin { animation-name: turnAlone; animation-duration: 3.4s; }
+}
+@keyframes lightAlone { 0%, 40%, 60%, 100% { opacity: 0; } 46% { opacity: 1; } }
+@keyframes turnAlone {
+  0%, 40%, 64%, 100% { transform: scaleX(1); animation-timing-function: ease-in-out; }
+  52% { transform: scaleX(-1); animation-timing-function: ease-in-out; }
+}

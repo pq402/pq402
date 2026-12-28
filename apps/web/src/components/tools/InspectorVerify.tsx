@@ -47,7 +47,7 @@ export function InspectorVerify({ lib, found, source }: { lib: InspectorLib; fou
           );
         })}
       </dl>
-      <p className={css.note}>Verification runs in this browser. A pass means that the key in the transaction signed this message and that the signer’s address belongs to that key. {source.from === 'paste' ? 'To confirm that a transaction settled, look it up by its ID.' : 'Edgenet’s RPC supplied these bytes and the confirmation.'}</p>
+      <p className={css.note}>Verification runs in this browser. A pass means that the key in the transaction signed this message and that the signer’s address belongs to that key. {source.from === 'paste' ? 'To confirm that a transaction settled, look it up by its ID.' : 'The test network’s RPC supplied these bytes and the confirmation.'}</p>
     </section>
   );
 }

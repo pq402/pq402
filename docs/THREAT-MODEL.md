@@ -4,7 +4,7 @@ What PQ402 protects, what it doesn't, and who you have to trust. If this documen
 
 **Status:** beta. PQ402 has had no independent security audit. Native payments run on a test network. Bridge Mode moves real money, so use only small amounts that you can afford to lose.
 
-**Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Nothing here makes a Mainnet wallet or transfer quantum-safe.
+**Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Nothing here makes a Mainnet wallet or transfer post-quantum.
 
 ## What PQ402 is for
 
@@ -51,6 +51,7 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 | Attack | Result | Where it's tested |
 |---|---|---|
 | Copy a transaction from the chain and claim what it bought | `authorization_not_in_transaction`. The memo names the buyer's authorization, and the attempt doesn't use the payment up | `bridge-mainnet.test.ts` |
+| Name two authorizations in one Mainnet transfer, and claim it at two places | `unexpected_transaction_contents`. On pq402.com, every route also takes a transfer with one shared claim | `bridge-mainnet.test.ts`, `mainnet-one-claim.test.ts` |
 | Use one transaction for two requests, at once, later or on another server | One request wins. The signature is claimed in Redis for longer than it can be used, and has only one accepted spelling | `bridge-mainnet.test.ts` |
 | Pay for one URL and claim another | `resource_mismatch` | `bridge-mainnet.test.ts` |
 | Pay too little, pay someone else, or send another token | Refused, from the instruction and from the seller's balance | `bridge-mainnet.test.ts` |
@@ -138,7 +139,7 @@ What it doesn't do:
 
 ## PQ402 Pay
 
-[Payment links and checkouts](PROTOCOL.md#pq402-pay). The money goes straight to the seller's wallets, and PQ402 never holds it.
+[Payment links and checkouts](PROTOCOL.md#pq402-pay), which the site calls Checkout Links. The money goes straight to the seller's wallets, and PQ402 never holds it.
 
 | Who | What they can do | What they can't |
 |---|---|---|
@@ -204,7 +205,7 @@ What it doesn't do:
 
 ## Not covered
 
-- **Mainnet funds.** Mainnet doesn't accept TransactionV2. Nothing here makes a Mainnet wallet quantum-safe, and Bridge Mode transfers use Ed25519.
+- **Mainnet funds.** Mainnet doesn't accept TransactionV2. Nothing here makes a Mainnet wallet post-quantum, and Bridge Mode transfers use Ed25519.
 - **The recipient's wallet.** `payTo` can be an ordinary Ed25519 address. Money sent there is as exposed as anything else in that wallet.
 - **TLS, RPC and consensus.** An attacker who breaks those with a quantum computer is outside this model.
 - **Privacy.** Payments are public, including payer, recipient, amount and time. A PQ402 Pay receipt also shows the order.

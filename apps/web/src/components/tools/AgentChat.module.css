@@ -1,0 +1,156 @@
+/* The conversation on white and its payments on ink. Sizes are real pixels, so the panel looks the same here and on the home page. */
+.box { --rule: rgb(27 24 30 / .1); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); height: 720px; border: 1px solid var(--color-line); border-radius: 14px; background: var(--pq-white); color: var(--pq-dark); font-size: 15px; line-height: 1.4; letter-spacing: -.01em; text-align: left; overflow: hidden; }
+.box[data-compact] { height: 712px; font-size: 14px; }
+.box :is(p, h2, h3, ol, ul, dl, dd, fieldset) { margin: 0; padding: 0; }
+.box :is(ol, ul) { list-style: none; }
+.box b { font-weight: 500; }
+
+/* Until the server has said what it offers, the space is kept and nothing in it moves about. If the answer is late, the page shows what it has. */
+.box[data-opening] { position: relative; }
+.box[data-opening] > * { animation: appear 0s 2.5s both; }
+.box[data-opening]::before { content: 'Opening the agent'; position: absolute; inset: 0; z-index: 1; display: grid; justify-items: center; align-content: start; padding-top: 300px; background: var(--pq-white); color: rgb(27 24 30 / .72); font-size: 15px; animation: leave 0s 2.5s both; }
+@keyframes appear { from { visibility: hidden; } to { visibility: visible; } }
+@keyframes leave { from { visibility: visible; } to { visibility: hidden; } }
+.talk, .rail { display: flex; flex-direction: column; min-width: 0; min-height: 0; padding: 24px 28px; }
+.box[data-compact] :is(.talk, .rail) { padding: 20px 24px; }
+.head { display: flex; align-items: center; gap: 12px; min-height: 36px; }
+.head :is(h2, h3) { font-family: var(--font-serif); font-weight: 400; font-size: 26px; line-height: 1.1; letter-spacing: -.03em; white-space: nowrap; }
+.head :is(h2, h3) .pixel { font-family: var(--font-pixel); font-weight: 400; font-size: .86em; letter-spacing: -.075em; }
+.tag { color: rgb(27 24 30 / .7); font-size: 13px; white-space: nowrap; }
+.talk .tag { padding: 3px 9px; border-radius: 6px; background: var(--color-pink-soft); color: var(--pq-dark); }
+.head > button, .rail .tag { margin-left: auto; }
+
+.quiet, .send { flex: none; min-height: 36px; padding: 6px 14px; border-radius: 8px; background: var(--color-dark08); color: var(--pq-dark); font-size: 14px; white-space: nowrap; transition: background-color .16s var(--ease-out), color .16s var(--ease-out), transform .16s var(--ease-out); }
+.send { min-height: 44px; padding-inline: 20px; background: var(--pq-orange); font-size: 15px; }
+.quiet:active, .send:active, .tasks button:active { transform: scale(.98); }
+.box :is(button, a, input, textarea):focus-visible { outline: 2px solid var(--pq-orange); outline-offset: 2px; }
+
+.budget { display: flex; flex-wrap: wrap; gap: 12px 28px; margin-top: 14px; }
+.budget fieldset { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; border: 0; }
+.budget legend { margin-bottom: 6px; padding: 0; color: rgb(27 24 30 / .7); font-size: 13px; }
+.budget label { position: relative; cursor: pointer; }
+.budget input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.budget label > span { display: grid; place-items: center; min-height: 34px; padding: 4px 13px; border-radius: 8px; background: var(--color-dark08); font-family: var(--font-mono); font-size: 14px; transition: background-color .16s var(--ease-out), color .16s var(--ease-out); }
+.budget input:checked + span { background: var(--pq-dark); color: var(--pq-white); }
+.budget input:focus-visible + span { outline: 2px solid var(--pq-orange); outline-offset: 2px; }
+.box .signed { margin-top: 8px; color: rgb(27 24 30 / .72); font-size: 14px; }
+.signed b { color: var(--pq-dark); font-family: var(--font-mono); font-size: .95em; }
+
+.log { flex: 1; display: flex; flex-direction: column; gap: 14px; min-height: 90px; margin-top: 16px; padding-block: 16px; border-block: 1px solid var(--rule); overflow-y: auto; overscroll-behavior: contain; }
+.log:focus-visible, .payments:focus-visible { outline: 2px solid var(--pq-orange); outline-offset: -2px; }
+.log > * { flex: none; scroll-margin-block: 0 16px; }
+.empty { max-width: 44ch; color: rgb(27 24 30 / .72); }
+.user { align-self: flex-end; max-width: 85%; padding: 9px 14px; border-radius: 12px; background: var(--color-pink-soft); overflow-wrap: anywhere; }
+.agent { display: grid; gap: 4px; max-width: 62ch; }
+.agent small { color: rgb(27 24 30 / .7); font-size: 13px; }
+.agent p, .user p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.box .notice { padding: 10px 14px; border-radius: 10px; background: var(--pq-paper); overflow-wrap: anywhere; }
+.line { color: rgb(27 24 30 / .72); font-size: 14px; }
+.line b { color: var(--pq-dark); }
+.line[data-state='settled'] b { color: var(--color-rust); }
+.paid .card { display: none; }
+
+.busy { display: flex; align-items: center; gap: 9px; min-height: 34px; color: rgb(27 24 30 / .72); font-size: 14px; }
+.busy i { width: 8px; height: 8px; background: var(--pq-orange); animation: wait 1s var(--ease-standard) infinite alternate; }
+@keyframes wait { to { opacity: .25; } }
+
+.ask { display: grid; gap: 10px; }
+.tasks { display: flex; flex-wrap: wrap; gap: 6px; }
+.tasks button { display: flex; align-items: baseline; gap: 2px 9px; min-height: 36px; padding: 7px 13px; border-radius: 8px; background: var(--color-dark08); color: var(--pq-dark); font-size: 14px; text-align: left; transition: background-color .16s var(--ease-out), transform .16s var(--ease-out); }
+.box .tasks b { flex: none; white-space: nowrap; font-family: var(--font-mono); font-weight: 400; font-size: 13px; color: rgb(27 24 30 / .72); }
+.tasks button[data-over] { background: none; box-shadow: inset 0 0 0 1px rgb(27 24 30 / .2); }
+.address { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 6px 12px; }
+.address label { font-size: 14px; }
+.address input, .composer textarea { width: 100%; min-width: 0; min-height: 40px; padding: 8px 12px; border: 1px solid var(--color-line-field); border-radius: 8px; background: var(--pq-white); color: var(--pq-dark); font: inherit; font-size: 14px; }
+.address input { font-family: var(--font-mono); }
+.address input[aria-invalid] { border-color: var(--color-rust); }
+.address .quiet { min-height: 40px; }
+.address p { grid-column: 1 / -1; color: var(--color-rust); font-size: 14px; }
+.box ::placeholder { color: rgb(27 24 30 / .64); opacity: 1; }
+.composer { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; }
+.composer textarea { min-height: 44px; max-height: 104px; padding-block: 11px; font-size: 15px; line-height: 20px; resize: none; field-sizing: content; }
+.composer small { grid-column: 1 / -1; color: rgb(27 24 30 / .7); font-size: 13px; }
+.ask .get { justify-self: start; }
+.box .used { padding: 10px 14px; border-radius: 10px; background: var(--pq-paper); font-size: 14px; }
+.note { color: rgb(27 24 30 / .7); font-size: 13px; }
+.box :is(.quiet, .send, .tasks button)[aria-disabled='true'] { background: var(--color-dark08); color: var(--color-text-quiet); cursor: not-allowed; }
+
+.rail { --rule: rgb(255 255 255 / .16); background: var(--pq-dark); color: var(--pq-white); }
+.rail .tag { color: rgb(255 255 255 / .74); }
+.left { display: grid; gap: 10px; margin-top: 16px; }
+.left p { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; font-size: 14px; }
+.left p span { color: rgb(255 255 255 / .74); }
+.left p b { font-family: var(--font-mono); font-weight: 400; }
+.left > div { height: 6px; border-radius: 3px; background: rgb(255 255 255 / .16); overflow: hidden; }
+.left > div span { display: block; height: 100%; background: var(--pq-orange); transform-origin: 0 50%; transition: transform .5s var(--ease-out); }
+.payments { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 12px; min-height: 0; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; }
+.none { max-width: 40ch; color: rgb(255 255 255 / .74); }
+
+.card { --rule: rgb(255 255 255 / .16); --quiet: rgb(255 255 255 / .74); --lift: #ff8a68; display: grid; gap: 12px; min-width: 0; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 10px; background: var(--pq-dark); color: var(--pq-white); font-size: 14px; }
+.card summary { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; cursor: pointer; list-style: none; }
+.card summary::-webkit-details-marker { display: none; }
+.card summary strong { font-weight: 500; font-size: 15px; }
+.card summary small { color: var(--quiet); font-size: 13px; }
+.card[data-state='settled'] summary small { color: var(--lift); }
+.card summary span { margin-left: auto; font-family: var(--font-mono); }
+.card summary span::after { content: ''; display: inline-block; width: 6px; height: 6px; margin: 0 3px 3px 10px; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.card [open] > summary span::after { margin-bottom: 0; transform: rotate(225deg); }
+.card summary:focus-visible { outline: 2px solid var(--pq-orange); outline-offset: 4px; border-radius: 2px; }
+.inside { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; margin-top: 10px; }
+.card .stages { display: grid; gap: 8px; }
+.stages li { display: flex; align-items: flex-start; gap: 10px; color: var(--quiet); }
+.stages li:is([data-mark='pass'], [data-mark='fail'], [data-mark='working']) { color: var(--pq-white); }
+.stages li svg { width: 14px; height: 14px; margin-top: 3px; }
+.whole { white-space: nowrap; }
+.stopped { font-weight: 500; }
+.card .reason { padding: 10px 12px; border-radius: 8px; background: var(--pq-white); color: var(--pq-dark); overflow-wrap: anywhere; }
+.card .again { justify-self: start; min-height: 36px; padding: 6px 16px; border-radius: 8px; background: var(--pq-orange); color: var(--pq-dark); font-size: 14px; }
+.card .again[aria-disabled='true'] { background: rgb(255 255 255 / .14); color: var(--quiet); cursor: not-allowed; }
+.card dl { display: grid; gap: 4px; padding-top: 8px; border-top: 1px solid var(--rule); }
+/* The shared Copy button scales with the page, which makes it too large at tablet widths. */
+.card dl button { padding: 6px 14px; border-radius: 8px; font-size: 13px; }
+.card dl > div { display: grid; grid-template-columns: 84px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 36px; }
+.card dt { color: var(--quiet); }
+.card code { font-family: var(--font-mono); font-size: 13px; }
+.card a { text-decoration: underline; text-underline-offset: .2em; }
+.card a.verify { display: grid; place-items: center; min-height: 32px; padding: 4px 14px; border-radius: 8px; background: var(--pq-orange); color: var(--pq-dark); font-size: 13px; text-decoration: none; }
+
+@media (hover: hover) {
+  .quiet:hover, .tasks button:hover { background: var(--color-line); }
+  .send:hover { background: var(--pq-dark); color: var(--pq-white); }
+  .card a.verify:hover { background: var(--pq-white); }
+}
+
+/* One column: the budget stays under the conversation, and each payment sits where it happened. */
+@media (max-width: 899px) {
+  .box, .box[data-compact] { grid-template-columns: minmax(0, 1fr); height: auto; }
+  .box[data-opening] { min-height: 829px; }
+  .talk, .rail, .box[data-compact] :is(.talk, .rail) { padding: 20px 16px; }
+  .log { flex: none; min-height: 0; overflow: visible; }
+  .paid .card { display: grid; }
+  .card summary { min-height: 44px; align-items: center; }
+  .paid .line, .payments:not([data-empty]) { display: none; }
+  .budget label > span { min-width: 60px; }
+  .quiet, .tasks button, .address .quiet, .address input, .budget label > span, .card a.verify, .card button { min-height: 44px; }
+  .tasks button { align-items: center; }
+  /* 16px keeps iOS from zooming into the field. */
+  .address input, .composer textarea { font-size: 16px; }
+  .address { grid-template-columns: minmax(0, 1fr) auto; }
+  .address label { grid-column: 1 / -1; }
+}
+@media (max-width: 599px) { .box[data-opening] { min-height: 1065px; } }
+@media (max-width: 359px) { .box[data-opening] { min-height: 1173px; } }
+@media (max-width: 479px) {
+  .head { flex-wrap: wrap; gap: 8px; }
+  .head > button { padding-inline: 11px; }
+  .head :is(h2, h3) { font-size: 23px; }
+  .tasks { display: grid; }
+  .tasks button { width: 100%; justify-content: space-between; }
+  .card dl > div { grid-template-columns: minmax(0, 1fr) auto; gap: 0 10px; padding-block: 4px; }
+  .card dt { grid-column: 1 / -1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .busy i { animation: none; }
+  .box * { transition: none; }
+  .quiet:active, .send:active, .tasks button:active { transform: none; }
+}

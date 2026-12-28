@@ -1,3 +1,6 @@
+.band { padding-top: 28px; }
+.label { font-family: var(--font-pixel); margin: 0 0 16px; text-align: center; font-size: 13px; line-height: 1.4; opacity: .7; }
+.head { margin-bottom: 52px; }
 .schemes { display: grid; gap: 52px; margin: 0; padding: 0; list-style: none; }
 .schemes li { display: grid; gap: 22px; }
 .schemes svg { display: block; width: 100%; height: auto; }

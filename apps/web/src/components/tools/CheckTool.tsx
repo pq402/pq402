@@ -308,7 +308,7 @@ function NextSteps() {
       <ul className={card.steps}>
         {STEPS.map(({ href, name, detail }) => <li key={href}><a href={href}><span><b>{name}</b>{detail}</span><Chevron /></a></li>)}
       </ul>
-      <p className={css.note}>Solana Edgenet · Test SOL. These don’t touch or protect a Mainnet wallet.</p>
+      <p className={css.note}>Solana test network · Test SOL. These don’t touch or protect a Mainnet wallet.</p>
     </section>
   );
 }

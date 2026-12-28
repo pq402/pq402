@@ -41,7 +41,7 @@ export function SiteNav({ slot }: { slot?: ReactNode }) {
           </nav>
           <div className={css.actions}>
             {slot}
-            <a href="/check" className={css.cta}>Check wallet</a>
+            <a href="/agent" className={css.cta}>Run an agent</a>
             <button ref={toggle} type="button" className={`${css.toggle} mobile-only`} aria-label="Open menu" aria-expanded={open} aria-controls={MENU} onClick={() => setOpen(true)}><i aria-hidden /></button>
           </div>
         </div>
@@ -104,7 +104,7 @@ function Menu({ open, close, opener }: { open: boolean; close: () => void; opene
           </section>
         ))}
       </nav>
-      <div className={css.foot}><a href="/check" className={css.cta} onClick={close}>Check wallet</a></div>
+      <div className={css.foot}><a href="/agent" className={css.cta} onClick={close}>Run an agent</a></div>
     </div>
   );
 }

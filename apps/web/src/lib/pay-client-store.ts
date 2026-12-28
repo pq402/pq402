@@ -58,6 +58,11 @@ export function readSaved(checkoutId: string, store: Store | null = tab()): Save
 export function save(checkoutId: string, value: SavedPayment, store: Store | null = tab()): boolean {
   try { store!.setItem(key(checkoutId), JSON.stringify(value)); return true; } catch { return false; }
 }
+/** Whether a payment could be kept here. Asked before anything is signed, with as much text as a large payment has. */
+export function canSave(store: Store | null = tab()): boolean {
+  const probe = 'pq402:pay:probe';
+  try { store!.setItem(probe, 'x'.repeat(65_536)); store!.removeItem(probe); return true; } catch { return false; }
+}
 export function forget(checkoutId: string, store: Store | null = tab()): void {
   try { store?.removeItem(key(checkoutId)); } catch { /* Nothing was kept. */ }
 }

@@ -11,7 +11,7 @@ const LIFE = 0.95; // The longest a character lasts where the hare was.
 const FEET = 3; // Rows of field below the feet.
 const TOP = 0.41; // The largest dot, as a share of the pitch.
 const STEPS = 9; // Dot sizes.
-const TEXT = 'HTTP/1.1 402 PAYMENT REQUIRED  ML-DSA-44  TXV2 0X82  X402  SOLANA EDGENET  ';
+const TEXT = 'HTTP/1.1 402 PAYMENT REQUIRED  ML-DSA-44  TXV2 0X82  X402  SOLANA PAYMENT  ';
 const RAMP = '#%*+=-:.';
 
 export const FIELD_ROWS = HARE.rows + FEET + 1;
@@ -19,12 +19,36 @@ export const FIELD_ROWS = HARE.rows + FEET + 1;
 const noise = (x: number, y: number) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
+/**
+ * The dots a pose covers, 1 for each: its own dots, the gaps they enclose, and gaps up to three dots wide between two of them. Light
+ * passes behind all of these.
+ */
+export function bodyOf(rows: string[]): Uint8Array {
+  const { cols, rows: tall } = HARE, body = new Uint8Array(cols * tall).fill(1), open: number[] = [];
+  const ink = (x: number, y: number) => (rows[y]?.[x] ?? '.') !== '.';
+  // The field runs in from the edges. Whatever it can't reach is inside the hare.
+  const spread = (x: number, y: number) => { if (x < 0 || x >= cols || y < 0 || y >= tall || !body[y * cols + x] || ink(x, y)) return; body[y * cols + x] = 0; open.push(y * cols + x); };
+  for (let x = 0; x < cols; x++) { spread(x, 0); spread(x, tall - 1); }
+  for (let y = 0; y < tall; y++) { spread(0, y); spread(cols - 1, y); }
+  for (let k = 0; k < open.length; k++) { const x = open[k]! % cols, y = (open[k]! - x) / cols; spread(x + 1, y); spread(x - 1, y); spread(x, y + 1); spread(x, y - 1); }
+  const reach = (x: number, y: number, dx: number, dy: number) => { for (let n = 1; n <= 3; n++) if (ink(x + dx * n, y + dy * n)) return n; return 9; };
+  for (const c of open) {
+    const x = c % cols, y = (c - x) / cols;
+    if ([[1, 0], [0, 1], [1, 1], [1, -1]].some(([dx, dy]) => reach(x, y, dx!, dy!) + reach(x, y, -dx!, -dy!) <= 4)) body[c] = 1;
+  }
+  return body;
+}
+
 /** One pose for each column of a stride, drawn when it is first needed, starting from full stretch. */
-const poses: Pose[] = [];
-const poseAt = (column: number) => { const i = column % STRIDE_COLS; return (poses[i] ??= hareAt(STRETCHED + i / STRIDE_COLS)); };
+const poses: (Pose & { body: Uint8Array })[] = [];
+const poseAt = (column: number) => {
+  const i = column % STRIDE_COLS;
+  if (!poses[i]) { const pose = hareAt(STRETCHED + i / STRIDE_COLS); poses[i] = { ...pose, body: bodyOf(pose.rows) }; }
+  return poses[i];
+};
 type Spark = { x: number; y: number; vx: number; vy: number; born: number; life: number; char: string };
 
-export type HeroField = { stop: () => void; pause: (on: boolean) => void };
+export type HeroField = { stop: () => void };
 
 /**
  * `hero` holds both canvases, `node` is the light and its label, and `onTouch` hears when the hare reaches it (true) and when a new run
@@ -32,12 +56,12 @@ export type HeroField = { stop: () => void; pause: (on: boolean) => void };
  */
 export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTMLCanvasElement, node: HTMLElement, onTouch: (on: boolean) => void): HeroField {
   const field = back.getContext('2d'), ctx = front.getContext('2d');
-  if (!field || !ctx) return { stop() {}, pause() {} };
+  if (!field || !ctx) return { stop() {} };
   const style = getComputedStyle(front), color = (name: string) => style.getPropertyValue(name).trim();
   const ink = { K: color('--pq-dark'), W: color('--pq-white'), Y: color('--pq-spark') }, pink = color('--pq-pink'), orange = color('--pq-orange'), deep = color('--pq-deep');
   let cols = 0, rows = 0, cell = 10, pitch = 10, start = 0, lightX = 0, lightY = 0, crowded = false;
   let left = new Float32Array(), sparks: Spark[] = [], tiles: { orange: CanvasPattern[]; deep: CanvasPattern[] } = { orange: [], deep: [] };
-  let time = 0, last = 0, frame = 0, seen = false, held = false, fired = -9, touched = false, painted = -1, drawn = '', hareX = 0;
+  let time = 0, last = 0, frame = 0, seen = false, fired = -9, touched = false, painted = -1, drawn = '', hareX = 0;
 
   const tile = (fill: string, step: number) => {
     const c = document.createElement('canvas'); c.width = c.height = cell;
@@ -151,13 +175,16 @@ export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTM
       glyph(i, j, char, a < 0.5 ? ink.K : orange);
     }
 
+    /** Whether the hare is in front of the light here. */
+    const behind = (i: number, j: number) => i >= x && i < x + HARE.cols && j >= top && j < top + HARE.rows && pose.body[(j - top) * HARE.cols + i - x] === 1;
+
     // The touch: a ring of light runs out through the dots.
     const since = time - fired;
     if (since >= 0 && since < 1.1) {
       const radius = 4 + 46 * (1 - (1 - since / 1.1) ** 2.2), wide = 2.6 * (1 - since / 1.1) + 0.6, reach = Math.ceil(radius + wide);
       for (let dy = -reach; dy <= reach; dy++) for (let dx = -reach; dx <= reach; dx++) {
         const i = lightX + dx, j = lightY + dy, off = Math.abs(Math.hypot(dx, dy) - radius);
-        if (off > wide || i < 0 || i >= cols || j < 0 || j >= rows || rows - j > height(i) || taken.has(j * cols + i) || noise(i, j) < since * 0.8) continue;
+        if (off > wide || i < 0 || i >= cols || j < 0 || j >= rows || rows - j > height(i) || behind(i, j) || noise(i, j) < since * 0.8) continue;
         dot(noise(j, i) > 0.72 ? 'W' : 'Y', i, j, r * (1 - (off / wide) * 0.5));
       }
     }
@@ -169,7 +196,7 @@ export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTM
     const beatR = touched ? 3.4 + 1.6 * Math.max(0, 1 - since / 0.35) : 2.6 + 0.5 * Math.sin(time * 4);
     if (!hidden) for (let dy = -6; dy <= 6; dy++) for (let dx = -6; dx <= 6; dx++) {
       const d = Math.hypot(dx, dy);
-      if (d > beatR || (!touched && d < beatR - 1.3) || taken.has((lightY + dy) * cols + lightX + dx)) continue;
+      if (d > beatR || (!touched && d < beatR - 1.3) || behind(lightX + dx, lightY + dy)) continue;
       dot('Y', lightX + dx, lightY + dy);
     }
     for (const key of ['K', 'W', 'Y'] as const) { ctx.fillStyle = ink[key]; ctx.fill(dots[key]); }
@@ -177,18 +204,18 @@ export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTM
 
   const tick = (now: number) => {
     frame = 0;
-    if (!seen || held) return;
+    if (!seen) return;
     if (time < HOLD && poses.length < STRIDE_COLS) { poseAt(poses.length); poseAt(poses.length % STRIDE_COLS); } // The stride is ready before the hare leaves.
     time += Math.min(0.05, (now - last) / 1000); // A slow frame or a hidden tab never makes the hare jump.
     last = now;
     draw();
     frame = requestAnimationFrame(tick);
   };
-  const wake = () => { if (seen && !held && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
+  const wake = () => { if (seen && !frame) { last = performance.now(); frame = requestAnimationFrame(tick); } };
   let wide = 0, tall = 0;
   const size = new ResizeObserver(() => { if (hero.offsetWidth === wide && hero.offsetHeight === tall) return; wide = hero.offsetWidth; tall = hero.offsetHeight; measure(); draw(); });
   const view = new IntersectionObserver((entries) => { seen = entries.some((entry) => entry.isIntersecting); wake(); });
   measure(); wide = hero.offsetWidth; tall = hero.offsetHeight; draw();
   size.observe(hero); view.observe(hero);
-  return { stop: () => { size.disconnect(); view.disconnect(); cancelAnimationFrame(frame); }, pause: (on) => { held = on; wake(); } };
+  return { stop: () => { size.disconnect(); view.disconnect(); cancelAnimationFrame(frame); } };
 }

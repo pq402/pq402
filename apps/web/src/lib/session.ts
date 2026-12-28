@@ -20,7 +20,7 @@ export class SessionRefusal extends Error {
   constructor(readonly status: number, readonly code: string, message: string, readonly charged: false | 'unknown' = false, readonly more: object = {}) { super(message); }
 }
 const storeDown = () => new SessionRefusal(503, 'session_store_unavailable', 'The session store did not answer. Send the identical request again.', 'unknown');
-const edgenetDown = () => new SessionRefusal(503, 'edgenet_unavailable', 'Edgenet did not answer. Send the identical request again.', 'unknown');
+const edgenetDown = () => new SessionRefusal(503, 'edgenet_unavailable', 'The test network did not answer. Send the identical request again.', 'unknown');
 const orElse = <T>(work: Promise<T>, failure: () => SessionRefusal): Promise<T> => work.catch(() => { throw failure(); });
 
 /** Enough for every request of one client that raced with others for the same session. */
@@ -88,7 +88,7 @@ export async function openSession(open: SignedSessionOpen, paymentPayload: Payme
     // Reservations outlast a blockhash by a day. So a recent deposit that nobody has reserved was never sent by any route here.
     if (!(await orElse(isRecent(facilitator.rpc, deposit.blockhash), edgenetDown))) throw new SessionRefusal(409, 'deposit_expired', 'The deposit’s blockhash has expired. Nothing was paid. Sign a new one.');
   }
-  if (landed && isConfirmed(landed) && landed.err) throw new SessionRefusal(409, 'deposit_failed', 'The deposit failed on Edgenet, so nothing was paid.');
+  if (landed && isConfirmed(landed) && landed.err) throw new SessionRefusal(409, 'deposit_failed', 'The deposit failed on the test network, so nothing was paid.');
 
   if (!landed || !isConfirmed(landed)) {
     const { result, nothingSent } = await settleDeposit(paymentPayload, fields.cap, id);
@@ -97,7 +97,7 @@ export async function openSession(open: SignedSessionOpen, paymentPayload: Payme
       if (holder === 'none' && nothingSent) {
         if (result.errorReason === 'payment_store_unavailable') throw storeDown();
         if (result.errorReason === 'transaction_replayed') throw used();
-        throw new SessionRefusal(402, 'deposit_not_settled', 'Edgenet refused the deposit, so nothing was paid.', false, more);
+        throw new SessionRefusal(402, 'deposit_not_settled', 'The test network refused the deposit, so nothing was paid.', false, more);
       }
       throw new SessionRefusal(503, 'deposit_unconfirmed', 'The deposit isn’t confirmed yet. Send the identical request again. It can’t be paid twice.', 'unknown', more);
     }
@@ -211,7 +211,7 @@ export async function closeSession(close: SignedSessionClose) {
         if (error instanceof RefundBlocked) {
           throw pending('refund_blocked', `The payer’s account would hold less than Solana allows. Add ${error.missingLamports} lamports to it, then close again.`, 409, { missingLamports: String(error.missingLamports) });
         }
-        throw pending('refund_pending', 'The session is closed, but Edgenet did not answer. Send the identical request again for the refund.');
+        throw pending('refund_pending', 'The session is closed, but the test network did not answer. Send the identical request again for the refund.');
       }
     } else {
       const outcome = await deliverRefund(facilitator.rpc, state.refund);

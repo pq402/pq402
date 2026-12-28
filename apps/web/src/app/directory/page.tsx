@@ -9,7 +9,7 @@ export const metadata = pageMetadata('directory');
 export default function Page() {
   return (
     <>
-      <PageIntro page="directory" art={bubble} eyebrow="Solana Edgenet · Test SOL">{intro}</PageIntro>
+      <PageIntro page="directory" art={bubble} eyebrow="Solana test network · Test SOL">{intro}</PageIntro>
       <Sections><DirectoryTool /></Sections>
     </>
   );

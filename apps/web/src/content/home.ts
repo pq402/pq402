@@ -25,7 +25,7 @@ export const hero = {
     { label: 'Call the live API', text: 'curl https://pq402.com/api/v1/status' },
   ],
   partnersLabel: 'Built on',
-  partners: ['ML-DSA-44', 'TransactionV2', 'Solana Edgenet', 'BLAKE3', 'ML-DSA-65'],
+  partners: ['ML-DSA-44', 'TransactionV2', 'Solana test network', 'BLAKE3', 'ML-DSA-65'],
 };
 
 export const help = {
@@ -50,7 +50,7 @@ export const help = {
     {
       title: 'Solana teams', action: link('Scan a repository', '/readiness'),
       lead: 'Find what Solana 3.0 will change in your code.',
-      body: 'TransactionV2 brings larger signatures, hashed addresses and new transaction IDs. Scan a public repository for the lines that assume the old sizes, then test the fix on Edgenet.',
+      body: 'TransactionV2 brings larger signatures, hashed addresses and new transaction IDs. Scan a public repository for the lines that assume the old sizes, then test the fix on the test network.',
     },
   ],
 };
@@ -66,8 +66,8 @@ export const questions = {
   title: 'Common questions',
   items: [
     { question: 'What is PQ402?', answer: 'Payment infrastructure for Solana with post-quantum signatures. Businesses use it to sell through checkout links. Developers use it to charge for APIs. AI agents use it to pay for both, with a signed receipt each time.' },
-    { question: 'Can I take real payments today?', answer: 'Yes. Checkout links and Mainnet Bridge Mode accept SOL and USDC in beta. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Native post-quantum transfers run on Edgenet, Solana’s post-quantum test network.' },
-    { question: 'Who holds the money?', answer: 'Checkout payments go from the buyer’s wallet to yours. PQ402 charges no protocol fee in beta. Prepaid agent sessions work differently: PQ402 holds the test SOL deposit on Edgenet until the session closes.' },
+    { question: 'Can I take real payments today?', answer: 'Yes. Checkout links and Mainnet Bridge Mode accept SOL and USDC in beta. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Native post-quantum transfers run on Solana’s post-quantum test network.' },
+    { question: 'Who holds the money?', answer: 'Checkout payments go from the buyer’s wallet to yours. PQ402 charges no protocol fee in beta. Prepaid agent sessions work differently: PQ402 holds the test SOL deposit until the session closes.' },
     { question: 'Why does Solana need new signatures?', answer: 'An ordinary Solana address is an Ed25519 public key. Shor’s algorithm, on a large enough quantum computer, could recover the secret key from it. No such machine is publicly known to exist. ML-DSA has no known efficient quantum attack.' },
     { question: 'Which cryptography does PQ402 use?', answer: 'ML-DSA, the signature standard NIST published as FIPS 204. ML-DSA-44 signs transactions, and ML-DSA-65 signs authorizations and receipts. ML-KEM-768 encrypts paid API answers. All of it runs on the open-source @noble/post-quantum library.' },
     { question: 'How does PQ402 work with x402?', answer: 'PQ402 uses the same HTTP 402 flow and adds TransactionV2, the Solana format that carries ML-DSA signatures. Buyers and sellers use the PQ402 SDK, which covers both sides.' },
@@ -80,7 +80,7 @@ export const services = {
   items: [
     { title: '@pq402xyz/sdk', tag: 'Open source, MIT', points: ['Pay for a request or charge for one', 'Middleware for Next.js, Hono and Express', 'ML-DSA-44 wallets and TransactionV2'], action: link('Read the docs', '/docs'),
       command: install },
-    { title: 'Facilitator API', tag: 'Live on Edgenet', points: ['Verifies each payment before it signs', 'Pays the network fee and settles', 'Returns an ML-DSA-65 receipt'], action: link('Try the API', '/playground'),
+    { title: 'Facilitator API', tag: 'Live on the test network', points: ['Verifies each payment before it signs', 'Pays the network fee and settles', 'Returns an ML-DSA-65 receipt'], action: link('Try the API', '/playground'),
       command: 'curl https://pq402.com/api/v1/supported' },
     { title: 'Mainnet Bridge Mode', tag: 'SOL and USDC, beta', points: ['Accepts real SOL and USDC', 'ML-DSA-65 authorization and receipt', 'Transfers settle with Ed25519 today'], action: link('Read the guide', '/docs/bridge'),
       command: '' },
@@ -91,7 +91,7 @@ export const features = {
   eyebrow: 'Security',
   title: 'What protects a PQ402 payment',
   items: [
-    { title: 'Post-quantum signers', body: 'On Edgenet, the buyer and the fee payer both sign with ML-DSA-44, the NIST standard. The transaction has no Ed25519 signature.' },
+    { title: 'Post-quantum signers', body: 'On the test network, the buyer and the fee payer both sign with ML-DSA-44, the NIST standard. The transaction has no Ed25519 signature.' },
     { title: 'Permanent receipts', body: 'Every settlement returns a receipt signed with ML-DSA-65. Anyone can verify it offline.' },
     { title: 'Replay protection', body: 'Each transaction ID is reserved before it is broadcast, so one payment buys one request.' },
     { title: 'Encrypted answers', body: 'A paid API can encrypt its answer to the buyer’s ML-KEM-768 key before sending it.' },
@@ -107,8 +107,8 @@ export const benchmarks = {
   items: [
     { value: '0.24', unit: 'ms', label: 'ML-DSA-44 sign', detail: 'Median' },
     { value: '0.10', unit: 'ms', label: 'ML-DSA-44 verify', detail: 'Median' },
-    { value: '7,632', unit: 'B', label: 'TransactionV2 (0x82), two ML-DSA-44 signers', detail: 'Under Edgenet’s 8,192 B limit' },
-    { value: '0', unit: '', label: 'Ed25519 signers', detail: 'In a TransactionV2 payment on Edgenet' },
+    { value: '7,632', unit: 'B', label: 'TransactionV2 (0x82), two ML-DSA-44 signers', detail: 'Under the test network’s 8,192 B limit' },
+    { value: '0', unit: '', label: 'Ed25519 signers', detail: 'In a TransactionV2 payment on the test network' },
   ],
   note: 'Measured on Apple M4 Max · Node.js v24.10.0',
   action: link('Run the benchmark', `${GITHUB}/tree/main/benchmarks`),
@@ -122,9 +122,9 @@ export const roadmap = {
     { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.9.1', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
       'Checkout links, split payments and public receipts, paid straight to the seller’s wallet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
-      'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana Edgenet',
+      'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana’s test network',
       'Paywalls for Next.js, Hono and Express, and payment tools for OpenAI and Anthropic models',
-      'Prepaid agent sessions: off-chain ML-DSA-65 vouchers, settled against a deposit on Edgenet',
+      'Prepaid agent sessions: off-chain ML-DSA-65 vouchers, settled against a test SOL deposit',
       'Instant access: a checkout can deliver a link, license key or text, encrypted to the buyer’s ML-KEM-768 key',
       'Paid API answers encrypted with ML-KEM-768 (FIPS 203), on request',
       'Access by receipt: paid routes that check an ML-DSA-65 receipt and the payer’s proof offline',
@@ -142,14 +142,14 @@ export const roadmap = {
       'A drop-in cutover for apps that use PQ402',
     ] },
   ],
-  note: 'v0.9.1 is live. v0.10 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
+  note: 'From post-quantum authorization to native on-chain signing. v0.9.1 is live. v0.10 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
   more: [link('Solana’s status page', 'https://solana.com/upgrades/post-quantum-transaction-signing'), link('the full timeline', '/quantum#roadmap')],
 };
 
 export const demo = {
   eyebrow: 'Live demo',
   title: 'Settle a post-quantum payment from your browser',
-  body: 'One click creates an ML-DSA-44 wallet, funds it with test SOL and settles a real transaction on Solana Edgenet. You get the BLAKE3 transaction ID and a signed receipt. Most runs take a few seconds.',
+  body: 'One click creates an ML-DSA-44 wallet, funds it with test SOL and settles a real transaction on the Solana test network. You get the BLAKE3 transaction ID and a signed receipt. Most runs take a few seconds.',
   action: 'Run a live payment',
   busy: 'Settling the payment',
   sdk: '@pq402xyz/sdk is open source.',
@@ -163,14 +163,14 @@ export const feed = {
   body: 'Open any payment to see its transaction and verify its receipt.',
   action: 'Settle a live payment',
   busy: 'Settling',
-  note: 'Edgenet payments use test SOL and ML-DSA-44 signers. Mainnet payments are Ed25519 transfers with an ML-DSA-65 receipt.',
+  note: 'Test network payments use test SOL and ML-DSA-44 signers. Mainnet payments are Ed25519 transfers with an ML-DSA-65 receipt.',
 };
 
 export const budget = {
   eyebrow: 'TransactionV2',
   title: 'A post-quantum signer needs 57 times the space. TransactionV2 makes room.',
   body: 'An Ed25519 signer takes 65 bytes in TransactionV2. An ML-DSA-44 signer takes 3,734, key included. A PQ402 payment carries two: the buyer, and the facilitator that pays the fee. Choose a limit to see what fits.',
-  note: 'One SOL transfer, measured in the TransactionV2 layout. Older limits are shown for scale. Edgenet runs the 8,192-byte limit today, and Mainnet runs 4,096.',
+  note: 'One SOL transfer, measured in the TransactionV2 layout. Older limits are shown for scale. The test network runs the 8,192-byte limit today, and Mainnet runs 4,096.',
   more: link('Compare the signature schemes', '/quantum#schemes'),
 };
 
@@ -186,11 +186,11 @@ export const flow = {
 
 export const networks = {
   eyebrow: 'Networks',
-  title: 'Real payments on Mainnet, native post-quantum on Edgenet',
+  title: 'Real payments on Mainnet, native post-quantum on the test network',
   labels: ['Transfer signature', 'Address', 'Transaction limit', 'PQ402 adds', 'Assets', 'Post-quantum transfer'],
   items: [
     { name: 'Solana Mainnet', tag: 'Bridge Mode, beta', lead: 'Elliptic curve signatures today', values: ['Ed25519, 64 bytes', 'The public key', '4,096 bytes', 'ML-DSA-65 authorization and receipt', 'SOL and USDC', 'Solana targets February 2027'], action: link('Create checkout link', '/pay') },
-    { name: 'Solana Edgenet', tag: 'Post-quantum test network', lead: 'Lattice signatures, both signers', values: ['ML-DSA-44, 2,420 bytes', 'A hash of the public key', '8,192 bytes', 'Co-signature, settlement and receipt', 'Test SOL', 'Yes, both signers'], action: link('Run a live payment', '/playground#demo') },
+    { name: 'Solana test network', tag: 'Post-quantum test network', lead: 'Lattice signatures, both signers', values: ['ML-DSA-44, 2,420 bytes', 'A hash of the public key', '8,192 bytes', 'Co-signature, settlement and receipt', 'Test SOL', 'Yes, both signers'], action: link('Run a live payment', '/playground#demo') },
   ],
   note: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.',
   more: link('See Solana’s timeline', '/quantum#roadmap'),

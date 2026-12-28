@@ -5,27 +5,35 @@ import { flag } from '../dot-matrix/art/flag';
 import { plus } from '../dot-matrix/art/plus';
 import { sliders } from '../dot-matrix/art/sliders';
 import { socket } from '../dot-matrix/art/socket';
+import { CopyButton } from './console/parts';
 import own from './CapabilitiesBand.module.css';
 import css from './site.module.css';
 import { Whole } from './Whole';
 
 type Card = { ground: 'dark' | 'pink' | 'paper'; art: Matrix; tag: string; code?: boolean; title: string; text: string; href: string };
 const cards: Card[] = [
-  { ground: 'dark', art: plus, tag: '@pq402xyz/mcp', code: true, title: 'Let Claude or Cursor pay', text: 'Five MCP tools give an agent its own wallet and a way to pay with Edgenet test SOL, under a cap you set.', href: '/docs/mcp' },
-  { ground: 'pink', art: flag, tag: '@pq402xyz/sdk', code: true, title: 'Charge agents for your API', text: 'Answer any route with a 402 and your price. Paid requests reach your handler after the payment settles.', href: '/docs/paywalls' },
-  { ground: 'paper', art: sliders, tag: 'pq402.com/pay', code: true, title: 'Sell to people and agents', text: 'Share one checkout link that a customer or their agent can pay in SOL or USDC on Mainnet.', href: '/pay' },
-  { ground: 'pink', art: cylinders, tag: 'Mainnet Bridge', title: 'ML-DSA-65 Receipts', text: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.', href: '/verify' },
-  { ground: 'paper', art: socket, tag: '@qavvi/capsules', code: true, title: 'Optional Capsule Guard', text: 'Optional integration with @qavvi/capsules to review Mainnet Bridge payment terms before anything is signed.', href: '/docs/review' },
-  { ground: 'dark', art: arrow, tag: 'Edgenet 0x82', title: 'Dual ML-DSA-44 TxV2', text: 'Two post-quantum signers fit inside the 8,192-byte Solana TransactionV2 cap with zero Ed25519 keys.', href: '/inspector' },
+  { ground: 'dark', art: plus, tag: '@pq402xyz/mcp', code: true, title: 'Let Claude or Cursor pay', text: 'Five MCP tools let an agent pay with test SOL under your cap.', href: '/docs/mcp' },
+  { ground: 'pink', art: flag, tag: '@pq402xyz/sdk', code: true, title: 'Charge agents for your API', text: 'Answer any route with a 402 and your price.', href: '/docs/paywalls' },
+  { ground: 'paper', art: sliders, tag: 'pq402.com/pay', code: true, title: 'Sell to people and agents', text: 'Share one checkout link and take SOL or USDC on Mainnet.', href: '/pay' },
+  { ground: 'pink', art: cylinders, tag: 'Mainnet Bridge', title: 'ML-DSA-65 Receipts', text: 'Anyone can verify the signed record offline. Mainnet itself settles the transfer with Ed25519.', href: '/verify' },
+  { ground: 'paper', art: socket, tag: '@qavvi/capsules', code: true, title: 'Optional Capsule Guard', text: 'Optional integration with @qavvi/capsules to review Mainnet Bridge terms before signing.', href: '/docs/review' },
+  { ground: 'dark', art: arrow, tag: 'TxV2 0x82', title: 'Dual ML-DSA-44 TxV2', text: 'Pay test SOL with two post-quantum signers and zero Ed25519 keys.', href: '/inspector' },
 ];
+
+/** Makes a temporary wallet with test SOL, pays and checks the receipt. The quickstart has the same line. */
+const TRY = 'npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected';
 
 export function CapabilitiesBand() {
   return (
     <section id="capabilities" aria-labelledby="capabilities-title" className={`${css.band} ${css.orange}`}>
       <div className={css.container}>
         <header className={css.split} data-rise>
-          <h2 id="capabilities-title" className={css.h2}><span>Everything agents need</span><span>to pay and get paid</span></h2>
-          <p className={`${css.sub} ${own.lead}`}><Whole>MCP tools for the agent that buys. Paywalls and checkout links for whoever sells to it.</Whole></p>
+          <h2 id="capabilities-title" className={css.h2}><span>Tools for agents</span> <span>to pay and get paid</span></h2>
+          <p className={`${css.sub} ${own.lead}`}><Whole>An MCP server, API paywalls and checkout links in one protocol.</Whole></p>
+          <div className={own.start}>
+            <div className={own.command}><code>{TRY}</code><CopyButton text={TRY} what="the command" /></div>
+            <a href="/docs/quickstart" className={css.arrow}>Quickstart</a>
+          </div>
         </header>
         <ul className={`${css.three} ${own.cards}`} data-rise-each="3-2">
           {cards.map(({ ground, art, tag, code, title, text, href }) => (

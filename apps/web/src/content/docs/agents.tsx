@@ -3,8 +3,8 @@ import * as sample from '@/content/docs/samples/agents';
 import * as code from '@/content/snippets';
 
 export default <>
-  <p>An agent gets its own post-quantum wallet and one tool that pays for a URL. The model chooses what to request. Your code fixes the wallet, the allowed origins and the spending limits, where a prompt can’t change them. Payments run on Solana Edgenet with test SOL unless you turn on Mainnet.</p>
-  <Note title="No code to write?"><p>In Claude or Cursor, add the <a href="/docs/mcp">MCP server</a> instead. To see an agent hit its limit, use <a href="/agent">Agent Sessions</a> in your browser.</p></Note>
+  <p>An agent gets its own post-quantum wallet and one tool that pays for a URL. The model chooses what to request. Your code fixes the wallet, the allowed origins and the spending limits, where a prompt can’t change them. Payments run on the test network with test SOL unless you turn on Mainnet.</p>
+  <Note title="No code to write?"><p>In Claude or Cursor, add the <a href="/docs/mcp">MCP server</a> instead. To see an agent hit its limit, use <a href="/agent">Run an Agent</a> in your browser.</p></Note>
 
   <H2 id="wallet">Create the agent’s wallet</H2>
   <p>An agent’s wallet is an ML-DSA-44 key made from a 32-byte seed. Create one with the <a href="/wallet">Test Wallet</a>, or from the command line, which saves the <code>seed</code> in a file that only you can read. Pass the seed to your code as <code>AGENT_SEED</code>.</p>
@@ -47,7 +47,7 @@ export default <>
     <Field name="signer" type="TxV2Signer">The ML-DSA-44 wallet that pays. Without it, each payment uses a temporary wallet.</Field>
     <Field name="allowedMethods" type="string[]">Any of <code>GET</code>, <code>HEAD</code> and <code>POST</code>. The default is <code>GET</code> alone. A paid request carries the payment as its body, so it can’t have another.</Field>
     <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here.</Field>
-    <Field name="beforeEdgenetSign" type="function">Called with the exact Edgenet transaction before it is signed. If it throws, nothing is signed or sent. Needs SDK 0.9.0 or later.</Field>
+    <Field name="beforeEdgenetSign" type="function">Called with the exact transaction on the test network before it is signed. If it throws, nothing is signed or sent. Needs SDK 0.9.0 or later.</Field>
     <Field name="api" type="string">The facilitator to trust. The default is <code>https://pq402.com/api/v1</code>.</Field>
     <Field name="mainnet" type="object">Allows real money, with limits of its own. See <a href="#mainnet">Pay on Mainnet</a>.</Field>
   </Fields>
@@ -81,19 +81,19 @@ export default <>
   </ul>
 
   <H2 id="policy">Owner-signed spending limits</H2>
-  <p>A limit in your code runs on the agent’s machine. An owner-signed limit is checked on PQ402’s server instead: the owner’s ML-DSA-65 key signs a certificate, and the facilitator checks it before it co-signs a payment to this endpoint. It doesn’t limit what the agent’s key can pay elsewhere. The endpoint sells three Edgenet lookups, for test SOL. <a href="/agent">Sign a limit in your browser</a> to see it work.</p>
+  <p>A limit in your code runs on the agent’s machine. An owner-signed limit is checked on PQ402’s server instead: the owner’s ML-DSA-65 key signs a certificate, and the facilitator checks it before it co-signs a payment to this endpoint. It doesn’t limit what the agent’s key can pay elsewhere. The endpoint sells five lookups for test SOL: three read the test network and two read Mainnet. <a href="/agent">Sign a limit in your browser</a> to see it work.</p>
   <H3 id="policy-sign">1. The owner signs the limits</H3>
   <p>The certificate names the agent’s key, two limits, the lookups it may buy and an expiry. Its signature covers all of them. The owner’s seed never goes to the agent.</p>
   <Block title="sign-limits.ts" code={sample.policySign} />
   <Fields>
     <Field name="maxPerRequest" type="string">Lamports for one payment, from 1,000,000 to 100,000,000. It can’t be above <code>sessionCap</code>.</Field>
     <Field name="sessionCap" type="string">Lamports in total under this certificate, from 10,000,000 to 250,000,000.</Field>
-    <Field name="scope" type="string[]">Any of <code>edgenet/blockhash</code>, <code>edgenet/epoch</code> and <code>edgenet/performance</code>, once each and in alphabetical order.</Field>
+    <Field name="scope" type="string[]">Any of <code>edgenet/blockhash</code>, <code>edgenet/epoch</code>, <code>edgenet/performance</code>, <code>mainnet/quantum-audit</code> and <code>mainnet/snapshot</code>, once each and in alphabetical order.</Field>
     <Field name="expiresAt" type="string">At most 24 hours after <code>issuedAt</code>. Both are UTC times with milliseconds.</Field>
     <Field name="nonce" type="string">16 random bytes in hex, so two certificates with the same limits have separate budgets.</Field>
   </Fields>
   <H3 id="policy-pay">2. The agent pays with the certificate</H3>
-  <p><code>POST /api/v1/agent-policy/execute</code> answers 402 to a request without a payment. The request’s <code>amount</code> becomes the price. Then the agent sends the signed payment and the certificate together, in the body.</p>
+  <p><code>POST /api/v1/agent-policy/execute</code> answers 402 to a request without a payment. The request’s <code>amount</code> becomes the price. The two Mainnet lookups have a fixed price instead: 2,000,000 lamports for <code>mainnet/quantum-audit</code>, which also needs <code>{'input: { address }'}</code>, and 1,000,000 for <code>mainnet/snapshot</code>. Then the agent sends the signed payment and the certificate together, in the body.</p>
   <Block title="buy.ts" code={sample.policyPay} />
   <H3 id="policy-checks">3. The facilitator checks before it co-signs</H3>
   <p>The payer and amount come from the signed transaction. Checks run in this order and stop at the first that fails. A refusal is a 403 with an <code>error</code>, a <code>message</code> and the list of <code>checks</code>.</p>

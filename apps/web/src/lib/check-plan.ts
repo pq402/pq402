@@ -11,11 +11,11 @@ const NOTHING_TODAY = 'Mainnet doesn’t accept post-quantum signatures yet. Unt
 
 const list: Step = { title: 'List your wallets and who controls them', body: 'Include hardware wallets, multisig members, and any wallet that controls stake, tokens or a program.' };
 const able: Step = { title: 'Keep every key and signer able to act', body: 'Moving funds later will take a signature from today’s key. Test your backups, and don’t lock funds where you couldn’t move them.' };
-const practice: Step = { title: 'Try an ML-DSA-44 wallet on Edgenet', body: 'Solana Edgenet · Test SOL. See how a post-quantum wallet signs and pays. It doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Generate a wallet' } };
+const practice: Step = { title: 'Try an ML-DSA-44 wallet on the test network', body: 'Solana test network · Test SOL. See how a post-quantum wallet signs and pays. It doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Generate a wallet' } };
 const watch: Step = { title: 'Follow Solana’s official page', body: 'Solana targets February 2027 for Solana 3.0. The date can change, and the Mainnet feature gate isn’t assigned yet.', link: { href: OFFICIAL, text: 'Post-quantum signing on solana.com' } };
 const move: Step = { title: 'Move funds to an ML-DSA address', body: 'Create it in a wallet you trust, back it up, and send a small test first. Check that you can spend from it before you move the rest.' };
 const retire: Step = { title: 'Stop using the old address', body: 'Its key stays public, so anything sent there later would be exposed again.' };
-const beware: Step = { title: 'Beware of anyone selling a “quantum-safe upgrade” today', body: 'Mainnet can’t do that yet. Never share a seed phrase or secret key, and don’t sign a “migration” that someone sends you.' };
+const beware: Step = { title: 'Beware of anyone selling a “quantum-safe upgrade” today', body: 'Mainnet transactions still need an Ed25519 signature. Some programs are testing post-quantum approvals. Never share a seed phrase or secret key, and don’t sign a “migration” that someone sends you.' };
 
 const ACTIVATED = 'When Mainnet activates it';
 const always = { when: 'At any time', steps: [beware] };

@@ -63,19 +63,34 @@ async function readEdgenet(rpc: EdgenetRpc) {
   } catch { throw new Unavailable('edgenet_unavailable'); }
 }
 
-async function read() {
-  const [mainnet, edgenet] = await Promise.all([readMainnet(mainnetRpc), readEdgenet(getFacilitator().rpc)]);
-  return { readAt: new Date().toISOString(), sharedForSeconds: SNAPSHOT_CACHE_MS / 1000, mainnet, edgenet };
+type Edgenet = Awaited<ReturnType<typeof readEdgenet>>;
+/** `edgenet` is null, and `note` says why, only for a buyer who can do without it. */
+export type Snapshot = { readAt: string; sharedForSeconds: number; mainnet: Awaited<ReturnType<typeof readMainnet>>; edgenet: Edgenet | null; note?: string };
+export const NO_EDGENET = 'Solana’s test network couldn’t be read, so its fields are missing. The Mainnet data is complete.';
+/** How long a buyer who can do without the test network waits for it. */
+const EDGENET_MS = 4_000;
+
+async function read(edgenetOptional: boolean): Promise<Snapshot> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const test = readEdgenet(getFacilitator().rpc);
+  const late = new Promise<null>((resolve) => { if (edgenetOptional) timer = setTimeout(() => resolve(null), EDGENET_MS); });
+  try {
+    const [mainnet, edgenet] = await Promise.all([readMainnet(mainnetRpc), edgenetOptional ? Promise.race([test.catch(() => null), late]) : test]);
+    return { readAt: new Date().toISOString(), sharedForSeconds: SNAPSHOT_CACHE_MS / 1000, mainnet, edgenet, ...(edgenet === null && { note: NO_EDGENET }) };
+  } finally { clearTimeout(timer); }
 }
 
-let saved: { until: number; result: ReturnType<typeof read> } | null = null;
+type Saved = { until: number; result: Promise<Snapshot> };
+/** Kept apart, so that nobody who needs both networks gets a reading of one. */
+const saved = new Map<boolean, Saved>();
 
 /** Buyers within a few seconds of each other share one reading. `readAt` says when it was taken. A failure isn't kept. */
-export function snapshot(): ReturnType<typeof read> {
-  if (saved && Date.now() < saved.until) return saved.result;
-  const mine = { until: Infinity, result: read() };
-  saved = mine;
-  mine.result.then(() => { mine.until = Date.now() + SNAPSHOT_CACHE_MS; }, () => { if (saved === mine) saved = null; });
+export function snapshot({ edgenetOptional = false } = {}): Promise<Snapshot> {
+  const known = saved.get(edgenetOptional);
+  if (known && Date.now() < known.until) return known.result;
+  const mine: Saved = { until: Infinity, result: read(edgenetOptional) };
+  saved.set(edgenetOptional, mine);
+  mine.result.then(() => { mine.until = Date.now() + SNAPSHOT_CACHE_MS; }, () => { if (saved.get(edgenetOptional) === mine) saved.delete(edgenetOptional); });
   return mine.result;
 }
-export const resetSnapshot = () => { saved = null; };
+export const resetSnapshot = () => saved.clear();

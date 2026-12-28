@@ -6,7 +6,7 @@ Hosted facilitator: `https://pq402.com/api/v1`
 
 Live cluster: `https://edgenet.solana.com`
 
-These notes record RPC and wire-format behavior observed while building PQ402. Transaction ids below are real confirmed Edgenet values, not placeholders.
+These notes record RPC and wire-format behavior observed while building PQ402. The transaction IDs below are confirmed on Edgenet.
 
 ## Cluster
 

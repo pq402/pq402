@@ -15,7 +15,7 @@ export default <>
   <H2 id="links">Create a link</H2>
   <p>You can make a link <a href="/pay">in your browser</a> without code. In code, one call returns the URL to share. You don’t need an account first.</p>
   <Block title="create-link.mts" code={code.sellLink} />
-  <p>The buyer opens the URL, checks the order and pays. On Edgenet the page can make a wallet with test SOL, which has no value. On Mainnet it takes SOL or USDC.</p>
+  <p>The buyer opens the URL, checks the order and pays. On the test network the page can make a wallet with test SOL, which has no value. On Mainnet it takes SOL or USDC.</p>
 
   <H2 id="sessions">Create a session for one order</H2>
   <p>A session takes one payment. Create it on your server when the buyer is ready to pay, then send them to <code>url</code>.</p>
@@ -45,7 +45,7 @@ export default <>
   <H2 id="options">Checkout options</H2>
   <p>Links and sessions share most of their fields. An unknown field is refused.</p>
   <Fields title="The offer">
-    <Field name="mode" type="string" required><code>product</code>, <code>invoice</code> or <code>agent-credits</code>. An invoice needs an <code>invoiceNumber</code>. <a href="/docs/sessions#credits">Agent credits</a> sell prepaid calls to your own API and run only on Edgenet.</Field>
+    <Field name="mode" type="string" required><code>product</code>, <code>invoice</code> or <code>agent-credits</code>. An invoice needs an <code>invoiceNumber</code>. <a href="/docs/sessions#credits">Agent credits</a> sell prepaid calls to your own API and run only on the test network.</Field>
     <Field name="merchantName" type="string" required>Up to 60 characters. PQ402 doesn’t check who you are.</Field>
     <Field name="title" type="string" required>Up to 80 characters.</Field>
     <Field name="description" type="string">Up to 280 characters.</Field>
@@ -119,7 +119,7 @@ export default <>
   <H2 id="pay">Pay a checkout in code</H2>
   <p>An agent or a script pays the same URL. The SDK checks the price, the order and the recipients before it signs, and verifies the receipt afterwards.</p>
   <Tabs label="Pay a checkout">
-    <Tab name="Edgenet" title="buy.mts" code={code.buyCheckout}><p>Without a <code>signer</code>, the SDK makes a temporary wallet and funds it with test SOL. It refuses to pay more than 10,000,000 lamports (0.01 SOL) unless you set <code>maxLamports</code>.</p></Tab>
+    <Tab name="Test network" title="buy.mts" code={code.buyCheckout}><p>Without a <code>signer</code>, the SDK makes a temporary wallet and funds it with test SOL. It refuses to pay more than 10,000,000 lamports (0.01 SOL) unless you set <code>maxLamports</code>.</p></Tab>
     <Tab name="Mainnet" title="buy-mainnet.mts" code={more.buyMainnet}><p>This spends real money. There is no default limit: without <code>maxUsdc</code> or <code>maxLamports</code> for the asset, the SDK refuses to pay. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p></Tab>
   </Tabs>
   <ul>
@@ -154,7 +154,7 @@ export default <>
     <li>You can create 600 checkouts an hour, and 20 new merchant accounts an hour from one address. Past that, you get <code>creation_limit</code> with <code>retryAfterSeconds</code>.</li>
     <li>A link that nobody has paid is deleted after 365 days without use. An unpaid session is deleted after 30 days. Receipts are kept.</li>
   </ul>
-  <Note kind="warning" title="Real money"><p>PQ402 is in beta and hasn’t been independently audited. Start on Edgenet, then follow the <a href="/docs/go-live">go-live checklist</a>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p></Note>
+  <Note kind="warning" title="Real money"><p>PQ402 is in beta and hasn’t been independently audited. Start on the test network, then follow the <a href="/docs/go-live">go-live checklist</a>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p></Note>
 
   <H2 id="next">Next steps</H2>
   <Cards>

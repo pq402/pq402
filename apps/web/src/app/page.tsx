@@ -19,9 +19,9 @@ export default function Home() {
   return (
     <>
       <HeroBand />
+      <WhyBand />
       <StepsBand />
       <ProductBand />
-      <WhyBand />
       <CapabilitiesBand />
       <HubBand />
       <SecurityBand />

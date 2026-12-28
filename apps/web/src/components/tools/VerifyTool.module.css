@@ -26,3 +26,5 @@
   .verdict p:not(.badge), .badge { font-size: calc(15 * var(--t)); }
   .form button { width: 100%; }
 }
+/* The whole example fits on a phone. */
+@media (max-width: 479px) { .paste { min-height: 20.8rem !important; } }

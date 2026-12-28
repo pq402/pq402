@@ -28,6 +28,11 @@ export class FakeChain {
   down: ((method: string) => boolean) | null = null;
   /** How far the server that answers status requests is behind. */
   lag = 0;
+  /** How old the newest finalized block is, in milliseconds. */
+  behind = 0;
+  /** What a simulated transaction fails with. */
+  simulated: unknown = null;
+  simulations = 0;
   constructor(readonly mainnet: boolean) {}
   newBlockhash(): string { const hash = base58Encode(crypto.getRandomValues(new Uint8Array(32))); this.blockhashes.set(hash, this.height + 150); return hash; }
   land(wire: Uint8Array, more: Partial<Landed> = {}): string {
@@ -52,6 +57,12 @@ export class FakeChain {
       case "isBlockhashValid": return { context, value: (this.blockhashes.get(String(first)) ?? 0) >= this.height };
       case "getBlockHeight": return this.height;
       case "getEpochInfo": return { absoluteSlot: this.height + 5_000, blockHeight: this.height };
+      case "getAccountInfo": {
+        expect([first, second]).toEqual(["SysvarC1ock11111111111111111111111111111111", { encoding: "base64", commitment: "finalized" }]);
+        const clock = new DataView(new ArrayBuffer(40));
+        clock.setBigUint64(0, BigInt(this.height + 5_000), true); clock.setBigInt64(32, BigInt(Math.floor((Date.now() - this.behind) / 1000)), true);
+        return { context, value: { data: [bytesToBase64(new Uint8Array(clock.buffer)), "base64"] } };
+      }
       case "getMinimumBalanceForRentExemption": return 890_880;
       case "getBalance": return { context, value: 10_000_000_000 };
       case "getMultipleAccounts":
@@ -78,6 +89,7 @@ export class FakeChain {
         if (this.onSend) this.onSend(id, (more) => { this.land(wire, more); }); else this.land(wire);
         return id;
       }
+      case "simulateTransaction": this.simulations += 1; return { context, value: { err: this.simulated, logs: [] } };
       case "getSignaturesForAddress":
         return [...this.landed].filter(([, { wire }]) => Buffer.from(wire).includes(Buffer.from(base58Decode(String(first))))).map(([signature, { err, level, blockTime }]) => ({ signature, err, confirmationStatus: level, blockTime }));
       case "getTransaction": {
@@ -119,7 +131,7 @@ export const authorizationKey = deriveMlDsa65Keypair(seed(23));
 
 export const world = shared as { edgenet: FakeChain; mainnet: FakeChain; facilitator: Facilitator; payments: MemoryPaymentStore };
 
-const EMPTY_ENV = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "VERCEL", "PQ402_VAULT_KEY", "PQ402_VAULT_KEY_PREVIOUS"];
+const EMPTY_ENV = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "VERCEL", "PQ402_VAULT_KEY", "PQ402_VAULT_KEY_PREVIOUS", "PQ402_AGENT_PAY_TO"];
 export function resetWorld(): void {
   vi.unstubAllEnvs(); vi.unstubAllGlobals(); vi.restoreAllMocks();
   for (const name of EMPTY_ENV) vi.stubEnv(name, "");

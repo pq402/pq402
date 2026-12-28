@@ -1,17 +1,25 @@
 'use client';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api, CheckoutError, receiptKey } from '@/lib/pay-client-flow';
 import { loadSdk } from '@/lib/live-payment';
 import { WEBHOOK_PROBLEMS } from '@/lib/pay-client';
 import { curlSnippet, reactSnippet, scriptSnippet, sdkSnippet, webhookSnippet } from '@/lib/pay-client-snippets';
 import { Code, Copy } from '../Code';
 import { CodeTabs } from '../CodeTabs';
-import type { Made } from './Builder';
+import type { Made } from './create-link';
+import { guardLeaving } from './leave-guard';
+import { TokenCard } from './TokenCard';
 import page from '../page.module.css';
 import css from './Builder.module.css';
 
+const mayLeave = () => window.confirm('You haven’t saved your merchant token, and PQ402 can’t show it again. Go on without it?');
+
 /** The finished link: its address, the code to embed it, the seller's token and a real webhook test. */
-export function Created({ made: { link, webhook, newToken }, token, again }: { made: Made; token: string; again: () => void }) {
+export function Created({ made: { link, webhook, newToken, account }, token, again }: { made: Made; token: string; again: () => void }) {
+  const [saved, setSaved] = useState(false);
+  // Only a new token can be lost. Whoever entered their own already has it.
+  const unsaved = newToken !== null && !saved;
+  useEffect(() => (unsaved ? guardLeaving(mayLeave) : undefined), [unsaved]);
   return (
     <div className={css.created}>
       <div>
@@ -24,15 +32,15 @@ export function Created({ made: { link, webhook, newToken }, token, again }: { m
           </div>
         </div>
         {newToken ? (
-          <div className={css.secret}>
-            <h3 className="subtitle">Save your merchant token</h3>
-            <p className={page.note}>Save it now. PQ402 shows it once and can’t recover it.</p>
-            <code data-token>{newToken}</code>
-            <div className={page.actions}><Copy text={newToken} label="Copy token" /></div>
-            <p className={page.note}>It opens your <a href="/pay/dashboard">dashboard</a>, where you track payments, pause links and retry webhooks. It can’t move money or change where payments go. Keep it out of web pages and public code.</p>
+          <TokenCard token={newToken} saved={saved} onSaved={() => setSaved(true)} />
+        ) : account === 'empty' ? (
+          <div className={css.secret} role="note">
+            <h3 className="subtitle">This merchant token had no links before</h3>
+            <p className={page.note}>PQ402 opened a new <a href="/pay/dashboard">dashboard</a> for it and added this link. If you expected your existing dashboard, check the token for a typo and create the link again.</p>
           </div>
-        ) : <p className={page.note}>Added to your <a href="/pay/dashboard">dashboard</a>.</p>}
-        <div className={page.actions}><button type="button" className={page.button} data-quiet onClick={again}>Create another link</button></div>
+        ) : account === 'existing' ? <p className={page.note}>Added to your <a href="/pay/dashboard">dashboard</a>.</p>
+          : <p className={page.note}>Added to the <a href="/pay/dashboard">dashboard</a> of the token you entered. PQ402 couldn’t check whether it had links before, so open it to make sure it’s yours.</p>}
+        <div className={page.actions}><button type="button" className={page.button} data-quiet onClick={() => { if (!unsaved || mayLeave()) again(); }}>Create another link</button></div>
       </div>
       <div>
         <CodeTabs label="Ways to use the link" tabs={[

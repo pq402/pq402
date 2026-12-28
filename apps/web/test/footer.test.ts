@@ -24,9 +24,9 @@ describe("footer", () => {
   it("has the three columns, in order", () => {
     const columns = [...html.matchAll(/<h2>(.*?)<\/h2><ul>(.*?)<\/ul>/g)].map(([, title, list]) => [title, [...list!.matchAll(/>([^<]+)<\/a>/g)].map(([, label]) => label!.replace("&amp;", "&"))]);
     expect(columns).toEqual([
-      ["Product", ["Live Demo", "PQ402 Pay", "Check Wallet", "Pricing"]],
+      ["Product", ["Run an Agent", "Live Demo", "Checkout Links", "Wallet Check", "Pricing"]],
       ["Developers", ["Docs", "GitHub", "npm SDK", "crates.io"]],
-      ["Network", ["Live Feed", "Status", "Supported Schemes", "Agent Discovery", "Well-Known Spec", "Security Model", "Optional @qavvi/capsules"]],
+      ["Network", ["Live Feed", "Status", "Payment Proof", "Networks", "Agent Payments", "Discovery Files", "Security Model", "Optional @qavvi/capsules"]],
     ]);
   });
   it.each(links.filter(({ href }) => href.startsWith("/") || href.startsWith("#")).map(({ href }) => href))("%s has a page, a route or a file, and its anchor", (href) => {
@@ -40,18 +40,15 @@ describe("footer", () => {
   it("sends people to pages, never to raw API answers", () => {
     expect(links.filter(({ href }) => href.startsWith("/api/"))).toEqual([]);
     const network = Object.fromEntries(links.map(({ href, label }) => [label, href]));
-    expect(network).toMatchObject({ "Live Feed": "/status#feed", Status: "/status", "Supported Schemes": "/docs/api" });
-    expect(read("src/content/docs/api.tsx")).toContain("Accepted schemes, networks and signers");
+    expect(network).toMatchObject({ "Live Feed": "/status#feed", Status: "/status", Networks: "/docs/networks", "Agent Payments": "/docs/agents", "Discovery Files": "/docs/api#machine-readable" });
   });
-  it("opens files in a new tab with plain links, and pages in this one", () => {
-    const newTab = [...html.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer"/g)].map(([, href]) => href);
-    expect(newTab).toEqual(["/llms.txt", "/.well-known/pq402.json"]);
-    expect(html.match(/target=/g)).toHaveLength(newTab.length);
+  it("opens every page in this tab with plain links", () => {
+    expect(html).not.toContain("target=");
     expect(read("src/components/site/SiteFooter.tsx")).not.toMatch(/from ['"]next\/link['"]/);
   });
   it("leaves the site only for our own accounts and packages", () => {
     expect([...new Set(links.map(({ href }) => href).filter((href) => !/^[/#]/.test(href)))].sort()).toEqual([
-      "https://crates.io/crates/pq402-wire", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://x.com/pq402dev", "mailto:dev@pq402.com",
+      "https://crates.io/crates/pq402-wire", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://x.com/usepqpay", "mailto:dev@pq402.com",
     ]);
   });
   it("ends with the year, the legal pages and a button to the top", () => {
@@ -62,7 +59,7 @@ describe("footer", () => {
   it("introduces PQ402, and shows the released version with a link to the live feed", () => {
     expect(html).toContain("Post-quantum HTTP 402 payment rails for Solana.");
     const { version } = JSON.parse(read("../../packages/sdk/package.json")) as { version: string };
-    expect(links).toContainEqual({ href: "/status#feed", label: `Live feed, Edgenet · v${version}` });
+    expect(links).toContainEqual({ href: "/status#feed", label: `Live feed · v${version}` });
   });
   it("says what settles where today", () => {
     // Without the tags: names such as ML-DSA-65 sit in a span that keeps them on one line.

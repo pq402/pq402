@@ -42,7 +42,7 @@ export async function verifyInput(input: string, { issuerKey, lookup }: Deps = {
 
 function networkOf({ network, mode }: SignedDeliveryReceipt['fields']): ReceiptNetwork {
   if (network === NETWORK_LOCAL_SIM || mode === NETWORK_LOCAL_SIM) return { id: 'local', label: 'Local simulator. No network settled this payment.' };
-  if (network === NETWORK_EDGENET_PQ) return { id: 'edgenet', label: 'Solana Edgenet' };
+  if (network === NETWORK_EDGENET_PQ) return { id: 'edgenet', label: 'Solana test network' };
   if (network === NETWORK_MAINNET_BRIDGE) return { id: 'bridge', label: 'Mainnet Bridge' };
   return { id: 'unknown', label: `Not one PQ402 uses: ${network}` };
 }
@@ -140,10 +140,10 @@ const when = (seconds: number | null) => (seconds ? `, ${new Date(seconds * 1000
 /** `missing` means that Edgenet returned nothing, so nothing was compared. */
 async function chainChecks(id: string, lookup: Lookup): Promise<{ checks: Check[]; inspection?: Inspection; missing?: boolean }> {
   const found = await lookup(id);
-  if (!found) return { missing: true, checks: [{ label: 'Edgenet', state: 'fail', detail: 'No confirmed transaction has this ID. Edgenet is a test network and may drop old history.' }] };
+  if (!found) return { missing: true, checks: [{ label: 'Test network', state: 'fail', detail: 'No confirmed transaction has this ID. The test network may drop old history.' }] };
   const checks: Check[] = [found.failed
-    ? { label: 'Edgenet', state: 'fail', detail: `Included in slot ${found.slot}, but the transaction failed.` }
-    : { label: 'Edgenet', state: 'pass', detail: `Confirmed in slot ${found.slot}${when(found.blockTime)}` }];
+    ? { label: 'Test network', state: 'fail', detail: `Included in slot ${found.slot}, but the transaction failed.` }
+    : { label: 'Test network', state: 'pass', detail: `Confirmed in slot ${found.slot}${when(found.blockTime)}` }];
   if (found.wire[0] !== 0x82) return { checks: [...checks, { label: 'ML-DSA-44 signatures', state: 'fail', detail: 'This is not a TransactionV2, so it carries no post-quantum signature.' }] };
   const inspection = inspectTransaction(found.wire);
   const count = inspection.signatures.length;
@@ -160,13 +160,13 @@ export async function verifyTransaction(input: string, lookup: Lookup = fetchTra
   if (!isTransactionId(id)) throw new Error('That is not a transaction ID. It should be 64 hex characters.');
   const { checks, inspection, missing } = await chainChecks(id, lookup);
   const ok = checks.every((c) => c.state === 'pass');
-  return { kind: 'transaction', ok, title: ok ? 'This transaction is confirmed and its signatures are valid' : missing ? 'Edgenet has no record of this transaction' : 'This transaction did not pass every check', checks, inspection };
+  return { kind: 'transaction', ok, title: ok ? 'This transaction is confirmed and its signatures are valid' : missing ? 'The test network has no record of this transaction' : 'This transaction did not pass every check', checks, inspection };
 }
 
 /** Uses the network, and only when asked: compares an Edgenet receipt with the transaction it names. */
 export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
   const id = fields.transaction.toLowerCase();
-  if (!isTransactionId(id)) return { kind: 'transaction', ok: false, title: 'Edgenet does not match this receipt', checks: [{ label: 'Edgenet', state: 'fail', detail: 'The receipt does not name a valid transaction ID.' }] };
+  if (!isTransactionId(id)) return { kind: 'transaction', ok: false, title: 'The test network does not match this receipt', checks: [{ label: 'Test network', state: 'fail', detail: 'The receipt does not name a valid transaction ID.' }] };
   const { checks, inspection, missing } = await chainChecks(id, lookup);
   if (inspection) {
     const paid = inspection.transfer;
@@ -174,5 +174,5 @@ export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: 
     checks.push({ label: 'Payment details', state: match ? 'pass' : 'fail', detail: match ? 'Payer, recipient and amount match the transaction.' : 'The transaction does not match the receipt.' });
   }
   const ok = checks.every((c) => c.state === 'pass');
-  return { kind: 'transaction', ok, title: ok ? 'Edgenet matches this receipt' : missing ? 'Edgenet has no record of this payment' : 'Edgenet does not match this receipt', checks, inspection };
+  return { kind: 'transaction', ok, title: ok ? 'The test network matches this receipt' : missing ? 'The test network has no record of this payment' : 'The test network does not match this receipt', checks, inspection };
 }

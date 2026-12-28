@@ -28,7 +28,7 @@ describe("the documentation", () => {
       const doc = pathname.match(/^\/docs\/(.+?)(\.md)?$/)?.[1];
       if (doc) { expect(ids, `${slug}: ${href}`).toHaveProperty([doc]); if (hash) expect(ids[doc], `${slug}: ${href}`).toContain(hash.slice(1)); continue; }
       if (/^\/(api|receipt|\.well-known)\//.test(pathname) || pathname === "/") continue;
-      expect(existsSync(resolve(web, `src/app${pathname}/page.tsx`)) || existsSync(resolve(web, `public${pathname}`)), `${slug}: ${href}`).toBe(true);
+      expect(existsSync(resolve(web, `src/app${pathname}/page.tsx`)) || existsSync(resolve(web, `src/app${pathname}/route.ts`)) || existsSync(resolve(web, `public${pathname}`)), `${slug}: ${href}`).toBe(true);
     }
     for (const [, path] of text[slug]!.matchAll(/github\.com\/pq402\/pq402\/(?:blob|tree)\/main\/([^)\s#]+)/g)) expect(existsSync(resolve(web, "../..", path!)), `${slug}: ${path}`).toBe(true);
   });

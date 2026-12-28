@@ -16,7 +16,7 @@ export const pay = `import {
 // A new wallet. Save the seed if you want to use it again.
 const agent = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
 
-// Fund it with Edgenet test SOL.
+// Fund it with test SOL.
 await fetch(\`\${PQ402_API_BASE}/demo/faucet\`, {
   method: "POST",
   headers: { "content-type": "application/json" },
@@ -94,7 +94,7 @@ const ALLOWED_HOSTS = new Set(["pq402.com"]);
 export const paidFetchTool = {
   name: "paid_fetch",
   description:
-    "Fetch a URL that may cost money. Pays HTTP 402 requests in Edgenet test SOL.",
+    "Fetch a URL that may cost money. Pays HTTP 402 requests in test SOL.",
   input_schema: {
     type: "object",
     properties: { url: { type: "string", description: "Full https URL" } },
@@ -127,7 +127,7 @@ export async function paidFetch({ url }: { url: string }) {
 export const agentPrompt = `You can pay for web requests with the paid_fetch tool.
 
 - Use it only when a URL answers HTTP 402 or the user asks for a paid resource.
-- Payments use Solana Edgenet test SOL and cannot be undone.
+- Payments use test SOL on the Solana test network and cannot be undone.
 - If a payment fails and returns a transaction ID, do not pay again. Report the ID.
 - After a payment, tell the user what was bought and give the transaction ID.
 
@@ -280,7 +280,10 @@ const handler = withPaywall({
 export const GET = handler;
 export const POST = handler;`;
 
-export const tabHono = `import { Hono } from "hono";
+export const honoInstall = `npm install @pq402xyz/sdk hono @hono/node-server`;
+
+export const tabHono = `import { serve } from "@hono/node-server";
+import { Hono } from "hono";
 import { PQ402_API_BASE } from "@pq402xyz/sdk";
 import { paywall, type PaywallVariables } from "@pq402xyz/sdk/hono";
 
@@ -294,7 +297,7 @@ app.use("/report", paywall({
 app.all("/report", (c) =>
   c.json({ report: "paid content", transaction: c.get("payment").settle.transaction }));
 
-export default app;`;
+serve({ fetch: app.fetch, port: 3000 });`;
 
 export const tabExpress = `import express from "express";
 import { PQ402_API_BASE } from "@pq402xyz/sdk";
@@ -369,7 +372,7 @@ export const tabSessions = `import {
 
 const wallet = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
 
-// One Edgenet payment is the deposit, and the most the session can spend.
+// One test network payment is the deposit, and the most the session can spend.
 const session = createSessionClient({ wallet });
 await session.open({ cap: 1_000_000n }); // 0.001 test SOL
 
@@ -554,7 +557,7 @@ export function charge(voucher: SignedSessionVoucher, input: unknown, lamports: 
 
 export const buyCheckout = `import { payCheckout, verifyCheckoutReceipt } from "@pq402xyz/sdk";
 
-// On Edgenet this makes a temporary wallet with test SOL. On Mainnet, pass your wallet and a limit.
+// On the test network this makes a temporary wallet with test SOL. On Mainnet, pass your wallet and a limit.
 const paid = await payCheckout("https://pq402.com/pay/pl_YOUR_LINK_ID");
 
 console.log(paid.order.title, paid.receipt.fields.transaction);

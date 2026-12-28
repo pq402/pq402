@@ -1,10 +1,7 @@
-.band { padding-top: 28px; }
-.label { font-family: var(--font-pixel); margin: 0 0 16px; text-align: center; font-size: 13px; line-height: 1.4; opacity: .7; }
 .head { margin-bottom: 44px; }
-.sub { opacity: .68; }
 
 .cards { margin: 0; padding: 0; }
-.orange { --ground: var(--pq-orange); background: var(--pq-orange); color: var(--pq-dark); }
+.dark { --ground: var(--pq-dark); background: var(--pq-dark); color: var(--pq-white); }
 .pink { --ground: var(--pq-pink); background: var(--pq-pink); color: var(--pq-dark); }
 .paper { --ground: var(--pq-paper); background: var(--pq-paper); color: var(--pq-dark); }
 /* Every drawing is on one grid of 36 dots across the card. The plug's 84 columns run on past both edges, whatever the width. */
@@ -16,7 +13,6 @@
 .left svg { clip-path: inset(0 50% 0 0); }
 .right svg { clip-path: inset(0 0 0 50%); }
 .text { opacity: .76; }
-.orange .text { opacity: .88; }
 .keep { white-space: nowrap; }
 
 /* Titles and captions line up across the row, however many lines each takes. */

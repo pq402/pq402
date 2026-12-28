@@ -13,7 +13,7 @@ const COMMANDS = new Map<string, Command>(Object.entries({ keygen, check, audit,
 
 export const HELP = `Usage: pq402 <command> [options]
 
-Quantum-safe Solana payments over HTTP 402. Beta and not audited. Payments run
+Post-quantum Solana payments over HTTP 402. Beta and not audited. Payments run
 on Solana Edgenet, a temporary test network whose SOL has no value, or offline
 in the simulator that pq402 dev runs.
 

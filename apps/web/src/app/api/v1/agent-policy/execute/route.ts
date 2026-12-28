@@ -1,10 +1,12 @@
 import { createPaywall, type Facilitator, type PaymentPayload, type SettleResult } from "@pq402xyz/sdk";
 import { release, reserve, type Reservation } from "@/lib/agent-policy-budget";
-import { broadcastNothing, checkPolicy, CheckList, type Refusal } from "@/lib/agent-policy-check";
+import { broadcastNothing, checkPolicy, CheckList, tryOut, type Refusal } from "@/lib/agent-policy-check";
 import { readEndpoint } from "@/lib/agent-policy-endpoints";
-import { ENDPOINTS, formatSol, isEndpoint, MAX_AMOUNT, type Endpoint, type Session } from "@/lib/agent-policy-rules";
+import { ENDPOINTS, fixedPrice, formatSol, isEndpoint, MAX_AMOUNT, type Endpoint, type EndpointInput, type Session } from "@/lib/agent-policy-rules";
 import { json, optionsResponse, withCors } from "@/lib/cors";
 import { getFacilitator, neverSettle } from "@/lib/facilitator";
+import { Unavailable } from "@/lib/paid";
+import { auditInput } from "@/lib/paid-audit";
 import { agentRateLimiter, clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -41,7 +43,7 @@ export async function POST(request: Request) {
   }
 }
 
-type Order = { endpoint: Endpoint; amount: string; certificate?: unknown; paymentPayload?: PaymentPayload };
+type Order = { endpoint: Endpoint; amount: string; input: EndpointInput; certificate?: unknown; paymentPayload?: PaymentPayload };
 type PaidOrder = Order & { paymentPayload: PaymentPayload };
 type Answer = (body: unknown, status: number, headers?: HeadersInit) => Response;
 
@@ -61,14 +63,6 @@ async function pay(request: Request, order: PaidOrder, facilitator: Facilitator,
     return refuse(allowed);
   }
   const { certificate: { id, fields }, transaction, lamports } = allowed;
-
-  // The answer is ready before the money moves, so nobody pays for a failed lookup.
-  let data: Record<string, unknown>;
-  try {
-    data = await readEndpoint[order.endpoint](facilitator.rpc);
-  } catch {
-    return answer({ ok: false, error: "resource_unavailable" }, 503, { "Retry-After": "5" });
-  }
 
   from = performance.now();
   const cap = Number(fields.sessionCap);
@@ -91,10 +85,23 @@ async function pay(request: Request, order: PaidOrder, facilitator: Facilitator,
   }
   checks.pass("session_cap", `${formatSol(reservation.spent)} of ${formatSol(cap)} test SOL used`);
 
+  // The answer is ready before the money moves, so nobody pays for a failed lookup. The payment is reserved and
+  // tried out before that, so that one that can't pay doesn't use up the Mainnet allowance.
+  let data: Record<string, unknown> = {};
+  let unpayable: SettleResult | null = null;
+  try {
+    if (fixedPrice(order.endpoint) !== null) unpayable = await tryOut(facilitator, order.paymentPayload, transaction);
+    if (!unpayable) data = await readEndpoint[order.endpoint](facilitator.rpc, order.input);
+  } catch (error) {
+    // If this fails, the amount stays counted, which is the safe side.
+    await release(id, transaction).catch(() => undefined);
+    return answer({ ok: false, error: "resource_unavailable" }, 503, { "Retry-After": error instanceof Unavailable ? String(error.retryAfterSeconds) : "5" });
+  }
+
   let attempted = false;
   let settled: SettleResult | undefined;
   const recording: Facilitator = Object.create(facilitator, {
-    settle: { value: async (body: Parameters<Facilitator["settle"]>[0]) => { attempted = true; return (settled = await facilitator.settle(body)); } },
+    settle: { value: async (body: Parameters<Facilitator["settle"]>[0]) => { attempted = true; return (settled = unpayable ?? (await facilitator.settle(body))); } },
   });
   const paywall = paywallFor(order, recording);
   let response: Response;
@@ -124,13 +131,16 @@ const askForPayment = (request: Request, order: Order, facilitator: Facilitator)
 
 /**
  * A new request that holds only the payment that was checked. The paywall also reads payments from headers, and one there
- * would skip the policy. The address names the endpoint, so the receipt does too.
+ * would skip the policy. The URL names the endpoint and what was asked, so the receipt does too.
  */
-function paywallRequest(request: Request, { endpoint, paymentPayload }: Order): Request {
+function paywallRequest(request: Request, { paymentPayload, ...order }: Order): Request {
   const url = new URL(request.url);
-  url.search = `?endpoint=${endpoint}`;
+  url.search = resourceSearch(order);
   return new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(paymentPayload ? { paymentPayload } : {}) });
 }
+
+/** A checked address is base58, so nothing here needs escaping. */
+const resourceSearch = ({ endpoint, input }: Pick<Order, "endpoint" | "input">) => `?endpoint=${endpoint}${input.address ? `&address=${input.address}` : ""}`;
 
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
@@ -141,15 +151,43 @@ function readOrder(text: string): Order | { error: string } {
   } catch {
     return { error: "invalid_json" };
   }
-  if (!isObject(body) || Object.keys(body).some((key) => !["endpoint", "amount", "certificate", "paymentPayload"].includes(key))) return { error: "invalid_request" };
+  if (!isObject(body) || Object.keys(body).some((key) => !["endpoint", "amount", "input", "certificate", "paymentPayload"].includes(key))) return { error: "invalid_request" };
   const { endpoint, amount, certificate, paymentPayload } = body;
   if (!isEndpoint(endpoint)) return { error: "unknown_endpoint" };
   if (typeof amount !== "string" || !/^[1-9][0-9]{0,9}$/.test(amount) || Number(amount) > MAX_AMOUNT) return { error: "invalid_amount" };
-  if (paymentPayload === undefined) return { endpoint, amount };
+  const price = fixedPrice(endpoint);
+  if (price !== null && amount !== String(price)) return { error: "invalid_amount" };
+  const input = readInput(endpoint, body.input);
+  if ("error" in input) return input;
+  if (paymentPayload === undefined) return { endpoint, amount, input };
   if (!isObject(paymentPayload) || !isObject(paymentPayload.accepted) || !isObject(paymentPayload.payload) || typeof paymentPayload.payload.transaction !== "string") {
     return { error: "invalid_payment" };
   }
-  return { endpoint, amount, certificate, paymentPayload: paymentPayload as unknown as PaymentPayload };
+  // The payer writes this and doesn't sign it. It stops a payment quoted for one address from buying another by mistake, and each payment buys one answer anyway.
+  if (price !== null && !isFor(paymentPayload.resource, resourceSearch({ endpoint, input }))) return { error: "resource_mismatch" };
+  return { endpoint, amount, input, certificate, paymentPayload: paymentPayload as unknown as PaymentPayload };
+}
+
+function readInput(endpoint: Endpoint, value: unknown): EndpointInput | { error: string } {
+  if (endpoint !== "mainnet/quantum-audit") return value === undefined ? {} : { error: "invalid_request" };
+  if (value === undefined) return { error: "address_required" };
+  if (!isObject(value) || Object.keys(value).some((key) => key !== "address")) return { error: "invalid_request" };
+  if (value.address === undefined) return { error: "address_required" };
+  if (typeof value.address !== "string" || value.address.length > 100) return { error: "invalid_address" };
+  try {
+    return { address: auditInput(value.address) };
+  } catch {
+    return { error: "invalid_address" };
+  }
+}
+
+function isFor(resource: unknown, search: string): boolean {
+  if (!isObject(resource) || typeof resource.url !== "string") return false;
+  try {
+    return new URL(resource.url).search === search;
+  } catch {
+    return false;
+  }
 }
 
 /** Null when the body is too large. Counts what arrives, because Content-Length can be missing or wrong. */

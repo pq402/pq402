@@ -3,6 +3,8 @@ import nextConfig from "../next.config";
 
 const facilitator = vi.hoisted(() => ({ getStatus: vi.fn(), faucet: vi.fn() }));
 vi.mock("@/lib/facilitator", () => ({ getFacilitator: () => facilitator, getReplayProtection: async () => ({ store: "memory", ready: true }) }));
+// Its own checks are in test-network.test.ts.
+vi.mock("@/lib/test-network", () => ({ testNetwork: async () => "up", wasGone: () => false }));
 
 const ADDRESS = "AbTTdKwHfXn6qmxVcesUk3g8pyeo3TZsu7zP4wVKyQ9h";
 let ip = 0;
@@ -18,7 +20,7 @@ describe("GET /api/v1/status", () => {
     const get = await load();
     const answers = await Promise.all(Array.from({ length: 40 }, () => get()));
     expect(answers.map((r) => r.status)).toEqual(Array(40).fill(200));
-    expect(await answers[0]!.json()).toEqual({ ok: true, slot: 1, replayProtection: { store: "memory", ready: true } });
+    expect(await answers[0]!.json()).toEqual({ ok: true, slot: 1, replayProtection: { store: "memory", ready: true }, testNetwork: "up" });
     expect(answers[0]!.headers.get("Cache-Control")).toBe("public, max-age=0, s-maxage=10");
     vi.advanceTimersByTime(9_999);
     await get();

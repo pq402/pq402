@@ -46,7 +46,7 @@ export const solanaSnapshot = {
   method: 'POST',
   path: '/api/v1/paid/solana-snapshot',
   lamports: '1000000',
-  description: 'Mainnet’s current slot, epoch progress and recent priority fees, with the health of Edgenet. No RPC key needed.',
+  description: 'Mainnet’s current slot, epoch progress and recent priority fees, with the health of the test network. No RPC key needed.',
   input: null,
 } as const satisfies PaidEndpoint;
 

@@ -27,7 +27,7 @@ It prints the agent's address, the amount, the transaction ID and the result of 
 
 ## Pay on Mainnet with Bridge Mode
 
-**This spends real money.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. It doesn't make a Mainnet wallet or transfer quantum-safe.
+**This spends real money.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. It doesn't make a Mainnet wallet or transfer post-quantum.
 
 [`src/bridge.ts`](src/bridge.ts) pays a server that charges real USDC or SOL. It has no default URL, wallet or limit, so it can't pay until you set them all. Put them in a `.env` file that you never commit:
 

@@ -70,10 +70,10 @@ export function auditReport({ address, verdict, chain, checkedAt }: Exposure) {
       mainnetMigrationAvailable: false,
       thisAddress: findings(verdict, lamports, sol, transactions, newestAt),
       generalGuidance: [
-        'Solana Mainnet has no quantum-safe wallets today, so there is nowhere to move funds to yet. Be wary of anyone who offers a migration.',
+        'Mainnet transactions still need an Ed25519 signature. Some programs are testing post-quantum approvals. Be wary of anyone who offers a migration.',
         'List what this address controls. Tokens, stake accounts and program authorities aren’t part of this audit.',
         'Note who pays this address or has it saved. They will need a new address when a migration is possible.',
-        'Try an ML-DSA-44 wallet on Solana Edgenet, with test SOL that has no value: https://pq402.com/wallet',
+        'Try an ML-DSA-44 wallet on the Solana test network, with test SOL that has no value: https://pq402.com/wallet',
       ],
     },
   };

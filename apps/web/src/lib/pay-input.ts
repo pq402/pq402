@@ -136,7 +136,7 @@ export function checkoutTerms(body: Fields, kind: 'link' | 'session'): CheckoutT
   if (network !== NETWORK_MAINNET_BRIDGE && network !== NETWORK_EDGENET_PQ) throw invalid('invalid_network', `network must be ${NETWORK_MAINNET_BRIDGE} or ${NETWORK_EDGENET_PQ}.`);
   if (asset !== ASSET_SOL && asset !== ASSET_USDC) throw invalid('invalid_asset', 'asset must be SOL or USDC.');
   const mainnet = network === NETWORK_MAINNET_BRIDGE;
-  if (!mainnet && asset !== ASSET_SOL) throw invalid('invalid_asset', 'Edgenet takes only SOL.');
+  if (!mainnet && asset !== ASSET_SOL) throw invalid('invalid_asset', 'The test network takes only SOL.');
   const credits = mode === 'agent-credits';
   if (credits && mainnet) throw invalid('invalid_network', `agent-credits works only on ${NETWORK_EDGENET_PQ}.`);
 

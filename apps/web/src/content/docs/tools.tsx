@@ -5,7 +5,7 @@ type Page = (typeof pages)[keyof typeof pages];
 const tool = (page: Page, text: string) => <Card key={page.path} href={page.path} title={page.title}>{text}</Card>;
 
 export default <>
-  <p>Each tool opens in your browser and needs no account. Payments in these tools use test SOL on Solana Edgenet, except for checkouts that a seller has set up for Mainnet.</p>
+  <p>Each tool opens in your browser and needs no account. Payments in these tools use test SOL on the test network, except for checkouts that a seller has set up for Mainnet, and for <a href="/agent">Run an Agent</a> if you choose Mainnet. Those use real money.</p>
 
   <H2 id="payments">Sell and get paid</H2>
   <Cards>
@@ -15,7 +15,7 @@ export default <>
 
   <H2 id="agents">Agents and paid APIs</H2>
   <Cards>
-    {tool(pages.agent, 'Give an AI agent a signed spending limit or a prepaid session.')}
+    {tool(pages.agent, 'Give an AI agent a spending limit and a task. Pay with test SOL, or with SOL from your own wallet on Mainnet.')}
     {tool(pages.sandbox, 'Watch one program pay another for a tool call over MCP.')}
     {tool(pages.directory, 'Call three APIs that charge by the request.')}
   </Cards>
@@ -23,6 +23,7 @@ export default <>
   <H2 id="checks">Check and verify</H2>
   <Cards>
     {tool(pages.verify, 'Check the signature on a PQ402 receipt.')}
+    {tool(pages.proof, 'Check the saved signatures and receipt of one test network payment.')}
     {tool(pages.check, 'Grade a Solana wallet by its exposed public key and balance.')}
     {tool(pages.readiness, 'Scan a GitHub repository for code that Solana 3.0 will change. Static heuristic checks, not a security audit.')}
   </Cards>

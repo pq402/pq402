@@ -31,11 +31,11 @@ export const cardLines: Record<Verdict, [string, string]> = {
  * Addresses that can't be graded don't mention a score at all.
  */
 const posts: Record<Verdict, string> = {
-  exposed: 'This Solana wallet’s Ed25519 public key is visible on Mainnet, like almost every other wallet’s. It’s a long-term quantum risk and doesn’t mean the wallet is compromised. Get a Quantum Risk Score, A to F, for any wallet with @pq402dev:',
-  unused: 'Mainnet has no record of this Solana address yet. Its first transaction will show its Ed25519 public key. Get a Quantum Risk Score, A to F, for any wallet with @pq402dev:',
-  no_key: 'This Solana address isn’t an Ed25519 public key, so it has no secret key to recover. Only a program can control it. Check any address with @pq402dev:',
-  not_wallet: 'This Solana address isn’t an ordinary wallet. See what Mainnet shows about any address with @pq402dev:',
-  unconfirmed: 'Is a Solana wallet’s Ed25519 public key visible on Mainnet? Check any address with @pq402dev:',
+  exposed: 'This Solana wallet’s Ed25519 public key is visible on Mainnet, like almost every other wallet’s. It’s a long-term quantum risk and doesn’t mean the wallet is compromised. Get a Quantum Risk Score, A to F, for any wallet with @usepqpay:',
+  unused: 'Mainnet has no record of this Solana address yet. Its first transaction will show its Ed25519 public key. Get a Quantum Risk Score, A to F, for any wallet with @usepqpay:',
+  no_key: 'This Solana address isn’t an Ed25519 public key, so it has no secret key to recover. Only a program can control it. Check any address with @usepqpay:',
+  not_wallet: 'This Solana address isn’t an ordinary wallet. See what Mainnet shows about any address with @usepqpay:',
+  unconfirmed: 'Is a Solana wallet’s Ed25519 public key visible on Mainnet? Check any address with @usepqpay:',
 };
 
 export const shortAddress = (address: string) => `${address.slice(0, 4)}…${address.slice(-4)}`;

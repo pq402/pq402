@@ -12,7 +12,11 @@ import { checkBridgeInstructions } from "./instructions.js";
 export const TOKEN_PROGRAM = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA";
 const ASSOCIATED_TOKEN_PROGRAM = "ATokenGPvbdGVxr1b2hvZbsiqW5xWH25efTNsLJA8knL";
 export const MEMO_PROGRAM = "MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr";
+/** The first Memo program, which still runs. A PQ402 memo there never counts. */
+const MEMO_PROGRAM_V1 = "Memo1UhkJRfHyvLMcVucJwxXeuD728EqVDDwQDxFMNo";
 export const MEMO_PREFIX = "pq402:";
+/** In base58. No payment has a memo that long, and decoding a huge one takes a while. */
+const MAX_INNER_MEMO = 2_000;
 export const COMPUTE_BUDGET_PROGRAM = "ComputeBudget111111111111111111111111111111";
 const COMPUTE_UNITS = 100_000;
 export const DEFAULT_COMPUTE_UNIT_PRICE = 10_000n;
@@ -31,6 +35,8 @@ export interface MainnetMessage {
   numRequiredSignatures: number;
   accountKeys: string[];
   instructions: MainnetInstruction[];
+  /** What programs called in turn. Only known once the transaction has landed. */
+  inner?: Array<{ programIdIndex: number; data: Uint8Array }>;
 }
 
 interface TokenBalance {
@@ -58,6 +64,7 @@ export interface MainnetTransaction {
     preTokenBalances?: TokenBalance[] | null;
     postTokenBalances?: TokenBalance[] | null;
     loadedAddresses?: { writable: string[]; readonly: string[] } | null;
+    innerInstructions?: Array<{ instructions: Array<{ programIdIndex: number; data: string }> }> | null;
   } | null;
 }
 
@@ -357,8 +364,21 @@ interface ExpectedTransfer {
 }
 
 /**
+ * Whether someone could take this data for a PQ402 memo: `pq402:` anywhere in it, in any case or width, and with
+ * spaces, zero bytes or invisible characters in between.
+ */
+function looksLikePq402Memo(data: Uint8Array): boolean {
+  return bytesToUtf8(data).normalize("NFKC").replace(/[^!-~]/g, "").toLowerCase().includes(MEMO_PREFIX);
+}
+
+const hasOnePq402Memo = ({ instructions, inner = [] }: MainnetMessage): boolean =>
+  [...instructions, ...inner].filter(({ data }) => looksLikePq402Memo(data)).length === 1;
+
+/**
  * Finds the payment in a transaction: the memo with this authorization's hash, and exactly one direct
  * transfer to the seller, or to each of `splits`. Transfers made by another program aren't counted.
+ * One transfer pays for one authorization. So a transaction is refused if any other instruction, of any program,
+ * has something that looks like a PQ402 memo.
  */
 export function findBridgeTransfer(message: MainnetMessage, expected: ExpectedTransfer): BridgeTransfer | Refusal {
   const { accountKeys: keys, instructions } = message;
@@ -367,6 +387,7 @@ export function findBridgeTransfer(message: MainnetMessage, expected: ExpectedTr
   if (!instructions.some((item) => program(item) === MEMO_PROGRAM && bytesToUtf8(item.data) === memo)) {
     return { reason: "authorization_not_in_transaction" };
   }
+  if (!hasOnePq402Memo(message)) return { reason: "unexpected_transaction_contents" };
   const usdc = expected.asset === ASSET_USDC;
   const read = (item: MainnetInstruction) =>
     program(item) === (usdc ? TOKEN_PROGRAM : SYSTEM_PROGRAM_B58) ? (usdc ? readUsdcTransfer(item, keys) : readSolTransfer(item)) : null;
@@ -427,11 +448,17 @@ export function checkBridgeTransaction(
   if (meta.err !== null) return { reason: "transaction_failed" };
   const { accountKeys, header, instructions } = transaction.message;
   const loaded = meta.loadedAddresses;
+  const keys = [...accountKeys, ...(loaded?.writable ?? []), ...(loaded?.readonly ?? [])];
+  const innerMemos = (meta.innerInstructions ?? [])
+    .flatMap((group) => group.instructions)
+    .filter(({ programIdIndex }) => [MEMO_PROGRAM, MEMO_PROGRAM_V1].includes(keys[programIdIndex]!));
+  if (innerMemos.some(({ data }) => data.length > MAX_INNER_MEMO)) return { reason: "unexpected_transaction_contents" };
   const found = findBridgeTransfer(
     {
       numRequiredSignatures: header.numRequiredSignatures,
-      accountKeys: [...accountKeys, ...(loaded?.writable ?? []), ...(loaded?.readonly ?? [])],
+      accountKeys: keys,
       instructions: instructions.map((item) => ({ ...item, data: base58Decode(item.data) })),
+      inner: innerMemos.map((item) => ({ ...item, data: base58Decode(item.data) })),
     },
     expected,
   );
@@ -469,7 +496,11 @@ export function checkSignedBridgeTransaction(
     return { reason: "invalid_payload" };
   }
   const found = findBridgeTransfer(parsed.message, expected);
-  if ("reason" in found) return found;
+  if ("reason" in found) {
+    // With a second memo there is no digest either, and that is the more exact answer.
+    const noDigest = expected.transactionDigest !== undefined && found.reason === "unexpected_transaction_contents" && !hasOnePq402Memo(parsed.message);
+    return noDigest ? { reason: "transaction_digest_mismatch" } : found;
+  }
   if (found.amount !== expected.amount) return { reason: "insufficient_amount" };
   // The only signer is the first account, so it is the payer.
   if (expected.payer !== undefined && found.payer !== expected.payer) return { reason: "payer_mismatch" };

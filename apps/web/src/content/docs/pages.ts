@@ -10,8 +10,10 @@ import paywalls from './paywalls';
 import receiptAccess from './receipt-access';
 import bridge from './bridge';
 import review from './review';
+import agentChat from './agent-chat';
 import agents from './agents';
 import mcp from './mcp';
+import agentSkill from './agent-skill';
 import sessions from './sessions';
 import encryption from './encryption';
 import local from './local';
@@ -30,4 +32,4 @@ import comparison from './comparison';
 import roadmap from './roadmap';
 
 /** What each page in nav.ts contains. */
-export const docContent: Record<string, ReactElement> = { quickstart, 'how-it-works': howItWorks, networks, 'go-live': goLive, checkout, embed, webhooks, paywalls, 'receipt-access': receiptAccess, bridge, review, agents, mcp, sessions, encryption, local, receipts, cli, sdk, tools, api, 'api/facilitator': apiFacilitator, 'api/pay': apiPay, 'api/sessions': apiSessions, 'api/paid': apiPaid, 'api/reads': apiReads, errors, comparison, roadmap };
+export const docContent: Record<string, ReactElement> = { quickstart, 'how-it-works': howItWorks, networks, 'go-live': goLive, checkout, embed, webhooks, paywalls, 'receipt-access': receiptAccess, bridge, review, 'agent-chat': agentChat, agents, mcp, 'agent-skill': agentSkill, sessions, encryption, local, receipts, cli, sdk, tools, api, 'api/facilitator': apiFacilitator, 'api/pay': apiPay, 'api/sessions': apiSessions, 'api/paid': apiPaid, 'api/reads': apiReads, errors, comparison, roadmap };

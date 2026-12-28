@@ -2,7 +2,7 @@
   "name": "@pq402xyz/mcp",
   "version": "0.9.1",
   "mcpName": "io.github.pq402-core/pq402",
-  "description": "Model Context Protocol server for PQ402: post-quantum Solana payments over HTTP 402. Runs on Solana Edgenet.",
+  "description": "MCP server for PQ402. Lets Claude, Cursor and other AI apps pay HTTP 402 requests under a limit, with post-quantum signatures on the Solana test network.",
   "homepage": "https://pq402.com",
   "repository": {
     "type": "git",

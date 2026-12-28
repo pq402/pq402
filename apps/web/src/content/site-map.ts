@@ -2,7 +2,7 @@
 export type NavLink = { label: string; href: string };
 const link = (label: string, href: string): NavLink => ({ label, href });
 
-export const X = 'https://x.com/pq402dev';
+export const X = 'https://x.com/usepqpay';
 export const GITHUB = 'https://github.com/pq402/pq402';
 export const NPM = 'https://www.npmjs.com/package/@pq402xyz/sdk';
 export const MCP_NPM = 'https://www.npmjs.com/package/@pq402xyz/mcp';
@@ -13,8 +13,8 @@ export const EMAIL = 'dev@pq402.com';
 export type NavGroup = { title: string; href?: string; links: NavLink[] };
 export const groups: NavGroup[] = [
   { title: 'Product', links: [
-    link('Checkout Links', '/pay'), link('Dashboard', '/pay/dashboard'), link('Agent Sessions', '/agent'), link('Agent Sandbox', '/sandbox'), link('Paid APIs', '/directory'),
-    link('Wallet Check', '/check'), link('Repo Scanner', '/readiness'), link('Receipt Verifier', '/verify'), link('Test Wallet', '/wallet'),
+    link('Run an Agent', '/agent'), link('Checkout Links', '/pay'), link('Dashboard', '/pay/dashboard'), link('Agent Sandbox', '/sandbox'), link('Paid APIs', '/directory'),
+    link('Wallet Check', '/check'), link('Readiness', '/readiness'), link('Receipt Verifier', '/verify'), link('Test Wallet', '/wallet'),
   ] },
   { title: 'Developers', links: [
     link('Documentation', '/docs'), link('Seller quickstart', '/docs/checkout'), link('Guide for agents', '/docs/agents'), link('API reference', '/docs/api'),
@@ -22,17 +22,17 @@ export const groups: NavGroup[] = [
     link('@pq402xyz/sdk on npm', NPM), link('pq402-wire on crates.io', CRATE), link('SDK on GitHub', GITHUB),
   ] },
   { title: 'Network', links: [
-    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Security Model', '/quantum'), link('Roadmap', '/docs/roadmap'),
+    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Payment Proof', '/proof'), link('Security Model', '/quantum'), link('Roadmap', '/docs/roadmap'),
   ] },
   { title: 'Pricing', href: '/#pricing', links: [] },
 ];
 
 /** The footer's three columns. */
 export const footer: NavGroup[] = [
-  { title: 'Product', links: [link('Live Demo', '/#product'), link('PQ402 Pay', '/pay'), link('Check Wallet', '/check'), link('Pricing', '/#pricing')] },
+  { title: 'Product', links: [link('Run an Agent', '/agent'), link('Live Demo', '/#product'), link('Checkout Links', '/pay'), link('Wallet Check', '/check'), link('Pricing', '/#pricing')] },
   { title: 'Developers', links: [link('Docs', '/docs'), link('GitHub', GITHUB), link('npm SDK', NPM), link('crates.io', CRATE)] },
   { title: 'Network', links: [
-    link('Live Feed', '/status#feed'), link('Status', '/status'), link('Supported Schemes', '/docs/api'), link('Agent Discovery', '/llms.txt'), link('Well-Known Spec', '/.well-known/pq402.json'),
+    link('Live Feed', '/status#feed'), link('Status', '/status'), link('Payment Proof', '/proof'), link('Networks', '/docs/networks'), link('Agent Payments', '/docs/agents'), link('Discovery Files', '/docs/api#machine-readable'),
     link('Security Model', '/quantum#trust'), link('Optional @qavvi/capsules', '/docs/review'),
   ] },
 ];
@@ -43,16 +43,17 @@ export const legal: NavLink[] = [link('Privacy', '/privacy'), link('Terms', '/te
 export const pages = {
   pay: { path: '/pay', title: 'Checkout Links', description: 'Sell on Solana with a checkout link. Customers and AI agents pay in SOL or USDC, straight to your wallet, and every payment gets a signed receipt.' },
   payDashboard: { path: '/pay/dashboard', title: 'Dashboard', description: 'Your checkout links, settled payments and webhook deliveries, with accounting exports that include the signed proof of each payment.' },
-  agent: { path: '/agent', title: 'Agent Sessions', description: 'Give an AI agent a budget. Set a signed spending limit, or fund a session once and pay for each call with an off-chain voucher. On Solana Edgenet, with test SOL.' },
-  sandbox: { path: '/sandbox', title: 'Agent Sandbox', description: 'Watch one program pay another for a tool call over MCP, from the price to the refund. Runs in your browser on Solana Edgenet, with test SOL.' },
-  directory: { path: '/directory', title: 'Paid APIs', description: 'Call three APIs that charge by the request over HTTP 402. Pay with test SOL on Solana Edgenet and get each answer with a signed receipt.' },
+  agent: { path: '/agent', title: 'Run an Agent', description: 'Give an AI agent a limit and a task. It buys live data with SOL from your wallet, or with free test SOL. The authorization and receipt are post-quantum.' },
+  sandbox: { path: '/sandbox', title: 'Agent Sandbox', description: 'Watch one program pay another for a tool call over MCP, from the price to the refund. Runs in your browser on Solana’s test network, with test SOL.' },
+  directory: { path: '/directory', title: 'Paid APIs', description: 'Call three APIs that charge by the request over HTTP 402. Pay with test SOL on Solana’s test network and get each answer with a signed receipt.' },
   check: { path: '/check', title: 'Quantum Risk Score', description: 'Grade any Solana wallet from A to F by its exposed public key and the SOL it holds. Read-only, with no wallet connection.' },
   readiness: { path: '/readiness', title: 'Solana 3.0 Readiness', description: 'Scan a public GitHub repository for code that larger transactions, TransactionV2 and ML-DSA wallets will change. Static heuristic checks, not a security audit.' },
   verify: { path: '/verify', title: 'Receipt Verifier', description: 'Verify the ML-DSA-65 signature on any PQ402 receipt in your browser, online or offline.' },
-  wallet: { path: '/wallet', title: 'Test Wallet', description: 'Create a post-quantum Solana wallet in your browser, with an ML-DSA-44 key, a Solana address and test SOL to spend on Edgenet.' },
+  proof: { path: '/proof', title: 'Payment Proof', description: 'One x402 payment on the Solana test network, signed by buyer and fee payer with ML-DSA-44. Check the saved signatures and receipt in your browser.' },
+  wallet: { path: '/wallet', title: 'Test Wallet', description: 'Create a post-quantum Solana wallet in your browser, with an ML-DSA-44 key, a Solana address and test SOL to spend.' },
   inspector: { path: '/inspector', title: 'Transaction Inspector', description: 'Decode a Solana TransactionV2 byte by byte: header, addresses, instructions and ML-DSA-44 signatures.' },
   playground: { path: '/playground', title: 'API Playground', description: 'Build, verify and settle a post-quantum Solana payment through the live PQ402 API, and copy each request as curl.' },
-  status: { path: '/status', title: 'Status', description: 'Live PQ402 status: settlement on Mainnet and Edgenet, replay protection and response times.' },
+  status: { path: '/status', title: 'Status', description: 'Live PQ402 status: settlement on Mainnet and the test network, replay protection and response times.' },
   docs: { path: '/docs', title: 'Documentation', description: 'Add checkout links, API paywalls and agent payments to your product with @pq402xyz/sdk. Quickstarts, API reference and Mainnet Bridge Mode.' },
   quantum: { path: '/quantum', title: 'Security Model', description: 'How Solana is moving to post-quantum signatures, what PQ402 signs today, and who holds the keys in each mode.' },
   privacy: { path: '/privacy', title: 'Privacy', description: 'What pq402.com processes, how long it keeps it and what it never collects.' },

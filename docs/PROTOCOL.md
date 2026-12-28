@@ -4,7 +4,7 @@ PQ402 settles a payment for an HTTP request with a Solana transaction that has n
 
 **Status:** beta, with no independent security audit. Native payments run on Solana Edgenet, a temporary test network whose SOL has no value. Bridge Mode moves real money.
 
-> **Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Bridge Mode does not make a Mainnet wallet or transfer quantum-safe.
+> **Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Bridge Mode does not make a Mainnet wallet or transfer post-quantum.
 
 | | Edgenet native | Mainnet Bridge Mode |
 |---|---|---|
@@ -16,7 +16,7 @@ PQ402 settles a payment for an HTTP request with a Solana transaction that has n
 | Money | Test SOL, no value | Real SOL or USDC |
 | Confirmation level | `confirmed` | `finalized` |
 | Accepted as payment | Yes | Yes, by a paywall set up for it |
-| Quantum-safe | Transfer, authorization and receipt | Authorization and receipt only |
+| Post-quantum | Transfer, authorization and receipt | Authorization and receipt only |
 
 A third network name, `local-sim`, marks payments in the simulator that `pq402 dev` runs on one computer. They use the Edgenet messages below, move no real money, and prove nothing to anyone else. Clients accept these terms only from localhost, and an Edgenet facilitator refuses them.
 
@@ -487,7 +487,7 @@ The signed bytes are `"pq402-bridge-auth-v1" || 0x00 || canonical_json(fields)`,
 An ordinary Solana transaction with:
 
 - **One direct transfer to the seller.** For SOL, a System transfer to `payTo`. For USDC, a `TransferChecked` to the associated token account of `payTo`, which must already exist. Transfers that another program makes aren't counted.
-- **One memo**, from the program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`, whose whole text is `pq402:` and the authorization's `hash`.
+- **One memo**, from the program `MemoSq4gqABAXKb96qnH8TysNcWxMyWCqXgDLGmfcHr`, whose whole text is `pq402:` and the authorization's `hash`. One transfer pays for one authorization, so nothing else in the transaction may look like such a memo: not in another case, with spaces or invisible characters in it, for the first Memo program, or from inside another program. Otherwise the answer is `unexpected_transaction_contents`.
 
 It may also set compute limits and fees. The payer pays the network fee. A transaction signature is public, so the memo is what stops other people from using it: a stranger can't make another authorization with the same hash.
 
@@ -561,7 +561,7 @@ In this order, and it stops at the first failure:
 7. The transaction landed before the authorization expired, and no more than 24 hours ago.
 8. If the authorization has a `transactionDigest`, the finalized bytes have [that digest](#the-digest-of-the-exact-transaction), and a valid Ed25519 signature.
 
-`/settle` does all of this again. Then it claims the transaction signature in the replay store in one step, and signs the receipt. The claim lasts 48 hours, twice as long as a transaction can be used. A refused payment is never claimed, so a buyer can send a good one again after a temporary problem. If Mainnet or the store can't be reached, nothing is accepted.
+`/settle` does all of this again. Then it claims the transaction signature in the replay store in one step, and signs the receipt. The claim lasts 48 hours, twice as long as a transaction can be used. On pq402.com it lasts 7 days, and checkouts and the [paid APIs](#paid-apis-on-mainnet) take a transfer with the same claim, in one step with the payment's record. So a transfer that was used at one of them is refused at all others. A refused payment is never claimed, so a buyer can send a good one again after a temporary problem. If Mainnet or the store can't be reached, nothing is accepted.
 
 The receipt has the network `solana-mainnet-bridge`, the Mainnet signature as `transaction`, the exact URL as `resource`, and `authorizationHash`. Its `amount` is what the transfer sent.
 
@@ -644,9 +644,29 @@ The seller checks the transaction, writes the attempt down, and only then sends 
 
 `/verify` and `/settle` don't read `signedTransaction` and never send a Mainnet transaction.
 
+### Paid APIs on Mainnet
+
+`/paid/mainnet/quantum-audit?address=<wallet>` and `/paid/mainnet/solana-snapshot` sell the same data as [`/paid/quantum-audit` and `/paid/solana-snapshot`](#hosted-api) for real money. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+The 402 offers SOL, and USDC only while the receiving wallet can take it. Every offer has [`extra.submit: "server"`](#when-the-seller-sends-the-transfer) and an [order](#orders). The buyer needs no RPC server. The audited address is in the paid URL, so the authorization and the receipt name it. The query may hold nothing else.
+
+For a new payment, in this order:
+
+1. The authorization and the signed transaction are checked against the order, exactly as for a checkout.
+2. Mainnet is asked whether the transaction is there already, and simulates it. A wallet that can't pay is refused here.
+3. The data is made. If that fails, the transfer isn't sent.
+4. The payment and its data are written down in one step.
+5. The transfer is sent. Once it is finalized, the receipt is signed and the answer has the data.
+
+A refusal with `charged: false` is final. Before that answer, the payment is written down as refused, and a refused payment is never sent. Sign a new one. If another request got there first, the answer is `"unknown"`. The prices are 0.0002 SOL or 0.02 USDC for the audit, and 0.0001 SOL or 0.01 USDC for the snapshot. New payments are counted in the shared store: 20 in a minute for each visitor once the signatures are right, and 120 in total once the simulation shows that the wallet can pay. A priority fee above 0.001 SOL is refused. If the test network can't be read, the snapshot is still sold: its `edgenet` is null and `note` says why.
+
+**If the answer is lost, send the identical request again.** It gives the same data and receipt, with `repeated: true`, for a year. If the server stopped halfway, any later request finishes the payment from the record. The same signed transaction may be broadcast again if Mainnet doesn't show it, and it can land only once. The data is given only for the authorization that the transaction names, and only at its own URL.
+
+`GET` with `?status` answers `{ "available": true, "assets": ["SOL"] }`, or `{ "available": false }`. Each asset is offered only if the recipient can receive it, which is checked for each by itself. Payments also need lasting receipt keys, a Mainnet RPC server that is healthy and on Mainnet, and a shared store that answers. Otherwise there are no terms, only a 503 with `mainnet_payments_unavailable`. A payment that was sent can be claimed in either asset, whatever is offered later. The recipient is `PQ402_AGENT_PAY_TO`, which has no default.
+
 ## PQ402 Pay
 
-From 0.7.0. Payment links and checkouts for sellers, on the parts above. The money goes from the payer to the seller's wallets in one transaction. PQ402 never holds it, takes no protocol fee in beta and can't refund it.
+From 0.7.0. Payment links and checkouts for sellers, on the parts above. The site calls them [Checkout Links](https://pq402.com/pay). The money goes from the payer to the seller's wallets in one transaction. PQ402 never holds it, takes no protocol fee in beta and can't refund it.
 
 A **link** (`pl_…`) can be paid any number of times. A **session** (`cs_…`) is for one order and expires. Both have a page, `https://pq402.com/pay/<id>`, and an endpoint that answers HTTP 402, `https://pq402.com/api/v1/pay/<id>`. Receipts are public and permanent at `/receipt/<receipt ID>`.
 
@@ -790,7 +810,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `transfer_source_mismatch` | The money doesn't come from the payer |
 | `transfer_recipient_mismatch` | The money doesn't go to the seller |
 | `insufficient_amount` | Less than the price |
-| `unexpected_transaction_contents` | Anything beyond the agreed transfers |
+| `unexpected_transaction_contents` | Anything beyond the agreed transfers, or in Bridge Mode a second PQ402 memo |
 | `split_mismatch` | A [split](#payments-to-several-recipients) that doesn't pay every recipient exactly its share |
 | `order_mismatch` | A bridge authorization for another [order](#orders), or for none |
 | `bridge_transfer_unconfirmed` | A valid authorization, but no Mainnet transaction, or this facilitator doesn't check them |
@@ -819,7 +839,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `invalid_kem_public_key` | `kemPublicKey` isn't an ML-KEM-768 public key in base64 |
 | `invalid_deposit` | The payment fails [verify](#from-verify). `reason` says why |
 | `deposit_mismatch` | The open request names another deposit or amount |
-| `deposit_not_settled`, `deposit_expired`, `deposit_failed` | Edgenet refused the deposit, its blockhash is too old, or it failed on-chain. Nothing was paid |
+| `deposit_not_settled`, `deposit_expired`, `deposit_failed` | The test network refused the deposit, its blockhash is too old, or it failed on-chain. Nothing was paid |
 | `deposit_already_used` | It paid for something else, or was sent outside this session |
 | `deposit_unconfirmed` | Not confirmed yet. Send the identical request again |
 | `network_mismatch`, `facilitator_mismatch`, `session_mismatch`, `endpoint_mismatch`, `request_mismatch` | Signed for something else |
@@ -862,7 +882,14 @@ A buyer can send a Mainnet transfer without PQ402, so a wrong request says nothi
 | `transaction_digest_required` | The seller requires a review, and the authorization names no `transactionDigest`. SDK 0.7.0 doesn't send one, so it gets this before anything is sent. Update to 0.8.0 |
 | `invalid_credit`, `credit_mismatch` | The signed session doesn't fit this checkout, or is for another payment |
 | `network_mismatch`, `amount_mismatch`, `transaction_mismatch`, `payer_is_recipient`, `invalid_transfer_signature` | The payment isn't the one in the terms. The codes from [verify](#from-verify) apply too |
-| `payment_already_used` | It paid for something else |
+| `payment_already_used` | It paid for something else, here or at `/settle` |
+| `invalid_address` | The address in the URL isn't a Solana address in base58 |
+| `address_required` | [Paid APIs on Mainnet](#paid-apis-on-mainnet): the URL names no wallet to audit |
+| `mainnet_payments_unavailable` | Real payments aren't offered here now. Nothing was asked for |
+| `lookup_busy` | The data can't be read now, so the payment wasn't sent. Sign a new one |
+| `payment_refused` | This payment was refused before, for a reason that the first answer gave, and was never sent. Sign a new one |
+| `priority_fee_too_high` | The transaction's priority fee is above 0.001 SOL or can't be read. It wasn't sent |
+| `result_expired` | Paid and delivered more than a year ago. The answer still has the receipt |
 | `payment_expired`, `blockhash_not_found` | It didn't land and no longer can. Sign a new one |
 | `insufficient_funds`, `transaction_refused` | The network refused the transfer |
 | `transaction_not_finalized` | Sent, but not final yet. Send the identical request again |
@@ -972,7 +999,10 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /paid/quantum-audit` | A Mainnet address's exposure, for 2,000,000 lamports: `{ "paymentPayload": …, "address": "…" }` | 30 for all three paid APIs |
 | `POST /paid/txv2-inspect` | Sizes and signature checks, for 1,000,000 lamports: `{ "paymentPayload": …, "transaction": "…" }` | Shared, as above |
 | `POST /paid/solana-snapshot` | Mainnet's slot, epoch and priority fees, and Edgenet's health, for 1,000,000 lamports | Shared, as above |
+| `GET`, `POST /paid/mainnet/quantum-audit?address=…` | The same audit [for real money](#paid-apis-on-mainnet), 0.0002 SOL. `GET` with `?status` says whether it is offered | 60, together with the next one, and 20 new payments for all servers together. `?status`: shared with reading |
+| `GET`, `POST /paid/mainnet/solana-snapshot` | The same snapshot for real money, 0.0001 SOL | Shared, as above |
 | `POST /agent-policy/execute` | A payment under an owner-signed spending limit | 30 |
+| `GET`, `POST /agent/chat` | The chat on [/agent](https://pq402.com/agent), only for this site's own pages. It never takes a payment. `GET` says whether a model is set up and whether the day's budget for it is spent | 30, and 30 messages an hour |
 | `POST /sessions/open`, `/sessions/call`, `/sessions/close` | A [prepaid session](#sessions) on Edgenet | 20, 300 and 20 |
 | `POST /mcp` | The session endpoints as [paid MCP tools](#paid-mcp-tools) | 300. Asking for terms: 20, shared with `/sessions/open` |
 | `POST /check/batch` | Exposure and grades for up to 25 Mainnet addresses: `{ "addresses": […] }` | 5 full batches, shared with `/check` |
@@ -982,7 +1012,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 
 - **`/status`:** one reading serves everyone for 10 seconds, so values can be that old. `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only.
 - **`/paid/…`:** the 402 makes the same offer twice. The first names the asset `SOL`; the second uses the address of Solana's native mint, for directories that require an address. Either way the payment is one native SOL transfer. The order is input, payment, work, settlement, so a wrong input or a failed lookup isn't charged. `GET` answers with the price. Two equal payments from one wallet with the same blockhash are the same transaction, so ask for new terms before each call.
-- **`/agent-policy/execute`:** the owner signs a delegation certificate with ML-DSA-65: the agent's ML-DSA-44 key, a maximum for each request, a session cap, an expiry and the allowed endpoints. The facilitator checks it against the signed transaction before it co-signs, and counts the session in the shared store. A payment refused for breaking a limit can't be settled on any other route here. The agent's key isn't limited on-chain: a new payment sent to `/settle` without the certificate isn't covered.
+- **`/agent-policy/execute`:** the owner signs a delegation certificate with ML-DSA-65: the agent's ML-DSA-44 key, a maximum for each request, a session cap, an expiry and the allowed endpoints. The facilitator checks it against the signed transaction before it co-signs, and counts the session in the shared store. A payment refused for breaking a limit can't be settled on any other route here. The agent's key isn't limited on-chain: a new payment sent to `/settle` without the certificate isn't covered. `mainnet/quantum-audit` and `mainnet/snapshot` read live Mainnet data for a fixed price in test SOL. Before that lookup, the payment is counted in the session and simulated on Edgenet: one that can't settle gets a 402 with `settlement_failed` and `reservationHeld: false`, and one that already settled gets `transaction_replayed`. If the lookup fails, nothing is paid and the amount is given back. The audited address is part of the resource URL, so the receipt names it.
 - **`/feed`:** lists every payment settled through this API, on Edgenet and Mainnet, newest first. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.
 - **`/check`:** returns a `verdict` of `exposed`, `unused`, `no_key`, `not_wallet` or `unconfirmed`. `chain` holds the balance, account kind and history, or `null` when Mainnet can't be read. An ordinary Solana address is its public key, so a wallet counts as exposed whether or not it has ever signed.
 - **`/check/batch`:** a batch counts against the limits of `/check` as `ceil((1 + addresses) / 7)` checks, repeats left out. If Mainnet can't be read, the answer is still 200, with `complete: false`. The addresses aren't cached, stored or logged.

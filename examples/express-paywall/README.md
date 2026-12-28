@@ -1,6 +1,6 @@
 # Express paywall
 
-Charges for an Express route with a quantum-safe Solana payment. The code is in [`src/server.ts`](src/server.ts).
+Charges for an Express route with a post-quantum Solana payment. The code is in [`src/server.ts`](src/server.ts).
 
 Runs on Solana Edgenet, a test network whose SOL has no value.
 

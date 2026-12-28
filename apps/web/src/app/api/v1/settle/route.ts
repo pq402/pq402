@@ -20,18 +20,16 @@ function tooMany(limited: RateLimitResult, request: Request) {
 export async function POST(request: Request) {
   const limited = settleRateLimiter.check(clientIp(request));
   if (!limited.allowed) return tooMany(limited, request);
+  const unreadable = (errorReason: string) => json({ success: false, errorReason, transaction: "", network: "" }, 400, undefined, request);
   let body: FacilitatorRequest;
   try {
     body = (await request.json()) as FacilitatorRequest;
   } catch {
-    return json(
-      { success: false, errorReason: "invalid_json", transaction: "", network: "" },
-      400,
-      undefined,
-      request,
-    );
+    return unreadable("invalid_json");
   }
-  if (body?.paymentRequirements?.network === NETWORK_MAINNET_BRIDGE) {
+  // JSON, but the facilitator can't look inside it.
+  if (body === null) return unreadable("invalid_payload");
+  if (body.paymentRequirements?.network === NETWORK_MAINNET_BRIDGE) {
     const shared = bridgeTotalLimiter.check("all");
     if (!shared.allowed) return tooMany(shared, request);
   }

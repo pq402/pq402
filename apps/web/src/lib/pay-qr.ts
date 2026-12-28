@@ -7,7 +7,7 @@ import { invalid, orElse, PayRefusal, storeDown } from './pay-refusal';
 import { DIGEST, PAY_KEEP } from './pay-rules';
 import { currentStatus, holdChanges, loadCheckout, mustLoad, record, releaseLive } from './pay-settle';
 import { freeCheckout, refusalFor } from './pay-state';
-import { commit, payKeys, read } from './pay-store';
+import { commit, KEEP_TTL, payKeys, read } from './pay-store';
 import { assertOpens } from './pay-vault';
 
 /**
@@ -131,7 +131,13 @@ export async function settleQr(id: string, keep = false, lookForSecond = false):
       v: 1, state: 'sent', transaction: found.transaction, checkoutId: value.checkoutId, account: value.account, orderId: value.orderId, digest: value.digest, order, customer: value.customer, credit: null, ...(value.fulfillment && { fulfillment: value.fulfillment }), resource: value.resource,
       payer: found.payer, wire: '', authorizationHash: authorization.hash, review: authorization.fields.qavviCapsuleReview ?? null, lastValidHeight: 0, startedAt: value.createdAt, tries: 0,
     };
-    await record(attempt, order.total, qr);
+    try { await record(attempt, order.total, qr); } catch (error) {
+      if (!(error instanceof PayRefusal) || error.code !== 'payment_already_used') throw error;
+      // It has paid for something else, so it isn't this code's payment. From now on it is left out, and the next one is looked for.
+      const next: QrRecord = { ...value, settled: [...(value.settled ?? []), found.transaction] };
+      await orElse(commit([{ key: payKeys.qr(id), from: qr.text, to: JSON.stringify(next), ttl: KEEP_TTL }]), storeDown);
+      return settleQr(id, keep, lookForSecond);
+    }
     return 'paid';
   }
   if (value.receiptId) return 'paid';

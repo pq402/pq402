@@ -1,20 +1,22 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import type { CheckoutMode, FulfillmentKind, PublicCheckout } from '@pq402xyz/sdk';
-import { api, CheckoutError } from '@/lib/pay-client-flow';
+import type { CheckoutMode, FulfillmentKind } from '@pq402xyz/sdk';
+import { CheckoutError } from '@/lib/pay-client-flow';
 import { EDGENET, EMPTY_FORM, MAINNET, PRESETS, previewOf, readItemHash, settle, toLinkInput, UNLOCK_KINDS, type BuilderForm, type FormErrors } from '@/lib/pay-client';
 import { MERCHANT_TOKEN, PAY_LIMITS } from '@/lib/pay-rules';
+import { useTestNetwork } from '@/lib/test-network-client';
+import { TestNetworkNotice } from '../tools/TestNetworkNotice';
 import { Created } from './BuilderCreated';
+import { createLink, type Made } from './create-link';
 import { Checkout } from './Checkout';
 import { Choices, Field, Select } from './fields';
+import { useReady } from './use-ready';
 import page from '../page.module.css';
 import css from './Builder.module.css';
 
 const MODES: readonly (readonly [CheckoutMode, string])[] = [['product', 'Product'], ['invoice', 'Invoice'], ['agent-credits', 'Prepaid API credit']];
 const UNLOCKS = [['', 'Nothing'], ...(Object.entries(UNLOCK_KINDS) as [FulfillmentKind, string][])] as const;
 const ASKS = [['', 'Don’t ask'], ['optional', 'Optional'], ['required', 'Required']] as const;
-
-export type Made = { link: PublicCheckout; webhook: boolean; newToken: string | null };
 
 /** The link builder. The seller's token stays in memory only: closing the tab forgets it. */
 export function Builder() {
@@ -26,8 +28,21 @@ export function Builder() {
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
+  const off = useTestNetwork().state !== 'up' && form.network === EDGENET;
   const root = useRef<HTMLFormElement>(null);
   const result = useRef<HTMLDivElement>(null);
+  const ready = useReady(() => {
+    const early: Partial<BuilderForm> = {};
+    for (const key of ['merchantName', 'title', 'payTo', 'price', 'description'] as const) {
+      const typed = root.current?.querySelector<HTMLInputElement>(`#${CSS.escape(id + key)}`)?.value;
+      if (typed) early[key] = typed;
+    }
+    const picked = (name: string) => root.current?.querySelector<HTMLInputElement>(`input[name="${CSS.escape(id + name)}"]:checked`)?.value;
+    const [mode, pays] = [picked('mode'), picked('pays')?.split('/')];
+    if (mode) early.mode = mode as CheckoutMode;
+    if (pays) [early.network, early.asset] = pays as [BuilderForm['network'], BuilderForm['asset']];
+    setForm((now) => settle({ ...now, ...early }));
+  });
 
   // The homepage sends an item and a price behind the #. The server can't see them, so they are filled in after hydration.
   useEffect(() => {
@@ -59,17 +74,20 @@ export function Builder() {
   }
 
   async function create() {
-    if (busy) return;
+    if (busy || off) return;
     const { input, errors: found } = toLinkInput(form);
     if (!input) { showErrors(found); return; }
     const own = token.trim();
     if (own && !MERCHANT_TOKEN.test(own)) { showErrors({ token: 'That isn’t a complete merchant token. It starts with pqm_ and has 47 characters.' }); return; }
     setBusy(true); setFailure('');
     try {
-      const body = await api<{ link: PublicCheckout; merchantToken?: string }>('/pay/links', { body: input, token: own || undefined });
-      if (body.merchantToken) setToken(body.merchantToken);
-      setMade({ link: body.link, webhook: Boolean(input.webhookUrl), newToken: body.merchantToken ?? null });
-      requestAnimationFrame(() => result.current?.focus());
+      const done = await createLink(input, own);
+      if (done.newToken) setToken(done.newToken);
+      setMade(done);
+      requestAnimationFrame(() => {
+        result.current?.focus({ preventScroll: true });
+        result.current?.scrollIntoView({ block: 'start' });
+      });
     } catch (error) {
       setFailure(error instanceof CheckoutError ? error.message : 'The link couldn’t be created. Your details are still here, so try again.');
     } finally { setBusy(false); }
@@ -100,13 +118,14 @@ export function Builder() {
           <Choices name={`${id}pays`} legend="Paid in" value={`${form.network}/${form.asset}`} onChange={(value) => { const [network, asset] = value.split('/') as [BuilderForm['network'], BuilderForm['asset']]; change({ network, asset }); }}
             options={[[`${MAINNET}/USDC`, 'USDC', credits], [`${MAINNET}/SOL`, 'SOL', credits], [`${EDGENET}/SOL`, 'Test SOL']]} />
           <p className={page.note} data-wide>
-            {credits ? 'Solana Edgenet · Test SOL. Buyers pay you now and spend the credit on your API with signed vouchers. Your server accepts the vouchers, and you handle any refund.'
-              : form.network === MAINNET ? 'Real money on Solana Mainnet.' : 'Solana Edgenet · Test SOL. Try a full checkout with free test SOL, which has no value.'}
+            {credits ? 'Solana test network · Test SOL. Buyers pay you now and spend the credit on your API with signed vouchers. Your server accepts the vouchers, and you handle any refund.'
+              : form.network === MAINNET ? 'Real money on Solana Mainnet.' : 'Solana test network · Test SOL. Try a full checkout with free test SOL, which has no value.'}
           </p>
+          {off && <div data-wide><TestNetworkNotice brief>{!credits && 'Choose USDC or SOL above to accept payments on Mainnet.'}</TestNetworkNotice></div>}
           <Field {...text('merchantName')} label="Business name" placeholder="Acme Studio" maxLength={PAY_LIMITS.merchantName} autoComplete="organization" />
           <Field {...text('title')} label={invoice ? 'What the invoice is for' : credits ? 'Credit name' : 'Product or service'} maxLength={PAY_LIMITS.title} />
-          <Field {...text('payTo')} label="Your wallet" wide mono placeholder={form.network === EDGENET ? 'Edgenet address' : 'Solana address'}
-            help={form.network === EDGENET ? <>Payments go straight to this address. You can <a href="/wallet" target="_blank" rel="noopener">create an Edgenet wallet</a> first.</> : `Payments go straight to this address and are final, so check every character.${form.asset === 'USDC' ? ' The wallet needs an existing USDC account.' : ''}`} />
+          <Field {...text('payTo')} label="Your wallet" wide mono placeholder={form.network === EDGENET ? 'Test network address' : 'Solana address'}
+            help={form.network === EDGENET ? <>Payments go straight to this address. You can <a href="/wallet" target="_blank" rel="noopener">create a test wallet</a> first.</> : `Payments go straight to this address and are final, so check every character.${form.asset === 'USDC' ? ' The wallet needs an existing USDC account.' : ''}`} />
           {invoice ? <Field {...text('invoiceNumber')} label="Invoice number" maxLength={PAY_LIMITS.invoiceNumber} />
             : <Field {...text('price')} label="Price" inputMode="decimal" unit={unit} placeholder="0" />}
           <Field {...text('description')} label="Description" optional maxLength={PAY_LIMITS.description} />
@@ -200,7 +219,7 @@ export function Builder() {
         {failure && <p className={page.error} role="alert">{failure}</p>}
         {Object.keys(errors).length > 0 && <p className={page.note} role="status">{Object.keys(errors).length === 1 ? 'Fix 1 field to continue.' : `Fix ${Object.keys(errors).length} fields to continue.`}</p>}
         <div className={css.submit}>
-          <button type="submit" className={page.button} aria-disabled={busy}>{busy ? 'Creating checkout link' : 'Create checkout link'}</button>
+          <button type="submit" className={page.button} disabled={!ready} aria-disabled={busy || off}>{busy ? 'Creating checkout link' : 'Create checkout link'}</button>
           <p className={page.note}>No sign-up, and no protocol fee in beta. The network charges its own fee. By creating a link you accept the <a href="/terms">terms</a>.</p>
         </div>
       </form>

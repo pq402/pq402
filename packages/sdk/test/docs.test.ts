@@ -110,7 +110,8 @@ it("every document and page about Bridge Mode says that Mainnet still uses Ed255
     "README.md", "packages/sdk/README.md", "spec/README.md", "spec/openapi.yaml", "docs/PROTOCOL.md", "docs/THREAT-MODEL.md", "CHANGELOG.md", "AGENTS.md", "llms.txt", "examples/README.md", "examples/agent-client/README.md", "examples/agent-client/src/bridge.ts", "examples/qavvi-capsule-bridge/README.md", "examples/qavvi-capsule-bridge/index.ts",
     "apps/web/CLAIMS.md", "apps/web/src/app/docs/page.tsx", "apps/web/src/content/docs/bridge.tsx", "apps/web/src/app/quantum/page.tsx", "apps/web/src/app/terms/page.tsx",
     "apps/web/src/content/home.ts", "apps/web/src/components/Footer.tsx", "apps/web/src/content/home-copy.ts", "apps/web/src/components/tools/StatusTool.tsx",
-    "apps/web/src/components/site/SecurityBand.tsx", "apps/web/src/components/site/FaqBand.tsx", "apps/web/src/components/site/CapabilitiesBand.tsx",
+    // The homepage says it in Security, in the FAQ and in the footer, whose text is in home-copy.ts.
+    "apps/web/src/components/site/FaqBand.tsx", "apps/web/src/components/site/SecurityBand.tsx",
   ]) {
     expect(read(path), path).toContain(constants.BRIDGE_NOTICE);
   }
@@ -137,7 +138,7 @@ describe("PROTOCOL.md", () => {
       ...walk(join(root, "packages/sdk/src/checkout")),
       ...["pay", "checkout"].flatMap((dir) => walk(join(root, "apps/web/src/app/api/v1", dir))),
       ...["pay-chain", "pay-checkout", "pay-dashboard", "pay-http", "pay-input", "pay-order", "pay-qr", "pay-refusal", "pay-settle", "pay-state", "pay-vault", "pay-webhook", "ssrf"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
-      ...["session", "session-http", "session-refund", "check-batch"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
+      ...["session", "session-http", "session-refund", "check-batch", "agent-mainnet"].map((name) => join(root, `apps/web/src/lib/${name}.ts`)),
     ];
     const notCodes = ["pay_and_fetch"];
     for (const file of files) for (const m of readFileSync(file, "utf8").matchAll(/["']([a-z0-9]+(?:_[a-z0-9]+)+)["']/g)) if (!notCodes.includes(m[1]!)) codes.add(m[1]!);

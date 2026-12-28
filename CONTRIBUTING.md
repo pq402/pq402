@@ -22,6 +22,7 @@ For the Rust crate, install [rustup](https://rustup.rs) and the version in `crat
 | `packages/mcp` | `@pq402xyz/mcp`: the MCP server for AI apps. It uses the SDK for everything it signs or checks |
 | `crates/pq402-wire` | Rust parser and verifier for transactions and receipts |
 | `crates/pq402-wire-tests` | Its tests, kept out of the published crate |
+| `skills/pq402` | The agent skill, also served at `pq402.com/skill.md` |
 | `spec` | Test vectors and the OpenAPI spec |
 | `tests` | Conformance, fuzz and OpenAPI tests |
 | `apps/web` | pq402.com and the hosted facilitator |
@@ -78,7 +79,7 @@ The files in `spec/vectors` are the contract between the TypeScript SDK and the 
 - Branch from `main`, and keep each pull request to one change.
 - Write the title as a short instruction, such as "Refuse receipts with extra fields".
 - Say what problem it solves, and how you tested it. The template has a checklist.
-- All six CI jobs must pass.
+- Every CI job must pass.
 - Add user-visible changes to [CHANGELOG.md](CHANGELOG.md) under Unreleased.
 
 ## Rules for changes

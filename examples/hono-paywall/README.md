@@ -1,6 +1,6 @@
 # Hono paywall
 
-Charges for a Hono route with a quantum-safe Solana payment. The code is in [`src/server.ts`](src/server.ts).
+Charges for a Hono route with a post-quantum Solana payment. The code is in [`src/server.ts`](src/server.ts).
 
 `paywall` is ordinary Hono middleware. For other servers built on the standard `Request` and `Response`, use `withPq402Paywall` from `@pq402xyz/sdk`.
 

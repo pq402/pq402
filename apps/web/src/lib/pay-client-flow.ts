@@ -49,7 +49,9 @@ export async function api<T>(path: string, { body, token }: { body?: unknown; to
 /** The key that signs receipts and webhooks. On pq402.com it is the published one, which ships with this page. */
 export async function receiptKey(sdk: Sdk): Promise<{ key: string; published: boolean }> {
   if (window.location.hostname === site.domain) return { key: (await import('./receipt-key')).PQ402_RECEIPT_KEY, published: true };
-  const { receiptPublicKey } = await api<{ receiptPublicKey?: string }>('/status');
+  // While the test network is down this answers 503, with the key all the same.
+  const response = await fetch('/api/v1/status', { cache: 'no-store' }).catch(() => { throw new CheckoutError('offline', OFFLINE); });
+  const { receiptPublicKey } = ((await response.json().catch(() => null)) ?? {}) as { receiptPublicKey?: string };
   if (!sdk.decodeReceiptKey(receiptPublicKey)) throw new CheckoutError('no_receipt_key', 'PQ402 didn’t name its receipt key.');
   return { key: receiptPublicKey!, published: sdk.receiptKeyFingerprint(receiptPublicKey!) === sdk.HOSTED_RECEIPT_KEY };
 }
@@ -127,7 +129,10 @@ export async function prepareEdgenet(id: string, input: OrderInput, shown: Shown
   const { agent, address } = newAgent(sdk);
   onStep('funds');
   // What is left over has to be enough to keep an account open, so 1 test SOL goes on top.
-  const [key] = await Promise.all([receiptKey(sdk), requestFaucet(address, Number(BigInt(shown.total) + 1_000_000_000n)).catch((error: Error) => { throw new CheckoutError('faucet', error.message); })]);
+  const [key] = await Promise.all([receiptKey(sdk), requestFaucet(address, Number(BigInt(shown.total) + 1_000_000_000n)).catch((error: Error) => {
+    // fetch answers a lost connection with a TypeError in the browser's own words. The payment isn't signed yet.
+    throw error instanceof TypeError ? new CheckoutError('offline', OFFLINE) : new CheckoutError('faucet', error.message);
+  })]);
   onStep('order');
   // An order for credits names the credit, which can only be signed once the payment exists. Until then there are only terms.
   const first = await getTerms(id, EDGENET, input);

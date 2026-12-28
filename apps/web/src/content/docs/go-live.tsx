@@ -3,16 +3,16 @@ import * as code from '@/content/snippets';
 import * as samples from './samples/concepts';
 
 export default <>
-  <p>Work through this page before you accept real SOL or USDC. It takes you from a tested Edgenet setup to a first small payment on Mainnet.</p>
+  <p>Work through this page before you accept real SOL or USDC. It takes you from a setup that works on the test network to a first small payment on Mainnet.</p>
   <Note kind="warning" title="Real money, beta software"><p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. PQ402 is in beta and hasn’t had an independent audit. Payments are final and PQ402 can’t reverse them, so start with small amounts.</p></Note>
 
   <H2 id="preflight">Run a preflight check</H2>
   <p>This script checks your wallet, its USDC account and the facilitator. It sends no payment. Set <code>PAY_TO</code> to your wallet and <code>MAINNET_RPC_URL</code> to your own Mainnet RPC server. Leave out the account check if you only take SOL.</p>
   <Block title="preflight.mts" code={samples.preflight} />
 
-  <H2 id="test-first">1. Finish testing on Edgenet</H2>
+  <H2 id="test-first">1. Finish on the test network</H2>
   <ul>
-    <li>Pay your own checkout or route on <a href="/docs/networks#edgenet">Edgenet</a>, not only in the simulator. The simulator has no minimum amounts and no waiting time.</li>
+    <li>Pay your own checkout or route on <a href="/docs/networks#edgenet">the test network</a>, not only in the simulator. The simulator has no minimum amounts and no waiting time.</li>
     <li>Send the same payment twice. A paywall has to refuse the second one with <code>transaction_replayed</code>. A checkout answers with the same receipt and charges nothing.</li>
     <li>Make your handler fail after a payment, and decide what the buyer sees. The payment stands, because the paywall settles before your code runs.</li>
     <li>If you use webhooks, send a test event after you create a link in <a href="/pay">Checkout Links</a>. Then give your handler the same payment event twice, and check that it delivers once.</li>

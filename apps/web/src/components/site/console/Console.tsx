@@ -1,7 +1,10 @@
 'use client';
+import dynamic from 'next/dynamic';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { Feed, FeedItem } from '@/lib/feed';
 import { HalftoneGradient } from '../../dot-matrix';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
+import { TestNetworkNotice } from '../../tools/TestNetworkNotice';
 import { useLive } from '../../tools/use-live';
 import { Mark } from '../../ui';
 import site from '../site.module.css';
@@ -11,7 +14,10 @@ import { n, short } from './parts';
 import { LiveRun, NoSettlement, Settlement, stepOf, STEPS } from './SettlePanel';
 import { useLiveRun, warm, type Payment } from './use-live-run';
 
-const TABS = [{ id: 'settle', label: 'Settle' }, { id: 'verify', label: 'Verify' }, { id: 'pay', label: 'Pay Links' }, { id: 'receipts', label: 'Receipts' }] as const;
+/** Its own file, asked for once the window is near the screen. The space is kept meanwhile. */
+const AgentChat = dynamic(() => import('../../tools/AgentChat').then((m) => m.AgentChat), { ssr: false, loading: () => <p className={css.wait}>Opening the agent</p> });
+
+const TABS = [{ id: 'agent', label: 'Agent' }, { id: 'settle', label: 'Settle' }, { id: 'verify', label: 'Verify' }, { id: 'pay', label: 'Pay Links' }, { id: 'receipts', label: 'Receipts' }] as const;
 type Tab = (typeof TABS)[number]['id'];
 const PLACES = [
   { label: 'Settlements', href: '/status#feed', icon: 'M2 4.5h9.5M9 2l2.5 2.5L9 7M14 11.5H4.5M7 9l-2.5 2.5L7 14' },
@@ -37,18 +43,21 @@ const asItem = ({ transaction, bytes, receipt: { fields } }: Payment): FeedItem 
 export function Console({ children }: { children: ReactNode }) {
   const root = useRef<HTMLDivElement>(null), tabs = useRef<HTMLDivElement>(null), runButton = useRef<HTMLButtonElement>(null), panel = useRef<HTMLElement>(null);
   const [near, setNear] = useState(false);
-  const [tab, setTab] = useState<Tab>('settle');
+  /** Stays true, so the chat keeps its conversation when the window leaves the screen. */
+  const [opened, setOpened] = useState(false);
+  const [tab, setTab] = useState<Tab>('agent');
+  const agent = tab === 'agent';
   const [picked, setPicked] = useState<FeedItem | typeof RUN | null>(null);
   const [now, setNow] = useState(0);
-  const { data, failed, refresh } = useLive<Feed>('/api/v1/feed', near, 15_000);
-  const { data: supported } = useLive<{ signers?: Record<string, string> }>('/api/v1/supported', near, 600_000);
+  const { data, failed, refresh } = useLive<Feed>('/api/v1/feed', near && !agent, 15_000);
+  const { data: supported } = useLive<{ signers?: Record<string, string> }>('/api/v1/supported', near && !agent, 600_000);
   const { run, payments, start } = useLiveRun((id) => { setPicked((p) => (p === RUN ? null : p)); setSettled(id); void refresh(); });
   /** The last payment made here, shown as soon as it settles unless another row was picked meanwhile. */
   const [settled, setSettled] = useState('');
 
   // Only asks for the feed while the window is on screen, or about to be.
   useEffect(() => {
-    const observer = new IntersectionObserver(([entry]) => setNear(Boolean(entry?.isIntersecting)), { rootMargin: '400px 0px' });
+    const observer = new IntersectionObserver(([entry]) => { const on = Boolean(entry?.isIntersecting); setNear(on); if (on) setOpened(true); }, { rootMargin: '400px 0px' });
     if (root.current) observer.observe(root.current);
     return () => observer.disconnect();
   }, []);
@@ -61,7 +70,7 @@ export function Console({ children }: { children: ReactNode }) {
   }, [near, data, settled]);
   // The hero's button brings people here. It never pays for them.
   useEffect(() => {
-    const open = () => { setTab('settle'); runButton.current?.focus({ preventScroll: true }); };
+    const open = () => { setTab('agent'); tabs.current?.querySelector('button')?.focus({ preventScroll: true }); };
     window.addEventListener('pq402:demo', open);
     return () => window.removeEventListener('pq402:demo', open);
   }, []);
@@ -75,10 +84,13 @@ export function Console({ children }: { children: ReactNode }) {
   const item = chosen && (items.find((i) => i.id === chosen.id) ?? chosen);
   const receiptOf = mineOf(item?.id) ?? payments[0];
   const unread = data ? !data.available : failed;
-  const running = run?.phase === 'running';
+  const running = run?.phase === 'running', stopped = run?.phase === 'failed';
+  /** No new payment while the test network is gone. One that has started runs on. */
+  const paused = useTestNetwork().state !== 'up';
+  useEffect(() => { if (stopped) recheckTestNetwork(); }, [stopped]);
 
   function pay() {
-    if (running) return;
+    if (running || paused) return;
     setTab('settle'); setPicked(RUN);
     void start();
   }
@@ -104,13 +116,15 @@ export function Console({ children }: { children: ReactNode }) {
       <div className={`${site.centered} ${css.intro}`}>
         {children}
         <div ref={tabs} role="tablist" aria-label="Console view" className={css.tabs} onKeyDown={move}>
-          {TABS.map(({ id, label }) => <button key={id} id={`console-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls="console-panel" tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>)}
+          {TABS.map(({ id, label }) => <button key={id} id={`console-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={id === 'agent' ? 'console-agent-panel' : 'console-panel'} tabIndex={tab === id ? 0 : -1} onClick={() => setTab(id)}>{label}</button>)}
         </div>
       </div>
 
       <div className={css.mat} data-grow>
         <div className={css.dots}><HalftoneGradient direction="edges" size={420} /></div>
-        <div className={css.window}>
+        {/* Both stay mounted, so changing tabs loses neither a conversation nor a payment. */}
+        <div id="console-agent-panel" role="tabpanel" aria-labelledby="console-agent" className={css.agent} hidden={!agent}>{opened ? <AgentChat compact /> : <p className={css.wait}>Opening the agent</p>}</div>
+        <div className={css.window} hidden={agent}>
           <div className={css.side}>
             <p className={css.logo}><span><Mark /></span>PQ402</p>
             <nav aria-label="Console">
@@ -129,26 +143,27 @@ export function Console({ children }: { children: ReactNode }) {
             <div className={css.bar}>
               <div>
                 <h3>HTTP 402 dual <span className={site.whole}>ML-DSA-44</span> settlement</h3>
-                <p>Solana Edgenet, test SOL{facilitator && <>. Facilitator <code title={facilitator}>{short(facilitator, 5, 4)}</code></>}</p>
+                <p>Solana test network, test SOL{facilitator && <>. Facilitator <code title={facilitator}>{short(facilitator, 5, 4)}</code></>}</p>
               </div>
               {/* aria-disabled rather than disabled, so a keyboard keeps its place while it runs. */}
-              <button ref={runButton} type="button" className={`${site.button} ${site.accent} ${css.run}`} aria-disabled={running} onClick={pay} onPointerEnter={warm} onFocus={warm}>{running ? 'Running' : 'Run live tx'}</button>
+              <button ref={runButton} type="button" className={`${site.button} ${site.accent} ${css.run}`} data-running={running || undefined} aria-disabled={running || paused} onClick={pay} onPointerEnter={warm} onFocus={warm}>{running ? 'Running' : 'Run live tx'}</button>
             </div>
 
+            <TestNetworkNotice brief className={css.outage} />
             <div className={css.body}>
-              <section ref={panel} id="console-panel" role="tabpanel" aria-labelledby={`console-${tab}`} className={css.inspector}>
+              <section ref={panel} id="console-panel" role="tabpanel" aria-labelledby={`console-${agent ? 'settle' : tab}`} className={css.inspector}>
                 <div key={tab} className={css.view}>
                   {tab === 'verify' ? <VerifyPanel mine={receiptOf} />
                     : tab === 'pay' ? <PayPanel />
                     : tab === 'receipts' ? <ReceiptsPanel mine={receiptOf} />
-                    : showRun ? <LiveRun run={run} retry={() => { runButton.current?.focus({ preventScroll: true }); pay(); }} />
+                    : showRun ? <LiveRun run={run} paused={paused} retry={() => { runButton.current?.focus({ preventScroll: true }); pay(); }} />
                     : item ? <Settlement item={item} mine={mineOf(item.id)} when={now ? ago(item.settledAt, now) : ''} onReceipt={() => setTab('receipts')} />
-                    : <NoSettlement reading={!data && !failed} />}
+                    : <NoSettlement reading={!data && !failed} paused={paused} />}
                 </div>
               </section>
 
               <section className={css.list} aria-labelledby="console-list">
-                <div className={css.pair}><h4 id="console-list">{items.every((i) => i.mode === 'solana-edgenet-pq') ? 'Recent Edgenet settlements' : 'Recent settlements'}</h4>{items.length > 0 && <span>Of 8,192 bytes</span>}</div>
+                <div className={css.pair}><h4 id="console-list">{items.every((i) => i.mode === 'solana-edgenet-pq') ? 'Recent test settlements' : 'Recent settlements'}</h4>{items.length > 0 && <span>Of 8,192 bytes</span>}</div>
                 <ul>
                   {run && <li><button type="button" aria-pressed={Boolean(showRun)} onClick={() => pick(RUN)}>
                     <time>now</time>
@@ -169,7 +184,7 @@ export function Console({ children }: { children: ReactNode }) {
                 {!items.length && !run && (
                   <div className={css.empty}>
                     <p><strong>{unread ? 'The feed isn’t available right now' : data ? 'No settlements yet' : 'Reading the feed'}</strong></p>
-                    {(unread || data) && <><p>{unread ? 'Payments don’t depend on it. Run a live one and it appears here.' : 'Run a live one and it appears here.'}</p>
+                    {(unread || data) && !paused && <><p>{unread ? 'Payments don’t depend on it. Run a live one and it appears here.' : 'Run a live one and it appears here.'}</p>
                       <button type="button" className={css.small} onClick={pay} onPointerEnter={warm} onFocus={warm}>Run live tx</button></>}
                   </div>
                 )}

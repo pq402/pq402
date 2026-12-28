@@ -46,7 +46,7 @@ export default <>
     <Field name="type" type="string"><code>payment.settled</code> or <code>webhook.test</code>.</Field>
     <Field name="createdAt, timestamp" type="string">When the payment settled. When the event was signed is in the headers.</Field>
     <Field name="checkoutId" type="string">The link or session that was paid.</Field>
-    <Field name="network" type="string"><code>solana-edgenet-pq</code> or <code>solana-mainnet-bridge</code>. Edgenet SOL has no value, so don’t deliver real goods for it.</Field>
+    <Field name="network" type="string"><code>solana-edgenet-pq</code> or <code>solana-mainnet-bridge</code>. Test SOL has no value, so don’t deliver real goods for it.</Field>
     <Field name="txId" type="string">The transaction’s ID.</Field>
     <Field name="amount, asset" type="string">What was paid, in the smallest unit. With splits, this is the total.</Field>
     <Field name="payer, recipient" type="string">Wallet addresses. With splits, <code>recipient</code> is the first of them, and <code>splits</code> lists all.</Field>

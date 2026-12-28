@@ -4,13 +4,14 @@ import { feed as words } from '@/content/home';
 import type { Feed, FeedItem } from '@/lib/feed';
 import { loadSdk, runLivePayment, SETTLED_EVENT, type PaymentStep, type Settled } from '@/lib/live-payment';
 import { receiptPath, transactionPath } from '@/lib/receipt-link';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { useLive } from './tools/use-live';
 import { Heading, Unbroken } from './ui';
 import css from './LiveFeed.module.css';
 
 const EVERY_MS = 10_000;
 const STEPS: Record<PaymentStep, string> = {
-  key: 'Making a wallet', faucet: 'Getting test SOL', challenge: 'Asking for the price', settle: 'Settling on Edgenet', proof: 'Checking the receipt',
+  key: 'Making a wallet', faucet: 'Getting test SOL', challenge: 'Asking for the price', settle: 'Settling on the test network', proof: 'Checking the receipt',
 };
 const inspect = (id: string) => `/inspector?tx=${id}`;
 
@@ -27,6 +28,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
   const [receipts, setReceipts] = useState<Record<string, string>>({});
   const [late, setLate] = useState(false);
   const [now, setNow] = useState(0);
+  const off = useTestNetwork().state !== 'up';
   const busy = useRef(false);
 
   // Only asks for the feed while it is on screen, or about to be.
@@ -65,11 +67,11 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
   }, [mine, listed, refresh]);
 
   async function settle() {
-    if (busy.current) return;
+    if (busy.current || off) return;
     busy.current = true;
     setError(''); setMine(''); setLate(false); setStep('start');
     try { await runLivePayment((next) => setStep(next)); }
-    catch (caught) { setError(caught instanceof TypeError ? 'PQ402 could not be reached. Check your connection and try again.' : caught instanceof Error ? caught.message : 'The settlement failed. Try again.'); }
+    catch (caught) { setError(caught instanceof TypeError ? 'PQ402 could not be reached. Check your connection and try again.' : caught instanceof Error ? caught.message : 'The settlement failed. Try again.'); recheckTestNetwork(); }
     finally { busy.current = false; setStep(null); }
   }
 
@@ -90,7 +92,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
             {unread ? 'Not available right now' : !data ? 'Reading the feed' : failed ? 'The last refresh failed. Trying again.' : 'Refreshes every 10 seconds'}
           </p>
           <p className={css.progress} role="status">{status}{late && !listed && <> <a href={inspect(mine)}>Inspect it</a></>}</p>
-          <button type="button" className={css.action} aria-disabled={Boolean(step)} onClick={() => void settle()} onPointerEnter={warm} onFocus={warm}>{step ? words.busy : words.action}</button>
+          <button type="button" className={css.action} aria-disabled={Boolean(step) || off} data-off={off || undefined} onClick={() => void settle()} onPointerEnter={warm} onFocus={warm}>{step ? words.busy : words.action}</button>
         </div>
         {error && <p className={css.error} role="alert">{error}</p>}
         {items.length ? (
@@ -107,7 +109,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
         ) : (
           <div className={css.empty} style={{ '--rows': rows } as React.CSSProperties}>
             {unread ? <><p className="title">The feed can’t be read right now</p><p>Settlement doesn’t depend on it. We’ll keep trying while this page is open.</p></>
-              : data ? <><p className="title">No settlements yet</p><p>Settle the first one. It’s a real Edgenet transaction, made in this browser with test SOL.</p></>
+              : data ? <><p className="title">No settlements yet</p><p>Settle the first one. It’s a real test network transaction, made in this browser with test SOL.</p></>
               : null}
           </div>
         )}
@@ -135,7 +137,7 @@ function Item({ item, now, mine, receipt }: { item: FeedItem; now: number; mine:
   const id = cut(item.id);
   return (
     <li data-mine={mine || undefined}>
-      <span className={css.badge} data-edgenet={edgenet || undefined}>{edgenet ? 'Edgenet' : 'Mainnet Bridge'}</span>
+      <span className={css.badge} data-edgenet={edgenet || undefined}>{edgenet ? 'Test network' : 'Mainnet Bridge'}</span>
       <code>{id}</code>
       <span className={css.size}>{edgenet ? `${item.bytes!.toLocaleString('en-US')} B · Zero Ed25519` : `${item.asset} · Ed25519 transfer`}</span>
       <time dateTime={item.settledAt} title={item.settledAt}>{mine && <b>Yours</b>}{now ? ago(item.settledAt, now) : ''}</time>

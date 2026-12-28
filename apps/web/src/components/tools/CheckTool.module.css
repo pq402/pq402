@@ -181,3 +181,5 @@
   .batch button { min-height: 44px; }
   .plan > p { font-size: calc(15 * var(--t)); }
 }
+/* Wide tablets fit the same number of lines as a desktop, so they need no more room. */
+@media (min-width: 700px) and (max-width: 799px) { .score div > p { min-height: 5.4em; } .balance .usd { min-height: 1.35em; } }

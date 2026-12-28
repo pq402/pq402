@@ -63,8 +63,8 @@ export default <>
     <Field name="transaction_replayed">This payment was already used. Sign a new one, unless you never got the answer to your first request. Then look up the transaction, because it probably paid.</Field>
     <Field name="payment_store_unavailable">Replay protection can’t be reached, so the facilitator took no payment. Send the same payment again later.</Field>
     <Field name="settlement_failed">The payment wasn’t confirmed in time. If the error includes a transaction ID, look it up before paying again, because it may still land.</Field>
-    <Field name="unexpected_transaction_contents">The transaction does more than the agreed transfer. On Edgenet, the facilitator won’t co-sign it. Build it again with only that transfer.</Field>
-    <Field name="insufficient_amount">The transfer is smaller than the price. On Edgenet, sign a new payment for the full amount. On Mainnet, contact the seller if you have sent the transfer.</Field>
+    <Field name="unexpected_transaction_contents">The transaction does more than the agreed transfer. On the test network, the facilitator won’t co-sign it. Build it again with only that transfer.</Field>
+    <Field name="insufficient_amount">The transfer is smaller than the price. On the test network, sign a new payment for the full amount. On Mainnet, contact the seller if you have sent the transfer.</Field>
     <Field name="ed25519_signer_not_allowed">The transaction has an Ed25519 signer. Sign it with an ML-DSA-44 wallet.</Field>
     <Field name="bridge_transfer_unconfirmed">The authorization is valid, but no Mainnet transaction came with it. Send both together.</Field>
     <Field name="transaction_not_finalized">Mainnet hasn’t finalized the transfer yet. Wait a few seconds and send the same payment again. Don’t pay twice.</Field>
@@ -78,11 +78,11 @@ export default <>
   {list('Errors from settle', [
     ['transaction_replayed', 'The payment was already used', 'Sign a new payment. If an earlier answer was lost, look up the transaction first.'],
     ['payment_store_unavailable', 'The replay store can’t be reached. The facilitator sent and claimed nothing', 'Send the same payment again later.'],
-    ['settlement_failed', <>Edgenet didn’t confirm the payment. <code>errorMessage</code> says why</>, <>{stop} It may still land, so look up <code>transaction</code> first.</>],
+    ['settlement_failed', <>The test network didn’t confirm the payment. <code>errorMessage</code> says why</>, <>{stop} It may still land, so look up <code>transaction</code> first.</>],
   ])}
 
   <H2 id="verify">Verify</H2>
-  <p>These come from <code>/verify</code>, from <code>/settle</code> and from any paywall. On Edgenet, a payment that fails here was not sent by that request, so the request cost nothing.</p>
+  <p>These come from <code>/verify</code>, from <code>/settle</code> and from any paywall. On the test network, a payment that fails here was not sent by that request, so the request cost nothing.</p>
   <H3 id="verify-request">The request</H3>
   {list('Verify errors about the request', [
     ['invalid_payload', 'The request is malformed, or its parts disagree', <>Read <code>invalidMessage</code>. The payment’s <code>accepted</code> terms must have the same network, amount and <code>payTo</code> as <code>paymentRequirements</code>.</>],
@@ -92,8 +92,8 @@ export default <>
     ['mode_mismatch', <>The payload’s <code>mode</code> names another network</>, 'Build the payment again for the network in the terms.'],
     ['rate_limited', 'Too many requests to the hosted API', <>Wait for <code>Retry-After</code>, then send the same payment.</>],
   ])}
-  <H3 id="verify-signers">Edgenet signers</H3>
-  {list('Verify errors about Edgenet signers', [
+  <H3 id="verify-signers">Test network signers</H3>
+  {list('Verify errors about test network signers', [
     ['transaction_too_large', 'Over 8,192 bytes', 'Build it again with only the payment.'],
     ['expected_dual_mldsa44_signers', 'Not exactly two signers', 'Use two: the facilitator at 0 and the payer at 1.'],
     ['ed25519_signer_not_allowed', 'A signer uses Ed25519', 'Sign with an ML-DSA-44 wallet.'],
@@ -102,16 +102,16 @@ export default <>
     ['invalid_agent_signature', 'The payer’s signature or address is wrong', 'Sign the final message again with the paying key.'],
     ['payer_mismatch', <><code>payer</code> isn’t signer 1</>, <>Set <code>payer</code> to the address that signs.</>],
   ])}
-  <H3 id="verify-transfer">Edgenet transfer</H3>
-  {list('Verify errors about the Edgenet transfer', [
+  <H3 id="verify-transfer">Test network transfer</H3>
+  {list('Verify errors about the transfer on the test network', [
     ['missing_sol_transfer', 'No System Program transfer', 'Add the transfer that the terms ask for.'],
     ['transfer_source_mismatch', 'The money doesn’t come from the payer', 'Send it from signer 1.'],
     ['transfer_recipient_mismatch', 'The money doesn’t go to the seller', <>Send it to <code>payTo</code>.</>],
     ['insufficient_amount', 'Less than the price', 'Sign a new payment for the full amount.'],
-    ['unexpected_transaction_contents', 'Anything beyond the agreed transfers', 'Build it again with only those transfers.'],
+    ['unexpected_transaction_contents', 'Anything beyond the agreed transfers, or a second PQ402 memo', 'Build it again with only those transfers.'],
     ['split_mismatch', <>A <a href="/docs/checkout#splits">split</a> that doesn’t pay every recipient exactly its share</>, 'Pay each share in one transfer, in the order of the terms.'],
   ])}
-  <p>A Mainnet payment can get the last three too. If you have sent the transfer, don’t pay again. Contact the seller.</p>
+  <p>A Mainnet payment can get the last three too. If you have sent the transfer, don’t pay again. Contact the seller. In the SDK, the check for a second memo on Mainnet comes with the version after 0.9.1.</p>
   <H3 id="verify-authorization">Mainnet authorization</H3>
   <p>Mainnet Bridge Mode is in beta and hasn’t been independently audited. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. If you have already sent the transfer, don’t pay again for any code in these three tables except <code>transaction_failed</code>. Send the same payment again, or contact the seller.</p>
   {list('Verify errors about a Mainnet authorization', [
@@ -168,9 +168,9 @@ export default <>
   {answers('Errors about session deposits', [
     ['402', 'invalid_deposit', <>The payment failed <a href="#verify">verify</a>. <code>reason</code> says why</>, <>Look up the <code>reason</code>, then sign a new deposit.</>],
     ['403', 'deposit_mismatch', 'The open request names another deposit or amount', 'Sign the open request for this deposit, with the cap as its amount.'],
-    ['402', 'deposit_not_settled', 'Edgenet refused it. Nothing was paid', 'Sign a new deposit.'],
+    ['402', 'deposit_not_settled', 'The test network refused it. Nothing was paid', 'Sign a new deposit.'],
     ['409', 'deposit_expired', 'Its blockhash is too old. Nothing was paid', 'Sign a new deposit.'],
-    ['409', 'deposit_failed', 'It failed on Edgenet. Nothing was paid', 'Check the wallet’s balance, then sign a new one.'],
+    ['409', 'deposit_failed', 'It failed on the test network. Nothing was paid', 'Check the wallet’s balance, then sign a new one.'],
     ['409', 'deposit_already_used', 'It paid for something else, or was sent outside this session', 'Look up the deposit before you sign another.'],
     ['503', 'deposit_unconfirmed', 'It isn’t confirmed yet', <>{stop} Send the identical request again.</>],
   ])}
@@ -259,7 +259,7 @@ export default <>
   <H3 id="pay-fulfillment">Instant access and reviews</H3>
   {answers('PQ402 Pay errors about instant access and reviews', [
     ['400', 'fulfillment_key_required', 'The checkout delivers instantly and needs your key', <>Send <code>kemPublicKey</code> first, or use <code>payCheckout</code>.</>],
-    ['403', 'invalid_fulfillment_claim', 'Edgenet: the paying wallet didn’t sign that this payment is for this order. Nothing was paid', <>Use <code>payCheckout</code>, which signs it.</>],
+    ['403', 'invalid_fulfillment_claim', 'On the test network, the paying wallet didn’t sign that this payment is for this order. Nothing was paid', <>Use <code>payCheckout</code>, which signs it.</>],
     ['409', 'fulfillment_not_configured', 'The checkout was made without instant access, or it was removed', 'Create a new checkout.'],
     ['404', 'fulfillment_not_found', 'No such payment unlocked anything', 'Check the receipt ID.'],
     ['503', 'fulfillment_unavailable', 'The server can’t store or open instant access now, so it doesn’t sell any', <>If you have paid: {stop} Your purchase is kept, so ask again later.</>],
@@ -301,7 +301,32 @@ export default <>
     ['503', 'checkout_busy', 'Too many requests at once', 'Send the identical request again.'],
     ['503', 'service_unavailable', 'PQ402 couldn’t handle the request', 'Send the identical request again.'],
   ])}
-  <p>If you sent a payment with the request, don’t sign a new one.</p>
+  <H3 id="pay-mainnet-apis">Paid APIs on Mainnet</H3>
+  <p>The two <a href="/docs/api/paid#pay-mainnet-audit">paid APIs on Mainnet</a> use the codes above, and these.</p>
+  {answers('Errors of the paid APIs on Mainnet', [
+    ['400', 'address_required', 'The URL names no wallet to audit', <>Add <code>?address=</code>.</>],
+    ['503', 'mainnet_payments_unavailable', 'Real payments aren’t offered now', <>Try again later. If <code>charged</code> is <code>&quot;unknown&quot;</code>, send the identical request again.</>],
+    ['503', 'lookup_busy', 'The data can’t be read now, so the payment wasn’t sent', <>If <code>charged</code> is <code>false</code>, sign a new payment. Otherwise send the identical request again.</>],
+    ['402', 'priority_fee_too_high', 'The priority fee is above 0.001 SOL or can’t be read, so the payment wasn’t sent', 'Sign again with a lower fee.'],
+    ['402', 'payment_refused', 'This payment was refused before and was never sent', 'Sign a new payment.'],
+    ['410', 'result_expired', 'This was delivered more than a year ago', 'The answer still has the receipt. Buy the data again if you need it.'],
+  ])}
+  <p>If <code>charged</code> is <code>&quot;unknown&quot;</code>, don’t sign a new payment. Send the identical request again.</p>
+  <H3 id="agent-chat">Agent chat</H3>
+  <p><a href="/docs/agent-chat">The chat endpoint</a> answers with <code>error</code> and <code>message</code>. It never takes a payment itself.</p>
+  {list('Errors of the agent chat', [
+    ['chat_unavailable', 'No model is set up', <>Use the preset tasks on <a href="/agent">Run an Agent</a>.</>],
+    ['rate_limited', 'Too many messages', <>Wait for <code>retryAfterSeconds</code>.</>],
+    ['chat_busy', 'Too many people are using the chat at once', <>Wait for <code>retryAfterSeconds</code>, then send the same request again. If you sent <code>results</code>, the purchase isn’t made again.</>],
+    ['daily_limit', 'The day’s budget for the model is used', <>Wait for <code>retryAfterSeconds</code>.</>],
+    ['invalid_json invalid_request', 'The request is malformed, or the results don’t match the calls that are waiting', 'Correct the request.'],
+    ['body_too_large', 'The body is too large', 'Send less data with the results.'],
+    ['conversation_not_found', 'There is no such conversation, or it has expired', 'Start a new one.'],
+    ['conversation_busy', 'The conversation is answering another request', 'Wait for that answer.'],
+    ['conversation_over', 'The conversation has used all its messages', 'Start a new one.'],
+    ['model_refused', 'The model declined to answer', 'Ask something else.'],
+    ['service_unavailable', 'The model or the store didn’t answer', 'Try again.'],
+  ])}
   <H3 id="pay-webhooks">Webhook deliveries</H3>
   <p>A test or a retry answers 409 with <code>webhook_not_configured</code> if the checkout has no webhook. A <a href="/docs/webhooks#delivery">delivery</a> that failed has one of these in <code>problem</code>.</p>
   {list('Problems of a webhook delivery', [
@@ -472,7 +497,7 @@ export default <>
   ])}
   <H3 id="agent-policy">Agent policy</H3>
   {answers('Errors from the agent policy endpoint', [
-    ['400', 'invalid_json invalid_request unknown_endpoint invalid_amount invalid_payment', 'The request is malformed', 'Send only the documented fields.'],
+    ['400', 'invalid_json invalid_request unknown_endpoint invalid_amount address_required invalid_address invalid_payment resource_mismatch', 'The request is malformed, or the payment was quoted for another lookup', 'Send only the documented fields, with the resource from the 402.'],
     ['403', 'certificate_invalid owner_signature_invalid certificate_not_yet_valid certificate_expired', 'The certificate can’t be used', 'Ask the owner for a new one.'],
     ['403', 'agent_mismatch endpoint_out_of_scope amount_mismatch over_max_per_request session_cap_reached payment_invalid', 'The payment breaks the owner’s limits, or isn’t valid. It was not co-signed', <>Read <code>message</code>, then sign a payment that fits.</>],
     ['403', 'payment_already_used', 'This payment was already sent under this certificate', <>{stop} Look up the transaction first.</>],
@@ -482,8 +507,10 @@ export default <>
   ])}
   <H3 id="faucet-scan">Faucet and repository scan</H3>
   {answers('Errors from the faucet and the scan', [
+    ['400', 'invalid_json', 'The body isn’t JSON', 'Send valid JSON.'],
     ['400', 'invalid_address invalid_repo', 'The address or the repository name is wrong', 'Correct it.'],
-    ['503', 'faucet_unavailable', 'Edgenet’s faucet didn’t confirm the test SOL', 'Try again in a minute.'],
+    ['413', 'body_too_large', 'Scan: the body is over 1,024 bytes', 'Send only the repository.'],
+    ['503', 'faucet_unavailable', 'The test network is down or has ended, or its faucet didn’t confirm the test SOL', <>Read <code>message</code>. If the network is up, try again in a minute.</>],
     ['404', 'repo_not_found', 'GitHub has no such public repository', 'Check the name.'],
     ['413', 'repo_too_large', 'Too large to scan here', <>Run <code>npx @pq402xyz/sdk scan</code> on a clone.</>],
     ['422', 'nothing_to_scan', 'There is no TypeScript, JavaScript or Rust code', 'Scan another repository.'],

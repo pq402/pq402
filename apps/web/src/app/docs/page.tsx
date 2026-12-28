@@ -45,9 +45,9 @@ export default function Page() {
           <div className={home.split}>
             <div>
               <h2 id="first">One package for both sides</h2>
-              <p><code>@pq402xyz/sdk</code> pays for requests, charges for them and verifies the receipts. Start on Solana Edgenet with test SOL, with no account and no API key.</p>
+              <p><code>@pq402xyz/sdk</code> pays for requests, charges for them and verifies the receipts. Start on the Solana test network with test SOL, with no account and no API key.</p>
               <Block title="Terminal" lang="bash" code={code.install} />
-              <p>For a guided version, follow the <a href="/docs/quickstart">quickstart</a>.</p>
+              <p>For a guided version, follow the <a href="/docs/quickstart">quickstart</a>. To see an agent buy something, open <a href="/agent">pq402.com/agent</a> and pay from your wallet or with free test SOL.</p>
             </div>
             <Tabs label="First examples">
               <Tab name="Pay" title="pay.mts" code={code.pay} />

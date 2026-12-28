@@ -1,10 +1,15 @@
-import { encodeHeaderJson, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_RESPONSE, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION, X402_VERSION, type PaymentRequired } from '@pq402xyz/sdk';
+import {
+  decodeHeaderJson, encodeHeaderJson, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION, X402_VERSION,
+  type PaymentRequired, type SignedDeliveryReceipt,
+} from '@pq402xyz/sdk';
 import { corsHeaders, json, withCors } from './cors';
+import { UNREADABLE } from './pay-charged';
 import { isObject, type Fields } from './pay-input';
 import { later } from './pay-later';
 import { invalid, outcomeUnknown, PayRefusal } from './pay-refusal';
-import { sweep, type PaidAnswer } from './pay-settle';
-import { clientIp, payMainnetTotalLimiter, rateLimitExceeded, type SlidingWindowRateLimiter } from './rate-limit';
+import { PAY_LIMITS } from './pay-rules';
+import { sweep } from './pay-settle';
+import { clientIp, networkOf, payMainnetTotalLimiter, rateLimitExceeded, type SlidingWindowRateLimiter } from './rate-limit';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
 /** Clients read the terms from the body when this header is missing. Many of them refuse headers over 16 KB. */
@@ -24,7 +29,7 @@ export const checkoutUrl = (request: Request, id: string) => `${payOrigin(reques
 
 /** What every route of PQ402 Pay shares: the rate limit, one format of refusals, no caching and no leaks. */
 export async function payRoute(request: Request, limiter: SlidingWindowRateLimiter, handle: () => Promise<object | Response>, { status = 200, paid = false }: { status?: number; paid?: boolean } = {}): Promise<Response> {
-  const limited = limiter.check(clientIp(request));
+  const limited = limiter.check(networkOf(clientIp(request)));
   if (!limited.allowed) return tooMany(request, limited.retryAfterSeconds, paid);
   try {
     const answer = await handle();
@@ -68,7 +73,7 @@ export function termsResponse(request: Request, terms: PaymentRequired): Respons
   return new Response(JSON.stringify(terms), { status: 402, headers: { ...corsHeaders(request), ...NO_STORE, 'content-type': 'application/json', ...(header.length <= MAX_TERMS_HEADER && { [HEADER_PAYMENT_REQUIRED]: header }) } });
 }
 
-export function paidResponse(request: Request, answer: PaidAnswer): Response {
+export function paidResponse(request: Request, answer: { receipt: SignedDeliveryReceipt }): Response {
   const { fields, hash } = answer.receipt;
   return json(answer, 200, {
     ...NO_STORE,
@@ -104,6 +109,28 @@ export async function mustReadBody(request: Request, maxBytes: number): Promise<
   const body = await readBody(request, maxBytes);
   if (!body) throw invalid('invalid_json', 'The body is empty.');
   return body;
+}
+type ReadRequest = { offered: unknown } & ({ body: Fields | null; fields: Fields } | { problem: unknown });
+/** `offered` is the payment. A problem is thrown later, once the checkout says whether real money can be in question. */
+export async function readPaidRequest(request: Request): Promise<ReadRequest> {
+  try {
+    const body = await readBody(request, PAY_LIMITS.payBody);
+    const { paymentPayload: offered, ...fields } = withHeader(request, body);
+    return { offered, body, fields };
+  } catch (problem) { return { offered: UNREADABLE, problem }; }
+}
+
+/** A payment arrives in the header, as `paymentPayload` in the body, or as the whole body, as it can at any PQ402 paywall. */
+function withHeader(request: Request, body: Fields | null): Fields {
+  const header = request.headers.get(HEADER_PAYMENT_SIGNATURE) ?? request.headers.get('X-PAYMENT');
+  if (header && header !== 'body') {
+    let payment: unknown;
+    try { payment = decodeHeaderJson<unknown>(header); } catch { payment = null; }
+    if (!isObject(payment)) throw invalid('invalid_payment', 'The payment in the header can’t be read.');
+    return { ...body, paymentPayload: payment };
+  }
+  if (body && 'payload' in body && 'accepted' in body) return { paymentPayload: body };
+  return body ?? {};
 }
 /** An ID from the address, before it becomes a part of a store key. */
 export function pathId(value: string, pattern: RegExp, code = 'checkout_not_found'): string {

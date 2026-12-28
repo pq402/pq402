@@ -19,7 +19,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const isMainnet = (network: CheckoutNetwork) => network === NETWORK_MAINNET_BRIDGE;
 export const chainDown = (network: CheckoutNetwork, charged: false | 'unknown' = false) =>
-  new PayRefusal(503, isMainnet(network) ? 'mainnet_unavailable' : 'edgenet_unavailable', `${isMainnet(network) ? 'Mainnet' : 'Edgenet'} isn’t answering. ${charged ? 'Send the identical request again. It can’t be paid twice.' : 'Try again later.'}`, charged);
+  new PayRefusal(503, isMainnet(network) ? 'mainnet_unavailable' : 'edgenet_unavailable', `${isMainnet(network) ? 'Mainnet' : 'The test network'} isn’t answering. ${charged ? 'Send the identical request again. It can’t be paid twice.' : 'Try again later.'}`, charged);
 
 /** The RPC server for a network. Throws a refusal when Mainnet isn't set up here, or is another network. */
 export async function rpcFor(network: CheckoutNetwork, charged: false | 'unknown' = false): Promise<EdgenetRpc> {
@@ -118,8 +118,11 @@ export function isSignature(value: string): boolean {
 export interface CheckedPayment { payer: string; /** What moved, which can be more than the price if the payer sent it by themselves. */ amount: string; blockhash: string; authorizationHash: string | null; review: string | null; /** What the review said, in a few public fields. Checked against the payment, and not in payments of SDK 0.8.0 or older. */ verdict?: QavviVerdict; /** Only if the authorization names the exact transaction, which was then compared. */ bound?: BridgeTransactionDigests }
 const mismatch = (reason: string, charged: false | 'unknown' = false) => new PayRefusal(402, reason, `The payment was refused: ${reason}.`, charged);
 
-/** Everything that the signed bytes themselves say, before anything is written down or sent. */
-export async function checkSigned(order: CheckoutOrder, digest: string, isBase: boolean, resource: string, { payload, transaction, authorization, wire, claim }: OfferedPayment): Promise<CheckedPayment> {
+/**
+ * Everything that the signed bytes themselves say, before anything is written down or sent. With `at` 0, a Mainnet authorization may have
+ * expired: the transfer may have landed in time. Whoever sends it has to call `checkAuthorization` first, without `at`.
+ */
+export async function checkSigned(order: CheckoutOrder, digest: string, isBase: boolean, resource: string, { payload, transaction, authorization, wire, claim }: OfferedPayment, at?: number): Promise<CheckedPayment> {
   if (!isMainnet(order.network)) {
     const verified = await getFacilitator().verify(envelope(order, digest, resource, payload));
     if (!verified.isValid) throw mismatch(verified.invalidReason ?? 'invalid_payload');
@@ -134,7 +137,7 @@ export async function checkSigned(order: CheckoutOrder, digest: string, isBase: 
     }
     return { payer: verified.payer!, amount: order.total, blockhash: base58Encode(parsed.lifetimeSpecifier), authorizationHash: null, review: null };
   }
-  const auth = checkAuthorization(authorization!, order, digest, isBase, resource);
+  const auth = checkAuthorization(authorization!, order, digest, isBase, resource, at);
   const checked = checkSignedBridgeTransaction(base64ToBytes(wire!), {
     payTo: order.payTo, asset: order.asset, authorizationHash: auth.hash, amount: BigInt(order.total), ...(order.splits && { splits: order.splits }), transactionDigest: auth.fields.transactionDigest,
     qavviCapsuleReview: auth.fields.qavviCapsuleReview, qavviVerdict: auth.fields.qavviVerdict,
@@ -223,8 +226,37 @@ export async function look(rpc: EdgenetRpc, network: CheckoutNetwork, transactio
   return after.slot >= absoluteSlot ? 'gone' : 'absent';
 }
 
+const CLOCK = 'SysvarC1ock11111111111111111111111111111111';
+const CLOCK_CACHE_MS = 5_000;
+/** How old the newest finalized block may be. Usually it is a few seconds old. */
+const MAX_BEHIND_MS = 45_000;
+/** Two servers behind one address are rarely in the same place. About ten seconds. */
+const SLOT_TOLERANCE = 25;
+const clocks = new WeakMap<EdgenetRpc, { until: number; clock: Promise<{ slot: number; time: number }> }>();
+
+/**
+ * The slot that a server has to have reached before it can say that Mainnet doesn't have a transaction, or null if nobody can say.
+ * Any server may answer this one, because a slot has the same time on all of them. All visitors share the answer for a few seconds.
+ */
+export async function currentSlot(rpc: EdgenetRpc): Promise<number | null> {
+  let known = clocks.get(rpc);
+  if (!known || known.until <= Date.now()) clocks.set(rpc, known = { until: Date.now() + CLOCK_CACHE_MS, clock: readClock(rpc) });
+  try {
+    const { slot, time } = await known.clock;
+    return Date.now() - time <= MAX_BEHIND_MS ? slot - SLOT_TOLERANCE : null;
+  } catch { return null; }
+}
+/** The chain's own clock, which has the slot and its time in one answer. */
+async function readClock(rpc: EdgenetRpc): Promise<{ slot: number; time: number }> {
+  const answer = await rpc.call<{ value: { data: [string, string] } | null }>('getAccountInfo', [CLOCK, { encoding: 'base64', commitment: 'finalized' }]);
+  const bytes = base64ToBytes(answer.value!.data[0]);
+  if (bytes.length !== 40) throw new Error('Unexpected answer');
+  const view = new DataView(bytes.buffer, bytes.byteOffset);
+  return { slot: Number(view.getBigUint64(0, true)), time: Number(view.getBigInt64(32, true)) * 1000 };
+}
+
 /** An Edgenet transaction is listed under one of two forms of its ID. `slot` is how far the server that answered was. */
-async function statusOf(rpc: EdgenetRpc, network: CheckoutNetwork, transaction: string): Promise<{ status: SignatureStatus | null; slot: number }> {
+export async function statusOf(rpc: EdgenetRpc, network: CheckoutNetwork, transaction: string): Promise<{ status: SignatureStatus | null; slot: number }> {
   const ids = isMainnet(network) ? [transaction] : [transaction, transactionIndexKey(transaction)];
   const answers = await Promise.all(ids.map((id) => rpc.call<{ context: { slot: number }; value: Array<SignatureStatus | null> }>('getSignatureStatuses', [[id], { searchTransactionHistory: true }])));
   if (answers.some((answer) => !Array.isArray(answer?.value) || answer.value.length !== 1 || !Number.isSafeInteger(answer.context?.slot))) throw new Error('Unexpected answer');

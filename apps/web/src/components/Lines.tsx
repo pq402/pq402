@@ -68,7 +68,7 @@ function Sized({ build, ...rest }: Common & { build: (w: number, h: number, u: n
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const read = () => setSize([el.clientWidth, el.clientHeight, window.innerWidth / (window.innerWidth < 800 ? 390 : 1440)]);
+    const read = () => setSize([el.clientWidth, el.clientHeight, window.innerWidth < 800 ? Math.min(window.innerWidth / 390, 1.2) : window.innerWidth / 1440]);
     const observer = new ResizeObserver(read);
     observer.observe(el);
     read();

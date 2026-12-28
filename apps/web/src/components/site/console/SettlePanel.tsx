@@ -49,7 +49,7 @@ export function Settlement({ item, mine, when, onReceipt }: { item: FeedItem; mi
   const bytes = mine?.bytes ?? item.bytes;
   return (
     <>
-      <Head over={mine ? 'Your payment' : <code>{short(item.id)}</code>} aside={mine ? `Settled in ${duration(mine.ms)}` : `Settled ${when}`} title="Dual ML-DSA-44 payment" sub={`Solana Edgenet, test ${item.asset}`} fact={mine ? 'Receipt valid' : 'Settled'} ok />
+      <Head over={mine ? 'Your payment' : <code>{short(item.id)}</code>} aside={mine ? `Settled in ${duration(mine.ms)}` : `Settled ${when}`} title="Dual ML-DSA-44 payment" sub={`Solana test network, test ${item.asset}`} fact={mine ? 'Receipt valid' : 'Settled'} ok />
       {bytes ? <Wire bytes={bytes} /> : <Wire />}
       <div className={css.panel}>
         <p className={css.pair}><strong>BLAKE3 transaction ID</strong><CopyButton text={item.id} what="the transaction ID" /></p>
@@ -64,13 +64,13 @@ export function Settlement({ item, mine, when, onReceipt }: { item: FeedItem; mi
 }
 
 /** Nothing to show yet: the layout every payment has, and an invitation to make one. */
-export const NoSettlement = ({ reading }: { reading: boolean }) => (
+export const NoSettlement = ({ reading, paused }: { reading: boolean; paused: boolean }) => (
   <>
     <Head over="Example layout" aside="No transaction selected" title="Dual ML-DSA-44 payment" sub="How a two-signer SOL transfer fits" />
     <Wire />
     <div className={css.panel}>
-      <p><strong>{reading ? 'Reading the live feed' : 'Make the first one here'}</strong></p>
-      <p className={css.quiet}><Unbroken>Run live tx creates a wallet in this browser, funds it with test SOL and settles a real payment on Solana Edgenet. Its BLAKE3 ID and ML-DSA-65 receipt appear here.</Unbroken></p>
+      <p><strong>{reading ? 'Reading the live feed' : paused ? 'No settlement to show' : 'Make the first one here'}</strong></p>
+      {!paused && <p className={css.quiet}><Unbroken>Run live tx creates a wallet in this browser, funds it with test SOL and settles a real payment on Solana’s test network. Its BLAKE3 ID and ML-DSA-65 receipt appear here.</Unbroken></p>}
     </div>
   </>
 );
@@ -78,7 +78,7 @@ export const NoSettlement = ({ reading }: { reading: boolean }) => (
 /** `makes` describes a step until it has a real value to show in the same place. */
 export const STEPS: { id: PaymentStep; label: string; makes: string; value: (r: Run['made']) => string | undefined }[] = [
   { id: 'key', label: 'Create an ML-DSA-44 wallet', makes: 'key stays in this browser', value: (r) => r.address && short(r.address) },
-  { id: 'faucet', label: 'Fund it with test SOL', makes: 'Edgenet faucet', value: (r) => r.faucetSignature && short(r.faucetSignature) },
+  { id: 'faucet', label: 'Fund it with test SOL', makes: 'test SOL faucet', value: (r) => r.faucetSignature && short(r.faucetSignature) },
   { id: 'challenge', label: 'Get the price', makes: 'HTTP 402', value: (r) => r.amount && `402, ${n(Number(r.amount))} lamports` },
   { id: 'settle', label: 'Settle the payment', makes: 'two ML-DSA-44 signers', value: (r) => r.transaction && short(r.transaction) },
   { id: 'proof', label: 'Verify the receipt', makes: 'ML-DSA-65, checked here', value: () => undefined },
@@ -88,11 +88,11 @@ const STATES = { idle: 'Not started', working: 'Working', done: 'Done', failed: 
 /** The step in progress, or the one that failed. The SDK loads just before the first. */
 export const stepOf = (run: Run) => Math.max(0, run.steps.length - 1);
 
-export function LiveRun({ run, retry }: { run: Run; retry: () => void }) {
+export function LiveRun({ run, paused, retry }: { run: Run; paused: boolean; retry: () => void }) {
   const failed = run.phase === 'failed', at = stepOf(run);
   return (
     <>
-      <Head over="Your payment" aside={failed ? `Stopped after ${duration(run.end - run.from)}` : <Clock from={run.from} />} title={failed ? 'This payment stopped' : 'Settling a real payment'} sub="Solana Edgenet, test SOL" />
+      <Head over="Your payment" aside={failed ? `Stopped after ${duration(run.end - run.from)}` : <Clock from={run.from} />} title={failed ? 'This payment stopped' : 'Settling a real payment'} sub="Solana test network, test SOL" />
       <Box name="Live run" fact={failed ? `stopped at step ${at + 1}` : run.steps.length ? `step ${at + 1} of ${STEPS.length}` : 'loading the SDK'}>
         <ol className={css.steps}>
           {STEPS.map((step, i) => {
@@ -109,7 +109,7 @@ export function LiveRun({ run, retry }: { run: Run; retry: () => void }) {
         </ol>
       </Box>
       {failed
-        ? <div className={css.panel} role="alert"><p><strong>{STEPS[at]!.label}: this step failed</strong></p><p>{run.error}</p><button type="button" className={css.small} onClick={retry}>Try again</button></div>
+        ? <div className={css.panel} role="alert"><p><strong>{STEPS[at]!.label}: this step failed</strong></p><p>{run.error}</p>{!paused && <button type="button" className={css.small} onClick={retry}>Try again</button>}</div>
         : <div className={css.panel}><p className={css.quiet}>Each time is measured in this browser. The transaction ID and receipt appear when the network confirms the payment.</p></div>}
     </>
   );

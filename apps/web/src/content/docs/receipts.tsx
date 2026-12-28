@@ -42,9 +42,9 @@ export default <>
   <Block title="receipt.json" code={sample.receiptJson} />
   <Fields title="Signed fields">
     <Field name="mode, network" type="string">Where the payment settled. <code>local-sim</code> means a <a href="/docs/local">simulated payment</a>.</Field>
-    <Field name="transaction" type="string">The BLAKE3 transaction ID on Edgenet, or the transaction’s signature on Mainnet.</Field>
+    <Field name="transaction" type="string">The BLAKE3 transaction ID on the test network, or the transaction’s signature on Mainnet.</Field>
     <Field name="payer, payTo" type="string">Who paid and who was paid. With a split, <code>payTo</code> is the first recipient.</Field>
-    <Field name="amount, asset" type="string">The amount in the asset’s smallest unit, and <code>SOL</code> or <code>USDC</code>. On Edgenet it is the price, and on Mainnet what the transfer sent. With a split, the total.</Field>
+    <Field name="amount, asset" type="string">The amount in the asset’s smallest unit, and <code>SOL</code> or <code>USDC</code>. On the test network it is the price, and on Mainnet what the transfer sent. With a split, the total.</Field>
     <Field name="resource" type="string">The URL that was paid for.</Field>
     <Field name="settledAt" type="string">When the facilitator recorded the payment, in UTC.</Field>
   </Fields>
@@ -62,15 +62,15 @@ export default <>
     ['Did this facilitator see the payment confirmed?', 'Yes, if the key is the one you trust'],
     ['Was the receipt changed afterwards?', 'No. Any change breaks the signature'],
     ['Did the seller deliver?', 'Not covered'],
-    ['How much was sent?', 'On Mainnet, exactly the amount. On Edgenet, at least the amount: it is the price, and a payer may send more'],
-    ['Was it for this URL?', 'On Edgenet, only by the word of whoever settled the payment'],
+    ['How much was sent?', 'On Mainnet, exactly the amount. On the test network, at least the amount: it is the price, and a payer may send more'],
+    ['Was it for this URL?', 'On the test network, only by the word of whoever settled the payment'],
     ['Is the person who shows it the payer?', 'Not covered. Receipts are public'],
   ]} />
   <Note kind="warning" title="A receipt isn’t a login"><p>Anyone can copy a receipt. To let a buyer back in, ask for a proof signed with the key that paid. <a href="/docs/receipt-access">Access by receipt</a> does this.</p></Note>
   <H3 id="mainnet">Receipts for Mainnet payments</H3>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. The receipt can’t be forged later, even by someone who can break Ed25519, but it doesn’t make the wallets quantum-safe. Bridge Mode is in beta and hasn’t been independently audited.</p>
-  <H3 id="edgenet">After Edgenet resets</H3>
-  <p>Edgenet is temporary, and transactions disappear when Solana resets it. A receipt can still be verified afterwards, but its transaction can’t be looked up.</p>
+  <H3 id="edgenet">After the test network resets</H3>
+  <p>The test network is temporary, and transactions disappear when Solana resets it. A receipt can still be verified afterwards, but its transaction can’t be looked up.</p>
 
   <H2 id="next">Next steps</H2>
   <Cards>

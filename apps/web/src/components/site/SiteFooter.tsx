@@ -39,7 +39,7 @@ export function SiteFooter() {
         <div className={css.bottom}>
           <small>© {new Date().getFullYear()} {brand.name}</small>
           <div className={css.contact}>
-            <a href="/status#feed"><span className="sr-only">Live feed, </span>Edgenet · v{sdk.version}</a>
+            <a href="/status#feed">Live feed · v{sdk.version}</a>
             <a href={`mailto:${EMAIL}`}>{EMAIL}</a>
             <Social href={X} label="PQ402 on X" icon="x" />
             <Social href={GITHUB} label="PQ402 on GitHub" icon="github" />

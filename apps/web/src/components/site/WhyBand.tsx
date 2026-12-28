@@ -1,20 +1,23 @@
 import site from './site.module.css';
+import { StackCarousel } from './StackCarousel';
 import css from './WhyBand.module.css';
 
 /** One dot is one byte, and both drawings share a scale. Sizes: src/content/schemes.ts, checked in test/home.test.ts. */
 const COLUMNS = 110;
 const schemes = [
-  { id: 'ed25519', name: 'Ed25519', bytes: 64, across: 32, text: 'Every Mainnet wallet signs with it today. A large enough quantum computer could work out the secret key from the public one.' },
-  { id: 'mldsa44', name: 'ML-DSA-44', bytes: 2420, across: COLUMNS, text: 'The NIST standard that Solana 3.0 adds, designed to resist quantum attacks. Agents on PQ402 already sign with it on Edgenet.' },
+  { id: 'ed25519', name: 'Ed25519', bytes: 64, across: 32, text: 'Every Mainnet wallet signs with it today. A large enough quantum computer could break it.' },
+  { id: 'mldsa44', name: 'ML-DSA-44', bytes: 2420, across: COLUMNS, text: 'The NIST standard Solana 3.0 adds, designed to resist quantum attacks.' },
 ];
 
 export function WhyBand() {
   return (
-    <section id="why" aria-labelledby="why-title" className={`${site.band} ${site.dark}`}>
+    <section id="why" aria-labelledby="why-title" className={`${site.band} ${site.dark} ${css.band}`}>
       <div className={site.container}>
-        <div className={site.split} data-rise>
-          <h2 id="why-title" className={site.h2}><span>Solana is moving to</span> <span>post-quantum signatures</span></h2>
-          <p className={site.sub}>An agent’s wallet is only as safe as the signature behind it. PQ402 lets you build with the new ones now.</p>
+        <p className={css.label}>Works with</p>
+        <StackCarousel />
+        <div className={`${site.centered} ${css.head}`} data-rise>
+          <h2 id="why-title" className={`${site.h2} ${site.large}`}><span>Today’s wallets</span> <span>weren’t built for quantum</span></h2>
+          <p className={site.sub}>Post-quantum means designed to resist quantum computers. PQ402 signs authorizations and receipts that way today.</p>
         </div>
         <ul className={css.schemes} data-rise-each>
           {schemes.map(({ id, name, bytes, across, text }) => (
@@ -31,7 +34,7 @@ export function WhyBand() {
             </li>
           ))}
         </ul>
-        <p className={css.note}>One dot is one byte. Solana targets February 2027 for ML-DSA on Mainnet. <a href="/quantum">Read the security model</a></p>
+        <p className={css.note}>One dot is one byte. Solana targets February 2027 for post-quantum signatures on Mainnet, and PQ402 already runs them on the test network. <a href="/quantum">Read the security model</a></p>
       </div>
     </section>
   );

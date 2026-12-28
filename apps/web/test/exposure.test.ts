@@ -103,7 +103,7 @@ it("a shared check carries the address in its link only, and says nothing about 
     expect([...url.searchParams.keys()]).toEqual(["text", "url"]);
     expect(url.searchParams.get("url")).toBe(`https://pq402.com/check/${wallet}`);
     const text = url.searchParams.get("text")!;
-    expect(text).toContain("@pq402dev");
+    expect(text).toContain("@usepqpay");
     expect(text).not.toMatch(/[1-9A-HJ-NP-Za-km-z]{32,}|\d+(\.\d+)? SOL|hacked|stolen|unsafe/i);
     expect(text.length + 24, verdict).toBeLessThanOrEqual(280);
   }

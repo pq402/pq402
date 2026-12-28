@@ -127,7 +127,7 @@ export interface QrRecord {
   expiresAt: string;
   /** What the phone got. */
   handed: { account: string; transaction: string; lastValidHeight: number; at: string } | null;
-  receiptId: string | null; /** Its transactions that have a receipt. More than one if a wallet paid twice. */ settled?: string[];
+  receiptId: string | null; /** Its transactions that are done with: they have a receipt, more than one if a wallet paid twice, or they paid for something else. */ settled?: string[];
   problem: string | null;
 }
 

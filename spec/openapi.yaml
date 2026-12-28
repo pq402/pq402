@@ -12,7 +12,7 @@ info:
 
     **Mainnet Bridge Mode** checks real SOL and USDC payments, and signs receipts for them.
     Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
-    It does not make a Mainnet wallet or transfer quantum-safe. It never holds this money. For a checkout, it sends the transaction that the buyer signed.
+    It does not make a Mainnet wallet or transfer quantum-safe. It never holds this money. For a checkout and the paid APIs on Mainnet, it sends the transaction that the buyer signed.
 
     An unknown path answers 404 with `{ "error": "NOT_FOUND", "message": "Unknown API endpoint" }`.
 
@@ -40,7 +40,7 @@ tags:
   - name: Demo
     description: Try a payment on Edgenet.
   - name: Paid APIs
-    description: Real APIs that charge test SOL for each call. No account and no key.
+    description: "Real APIs that charge for each call: test SOL, or real money on `/paid/mainnet`. No account and no key."
   - name: PQ402 Pay
     description: Payment links, checkouts, receipts and webhooks for sellers. The money goes straight to the seller.
   - name: Sessions
@@ -1114,7 +1114,7 @@ paths:
             application/json:
               schema: { $ref: "#/components/schemas/Error" }
               examples:
-                unavailable: { value: { error: faucet_unavailable, message: "Edgenet’s faucet didn’t confirm the test SOL. Try again in a minute." } }
+                unavailable: { value: { error: faucet_unavailable, message: "The test network’s faucet didn’t confirm the test SOL. Try again in a minute." } }
     options:
       summary: CORS preflight
       responses:
@@ -1646,10 +1646,16 @@ paths:
     post:
       operationId: executeWithinAgentPolicy
       tags: [Demo]
-      summary: Buy an Edgenet lookup under an owner-signed spending limit
+      summary: Buy a lookup under an owner-signed spending limit
       description: |
         Send only `endpoint` and `amount`, and the answer is 402 with that amount as the price. Send the signed payment
         and the owner's delegation certificate too, and the facilitator checks both before it co-signs.
+
+        The `mainnet/*` endpoints read live Mainnet data and have a fixed price in test SOL: `amount` must be 2000000 for
+        `mainnet/quantum-audit` and 1000000 for `mainnet/snapshot`. The audit also needs `input.address`. For both, the
+        payment's `resource.url` must be the one from the 402, which names the address. The payment is reserved and simulated
+        on Edgenet before the lookup, so one that can't settle is answered with 402 and looks nothing up. If the lookup
+        fails, nothing is paid and the reservation is given back.
 
         The checks run in the order listed in `PolicyCheck` and stop at the first that fails. The payer and the amount
         come from the signed transaction. A refused payment is not co-signed.
@@ -1673,6 +1679,9 @@ paths:
               price:
                 summary: Ask for the price
                 value: { endpoint: "edgenet/epoch", amount: "2000000" }
+              audit:
+                summary: Ask for the price of a wallet audit
+                value: { endpoint: "mainnet/quantum-audit", amount: "2000000", input: { address: "11111111111111111111111111111111" } }
       responses:
         "200":
           description: |
@@ -1690,7 +1699,7 @@ paths:
                 required: [ok, error]
                 properties:
                   ok: { const: false }
-                  error: { enum: [invalid_json, invalid_request, unknown_endpoint, invalid_amount, invalid_payment] }
+                  error: { enum: [invalid_json, invalid_request, unknown_endpoint, invalid_amount, address_required, invalid_address, invalid_payment, resource_mismatch] }
         "402":
           description: |
             No payment was sent, or the payment passed every check and then did not settle. The second kind also has
@@ -1748,6 +1757,85 @@ paths:
                 properties:
                   ok: { const: false }
                   error: { enum: [resource_unavailable, policy_store_unavailable, service_unavailable] }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /agent/chat:
+    get:
+      operationId: getAgentChat
+      tags: [Demo]
+      summary: Say whether the agent chat has a model
+      description: |
+        Without a model, or once the day's budget for it is spent, `/agent` offers only its preset tasks, which don't use
+        this endpoint. `usedUp` can be a few seconds old.
+      responses:
+        "200":
+          description: Whether a message can be answered now.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [available, usedUp]
+                properties:
+                  available: { type: boolean, description: Whether a model is set up. }
+                  usedUp: { type: boolean, description: "Whether the day's budget for the model is spent. If so, messages get `daily_limit` until midnight UTC." }
+    post:
+      operationId: chatWithAgent
+      tags: [Demo]
+      summary: Run one turn of the agent chat
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      description: |
+        Only for pages on this site: `Origin` must be this server's own, or the answer is 400.
+
+        Send `text` to ask something. If the answer has `calls`, the agent wants to buy that data. This endpoint can't pay:
+        the caller pays through `/agent-policy/execute` under its own certificate, or on Mainnet through `/paid/mainnet` with
+        its own wallet, then sends one entry in `results` for every
+        call, together, with the same `conversation`. An answer without calls is the agent's reply.
+
+        A conversation has at most 8 messages and is deleted 30 minutes after its last answer. A visitor can send 30 messages
+        an hour, and the model's cost is limited for each day. The text and the results go to Anthropic's Claude API.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: "#/components/schemas/AgentChatRequest" }
+            examples:
+              ask:
+                summary: Start a conversation
+                value: { text: "What is Solana's current epoch?" }
+      responses:
+        "200":
+          description: The agent's reply, or the purchases it asks for.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/AgentChatReply" }
+        "400":
+          description: The request is malformed, or the results don't match the calls that are waiting.
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
+        "404":
+          description: There is no such conversation, or it has expired.
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
+        "409":
+          description: The conversation is answering another request, or has used all its messages.
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
+        "413":
+          description: The body is too large.
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
+        "422":
+          description: The model declined to answer.
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
+        "429":
+          description: Too many messages from this visitor, or the day's limit is used.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
+        "503":
+          description: No model is set up, the chat is busy, or the model or the store didn't answer.
+          headers:
+            Retry-After: { description: Seconds to wait. Sent with `chat_busy`., schema: { type: integer, minimum: 1 } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/AgentChatError" } } }
     options:
       summary: CORS preflight
       responses:
@@ -1995,6 +2083,165 @@ paths:
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
 
+  /paid/mainnet/quantum-audit:
+    get:
+      operationId: priceMainnetAudit
+      tags: [Paid APIs]
+      summary: The price of a quantum exposure audit on Mainnet, or whether it is offered
+      description: |
+        With `?status` and nothing else, the answer is 200 with `available`, which says whether real payments can be
+        taken now, and `assets`.
+        Those requests have a limit of 120 in a minute, shared with everything of PQ402 Pay that is read.
+
+        Otherwise the answer is 402 with the terms, or 503 if real payments can't be taken now.
+      x-rate-limit: { requests: 60, windowSeconds: 60 }
+      parameters:
+        - { name: status, in: query, required: false, description: "Ask only whether real payments can be taken. Its value is ignored.", schema: { type: string } }
+        - { name: address, in: query, required: false, description: "The wallet to audit. Required, except with `status`. It is part of the paid URL, so the receipt names it.", schema: { $ref: "#/components/schemas/Address" } }
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      responses:
+        "200":
+          description: Whether it is offered. With a payment in a header, the same as from `POST`.
+          content: { application/json: { schema: { oneOf: [{ $ref: "#/components/schemas/MainnetStatus" }, { $ref: "#/components/schemas/MainnetAuditPaid" }] } } }
+        "400": { $ref: "#/components/responses/MainnetToolInvalid" }
+        "402": { $ref: "#/components/responses/MainnetToolTerms" }
+        "409": { $ref: "#/components/responses/MainnetToolConflict" }
+        "410": { $ref: "#/components/responses/MainnetToolExpired" }
+        "429": { $ref: "#/components/responses/PayRateLimited" }
+        "503": { $ref: "#/components/responses/MainnetToolUnavailable" }
+    post:
+      operationId: payMainnetAudit
+      tags: [Paid APIs]
+      summary: A quantum exposure audit, for 0.0002 SOL
+      description: |
+        The same data as `POST /paid/quantum-audit`, for the wallet in `?address=`. The query may hold nothing else.
+
+        This is real money on Solana Mainnet, over Bridge Mode. Mainnet transfers settle with Ed25519 today; ML-DSA-65
+        signs the payment authorization and archival receipt. The terms offer SOL, and USDC only while the receiving
+        wallet can take it. With `extra.submit: server` you sign the transaction and PQ402 sends it, so you need no RPC
+        server. The money goes straight to the wallet in `payTo`.
+
+        PQ402 checks the authorization and the signed transaction, simulates it, makes the data and writes both down. Only
+        then does it send the transfer. A failed lookup is never charged. After an answer with `charged: false`, that payment
+        is never sent, so sign a new one.
+
+        New payments are also counted for all servers together: 20 in a minute for each visitor, and 120 in total.
+        A priority fee above 0.001 SOL is refused with `priority_fee_too_high`.
+
+        If the answer is lost, or `charged` is `unknown`, send the identical request again. It can't be paid twice, and
+        gives the same data and receipt for a year.
+      x-rate-limit: { requests: 60, windowSeconds: 60 }
+      parameters:
+        - { name: address, in: query, required: true, description: "The wallet to audit. It is part of the paid URL, so the receipt names it.", schema: { $ref: "#/components/schemas/Address" } }
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      requestBody:
+        required: false
+        description: At most 65,536 bytes. Without a payment, the answer is 402 with the terms.
+        content: { application/json: { schema: { $ref: "#/components/schemas/MainnetToolInput" } } }
+      responses:
+        "200":
+          description: Paid, now or before.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+            PAYMENT-RESPONSE: { required: true, description: Base64 of a summary of the settlement., schema: { type: string } }
+            X-PQ402-RECEIPT:
+              required: true
+              description: Base64 of the receipt.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/Receipt" } }
+            X-PQ402-TRANSACTION: { required: true, schema: { $ref: "#/components/schemas/MainnetSignature" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/MainnetAuditPaid" } } }
+        "400": { $ref: "#/components/responses/MainnetToolInvalid" }
+        "402": { $ref: "#/components/responses/MainnetToolTerms" }
+        "409": { $ref: "#/components/responses/MainnetToolConflict" }
+        "410": { $ref: "#/components/responses/MainnetToolExpired" }
+        "413": { $ref: "#/components/responses/PayBodyTooLarge" }
+        "429": { $ref: "#/components/responses/PayRateLimited" }
+        "503": { $ref: "#/components/responses/MainnetToolUnavailable" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /paid/mainnet/solana-snapshot:
+    get:
+      operationId: priceMainnetSnapshot
+      tags: [Paid APIs]
+      summary: The price of a Solana snapshot on Mainnet, or whether it is offered
+      description: |
+        With `?status` and nothing else, the answer is 200 with `available`, which says whether real payments can be
+        taken now, and `assets`.
+        Those requests have a limit of 120 in a minute, shared with everything of PQ402 Pay that is read.
+
+        Otherwise the answer is 402 with the terms, or 503 if real payments can't be taken now.
+      x-rate-limit: { requests: 60, windowSeconds: 60 }
+      parameters:
+        - { name: status, in: query, required: false, description: "Ask only whether real payments can be taken. Its value is ignored.", schema: { type: string } }
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      responses:
+        "200":
+          description: Whether it is offered. With a payment in a header, the same as from `POST`.
+          content: { application/json: { schema: { oneOf: [{ $ref: "#/components/schemas/MainnetStatus" }, { $ref: "#/components/schemas/MainnetSnapshotPaid" }] } } }
+        "400": { $ref: "#/components/responses/MainnetToolInvalid" }
+        "402": { $ref: "#/components/responses/MainnetToolTerms" }
+        "409": { $ref: "#/components/responses/MainnetToolConflict" }
+        "410": { $ref: "#/components/responses/MainnetToolExpired" }
+        "429": { $ref: "#/components/responses/PayRateLimited" }
+        "503": { $ref: "#/components/responses/MainnetToolUnavailable" }
+    post:
+      operationId: payMainnetSnapshot
+      tags: [Paid APIs]
+      summary: A Solana snapshot, for 0.0001 SOL
+      description: |
+        The same data as `POST /paid/solana-snapshot`. The URL takes no parameters.
+
+        This is real money on Solana Mainnet, over Bridge Mode. Mainnet transfers settle with Ed25519 today; ML-DSA-65
+        signs the payment authorization and archival receipt. The terms offer SOL, and USDC only while the receiving
+        wallet can take it. With `extra.submit: server` you sign the transaction and PQ402 sends it, so you need no RPC
+        server. The money goes straight to the wallet in `payTo`.
+
+        PQ402 checks the authorization and the signed transaction, simulates it, makes the data and writes both down. Only
+        then does it send the transfer. A failed lookup is never charged. After an answer with `charged: false`, that payment
+        is never sent, so sign a new one.
+
+        New payments are also counted for all servers together: 20 in a minute for each visitor, and 120 in total.
+
+        If the answer is lost, or `charged` is `unknown`, send the identical request again. It can't be paid twice, and
+        gives the same data and receipt for a year.
+      x-rate-limit: { requests: 60, windowSeconds: 60 }
+      parameters:
+        - $ref: "#/components/parameters/PaymentSignature"
+        - $ref: "#/components/parameters/XPayment"
+      requestBody:
+        required: false
+        description: At most 65,536 bytes. Without a payment, the answer is 402 with the terms.
+        content: { application/json: { schema: { $ref: "#/components/schemas/MainnetToolInput" } } }
+      responses:
+        "200":
+          description: Paid, now or before.
+          headers:
+            Cache-Control: { required: true, schema: { const: no-store } }
+            PAYMENT-RESPONSE: { required: true, description: Base64 of a summary of the settlement., schema: { type: string } }
+            X-PQ402-RECEIPT:
+              required: true
+              description: Base64 of the receipt.
+              schema: { type: string, contentEncoding: base64, contentMediaType: application/json, contentSchema: { $ref: "#/components/schemas/Receipt" } }
+            X-PQ402-TRANSACTION: { required: true, schema: { $ref: "#/components/schemas/MainnetSignature" } }
+          content: { application/json: { schema: { $ref: "#/components/schemas/MainnetSnapshotPaid" } } }
+        "400": { $ref: "#/components/responses/MainnetToolInvalid" }
+        "402": { $ref: "#/components/responses/MainnetToolTerms" }
+        "409": { $ref: "#/components/responses/MainnetToolConflict" }
+        "410": { $ref: "#/components/responses/MainnetToolExpired" }
+        "413": { $ref: "#/components/responses/PayBodyTooLarge" }
+        "429": { $ref: "#/components/responses/PayRateLimited" }
+        "503": { $ref: "#/components/responses/MainnetToolUnavailable" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
 components:
   parameters:
     PaymentSignature:
@@ -2129,6 +2376,43 @@ components:
       headers:
         Retry-After: { $ref: "#/components/headers/RetryAfter" }
       content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [pay_store_unavailable, fulfillment_unavailable, edgenet_unavailable, mainnet_unavailable, payment_processing, transaction_not_finalized, checkout_busy, service_unavailable] } } } } }
+    MainnetToolInvalid:
+      description: The query, the body or the shape of the payment is wrong.
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [address_required, invalid_address, unknown_field, invalid_json, invalid_payment, network_mismatch] } } } } }
+    MainnetToolTerms:
+      description: The terms, with one offer for each asset that is accepted now. Or the payment was refused, and `error` says why.
+      headers:
+        PAYMENT-REQUIRED:
+          description: Base64 of the terms, unless they are longer than 12,000 characters. With a refusal, `accepts` is empty.
+          schema: { type: string, contentEncoding: base64, contentMediaType: application/json }
+      content:
+        application/json:
+          schema:
+            oneOf:
+              - $ref: "#/components/schemas/MainnetToolRequired"
+              - { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { $ref: "#/components/schemas/PayPaymentProblem" } } }
+    MainnetToolConflict:
+      description: The transaction paid for something else, or it expired before it was sent.
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [payment_already_used, payment_expired] } } } } }
+    MainnetToolExpired:
+      description: The payment was delivered more than a year ago. The receipt is still good, but the data isn't kept any more.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [ok, error, message, charged, transaction, receipt]
+            properties:
+              ok: { const: false }
+              error: { const: result_expired }
+              message: { type: string }
+              charged: { const: unknown }
+              transaction: { $ref: "#/components/schemas/MainnetSignature" }
+              receipt: { $ref: "#/components/schemas/Receipt" }
+    MainnetToolUnavailable:
+      description: "Real payments can't be taken now, the data can't be read, or the outcome isn't known yet. With a payment, read `charged`: if it is `unknown`, send the identical request again; if it is `false`, sign a new payment."
+      headers:
+        Retry-After: { $ref: "#/components/headers/RetryAfter" }
+      content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/PayRefused" }], properties: { error: { enum: [mainnet_payments_unavailable, mainnet_unavailable, edgenet_unavailable, lookup_busy, pay_store_unavailable, payment_processing, transaction_not_finalized, checkout_busy, service_unavailable] } } } } }
     ReadinessLimited:
       description: Too many requests or new scans, or the scanner is busy.
       headers:
@@ -2576,6 +2860,9 @@ components:
           properties:
             store: { enum: [redis, memory], description: "`redis` when servers share a store, `memory` when used payments are tracked on one server only." }
             ready: { type: boolean }
+        testNetwork:
+          enum: [up, down, ended]
+          description: "`down` after several failed checks in a row. `ended` is the same after 6 January 2027, when the network was due to end. It is `up` again as soon as the network answers. Mainnet payments don't depend on it."
 
     Supported:
       type: object
@@ -2730,11 +3017,11 @@ components:
             session: { $ref: "#/components/schemas/SessionTerms", description: Only from `/sessions/open`. }
             mcp: { type: object, description: "Only in the terms of a paid MCP tool: the price of the call, where to open and close a session, and the names of the `_meta` keys.", properties: { endpoint: { $ref: "#/components/schemas/SessionEndpoint" }, price: { $ref: "#/components/schemas/Lamports" }, openUrl: { type: string }, closeUrl: { type: string }, voucher: { type: string }, kemPublicKey: { type: string } } }
             splits: { $ref: "#/components/schemas/Splits", description: Only with the scheme `exact-split`. }
-            order: { $ref: "#/components/schemas/CheckoutOrder", description: Only from a checkout. }
+            order: { $ref: "#/components/schemas/CheckoutOrder", description: Only from a checkout and `/paid/mainnet`. }
             orderDigest: { $ref: "#/components/schemas/Digest", description: "SHA-256 digest of `order`. The facilitator copies it to the receipt." }
-            submit: { const: server, description: "Mainnet checkouts only: send the signed transaction, and PQ402 sends it to the network." }
+            submit: { const: server, description: "Only from Mainnet checkouts and `/paid/mainnet`: send the signed transaction, and PQ402 sends it to the network." }
             lastValidBlockHeight: { type: integer, description: "Goes with `recentBlockhash`. A transaction that isn't finalized by this block can't land." }
-            checkoutId: { type: string, description: Only from a checkout. }
+            checkoutId: { type: string, description: Only from a checkout and `/paid/mainnet`. }
             orderExpiresAt: { type: string, format: date-time, description: Pay the order before this. }
             customerSalt: { $ref: "#/components/schemas/Digest", description: Opens the order's commitment to the customer's details. }
             requireQavviCapsule: { const: true, description: The authorization has to name a review and a `transactionDigest`. }
@@ -2826,11 +3113,58 @@ components:
           network_mismatch, qr_not_available, authorization_expires_soon, invalid_fulfillment, invalid_kem_public_key,
           fulfillment_key_required,
         ]
+    MainnetStatus:
+      type: object
+      required: [available]
+      properties:
+        available: { type: boolean, description: Whether real payments can be taken now. }
+        assets: { type: array, maxItems: 2, uniqueItems: true, items: { enum: [SOL, USDC] }, description: "What the receiving wallet can take now, SOL first. Left out if nothing is available." }
+    MainnetToolInput:
+      type: object
+      additionalProperties: false
+      properties:
+        paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
+        orderDigest: { $ref: "#/components/schemas/Digest", description: "`extra.orderDigest` of the terms that were paid. Optional, and compared if it is there." }
+    MainnetToolRequired:
+      type: object
+      required: [x402Version, error, resource, accepts]
+      properties:
+        x402Version: { const: 2 }
+        error: { const: PAYMENT-SIGNATURE header is required }
+        resource: { $ref: "#/components/schemas/Resource" }
+        accepts: { type: array, minItems: 1, maxItems: 2, items: { $ref: "#/components/schemas/PaymentRequirements" }, description: "SOL, and USDC if the receiving wallet can take it. Pay one of them." }
+    MainnetAuditPaid:
+      type: object
+      required: [ok, endpoint, result, transaction, network, order, receipt, repeated]
+      properties:
+        ok: { const: true }
+        endpoint: { const: quantum-audit }
+        result: { $ref: "#/components/schemas/QuantumAudit" }
+        transaction: { $ref: "#/components/schemas/MainnetSignature" }
+        network: { const: solana-mainnet-bridge }
+        order: { $ref: "#/components/schemas/CheckoutOrder" }
+        receipt: { $ref: "#/components/schemas/Receipt" }
+        repeated: { type: boolean, description: True if this payment had arrived before. The rest is the same as the first time. }
+    MainnetSnapshotPaid:
+      type: object
+      required: [ok, endpoint, result, transaction, network, order, receipt, repeated]
+      properties:
+        ok: { const: true }
+        endpoint: { const: solana-snapshot }
+        result:
+          oneOf:
+            - $ref: "#/components/schemas/SolanaSnapshot"
+            - $ref: "#/components/schemas/MainnetOnlySnapshot"
+        transaction: { $ref: "#/components/schemas/MainnetSignature" }
+        network: { const: solana-mainnet-bridge }
+        order: { $ref: "#/components/schemas/CheckoutOrder" }
+        receipt: { $ref: "#/components/schemas/Receipt" }
+        repeated: { type: boolean, description: True if this payment had arrived before. The rest is the same as the first time. }
     PayPaymentProblem:
       description: Why a payment for a checkout was refused.
       anyOf:
         - $ref: "#/components/schemas/VerifyReason"
-        - enum: [invalid_transfer_signature, amount_mismatch, transaction_mismatch, payer_is_recipient, payment_expired, insufficient_funds, blockhash_not_found, transaction_refused]
+        - enum: [invalid_transfer_signature, amount_mismatch, transaction_mismatch, payer_is_recipient, payment_expired, insufficient_funds, blockhash_not_found, transaction_refused, payment_refused, priority_fee_too_high]
     SplitShares:
       type: array
       minItems: 2
@@ -2868,7 +3202,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 80 }
         description: { type: string, maxLength: 280 }
         network: { enum: [solana-edgenet-pq, solana-mainnet-bridge] }
-        asset: { enum: [SOL, USDC], description: Edgenet takes only SOL. }
+        asset: { enum: [SOL, USDC], description: The test network takes only SOL. }
         payTo: { $ref: "#/components/schemas/Address", description: The seller's own wallet. }
         lineItems: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/CheckoutLineItem" } }
         splits: { $ref: "#/components/schemas/SplitShares" }
@@ -2900,7 +3234,7 @@ components:
         title: { type: string, minLength: 1, maxLength: 80 }
         description: { type: string, maxLength: 280 }
         network: { enum: [solana-edgenet-pq, solana-mainnet-bridge] }
-        asset: { enum: [SOL, USDC], description: Edgenet takes only SOL. }
+        asset: { enum: [SOL, USDC], description: The test network takes only SOL. }
         payTo: { $ref: "#/components/schemas/Address", description: The seller's own wallet. }
         lineItems: { type: array, minItems: 1, maxItems: 20, items: { $ref: "#/components/schemas/CheckoutLineItem" } }
         splits: { $ref: "#/components/schemas/SplitShares" }
@@ -3379,11 +3713,80 @@ components:
 
     AgentEndpoint:
       type: string
-      enum: [edgenet/blockhash, edgenet/epoch, edgenet/performance]
+      enum: [edgenet/blockhash, edgenet/epoch, edgenet/performance, mainnet/quantum-audit, mainnet/snapshot]
       description: |
         `edgenet/blockhash`: a fresh blockhash, its last valid block height, the block height and the fee for two ML-DSA-44 signatures.
         `edgenet/epoch`: slot, block height, epoch progress and transaction count.
         `edgenet/performance`: the last five performance samples.
+        `mainnet/quantum-audit`: the same result as `POST /paid/quantum-audit`, for `input.address`.
+        `mainnet/snapshot`: the same result as `POST /paid/solana-snapshot`.
+    AgentChatCall:
+      type: object
+      required: [id, name, input]
+      properties:
+        id: { type: string, description: Send it back with the result. }
+        name: { enum: [check_wallet, read_solana] }
+        input:
+          type: object
+          properties:
+            address: { type: string, description: The Mainnet address. Only for `check_wallet`. }
+    AgentChatRequest:
+      oneOf:
+        - type: object
+          title: A message
+          additionalProperties: false
+          required: [text]
+          properties:
+            conversation: { type: string, description: Leave it out to start a new conversation. }
+            text: { type: string, minLength: 1, maxLength: 400 }
+            network: { enum: [test, mainnet], description: "Where this conversation pays, fixed by its first message. `test` by default. With `mainnet`, `asset` is required. A later message can leave both out, or repeat them." }
+            asset: { enum: [SOL, USDC], description: "What it pays with on Mainnet. Only with `network: mainnet`." }
+          if: { properties: { network: { const: mainnet } }, required: [network] }
+          then: { required: [asset] }
+          else: { not: { required: [asset] } }
+        - type: object
+          title: Results
+          additionalProperties: false
+          required: [conversation, results]
+          properties:
+            conversation: { type: string }
+            results:
+              type: array
+              minItems: 1
+              maxItems: 3
+              items:
+                type: object
+                additionalProperties: false
+                required: [id, status, lamports]
+                properties:
+                  id: { type: string }
+                  status:
+                    enum: [paid, refused, failed, unknown]
+                    description: "`unknown` means the payment was sent and never confirmed. Don't pay again."
+                  lamports: { type: integer, minimum: 0 }
+                  asset: { enum: [SOL, USDC], description: "Only in a Mainnet conversation, and its own asset. Required if the status is `paid` or `unknown`." }
+                  amount: { type: integer, minimum: 0, description: "In the asset's smallest unit. Goes with `asset`. For `paid` and `unknown` it is exactly the price. Otherwise it can be left out, 0 or the price." }
+                  transaction: { type: string }
+                  data: { description: What the payment bought. At most 6000 characters as JSON. }
+                  reason: { type: string }
+    AgentChatReply:
+      type: object
+      required: [ok, conversation, text, calls, messagesLeft]
+      properties:
+        ok: { const: true }
+        conversation: { type: string }
+        text: { type: string, description: What the agent says. It can be empty when there are calls. }
+        calls: { type: array, maxItems: 3, items: { $ref: "#/components/schemas/AgentChatCall" } }
+        messagesLeft: { type: integer, minimum: 0, maximum: 8 }
+    AgentChatError:
+      type: object
+      required: [ok, error, message]
+      properties:
+        ok: { const: false }
+        error:
+          enum: [chat_unavailable, chat_busy, rate_limited, daily_limit, invalid_json, invalid_request, body_too_large, conversation_not_found, conversation_busy, conversation_over, model_refused, service_unavailable]
+        message: { type: string }
+        retryAfterSeconds: { type: integer, minimum: 1 }
     AgentPolicyRequest:
       type: object
       additionalProperties: false
@@ -3393,7 +3796,14 @@ components:
         amount:
           type: string
           pattern: "^[1-9][0-9]{0,9}$"
-          description: The price in lamports, from 1 to 1000000000. The signed transfer must move exactly this.
+          description: The price in lamports, from 1 to 1000000000, or the fixed price of a `mainnet/*` endpoint. The signed transfer must move exactly this.
+        input:
+          type: object
+          additionalProperties: false
+          required: [address]
+          description: Required for `mainnet/quantum-audit`, and refused for every other endpoint.
+          properties:
+            address: { type: string, maxLength: 100, description: Any Solana Mainnet address in base58. }
         paymentPayload: { $ref: "#/components/schemas/PaymentPayload" }
         certificate: { $ref: "#/components/schemas/DelegationCertificate" }
     DelegationCertificate:
@@ -3599,6 +4009,16 @@ components:
               bytes: { type: integer }
               value: { type: string }
 
+    MainnetOnlySnapshot:
+      type: object
+      description: The snapshot when the test network couldn't be read. `edgenet` is null, and `note` says so.
+      required: [readAt, sharedForSeconds, mainnet, edgenet, note]
+      properties:
+        readAt: { type: string, format: date-time }
+        sharedForSeconds: { type: integer }
+        mainnet: { $ref: "#/components/schemas/SolanaSnapshot/properties/mainnet" }
+        edgenet: { type: "null" }
+        note: { type: string }
     SolanaSnapshot:
       type: object
       required: [readAt, sharedForSeconds, mainnet, edgenet]

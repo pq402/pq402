@@ -12,7 +12,7 @@ export default function Page() {
       <PageIntro page="inspector" art={cylinders} eyebrow="Read-only · No signature">Read any Solana TransactionV2 byte by byte. See its header, addresses, instructions and signatures drawn to scale, and verify each ML-DSA-44 signature in your browser.</PageIntro>
       <Sections>
         <InspectorTool />
-        <Row id="budget" title="Where the bytes go" intro="A transaction with one ML-DSA-44 signer or two, drawn to the scale of Edgenet’s 8,192-byte limit."><BudgetBar /></Row>
+        <Row id="budget" title="Where the bytes go" intro="A transaction with one ML-DSA-44 signer or two, drawn to the scale of the test network’s 8,192-byte limit."><BudgetBar /></Row>
       </Sections>
     </>
   );

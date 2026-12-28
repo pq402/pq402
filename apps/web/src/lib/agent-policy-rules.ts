@@ -15,14 +15,23 @@ export const MAX_LIFETIME_MS = 24 * 60 * 60 * 1000;
 /** How far ahead of the server's clock `issuedAt` may be. */
 export const CLOCK_SKEW_MS = 60_000;
 
-/** Sorted, as a certificate's scope must be. */
+/**
+ * Sorted, as a certificate's scope must be. `lamports` is a fixed price that the server insists on. The endpoints without
+ * one sell for the amount the buyer names, so that a limit can be tested. All of them are paid in test SOL.
+ */
 export const ENDPOINTS = {
   'edgenet/blockhash': { label: 'Blockhash', about: 'A fresh blockhash, how long it lasts and what two ML-DSA-44 signatures cost.' },
   'edgenet/epoch': { label: 'Epoch', about: 'The current slot, block height and epoch progress.' },
   'edgenet/performance': { label: 'Performance', about: 'Transactions and slot times over the last five samples.' },
-} as const;
+  'mainnet/quantum-audit': { label: 'Wallet audit', about: 'Whether a Mainnet address’s public key is exposed, with its balance and activity.', lamports: 2_000_000 },
+  'mainnet/snapshot': { label: 'Solana snapshot', about: 'Mainnet’s slot, epoch progress and recent priority fees, with the health of the test network.', lamports: 1_000_000 },
+} as const satisfies Record<string, { label: string; about: string; lamports?: number }>;
 export type Endpoint = keyof typeof ENDPOINTS;
 export const isEndpoint = (value: unknown): value is Endpoint => typeof value === 'string' && Object.hasOwn(ENDPOINTS, value);
+/** Null when the buyer names the amount. */
+export const fixedPrice = (endpoint: Endpoint): number | null => (ENDPOINTS[endpoint] as { lamports?: number }).lamports ?? null;
+/** Only the audit takes an input. */
+export type EndpointInput = { address?: string };
 
 export interface CertificateFields {
   type: typeof CERTIFICATE_TYPE;

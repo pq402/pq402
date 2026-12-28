@@ -4,7 +4,8 @@ import {
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { recordSettlement } from './feed';
-import { chainDown, checkLanded, checkSigned, envelope, isAuthorizationFor, isAuthorizedOnChain, isMainnet, lastValidHeight, look, readPayment, rpcFor, send, type CheckedPayment, type OfferedPayment } from './pay-chain';
+import { chainDown, checkAuthorization, checkLanded, checkSigned, envelope, isAuthorizationFor, isAuthorizedOnChain, isMainnet, lastValidHeight, look, readPayment, rpcFor, send, type CheckedPayment, type OfferedPayment } from './pay-chain';
+import { mayPass } from './pay-charged';
 import { isObject, needsCustomer } from './pay-input';
 import { later } from './pay-later';
 import { buildOrder } from './pay-order';
@@ -15,7 +16,7 @@ import {
 import { invalid, orElse, outcomeUnknown, PayRefusal, storeDown } from './pay-refusal';
 import { DIGEST, PAY_KEEP } from './pay-rules';
 import { freeCheckout, refusalFor, settleCheckout, statusOf } from './pay-state';
-import { ANY, commit, due, KEEP_TTL, payKeys, read, type Change, type IndexChange } from './pay-store';
+import { ANY, commit, due, KEEP_TTL, mainnetClaim, payKeys, read, type Change, type IndexChange } from './pay-store';
 import { assertOpens, deliver, vaultDown, type Delivery } from './pay-vault';
 import { deliverWebhook, pendingWebhook } from './pay-webhook';
 
@@ -101,27 +102,37 @@ export interface PaidAnswer { ok: true; id: string; order: CheckoutReceipt['orde
 /**
  * Settles one payment for a checkout. The payment is written down before anything is sent, and the write is refused if the
  * checkout, the transaction or the seller's order has changed in between. From then on, any request can finish it.
+ * `onSendable` is called once every signature is right, so before the payment can be sent.
  */
-export async function settlePayment(id: string, body: { paymentPayload: unknown; orderDigest?: unknown; credit?: unknown; fulfillmentClaim?: unknown }, resource: string): Promise<PaidAnswer> {
+export async function settlePayment(id: string, body: { paymentPayload: unknown; orderDigest?: unknown; credit?: unknown; fulfillmentClaim?: unknown }, resource: string, onSendable: (transaction: string) => void = () => undefined): Promise<PaidAnswer> {
   let checkout = await mustLoad(id);
   const { terms } = checkout.value;
   const payment: OfferedPayment = { ...readPayment(body.paymentPayload, terms.network), claim: body.fulfillmentClaim };
   const deadline = Date.now() + WAIT_MS;
+  /** A refusal from before this request that no longer has to hold. */
+  let passed: string | null = null;
 
   for (let i = 0; i < MAX_TRIES; i += 1) {
     if (i > 0) checkout = await mustLoad(id);
-    const known = parse<AttemptRecord>((await orElse(read([payKeys.attempt(payment.transaction)]), outcomeUnknown))[0]);
+    const [text, refused] = await orElse(read([payKeys.attempt(payment.transaction), payKeys.refused(payment.transaction)]), outcomeUnknown);
+    if (i === 0 && mayPass(refused!)) passed = refused!;
+    const known = parse<AttemptRecord>(text);
     if (known && !(await landedAfterAll(known.value, terms.network))) return answerKnown(checkout.value, known, payment, body.orderDigest, deadline);
     const priced = await orderFor(checkout.value, body.orderDigest, body.credit);
     const { order } = priced.order;
     if (priced.order.credit && priced.order.credit.fields.depositTransaction !== payment.transaction) throw new PayRefusal(403, 'credit_mismatch', 'The session key signed for another payment.');
 
     if (payment.wire !== null) {
-      const checked = await checkSigned(order, priced.digest, priced.isBase, resource, payment);
+      // All but the expiry, which can't be judged before the chain says whether the transfer has landed.
+      const checked = await checkSigned(order, priced.digest, priced.isBase, resource, payment, 0);
+      onSendable(payment.transaction);
       const rpc = await rpcFor(terms.network);
       const already = await orElse(look(rpc, terms.network, payment.transaction, Infinity), () => chainDown(terms.network));
       if (already === 'absent') {
-        const started = await begin(checkout, priced, payment, checked, resource, rpc);
+        if (isMainnet(terms.network)) checkAuthorization(payment.authorization!, order, priced.digest, priced.isBase, resource);
+        const started = await begin(checkout, priced, payment, checked, resource, rpc, passed);
+        // `begin` writes nothing down after a refusal. If the reason for it still holds, `begin` has just said so again.
+        if (!started && refused && refused !== passed) throw new PayRefusal(402, 'payment_refused', 'This payment was refused before it was sent, so nothing was paid. Sign a new one.');
         if (!started) continue;
         return answer(checkout.value, await drive(started, deadline, true), false, priced.order.customer);
       }
@@ -136,7 +147,8 @@ export async function settlePayment(id: string, body: { paymentPayload: unknown;
   }
   throw outcomeUnknown('checkout_busy', 'Too many requests arrived for this checkout at once. Send the identical request again.');
 }
-const usedElsewhere = () => new PayRefusal(409, 'payment_already_used', 'This payment has already been used for something else.');
+export const usedElsewhere = (landed?: string) =>
+  new PayRefusal(409, 'payment_already_used', 'This payment has already been used for something else.', landed === undefined ? false : 'unknown', landed === undefined ? undefined : { transaction: landed });
 const reviewRequired = (charged: false | 'unknown' = false) =>
   new PayRefusal(403, 'qavvi_review_required', 'The seller asks for a review by the optional @qavvi/capsules. The authorization names none.', charged);
 /** Without it, the review's challenge would cover only the terms. SDKs before 0.8.0 don't send one. */
@@ -155,14 +167,14 @@ async function answerKnown(record: CheckoutRecord, known: Stored<AttemptRecord>,
 }
 
 /** A payer who has the signed transaction can still send it to Mainnet after it was given up here. Then the money has moved, and that counts. */
-async function landedAfterAll(attempt: AttemptRecord, network: CheckoutRecord['terms']['network']): Promise<boolean> {
+export async function landedAfterAll(attempt: AttemptRecord, network: CheckoutRecord['terms']['network']): Promise<boolean> {
   if (attempt.state !== 'dead' || attempt.problem === 'transaction_failed' || !isMainnet(network)) return false;
   const rpc = await rpcFor(network, 'unknown');
   return (await orElse(look(rpc, network, attempt.transaction, Infinity), () => chainDown(network, 'unknown'))) === 'landed';
 }
 
 /** Null if something has changed since the checkout was read. */
-async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: Awaited<ReturnType<typeof orderFor>>, payment: OfferedPayment, checked: CheckedPayment, resource: string, rpc: EdgenetRpc): Promise<Stored<SentAttempt> | null> {
+async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: Awaited<ReturnType<typeof orderFor>>, payment: OfferedPayment, checked: CheckedPayment, resource: string, rpc: EdgenetRpc, passed: string | null): Promise<Stored<SentAttempt> | null> {
   const { value: record } = checkout;
   const { terms } = record;
   if (terms.requireQavviCapsule && checked.review === null) throw reviewRequired();
@@ -184,11 +196,17 @@ async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: 
   };
   const text = JSON.stringify(attempt);
   const claim = payKeys.claim(isMainnet(terms.network) ? `mainnet:${payment.transaction}` : payment.transaction);
+  // The same record that every other route here checks, so one payment can't also buy something else.
+  const taken: Change | null = isMainnet(terms.network)
+    ? mainnetClaim(payment.transaction, (await orElse(read([claim]), outcomeUnknown))[0]!, record.id)
+    : { key: claim, from: null, to: `pay:${record.id}`, ttl: PAY_KEEP.paymentClaim };
+  if (!taken) throw usedElsewhere(payment.transaction);
   const done = await orElse(commit([
     { key: payKeys.attempt(payment.transaction), from: null, to: text },
+    // Another request may have been told that this payment is free. Then it is never sent.
+    { key: payKeys.refused(payment.transaction), from: passed, to: null },
     ...holdChanges(checkout, { kind: 'transaction', id: payment.transaction }),
-    // The same record that every other route here checks, so one payment can't also buy something else.
-    { key: claim, from: isMainnet(terms.network) ? ANY : null, to: `pay:${record.id}`, ttl: PAY_KEEP.paymentClaim },
+    taken,
   ], [{ key: payKeys.unsettled, member: `transaction:${payment.transaction}`, score: Date.now() + FIRST_LOOK_MS }]), outcomeUnknown);
   if (done) return { value: attempt, text };
   const [holder, mine] = await orElse(read([claim, payKeys.attempt(payment.transaction)]), outcomeUnknown);
@@ -209,7 +227,7 @@ const landedAttempt = (record: CheckoutRecord, { order, digest }: { order: Price
   payer: checked.payer, wire: '', authorizationHash: checked.authorizationHash, review: checked.review, ...(checked.verdict && { verdict: checked.verdict }), ...(checked.bound && { bound: checked.bound }), lastValidHeight: 0, startedAt: new Date().toISOString(), tries: 0,
 });
 
-const FIRST_LOOK_MS = 45_000;
+export const FIRST_LOOK_MS = 45_000;
 const PROBLEMS: Record<string, string> = {
   payment_expired: 'The payment didn’t land in time and no longer can. Nothing was paid. Sign a new one.',
   transaction_failed: 'The transfer failed on-chain, so the seller got nothing.',
@@ -316,9 +334,10 @@ export const eventIdOf = (receiptId: string) => `evt_${receiptId.slice(0, 40)}`;
 /**
  * The one place where a payment becomes settled. The receipt, the private record, the state of the checkout and of the seller's
  * order, and the lists are written in one step. So either all of it is there, or the payment is still `sent` and is settled by
- * whoever asks next. Only the request whose write counted goes on to the feed and the webhook.
+ * whoever asks next. Only the request whose write counted goes on to the feed and the webhook. A Mainnet transfer that has paid
+ * for anything else is refused in that same step. `also` is written with it.
  */
-export async function record(attempt: SentAttempt, amount: string, qr: Stored<QrRecord> | null = null): Promise<FinishedAttempt> {
+export async function record(attempt: SentAttempt, amount: string, qr: Stored<QrRecord> | null = null, also: Change[] = []): Promise<FinishedAttempt> {
   const facilitator = getFacilitator();
   const { transaction, checkoutId, digest, order, account, orderId } = attempt;
   const settledAt = new Date().toISOString();
@@ -335,9 +354,18 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
   // The payment has landed, or this wouldn't be called. The value goes to the key in the order that was paid, whoever asks.
   const delivery = attempt.fulfillment ? await deliver(attempt.fulfillment, order, id) : null;
 
+  const claim = payKeys.claim(isMainnet(order.network) ? `mainnet:${transaction}` : transaction);
   for (let i = 0; i < MAX_TRIES; i += 1) {
-    const [checkout, before] = await orElse(Promise.all([loadCheckout(checkoutId), attemptText(transaction)]), unknown);
+    const [checkout, before, [holder]] = await orElse(Promise.all([loadCheckout(checkoutId), attemptText(transaction), read([claim])]), unknown);
+    // The attempt is kept for good, so this also holds after the claim has expired.
+    if (before && (before.value.checkoutId !== checkoutId || before.value.authorizationHash !== attempt.authorizationHash)) throw usedElsewhere(transaction);
     if (before?.value.state === 'settled') return before.value;
+    const taken: Change | null = isMainnet(order.network) ? mainnetClaim(transaction, holder!, checkoutId) : { key: claim, from: ANY, to: `pay:${checkoutId}`, ttl: PAY_KEEP.paymentClaim };
+    if (!taken) {
+      // Another request for this same payment may have finished since `before` was read.
+      if ((await orElse(attemptText(transaction), unknown))?.text !== before?.text) continue;
+      throw usedElsewhere(transaction);
+    }
     // Without the checkout, which is only possible long after it expired, the payment is still recorded.
     const next = checkout && settleCheckout(checkout.value, checkout.lock?.value ?? null, attempts, id);
     const webhook = checkout?.value.terms.webhookUrl ? pendingWebhook(eventIdOf(id)) : null;
@@ -351,7 +379,8 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
       ...(delivery ? [{ key: payKeys.fulfillment(id), from: ANY, to: JSON.stringify(delivery) }] : []),
       // Whoever was paid once can always look at it again, so nothing that this needs expires any more.
       { key: payKeys.account(account), from: ANY, to: ACCOUNT },
-      { key: payKeys.claim(isMainnet(order.network) ? `mainnet:${transaction}` : transaction), from: ANY, to: `pay:${checkoutId}`, ttl: PAY_KEEP.paymentClaim },
+      taken,
+      ...also,
       ...(attempt.customer || orderId !== null ? [{ key: payKeys.customer(id), from: ANY, to: JSON.stringify(attempt.customer ?? { details: {}, salt: checkout?.value.salt }), ttl: PAY_KEEP.customer }] : []),
       ...(checkout && next ? [{ key: payKeys.checkout(checkoutId), from: checkout.text, to: next.record === checkout.value ? checkout.text : JSON.stringify(next.record), ttl: undefined }] : []),
       ...(checkout?.lock && next?.lock ? [{ key: lockKey(checkout.value)!, from: checkout.lock.text, to: JSON.stringify(next.lock), ttl: next.lock.paid ? undefined : KEEP_TTL }] : []),

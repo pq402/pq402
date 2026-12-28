@@ -97,8 +97,8 @@
 .checkout[data-embed] { min-height: 100dvh; grid-template-rows: auto 1fr; }
 
 /* The checkout is a page of its own: the site's header, menu and footer stay away. */
-body:has(> :global(.page) .checkout:not([data-preview])) > :is(header, :global(#menu)),
-body:has(> :global(.page) .checkout:not([data-preview])) footer[data-footer] { display: none; }
+body:has(> :global(.page) :is(.checkout:not([data-preview]), .bare)) > :is(header, :global(#menu)),
+body:has(> :global(.page) :is(.checkout:not([data-preview]), .bare)) footer[data-footer] { display: none; }
 
 @media (max-width: 799px) {
   .checkout { grid-template-columns: minmax(0, 1fr); min-height: 0; font-size: calc(15 * var(--t)); }
@@ -132,4 +132,5 @@ body:has(> :global(.page) .checkout:not([data-preview])) footer[data-footer] { d
 /* The page when the store or the server didn't answer. */
 .problem { display: grid; gap: 1.6rem; justify-items: start; min-height: 60dvh; align-content: center; padding-top: 10.6rem; }
 .problem > p { max-width: 52rem; font-size: max(var(--type-body-size), 16px); line-height: 1.5; color: var(--color-text-long); }
+.bare { min-height: 100dvh; padding: 2.4rem; }
 .problem > div { margin-top: .8rem; }

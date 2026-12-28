@@ -26,6 +26,7 @@ cargo test --workspace --locked
 | `packages/sdk` | `@pq402xyz/sdk`. All payment logic lives here |
 | `packages/mcp` | `@pq402xyz/mcp`, built on the SDK |
 | `crates/pq402-wire` | A second implementation in Rust. It shares no code with the SDK, only the vectors |
+| `skills/pq402` | The agent skill. The site serves the same file at `/skill.md`. Change it with the SDK or MCP server |
 | `spec` | Test vectors, which are generated, and the OpenAPI description |
 | `apps/web` | pq402.com and the hosted facilitator (Next.js) |
 | `docs` | Protocol, wire format and threat model. Tests compare them with the code |

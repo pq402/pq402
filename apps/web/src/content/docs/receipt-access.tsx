@@ -17,7 +17,7 @@ export default <>
   <H2 id="buyer">Send the proof</H2>
   <p>The buyer keeps the receipt from the payment and signs a new proof for each request.</p>
   <Tabs label="Buyer proofs">
-    <Tab name="Edgenet" title="download.ts" code={code.accessClient}><p><code>key</code> is the ML-DSA-44 wallet that paid.</p></Tab>
+    <Tab name="Test network" title="download.ts" code={code.accessClient}><p><code>key</code> is the ML-DSA-44 wallet that paid.</p></Tab>
     <Tab name="Mainnet" title="download.ts" code={more.accessBridge}><p>A Mainnet wallet’s Ed25519 key isn’t used here. The buyer proves the payment with the ML-DSA-65 <code>authorizationKey</code> and the authorization that they paid with, so save both along with the receipt.</p></Tab>
   </Tabs>
   <p><code>createReceiptProof</code> makes no network call. It throws if the key isn’t the one that paid, or if the URL is neither HTTPS nor localhost. Pass <code>method</code> for anything other than GET.</p>
@@ -31,7 +31,7 @@ export default <>
   <Fields>
     <Field name="origin" type="string" required>Your server’s public origin, as buyers see it. It is never taken from the <code>Host</code> header. Otherwise another site could pass on a proof that a buyer made for it.</Field>
     <Field name="payTo" type="string" required>Your address. PQ402 signs receipts for every seller, so this is what makes it a payment to you.</Field>
-    <Field name="network" type="string" required><code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> or <code>local-sim</code>. Edgenet SOL has no value.</Field>
+    <Field name="network" type="string" required><code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> or <code>local-sim</code>. Test SOL has no value.</Field>
     <Field name="asset" type="string" required><code>SOL</code> or <code>USDC</code>.</Field>
     <Field name="minAmount" type="bigint | number | string" required>The least that <code>payTo</code> has to have been paid, in the smallest unit. It has to be above zero. With a split payment, only your share counts.</Field>
     <Field name="resource" type="string | string[] | null">The exact URL that was paid for, or a list. The default is the requested URL with its query. <code>null</code> accepts a payment for anything you sell at <code>minAmount</code> or more.</Field>
@@ -66,8 +66,8 @@ export default <>
 
   <H2 id="pitfalls">Pitfalls</H2>
   <ul>
-    <li><strong>Set <code>minAmount</code> to the price.</strong> On Edgenet and on Mainnet, whoever pays can choose the <code>resource</code> that the receipt names. A buyer can pay you a small amount and name another of your URLs.</li>
-    <li><strong>Allow room for headers.</strong> The receipt and the proof take about 11 KB on Edgenet and up to 14.5 KB on Mainnet. A facilitator of your own adds 2.6 KB for its key. Node.js accepts 16 KB in all, so with cookies or your own facilitator, start it with <code>node --max-http-header-size=32768</code>.</li>
+    <li><strong>Set <code>minAmount</code> to the price.</strong> On Mainnet and on the test network, whoever pays can choose the <code>resource</code> that the receipt names. A buyer can pay you a small amount and name another of your URLs.</li>
+    <li><strong>Allow room for headers.</strong> The receipt and the proof take about 11 KB on the test network and up to 14.5 KB on Mainnet. A facilitator of your own adds 2.6 KB for its key. Node.js accepts 16 KB in all, so with cookies or your own facilitator, start it with <code>node --max-http-header-size=32768</code>.</li>
     <li><strong>Repeated visits.</strong> You can check the receipt once and then set your own session cookie.</li>
     <li><strong>Put CORS middleware first.</strong> For calls from another site, allow the headers <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-RECEIPT-PROOF</code>. <code>OPTIONS</code> requests get an empty 204 answer and never reach your handler.</li>
     <li><strong>Refuse redirects.</strong> The buyer’s request should set <code>redirect: &quot;error&quot;</code>, so the proof goes only to your server.</li>

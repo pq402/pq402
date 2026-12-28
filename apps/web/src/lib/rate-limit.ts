@@ -100,6 +100,9 @@ export const cardRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowM
 export const paidRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
 export const agentRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
 
+/** Each request asks a paid model. Messages are also counted in the shared store. */
+export const agentChatRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+
 /** Checking a Mainnet payment uses the same RPC allowance, so it also has a limit for each server. */
 export const bridgeTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
 
@@ -116,11 +119,15 @@ export const payWebhookRateLimiter = new SlidingWindowRateLimiter({ limit: 30, w
 /** Requests of PQ402 Pay that ask Mainnet, for each server. */
 export const payMainnetTotalLimiter = new SlidingWindowRateLimiter({ limit: 600, windowMs: 60_000 });
 
+/** The paid APIs that take real money. New payments are also counted in the shared store. */
+export const mainnetToolRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+
 /** The readiness scanner. New scans have a tighter limit of their own, in lib/readiness.ts. GitHub's image proxy asks for many badges. */
 export const readinessRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
 export const badgeRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 
 export function resetRateLimiters(): void {
+  mainnetToolRateLimiter.reset();
   readinessRateLimiter.reset();
   badgeRateLimiter.reset();
   payReadRateLimiter.reset();
@@ -134,6 +141,7 @@ export function resetRateLimiters(): void {
   protectedRateLimiter.reset();
   paidRateLimiter.reset();
   agentRateLimiter.reset();
+  agentChatRateLimiter.reset();
   checkRateLimiter.reset();
   checkTotalLimiter.reset();
   cardRateLimiter.reset();
@@ -154,3 +162,11 @@ export function rateLimitExceeded(retryAfterSeconds: number): {
     headers: { "Retry-After": String(retryAfterSeconds) },
   };
 }
+
+/** Who a visitor counts as. An IPv6 visitor usually has a whole /64 network, so all of it counts as one. */
+export const networkOf = (ip: string) => (ip.includes(':') && !ip.includes('.') ? expandV6(ip) : ip);
+const expandV6 = (ip: string) => {
+  const [head = '', tail] = ip.split('::');
+  const [first, last] = [head, tail ?? ''].map((part) => part.split(':').filter(Boolean)) as [string[], string[]];
+  return [...first, ...(tail === undefined ? [] : Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0')), ...last].slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '').toLowerCase()).join(':');
+};

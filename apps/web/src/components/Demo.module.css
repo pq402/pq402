@@ -15,6 +15,8 @@
 @media (hover: hover) { .work .action:not([aria-disabled='true']):hover { background: var(--color-text); color: var(--color-surface); } .slip .action:hover { background: var(--color-surface); color: var(--color-text); } }
 .action[aria-disabled='true'] { cursor: progress; }
 .action[aria-disabled='true']:active { transform: none; }
+.action[data-off] { background: var(--control-bg); color: var(--color-text-quiet); cursor: not-allowed; }
+.outage { margin: 4rem var(--space-margin) -2.4rem; }
 /* Both labels are laid out, so the button is always wide enough for either. */
 .action > span { grid-area: 1 / 1; visibility: hidden; opacity: 0; transform: translateY(.6em); transition: opacity .2s, transform .4s var(--ease-out-expo); }
 .action > span[data-on] { visibility: visible; opacity: 1; transform: none; }

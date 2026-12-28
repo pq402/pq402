@@ -46,8 +46,8 @@
 .prices { display: flex; padding-top: .4rem; flex-wrap: wrap; gap: .4rem 2.4rem; color: var(--color-text-quiet); }
 
 @media (max-width: 799px) {
-  .tabs { display: grid; grid-template-columns: 1fr 1fr; }
-  .tabs button { min-height: 44px; text-align: center; font-size: calc(15 * var(--t)); }
+  .tabs { flex-wrap: nowrap; gap: 6px; }
+  .tabs button { flex: 1 1 auto; min-height: 44px; padding-inline: 6px; text-align: center; font-size: clamp(13px, calc(15 * var(--t)), 15px); white-space: nowrap; }
   .versus > div { padding-right: 1.2rem; }
   .versus > div + div { padding: 1.6rem 0 0 1.2rem; }
   .view { min-height: 40px; }

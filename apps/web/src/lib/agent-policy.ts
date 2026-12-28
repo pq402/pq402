@@ -7,36 +7,49 @@ import {
   CERTIFICATE_TYPE, CERTIFICATE_VERSION, CLOCK_SKEW_MS, isEndpoint, MAX_LIFETIME_MS, RANGES,
   type Certificate, type CertificateFields, type Endpoint,
 } from './agent-policy-rules';
+import type { Signed } from './agent-chat-rules';
 
 /** Both keep a signature made for a certificate from being valid for anything else, and the reverse. */
 const DOMAIN = 'pq402-agent-delegation-v1';
-const CONTEXT = utf8ToBytes('pq402-agent-delegation');
+export const CERTIFICATE_CONTEXT = utf8ToBytes('pq402-agent-delegation');
 
 export const certificateBytes = (fields: CertificateFields) => concatBytes(utf8ToBytes(DOMAIN), Uint8Array.of(0), utf8ToBytes(canonicalJson(fields)));
 export const certificateId = (fields: CertificateFields) => bytesToHex(blake3Hash(certificateBytes(fields)));
 
 export interface Limits { maxPerRequest: number; sessionCap: number; lifetimeMs: number; scope: readonly Endpoint[] }
 
-/** Makes an ML-DSA-65 owner key, signs one certificate with it and erases it. The secret key is never returned. */
-export function issueCertificate(agent: Pick<TxV2Signer, 'publicKey' | 'address'>, limits: Limits, now = Date.now()): Certificate {
+type AgentKey = Pick<TxV2Signer, 'publicKey' | 'address'>;
+export const issueCertificate = (agent: AgentKey, limits: Limits, now?: number): Certificate => issueBudget(agent, limits, now).certificate;
+
+/** Makes an ML-DSA-65 owner key, signs one certificate with it and erases it. The secret key is never returned. `signed` is the same signature, for the visitor to check. */
+export function issueBudget(agent: AgentKey, limits: Limits, now = Date.now()): { certificate: Certificate; signed: Signed } {
   const owner = generateMlDsa65Keypair();
   try {
-    return signCertificate({
+    const fields: CertificateFields = {
       type: CERTIFICATE_TYPE, version: CERTIFICATE_VERSION, network: NETWORK_EDGENET_PQ,
       ownerPublicKey: bytesToBase64(owner.publicKey), agentPublicKey: bytesToBase64(agent.publicKey), agentAddress: base58Encode(agent.address),
       maxPerRequest: String(limits.maxPerRequest), sessionCap: String(limits.sessionCap), scope: [...limits.scope].sort(),
       issuedAt: new Date(now).toISOString(), expiresAt: new Date(now + limits.lifetimeMs).toISOString(), nonce: bytesToHex(randomBytes(16)),
-    }, owner.secretKey);
+    };
+    const message = certificateBytes(fields);
+    const started = performance.now();
+    const bytes = signMlDsa65(message, owner.secretKey, { context: CERTIFICATE_CONTEXT });
+    const signMs = performance.now() - started;
+    const signature = bytesToBase64(bytes);
+    return {
+      certificate: { fields, signature, id: certificateId(fields) },
+      signed: { step: 'budget', scheme: 'ML-DSA-65', message: bytesToBase64(message), publicKey: fields.ownerPublicKey, signature, signMs },
+    };
   } finally { owner.secretKey.fill(0); }
 }
 
 export const signCertificate = (fields: CertificateFields, ownerSecretKey: Uint8Array): Certificate => ({
-  fields, signature: bytesToBase64(signMlDsa65(certificateBytes(fields), ownerSecretKey, { context: CONTEXT })), id: certificateId(fields),
+  fields, signature: bytesToBase64(signMlDsa65(certificateBytes(fields), ownerSecretKey, { context: CERTIFICATE_CONTEXT })), id: certificateId(fields),
 });
 
 /** Call this only with a certificate that `readCertificate` accepted. */
 export const isOwnerSignatureValid = ({ fields, signature }: Certificate) =>
-  verifyMlDsa65(base64ToBytes(signature), certificateBytes(fields), base64ToBytes(fields.ownerPublicKey), { context: CONTEXT });
+  verifyMlDsa65(base64ToBytes(signature), certificateBytes(fields), base64ToBytes(fields.ownerPublicKey), { context: CERTIFICATE_CONTEXT });
 
 const FIELDS = ['type', 'version', 'network', 'ownerPublicKey', 'agentPublicKey', 'agentAddress', 'maxPerRequest', 'sessionCap', 'scope', 'issuedAt', 'expiresAt', 'nonce'];
 const isObject = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);

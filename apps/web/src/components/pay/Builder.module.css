@@ -50,7 +50,8 @@
 /* Shows that a cut-off preview goes on. As tall as the padding at its end, so it never covers anything there. */
 .frame::after { content: ''; position: sticky; bottom: 0; display: block; height: 2.8rem; margin-top: -2.8rem; background: linear-gradient(transparent, var(--color-surface)); pointer-events: none; }
 
-.result { outline: none; }
+/* Clear of the floating header, together with the scroll-padding of the page. */
+.result { outline: none; scroll-margin-top: 1.6rem; }
 .created { margin-bottom: 11.2rem; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 6.4rem; align-items: start; }
 .created > div { display: grid; gap: 2.4rem; min-width: 0; }
 .url { display: grid; gap: 1.2rem; padding: 2.4rem; border-radius: calc(14 * var(--u)); background: var(--color-surface-quiet); }

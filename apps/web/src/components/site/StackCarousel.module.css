@@ -1,33 +1,27 @@
-.carousel { position: relative; max-width: 1080px; margin: 0 auto; padding: 0 0 116px; }
+.carousel { position: relative; max-width: 1080px; margin: 0 auto; padding: 0 0 88px; }
 /* The logos fade in and out at both ends, whatever the background. */
-.window { --fade: 24%; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.window { --fade: 14%; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
 .track { display: flex; width: max-content; }
 .set { --gap: 76px; flex: none; display: flex; align-items: center; gap: var(--gap); margin: 0; padding: 0 var(--gap) 0 0; list-style: none; }
 .set li { flex: none; display: flex; align-items: center; gap: 11px; height: 44px; font-size: 23px; font-weight: 500; line-height: 1; letter-spacing: -.035em; white-space: nowrap; }
 .set img { flex: none; }
 
-/* A quiet way to stop it, for anyone who finds the movement distracting. */
-.pause { position: absolute; left: 50%; top: 56px; display: grid; place-items: center; width: 44px; height: 44px; margin-left: -22px; padding: 0; border: 0; background: none; color: inherit; opacity: .45; cursor: pointer; transition: opacity .2s; }
-.pause span { width: 9px; height: 11px; border: solid currentColor; border-width: 0 3px; }
-.carousel[data-held] .pause span { width: 0; height: 0; border-width: 6px 0 6px 10px; border-color: transparent transparent transparent currentColor; }
-.pause:hover, .pause:focus-visible { opacity: 1; }
-
 @media screen and (prefers-reduced-motion: no-preference) {
-  .track { animation: drift 34s linear infinite; }
-  .window:hover .track, .carousel[data-held] .track { animation-play-state: paused; }
+  .track { animation: drift 84s linear infinite; }
 }
-@keyframes drift { to { transform: translate3d(-25%, 0, 0); } }
+@keyframes drift { to { transform: translate3d(-50%, 0, 0); } }
 
-/* Without motion it is one still, centered row, and there is nothing to pause. */
+/* Without motion it is one still, centered row. */
 @media print, (prefers-reduced-motion: reduce) {
   .window { -webkit-mask-image: none; mask-image: none; }
   .track { width: auto; justify-content: center; }
   .set { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; gap: 14px 40px; padding: 0; }
-  .set[aria-hidden], .pause { display: none; }
+  .set[aria-hidden] { display: none; }
 }
 @media (max-width: 767px) {
-  .carousel { padding-bottom: 92px; margin: 0 -20px; }
-  .window { --fade: 18%; }
+  .carousel { padding-bottom: 72px; margin: 0 -20px; }
+  .window { --fade: 14%; }
   .set { --gap: 48px; }
   .set li { font-size: 20px; }
 }
+@media (max-width: 767px) and (prefers-reduced-motion: reduce) { .set { padding: 0 16px; column-gap: 24px; } }

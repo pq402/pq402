@@ -33,7 +33,7 @@ export function InspectorFeed({ open, paused, current }: { open: (id: string) =>
             return (
               <li key={item.id}>
                 {edgenet
-                  ? <a href={item.link} aria-current={item.id === current || undefined} onClick={(e) => click(e, item.id)}><code>{cut(item.id)}</code><span>{item.bytes!.toLocaleString('en-US')} B</span><small>Solana Edgenet · Test SOL</small>{when}</a>
+                  ? <a href={item.link} aria-current={item.id === current || undefined} onClick={(e) => click(e, item.id)}><code>{cut(item.id)}</code><span>{item.bytes!.toLocaleString('en-US')} B</span><small>Solana test network · Test SOL</small>{when}</a>
                   : <a href={item.link} target="_blank" rel="noopener"><code>{cut(item.id)}</code><span>Explorer<span className="sr-only"> (opens in a new tab)</span></span><small>Solana Mainnet · Bridge Mode, Ed25519</small>{when}</a>}
               </li>
             );

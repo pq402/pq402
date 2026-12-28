@@ -43,11 +43,11 @@ export const twoNetworks = `import { nextPaywall, PQ402_API_BASE } from "@pq402x
 
 const report = () => Response.json({ report: "paid content" });
 
-// Test SOL with no value. Edgenet is the default network.
+// Test SOL with no value. The test network is the default.
 export const testRoute = nextPaywall(report, {
   networks: ["solana-edgenet-pq"],
   priceLamports: 1_000_000, // 0.001 test SOL
-  payTo: "YOUR_EDGENET_ADDRESS",
+  payTo: "YOUR_TEST_ADDRESS",
   facilitatorUrl: PQ402_API_BASE,
 });
 

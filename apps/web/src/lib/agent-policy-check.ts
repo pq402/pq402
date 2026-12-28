@@ -75,6 +75,24 @@ export async function checkPolicy(
 }
 
 /**
+ * Edgenet simulates the payment and moves nothing. Null when it would go through, or else what settling it would have answered.
+ * Throws when Edgenet can't say.
+ */
+export async function tryOut({ rpc, network }: Facilitator, paymentPayload: PaymentPayload, transaction: string): Promise<SettleResult | null> {
+  // The facilitator hasn't signed yet, so signatures aren't part of it. `verify` checked the agent's.
+  const answer = await rpc.call<{ value?: { err?: unknown } }>('simulateTransaction', [
+    (paymentPayload.payload as { transaction: string }).transaction, { encoding: 'base64', sigVerify: false, commitment: 'confirmed' },
+  ]);
+  const problem = answer?.value?.err;
+  if (problem === undefined) throw new Error('Unexpected simulation');
+  // The last two are about the facilitator's own balance, which it tops up when it settles.
+  if (problem === null || problem === 'InsufficientFundsForFee' || problem === 'AccountNotFound') return null;
+  // One that already landed may have been paid under another certificate, so its amount stays counted.
+  if (problem === 'AlreadyProcessed') return { success: false, errorReason: 'transaction_replayed', transaction, network };
+  return { success: false, errorReason: 'settlement_failed', transaction: '', network };
+}
+
+/**
  * True only if this settlement attempt certainly broadcast nothing: it stopped at verification, or before the payment was claimed.
  * `settlement_failed` can mean a payment that lands later, and `transaction_replayed` one that already did.
  */

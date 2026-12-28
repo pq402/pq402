@@ -28,7 +28,7 @@ describe("offline receipt check", () => {
   it("passes the sample, and shows what was signed", async () => {
     const proof = await verifyInput(JSON.stringify(SAMPLE_RECEIPT));
     if (proof.kind !== "receipt") throw new Error("expected a receipt");
-    expect(proof).toMatchObject({ ok: true, status: "genuine", network: { id: "edgenet", label: "Solana Edgenet" }, hash: SAMPLE_RECEIPT.hash });
+    expect(proof).toMatchObject({ ok: true, status: "genuine", network: { id: "edgenet", label: "Solana test network" }, hash: SAMPLE_RECEIPT.hash });
     expect(proof.payload).toBe(canonicalJson(SAMPLE_RECEIPT.fields));
     expect(proof.checks.map((c) => c.state)).toEqual(["pass", "pass", "pass"]);
   });

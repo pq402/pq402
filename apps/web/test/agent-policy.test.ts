@@ -6,7 +6,10 @@ import {
 import { certificateId, issueCertificate, readCertificate, signCertificate, validity } from "../src/lib/agent-policy";
 import { release, reserve, RELEASE_SCRIPT, RESERVE_SCRIPT } from "../src/lib/agent-policy-budget";
 import { broadcastNothing } from "../src/lib/agent-policy-check";
-import { CHECKS, formatSol, type CertificateFields, type PolicyCheck } from "../src/lib/agent-policy-rules";
+import { TOOLS } from "../src/lib/agent-chat-rules";
+import { summarize } from "../src/lib/agent-policy-client";
+import { CHECKS, fixedPrice, formatSol, type CertificateFields, type PolicyCheck } from "../src/lib/agent-policy-rules";
+import { Unavailable } from "../src/lib/paid";
 import { resetRateLimiters } from "../src/lib/rate-limit";
 
 const CONFIRMED = { slot: 1, confirmations: 1, err: null, confirmationStatus: "confirmed" as const };
@@ -15,6 +18,8 @@ class StubRpc extends EdgenetRpc {
   sent: string[] = [];
   sendError: Error | null = null;
   resourceError = false;
+  /** What a simulation of the payment finds wrong with it. */
+  simulated: unknown = null;
   override async getLatestBlockhash() { return { blockhash: base58Encode(crypto.getRandomValues(new Uint8Array(32))), lastValidBlockHeight: 1 }; }
   override async getBalance() { return 1_000_000_000n; }
   override async getSignatureStatus() { return null; }
@@ -24,7 +29,8 @@ class StubRpc extends EdgenetRpc {
     return "";
   }
   override async confirm() { await new Promise((done) => setTimeout(done, 5)); return CONFIRMED; }
-  override async call<T>(): Promise<T> {
+  override async call<T>(method: string): Promise<T> {
+    if (method === "simulateTransaction") return { value: this.simulated === undefined ? undefined : { err: this.simulated } } as T;
     if (this.resourceError) throw new Error("https://rpc.example/?key=secret");
     return { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10, transactionCount: 5 } as T;
   }
@@ -33,6 +39,10 @@ class BrokenStore extends MemoryPaymentStore { override async claim(): Promise<b
 
 let rpc: StubRpc, facilitator: Facilitator, payments: MemoryPaymentStore;
 vi.mock("@/lib/facilitator", () => ({ getFacilitator: () => facilitator, neverSettle: async (id: string) => { await payments.claim(id, 86_400).catch(() => false); } }));
+const lookups = { audit: vi.fn(), snapshot: vi.fn() };
+vi.mock("@/lib/paid-audit", async (original) => ({ ...(await original<object>()), audit: (address: string) => lookups.audit(address) }));
+vi.mock("../src/lib/paid-audit", async (original) => ({ ...(await original<object>()), audit: (address: string) => lookups.audit(address) }));
+vi.mock("../src/lib/paid-snapshot", () => ({ snapshot: () => lookups.snapshot() }));
 const { POST } = await import("../src/app/api/v1/agent-policy/execute/route");
 
 const facilitatorKey = agentFromKeypair(deriveMlDsa44Keypair(new Uint8Array(32).fill(11)));
@@ -73,6 +83,8 @@ beforeEach(() => {
   resetRateLimiters();
   rpc = new StubRpc();
   facilitator = newFacilitator();
+  lookups.audit.mockReset().mockImplementation(async (address: string) => ({ address, exposure: { status: "exposed" }, account: { sol: "1.5" } }));
+  lookups.snapshot.mockReset().mockResolvedValue({ mainnet: { slot: 1234, epoch: { number: 9, percentComplete: 12.5 } } });
 });
 
 describe("delegation certificate", () => {
@@ -263,6 +275,134 @@ describe("POST /api/v1/agent-policy/execute", () => {
       const response = await post(body);
       expect([response.status, ((await response.json()) as Body).error]).toEqual([status, error]);
     }
+  });
+});
+
+describe("Mainnet lookups under a certificate", () => {
+  const [ALICE, BOB] = [base58Encode(agent.address), base58Encode(stranger.address)];
+  const audit = (address: string, more: object = {}) => ({ endpoint: "mainnet/quantum-audit", amount: "2000000", input: { address }, ...more });
+  const snap = { endpoint: "mainnet/snapshot", amount: "1000000" };
+  const certify = (change: object = {}) => issueCertificate(agent, { ...limits, scope: ["mainnet/quantum-audit", "mainnet/snapshot"], ...change });
+  async function sign(order: { endpoint: string; amount: string }, moves = order.amount): Promise<PaymentPayload> {
+    const required = (await (await post(order)).json()) as PaymentRequired;
+    const accepted = required.accepts[0]!;
+    return { ...(await createPaymentPayload({ required, requirements: { ...accepted, amount: moves }, keys: { agent } })), accepted };
+  }
+  const buy = async (certificate: unknown, order: ReturnType<typeof audit> | typeof snap) => post({ ...order, certificate, paymentPayload: await sign(order) });
+  const error = async (response: Response) => [response.status, ((await response.json()) as Body).error];
+
+  it("has the prices the agent chat shows", () => {
+    for (const { endpoint, lamports } of Object.values(TOOLS)) expect(fixedPrice(endpoint)).toBe(lamports);
+    expect(fixedPrice("edgenet/epoch")).toBeNull();
+  });
+
+  it("sells both, and the receipt names the audited address", async () => {
+    const certificate = certify();
+    const first = await buy(certificate, audit(ALICE));
+    const body = (await first.json()) as Body & { data: Record<string, unknown> };
+    expect(first.status).toBe(200);
+    expect(body.receipt.fields).toMatchObject({ amount: "2000000", resource: `https://pq402.com/api/v1/agent-policy/execute?endpoint=mainnet/quantum-audit&address=${ALICE}` });
+    expect(verifyDeliveryReceipt(body.receipt).valid).toBe(true);
+    expect(lookups.audit.mock.calls).toEqual([[ALICE]]);
+    expect(summarize(body.data)).toBe(`${ALICE.slice(0, 4)}…${ALICE.slice(-4)}: public key on Mainnet, 1.5 SOL`);
+    const second = (await (await buy(certificate, snap)).json()) as typeof body;
+    expect(second.session).toMatchObject({ spent: "3000000" });
+    expect(summarize(second.data)).toBe("Mainnet slot 1,234, epoch 9, 12.5% complete");
+  });
+
+  it("refuses any other price before it quotes one", async () => {
+    for (const order of [audit(ALICE, { amount: "1" }), audit(ALICE, { amount: "1999999" }), { ...snap, amount: "2000000" }]) expect(await error(await post(order))).toEqual([400, "invalid_amount"]);
+    // A larger transfer behind the right price is refused too.
+    const paid = await sign(audit(ALICE), "3000000");
+    await refused(await post({ ...audit(ALICE), certificate: certify(), paymentPayload: paid }), "amount_mismatch", "amount");
+    expect(rpc.sent).toEqual([]);
+  });
+
+  it("refuses a missing, wrong or unexpected input before it asks for payment", async () => {
+    const cases: [object, string][] = [
+      [{ ...audit(ALICE), input: undefined }, "address_required"], [{ ...audit(ALICE), input: {} }, "address_required"], [{ ...audit(ALICE), input: null }, "invalid_request"],
+      [{ ...audit(ALICE), input: { address: ALICE, history: true } }, "invalid_request"], [audit("0x12"), "invalid_address"], [audit("1".repeat(101)), "invalid_address"],
+      [{ ...audit(ALICE), input: { address: 5 } }, "invalid_address"], [audit(`${ALICE}&endpoint=x`), "invalid_address"],
+      [{ ...snap, input: { address: ALICE } }, "invalid_request"], [{ endpoint: "edgenet/epoch", amount: "1", input: {} }, "invalid_request"],
+    ];
+    for (const [order, code] of cases) expect(await error(await post(order)), JSON.stringify(order)).toEqual([400, code]);
+    expect(lookups.audit).not.toHaveBeenCalled();
+  });
+
+  it("doesn't let a payment quoted for one lookup buy another", async () => {
+    const certificate = certify(), paid = await sign(audit(ALICE));
+    expect(await error(await post({ ...audit(BOB), certificate, paymentPayload: paid }))).toEqual([400, "resource_mismatch"]);
+    expect(await error(await post({ ...audit(ALICE), certificate, paymentPayload: { ...paid, resource: undefined } }))).toEqual([400, "resource_mismatch"]);
+    expect(lookups.audit).not.toHaveBeenCalled();
+    // The mistake cost nothing, and the payment still buys what it was quoted for, once.
+    expect((await post({ ...audit(ALICE), certificate, paymentPayload: paid })).status).toBe(200);
+    const again = { ...paid, resource: { ...paid.resource!, url: paid.resource!.url.replace(ALICE, BOB) } };
+    await refused(await post({ ...audit(BOB), certificate, paymentPayload: again }), "payment_already_used", "replay");
+    expect(rpc.sent).toHaveLength(1);
+  });
+
+  it("takes no payment when the lookup fails, and passes on how long to wait", async () => {
+    const certificate = certify(), paid = await sign(audit(ALICE));
+    lookups.audit.mockRejectedValueOnce(new Unavailable("lookup_busy", 42));
+    const busy = await post({ ...audit(ALICE), certificate, paymentPayload: paid });
+    expect([busy.status, busy.headers.get("retry-after"), await busy.text()]).toEqual([503, "42", '{"ok":false,"error":"resource_unavailable"}']);
+    expect(rpc.sent).toEqual([]);
+    expect(((await (await post({ ...audit(ALICE), certificate, paymentPayload: paid })).json()) as Body).session.spent).toBe("2000000");
+  });
+
+  it("looks nothing up for a payment that was used, under this certificate or another", async () => {
+    const certificate = certify(), paid = await sign(audit(ALICE));
+    expect((await post({ ...audit(ALICE), certificate, paymentPayload: paid })).status).toBe(200);
+    const forBob = { ...paid, resource: { ...paid.resource!, url: paid.resource!.url.replace(ALICE, BOB) } };
+    await refused(await post({ ...audit(BOB), certificate, paymentPayload: forBob }), "payment_already_used", "replay");
+    // Anyone can sign themselves another certificate, whose budget has never seen the payment.
+    rpc.simulated = "AlreadyProcessed";
+    const again = await post({ ...audit(BOB), certificate: certify(), paymentPayload: forBob });
+    expect([again.status, await again.json()]).toMatchObject([402, { error: "transaction_replayed", reservationHeld: true }]);
+    expect(lookups.audit.mock.calls).toEqual([[ALICE]]);
+    expect(rpc.sent).toHaveLength(1);
+  });
+
+  it("looks nothing up for a payment above the total", async () => {
+    const certificate = certify();
+    for (let i = 0; i < 5; i++) expect((await buy(certificate, audit(ALICE))).status).toBe(200);
+    await refused(await buy(certificate, audit(BOB)), "session_cap_reached", "session_cap");
+    expect(lookups.audit).toHaveBeenCalledTimes(5);
+  });
+
+  it("looks nothing up for a payment that can't settle, and gives its amount back", async () => {
+    const certificate = certify();
+    for (const problem of [{ InstructionError: [0, { Custom: 1 }] }, { InsufficientFundsForRent: { account_index: 1 } }, "BlockhashNotFound"]) {
+      rpc.simulated = problem;
+      const response = await buy(certificate, audit(ALICE));
+      expect([response.status, await response.json()]).toMatchObject([402, { error: "settlement_failed", reservationHeld: false, session: { spent: "0" } }]);
+    }
+    // Without a clear answer there is no lookup either.
+    rpc.simulated = undefined;
+    expect(await error(await buy(certificate, audit(ALICE)))).toEqual([503, "resource_unavailable"]);
+    expect(lookups.audit).not.toHaveBeenCalled();
+    expect(rpc.sent).toEqual([]);
+    // The facilitator tops itself up while it settles, so its own low balance is no reason to stop.
+    rpc.simulated = "InsufficientFundsForFee";
+    const body = (await (await buy(certificate, audit(ALICE))).json()) as Body;
+    expect(body).toMatchObject({ ok: true, session: { spent: "2000000" } });
+  });
+
+  it("looks up one answer when the same payment arrives many times at once", async () => {
+    const certificate = certify(), paid = await sign(audit(ALICE));
+    const answers = await Promise.all(Array.from({ length: 6 }, () => post({ ...audit(ALICE), certificate, paymentPayload: paid })));
+    expect(answers.map(({ status }) => status).sort()).toEqual([200, 403, 403, 403, 403, 403]);
+    expect(lookups.audit).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps to the scope, the limit for one payment and the total", async () => {
+    await refused(await buy(issue(), snap), "endpoint_out_of_scope", "scope");
+    await refused(await buy(certify({ maxPerRequest: 1_000_000 }), audit(ALICE)), "over_max_per_request", "per_request");
+    expect(lookups.audit).not.toHaveBeenCalled();
+    const certificate = certify();
+    for (let i = 0; i < 5; i++) expect((await buy(certificate, audit(ALICE))).status).toBe(200);
+    await refused(await buy(certificate, snap), "session_cap_reached", "session_cap");
+    expect(rpc.sent).toHaveLength(5);
   });
 });
 

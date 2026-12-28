@@ -37,7 +37,7 @@ export default function Page() {
             <h3>How to read a score</h3>
             <ul>
               <li><strong>It covers Solana 3.0 compatibility.</strong> It doesn’t measure a project’s quality or security. The rules read text without its types, so review each finding before you change code.</li>
-              <li><strong>100 means that the rules found nothing.</strong> It doesn’t prove that a project is ready, so test your transactions on Edgenet too.</li>
+              <li><strong>100 means that the rules found nothing.</strong> It doesn’t prove that a project is ready, so test your transactions on the test network too.</li>
               <li><strong>Some findings wait for Solana.</strong> Solana Mainnet doesn’t run TransactionV2 yet, its rules can still change, and libraries have to support it first.</li>
               <li><strong>Each score is for one commit at one time.</strong> Scan again after the code changes. Files that a project leaves out of GitHub’s archives aren’t read.</li>
             </ul>

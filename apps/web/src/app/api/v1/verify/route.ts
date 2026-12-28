@@ -27,7 +27,9 @@ export async function POST(request: Request) {
   } catch {
     return json({ isValid: false, invalidReason: "invalid_json" }, 400, undefined, request);
   }
-  if (body?.paymentRequirements?.network === NETWORK_MAINNET_BRIDGE) {
+  // JSON, but the facilitator can't look inside it.
+  if (body === null) return json({ isValid: false, invalidReason: "invalid_payload" }, 400, undefined, request);
+  if (body.paymentRequirements?.network === NETWORK_MAINNET_BRIDGE) {
     const shared = bridgeTotalLimiter.check("all");
     if (!shared.allowed) return tooMany(shared, request);
   }

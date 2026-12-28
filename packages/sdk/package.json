@@ -1,7 +1,7 @@
 {
   "name": "@pq402xyz/sdk",
   "version": "0.9.1",
-  "description": "Quantum-safe Solana transactions: ML-DSA-44 TransactionV2, ML-DSA-65 receipts and HTTP 402 (x402) payments. Runs on Solana Edgenet.",
+  "description": "Post-quantum payments for AI agents on Solana. Pay and charge over HTTP 402 (x402), with ML-DSA-44 transactions on the test network and ML-DSA-65 receipts for SOL and USDC on Mainnet.",
   "homepage": "https://pq402.com",
   "repository": {
     "type": "git",

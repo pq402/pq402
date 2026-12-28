@@ -1,6 +1,6 @@
 # Bridge Mode with a Qavvi review
 
-**This spends real money.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. It doesn't make a Mainnet wallet or transfer quantum-safe.
+**This spends real money.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. It doesn't make a Mainnet wallet or transfer post-quantum.
 
 A Mainnet [Bridge Mode](https://github.com/pq402/pq402/blob/main/packages/sdk/README.md#mainnet-bridge-mode) payment that the wallet signs only after [`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules) has reviewed its terms. That is a separate open-source package, and optional: PQ402 works the same without it. The code is in [`index.ts`](index.ts).
 

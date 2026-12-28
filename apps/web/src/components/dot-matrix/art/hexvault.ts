@@ -14,14 +14,12 @@ const ticks = union(
   box(CX - 1, CY - 18, CX + 1, CY - 14), box(CX - 1, CY + 14, CX + 1, CY + 18), box(CX - 18, CY - 1, CX - 14, CY + 1), box(CX + 14, CY - 1, CX + 18, CY + 1),
   ...[1, 2, 4, 5, 7, 8, 10, 11].map((hour) => block(...spot(hour, 16))),
 );
-// Four o'clock.
-const hands = union(box(CX - 1, CY - 13, CX + 1, CY), capsule([CX, CY], [CX + 9.5, CY + 5.5], 1.3), disc(CX, CY, 2.9));
+/** The end of a hand, `turn` of the way around the face. */
+const tip = (turn: number, r: number): Point => [CX + r * Math.sin(turn * 2 * Math.PI), CY - r * Math.cos(turn * 2 * Math.PI)];
 
 /** Solid pink at the upper left, solid dark at the lower right, and a short dither where they meet. */
 const lit = (x: number, y: number): Ink => (dither(x, y, 0.5 - (x + 1 - CX + (y + 1 - CY)) / 14) ? 'L' : 'K');
 const at = (x: number, y: number): Ink | '.' => {
-  if (hit(block(CX, CY), x, y)) return 'K';
-  if (hit(hands, x, y)) return 'G';
   if (hit(ticks, x, y)) return 'L';
   if (hit(face, x, y)) return 'K';
   if (hit(frame, x, y)) return lit(x, y);
@@ -30,5 +28,19 @@ const at = (x: number, y: number): Ink | '.' => {
   if (hit(foot(-1), x, y)) return 'L';
   return hit(foot(1), x, y) ? 'K' : '.';
 };
-/** A clock set in a hexagonal vault: 64 by 72 dots. */
-export const hexvault: Matrix = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => at(x, y)).join(''));
+const vault = Array.from({ length: ROWS }, (_, y) => Array.from({ length: COLS }, (_, x) => at(x, y)));
+
+/** A clock set in a hexagonal vault, 64 by 72 dots, showing a time of day. Without seconds it has two hands. */
+export function hexvaultAt(hours: number, minutes: number, seconds?: number): Matrix {
+  const past = minutes + (seconds ?? 0) / 60;
+  const hands = union(capsule([CX, CY], tip((hours % 12 + past / 60) / 12, 8.5), 1.5), capsule([CX, CY], tip(past / 60, 13), 1.05), disc(CX, CY, 2.9));
+  const sweep = new Set<number>();
+  if (seconds !== undefined) for (let r = 0; r <= 13; r += 0.5) {
+    const [x, y] = tip(seconds / 60, r);
+    // Half a dot towards the upper left: the middle of the face is a corner between four dots.
+    sweep.add(Math.round(y - 0.5) * COLS + Math.round(x - 0.5));
+  }
+  return vault.map((row, y) => row.map((ink, x) => (hit(block(CX, CY), x, y) ? 'K' : sweep.has(y * COLS + x) ? 'W' : hit(hands, x, y) ? 'G' : ink)).join(''));
+}
+/** Four o'clock, until the browser knows the time. */
+export const hexvault = hexvaultAt(4, 0);

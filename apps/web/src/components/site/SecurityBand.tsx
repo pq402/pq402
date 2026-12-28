@@ -9,13 +9,13 @@ import css from './SecurityBand.module.css';
 import site from './site.module.css';
 
 const cards = [
-  { art: padlock, ground: site.orange, title: ['Zero Ed25519', 'signers on Edgenet'] },
+  { art: padlock, ground: site.orange, title: ['Authorizations signed', 'with ML-DSA-65'] },
   { art: vault, ground: site.pink, title: ['We never see', 'your private keys'] },
   { art: stamp, ground: site.paper, title: ['Every payment carries', 'a signed receipt'] },
 ];
 const items = [
   { art: key, title: 'Client-side signing', text: 'Keys stay in the agent or browser.' },
-  { art: bridge, title: 'Honest Mainnet Bridge', text: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.' },
+  { art: bridge, title: 'Mainnet Bridge', text: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.' },
   { art: wire, title: 'Open wire format', text: <><a href={CRATE}>pq402-wire</a> on crates.io, <span className={site.whole}>the <a href={NPM}>SDK</a> on npm.</span></> },
   { art: flask, title: 'Beta software', text: 'MIT licensed and currently unaudited.' },
 ];
@@ -25,8 +25,8 @@ export function SecurityBand() {
     <section id="security" className={`${site.band} ${site.dark}`}>
       <div className={site.container}>
         <div className={`${site.split} ${css.head}`} data-rise>
-          <h2 className={`${site.h2} ${css.title}`}><span>You set the budget,</span> <span>your agent keeps its key</span></h2>
-          <p className={site.sub}>Sign a limit for each payment and a total for the agent. PQ402 refuses any payment above them, and never sees the agent’s private key.</p>
+          <h2 className={`${site.h2} ${css.title}`}><span>Agents spend within</span> <span>the limit you set</span></h2>
+          <p className={site.sub}>Payments over your limit are refused, and PQ402 never sees the agent’s key.</p>
         </div>
         <div className={site.three} data-rise-each>
           {cards.map(({ art, ground, title }) => (
@@ -47,9 +47,9 @@ export function SecurityBand() {
         <div className={css.bar}>
           <ul>
             <li><a href={`${GITHUB}/blob/main/LICENSE`}>MIT Open Source</a></li>
-            <li><a href="https://scorecard.dev/viewer/?uri=github.com/pq402/pq402">OpenSSF 6.7/10</a></li>
+            <li><a href="https://scorecard.dev/viewer/?uri=github.com/pq402/pq402">OpenSSF Scorecard</a></li>
             <li><a href={`${GITHUB}/actions/workflows/codeql.yml`}>CodeQL Active</a></li>
-            <li>Non-custodial payments</li>
+            <li>Checkout pays your wallet directly</li>
           </ul>
           <a href="/docs" className={`${site.arrow} ${css.spec}`}>Read the technical spec</a>
         </div>

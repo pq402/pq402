@@ -1,6 +1,12 @@
 /* Element names in front, so these win over site.module.css whatever the load order. */
 /* White at 72% is too faint on orange for text this small. */
 p.lead { opacity: .92; }
+/* The command wraps on a phone, so all of it can be read. */
+.start { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; max-width: 100%; }
+.command { display: flex; align-items: center; gap: 16px; min-width: 0; padding: 8px 10px 8px 16px; border-radius: 8px; background: var(--pq-dark); color: var(--pq-white); }
+.command code { min-width: 0; font-family: var(--font-mono); font-size: 14px; line-height: 1.5; letter-spacing: 0; overflow-wrap: anywhere; }
+.command :focus-visible { outline-color: var(--pq-white); }
+.command button { flex: none; color: inherit; }
 ul.cards { list-style: none; margin: 0; padding: 0; }
 li.card { justify-content: flex-start; gap: 24px; min-height: 246px; padding: 24px 26px 26px; transition: transform .2s var(--ease-out); }
 .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }

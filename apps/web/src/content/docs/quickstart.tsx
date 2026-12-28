@@ -2,7 +2,7 @@ import { Block, Card, Cards, H2, Note, Step, Steps } from '@/components/docs/kit
 import * as code from '@/content/snippets';
 
 export default <>
-  <p>You’ll create a wallet, fund it with test SOL, pay for a live endpoint and check the receipt. The payment settles on Solana Edgenet, a test network whose SOL has no value. You need Node.js 20.19 or later.</p>
+  <p>You’ll create a wallet, fund it with test SOL, pay for a live endpoint and check the receipt. The payment settles on the Solana test network, whose SOL has no value. You need Node.js 20.19 or later.</p>
   <H2 id="first-payment">Make your first payment</H2>
   <Steps>
     <Step title="Install the SDK"><Block title="Terminal" lang="bash" code={code.install} /></Step>
@@ -13,7 +13,7 @@ export default <>
     <Step title="Run it"><Block title="Terminal" lang="bash" code="npx tsx pay.mts" /><p>You get the paid content, a BLAKE3 transaction ID and a signed receipt.</p></Step>
     <Step title="Verify the receipt"><p>This reads pq402.com’s key from its live status, then checks the signature on your computer. To check receipts offline, use <a href="/docs/receipts">verifyReceipt</a>, which has the key built in. A valid receipt proves that pq402.com confirmed the payment. It doesn’t prove what the seller delivered.</p><Block title="receipt.ts" code={code.verifyReceipt} /></Step>
   </Steps>
-  <Note kind="tip" title="No code yet?"><p>Run the same payment from your terminal with <code>npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected</code>, or in your browser on the <a href="/#product">homepage</a>.</p></Note>
+  <Note kind="tip" title="No code yet?"><p>Run the same payment from your terminal with <code>npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected</code>. To give an agent a task instead, open <a href="/agent">pq402.com/agent</a> and pay from your wallet or with free test SOL.</p></Note>
   <H2 id="next">Next steps</H2>
   <Cards>
     <Card href="/docs/checkout" title="Sell something">Create a checkout link that people and agents can pay.</Card>

@@ -7,7 +7,7 @@ import { PAY_LIMITS } from './pay-rules';
  */
 export const MAINNET: CheckoutNetwork = 'solana-mainnet-bridge';
 export const EDGENET: CheckoutNetwork = 'solana-edgenet-pq';
-export const EDGENET_LABEL = 'Solana Edgenet · Test SOL';
+export const EDGENET_LABEL = 'Solana test network · Test SOL';
 export const MAINNET_LABEL = 'Solana Mainnet';
 /** The exact words that go with every Mainnet payment. A test compares them with the SDK's. */
 export const MAINNET_NOTICE = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.';
@@ -34,6 +34,15 @@ export function parseDecimal(text: string, decimals: number): bigint | null {
 export function parseAmount(text: string, asset: CheckoutAsset): string | null {
   const value = parseDecimal(text, DECIMALS[asset]);
   return value !== null && value > 0n && value <= U64_MAX ? String(value) : null;
+}
+const TOO_LARGE = 'That total is too large for one payment. Lower the price.';
+/** What to change about a price that `parseAmount` refused. */
+function priceProblem(text: string, asset: CheckoutAsset): string {
+  const typed = text.trim();
+  const number = /^\d+(?:\.(\d+))?$/.exec(typed);
+  if (typed && !typed.startsWith('-') && !number) return 'Use only digits and a decimal point, such as 0.5 or 1000.';
+  if (number && /[1-9]/.test(typed) && (number[1] ?? '').length <= DECIMALS[asset]) return TOO_LARGE;
+  return `Enter a price above 0, with up to ${DECIMALS[asset]} decimals.`;
 }
 /** A share in percent, with up to two decimals, as basis points. */
 export function parsePercent(text: string): number | null {
@@ -189,8 +198,6 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
     if (!value.trim()) errors[field] = missing;
     else if (!isAddress(value.trim())) errors[field] = 'That isn’t a Solana address. Paste all 32 to 44 characters.';
   };
-  const digits = DECIMALS[form.asset];
-  const priceHelp = `Enter a price above 0, with up to ${digits} decimals.`;
 
   text('merchantName', form.merchantName, PAY_LIMITS.merchantName, 'Enter your business name.');
   text('title', form.title, PAY_LIMITS.title, 'Enter a name for what you’re selling.');
@@ -202,11 +209,11 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
     items.forEach((item, i) => {
       text(`items.${i}.description`, item.description, PAY_LIMITS.lineItem, 'Describe this line.');
       if (item.quantity < 1 || item.quantity > PAY_LIMITS.maxQuantity) errors[`items.${i}.quantity`] = 'Enter a whole number, 1 or more.';
-      if (!item.unitAmount) errors[`items.${i}.price`] = priceHelp;
+      if (!item.unitAmount) errors[`items.${i}.price`] = priceProblem(form.items[i]!.price, form.asset);
     });
-  } else if (!items[0]!.unitAmount) errors.price = priceHelp;
+  } else if (!items[0]!.unitAmount) errors.price = priceProblem(form.price, form.asset);
   const total = items.reduce((sum, item) => sum + BigInt(item.unitAmount ?? 0) * BigInt(item.quantity), 0n);
-  if (total > PAY_LIMITS.maxSubtotal) errors[form.mode === 'invoice' ? 'items.0.price' : 'price'] = 'That total is too large for one payment. Lower the price.';
+  if (total > PAY_LIMITS.maxSubtotal) errors[form.mode === 'invoice' ? 'items.0.price' : 'price'] = TOO_LARGE;
 
   let splits: SplitShare[] | undefined;
   if (form.splits.length) {

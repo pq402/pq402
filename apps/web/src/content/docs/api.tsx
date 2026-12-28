@@ -1,7 +1,7 @@
 import { Block, Card, Cards, Field, Fields, H2, H3, Note, Table } from '@/components/docs/kit';
 import { API, endpointTable, objectFields } from './openapi';
 
-const forms = ['Edgenet', 'Mainnet Bridge Mode'];
+const forms = ['Test network', 'Mainnet Bridge Mode'];
 
 export default <>
   <p>The PQ402 API is JSON over HTTPS. It verifies and settles x402 payments, runs checkouts and sessions, and reads a few public facts about Solana. You don’t need an API key.</p>

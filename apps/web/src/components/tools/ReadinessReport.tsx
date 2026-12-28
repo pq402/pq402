@@ -30,7 +30,7 @@ export function ReportDetails({ report }: { report: ReadinessReport }) {
         {summary.suppressed > 0 && <div><dt>Hidden by comments</dt><dd>{plural(summary.suppressed, 'finding')}</dd></div>}
       </dl>
       {!summary.complete && <p className={page.error}>Some files couldn’t be read, so findings may be missing.</p>}
-      {groups.length === 0 && <p className={page.note}>{report.score === null ? 'There is no Solana code to score in this repository.' : 'These rules found nothing at this commit. That doesn’t prove that the project is ready, so test your transactions on Edgenet too.'}</p>}
+      {groups.length === 0 && <p className={page.note}>{report.score === null ? 'There is no Solana code to score in this repository.' : 'These rules found nothing at this commit. That doesn’t prove that the project is ready, so test your transactions on the test network too.'}</p>}
       {groups.map((group) => <Group key={group.id} group={group} />)}
       {summary.notShown > 0 && <p className={page.note}>{plural(summary.notShown, 'more finding')} not shown here. Run the command below to list all.</p>}
       <div className={css.take}>

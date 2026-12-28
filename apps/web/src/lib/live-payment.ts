@@ -60,6 +60,8 @@ export async function runLivePayment(onStep: (step: PaymentStep, made: PaymentPr
   const client = sdk.createPq402Client({ keys: { agent }, preferredNetwork: sdk.NETWORK_EDGENET_PQ });
   const paid = await client.fetch(PROTECTED);
   const body = (await paid.json()) as { transaction?: string; network?: string; receipt?: SignedDeliveryReceipt; error?: string };
+  // The payment was sent, and nobody has said yet how it ended.
+  if (paid.status === 402 && body.error === 'settlement_failed') throw new Error(`The test network didn’t confirm the payment in time, so it may still settle. Its ID is ${paid.headers.get('X-PQ402-TRANSACTION') ?? 'unknown'}.`);
   if (!paid.ok || !body.transaction || !body.receipt) throw new Error(`The payment didn’t settle (${body.error ?? `HTTP ${paid.status}`}). Run it again to start a new one.`);
   onStep('proof', { transaction: body.transaction });
   const checked = sdk.verifyDeliveryReceipt(body.receipt);

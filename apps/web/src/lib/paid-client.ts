@@ -20,7 +20,7 @@ const words: Record<string, string> = {
   body_too_large: 'That is too long to be a TransactionV2.',
   mainnet_unavailable: 'Solana Mainnet couldn’t be read just now. Try again in a moment.',
   lookup_busy: 'There are too many Mainnet lookups right now. Try again in a minute.',
-  edgenet_unavailable: 'Solana Edgenet couldn’t be read just now. Try again in a moment.',
+  edgenet_unavailable: 'The test network couldn’t be read just now. Try again in a moment.',
   feed_unavailable: 'Recent payments couldn’t be loaded. Use an example transaction instead.',
   no_settlement: 'There are no recent payments. Use an example transaction instead.',
 };
@@ -83,7 +83,7 @@ export async function payAndRun(endpoint: PaidEndpoint, input: object, encrypt: 
     return !signed.has(key) && Boolean(signed.add(key));
   };
   for (let tries = 0; !claim(); tries += 1) {
-    if (tries === 5) throw new PaidError('Edgenet isn’t making new blocks right now. Try again in a moment.', 'no_terms');
+    if (tries === 5) throw new PaidError('The test network isn’t making new blocks right now. Try again in a moment.', 'no_terms');
     await pause(500);
     terms = await challenge(endpoint, input);
   }
@@ -101,6 +101,7 @@ export async function payAndRun(endpoint: PaidEndpoint, input: object, encrypt: 
   const body = (await response.json().catch(() => null)) as { error?: string; charged?: boolean; transaction?: string; receipt?: SignedDeliveryReceipt; encrypted?: EncryptedResponse } | null;
   if (response.status === 402) {
     const sent = response.headers.get('X-PQ402-TRANSACTION') ?? undefined;
+    if (sent && body?.error === 'settlement_failed') throw new PaidError('The test network didn’t confirm the payment in time, so it may still settle. Open the transaction to find out.', 'unconfirmed', sent);
     throw new PaidError(`The payment didn’t settle${body?.error ? ` (${body.error})` : ''}.${sent ? '' : ' You weren’t charged. Try again.'}`, 'not_settled', sent);
   }
   if (body?.charged === false) throw new PaidError(`${words[body.error ?? ''] ?? `The API couldn’t answer (HTTP ${response.status}).`} You weren’t charged.`, body.error ?? 'failed');
@@ -127,6 +128,6 @@ export async function sampleTransaction(endpoint: PaidEndpoint): Promise<string>
   const { requirements } = await challenge(endpoint, {});
   const [{ findLatestPayment }, { bytesToBase64 }] = await Promise.all([import('./inspect'), loadSdk()]);
   const wire = await findLatestPayment(String(requirements.extra?.feePayer)).catch(() => { throw new PaidError(words.edgenet_unavailable!, 'edgenet_unavailable'); });
-  if (!wire) throw new PaidError('Edgenet has no recent PQ402 payment. Run one of the other APIs, then try again.', 'no_settlement');
+  if (!wire) throw new PaidError('The test network has no recent PQ402 payment. Run one of the other APIs, then try again.', 'no_settlement');
   return bytesToBase64(wire);
 }

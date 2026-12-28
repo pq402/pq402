@@ -1,4 +1,5 @@
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
+import { Unbroken } from '@/components/ui';
 import { EMAIL, GITHUB } from '@/content/site-map';
 import { pageMetadata } from '@/lib/metadata';
 
@@ -7,18 +8,25 @@ export const metadata = pageMetadata('terms');
 export default function Page() {
   return (
     <>
-      <PageIntro page="terms" eyebrow="Legal">The terms for using pq402.com and its hosted API. Last updated 26 December 2026.</PageIntro>
+      <PageIntro page="terms" eyebrow="Legal">The terms for using pq402.com and its hosted API. Last updated 28&nbsp;December&nbsp;2026.</PageIntro>
       <Sections>
         <Row title="Beta software">
           <Prose>
             <p>PQ402 is beta software. It has not had an independent security audit. Don’t use it with funds you can’t afford to lose.</p>
-            <p>Edgenet SOL is test money with no value. Edgenet can be reset at any time, which erases its wallets, balances and transactions.</p>
+            <p>Test SOL is test money with no value. The Solana test network can be reset at any time, which erases its wallets, balances and transactions.</p>
           </Prose>
         </Row>
         <Row title="Bridge Mode uses real money">
           <Prose>
-            <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode doesn’t make a Mainnet wallet or transfer quantum-safe.</p>
+            <p><Unbroken>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</Unbroken> Bridge Mode doesn’t make a Mainnet wallet or transfer quantum-safe.</p>
             <p>Payments go straight from the buyer to the seller. PQ402 never holds them, can’t reverse them and gives no refunds. The seller alone is responsible for what was paid for. A receipt says that a payment was finalized, not that anything was delivered.</p>
+          </Prose>
+        </Row>
+        <Row id="agent-chat" title="Agent chat">
+          <Prose>
+            <p>The <a href="/agent">agent’s</a> replies are written by an AI model, Anthropic’s Claude. They can be wrong or incomplete. Check them before you rely on them. A receipt proves a payment, not that an answer is right.</p>
+            <p>On Mainnet, the agent’s purchases cost real money. It can only ask: each payment goes from your wallet to PQ402 after you approve it there, and it’s final. Check the amount in your wallet before you approve. If a payment’s result is unknown, don’t pay for the same thing again. On the test network the agent spends only test SOL, which has no value. Its replies are not financial, investment, legal or tax advice.</p>
+            <p>Don’t send it anything secret, illegal or meant to make it misbehave. We limit how much each visitor can use it, and can turn it off at any time.</p>
           </Prose>
         </Row>
         <Row id="pay" title="Checkout Links">

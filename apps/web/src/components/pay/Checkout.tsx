@@ -4,11 +4,13 @@ import type { CheckoutOrder, PublicCheckout } from '@pq402xyz/sdk';
 import { connectEmbed, type EmbedLink } from '@/lib/pay-embed';
 import { EDGENET, EDGENET_LABEL, formatAmount, formatPercent, MAINNET_LABEL, MAINNET_NOTICE, NOT_VERIFIED, safeUrl, shareAmounts, UNLOCK_KINDS } from '@/lib/pay-client';
 import { api, CheckoutError, explain, getQuote, getReceipt, isPending, mainnetSteps, orderInput, prepareEdgenet, prepareMainnet, REVIEW_HASH, submit, type OrderInput, type ReviewShown, type Shown, type Step } from '@/lib/pay-client-flow';
-import { dropUnlockKey, forget, keptUnlockKey, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
+import { canSave, dropUnlockKey, forget, keptUnlockKey, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
 import { isFramed, openingFrame, readResult, reportResult } from '@/lib/pay-client-window';
 import { connectWallet, watchWallets, walletIcon, type StandardWallet } from '@/lib/wallet-standard';
 import { loadSdk } from '@/lib/live-payment';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { Mark, Wordmark } from '../ui';
+import { TestNetworkNotice } from '../tools/TestNetworkNotice';
 import { AgentPay } from './CheckoutAgent';
 import { Done } from './CheckoutDone';
 import { QrPay } from './CheckoutQr';
@@ -33,6 +35,8 @@ const STEP_TEXT: Record<Step, string> = {
 const PENDING_TRIES = 30;
 const PENDING_MS = 3_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+/** Whether the panel takes the focus: when work starts, and when it ends in any way. */
+export const focusesPanel = (from: Phase['kind'], to: Phase['kind']) => from !== to && (from === 'working' || to === 'working');
 const warm = () => { loadSdk().catch(() => {}); };
 
 /**
@@ -53,12 +57,16 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   const [phone, setPhone] = useState(false);
   /** The buyer's own choice, off by default. What the seller requires comes on top. */
   const [chosen, setChosen] = useState(false);
+  /** This browser keeps nothing, so a reload would forget a payment that may have gone through. */
+  const [forgetful, setForgetful] = useState(false);
   const lock = useRef(false);
   const link = useRef<EmbedLink | null>(null);
   const panel = useRef<HTMLDivElement>(null);
 
   const view = preview ? initial : checkout;
   const { network, asset } = view;
+  const testNetwork = useTestNetwork().state;
+  const off = network === EDGENET && testNetwork !== 'up';
   const money = (units: string | bigint) => formatAmount(units, asset, network);
   const total = promo?.order.total ?? view.subtotal;
   const shown: Shown = { total, payTo: view.payTo, splits: view.splits, unlocks: view.fulfillment };
@@ -88,6 +96,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   useEffect(() => {
     if (preview) return;
     link.current = embed ? connectEmbed(initial.id) : null;
+    setForgetful(!canSave());
     if (window.location.hash === REVIEW_HASH) setChosen(true);
     const saved = readSaved(initial.id);
     if (saved?.state === 'paid') setPhase({ kind: 'paid', paid: saved, ms: null });
@@ -110,7 +119,15 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     return () => clearInterval(timer);
   }, [preview, status, phase.kind, refresh]);
 
-  const settling = busy && phase.step === 'settle';
+  // The button that was pressed goes away when the work starts, and so does the progress when it ends. Focus would fall to the page.
+  const before = useRef(phase.kind);
+  useEffect(() => {
+    if (focusesPanel(before.current, phase.kind)) panel.current?.focus({ preventScroll: true });
+    before.current = phase.kind;
+  }, [phase.kind]);
+
+  // An unknown payment that isn't saved exists only in this tab.
+  const settling = (busy && phase.step === 'settle') || (forgetful && phase.kind === 'unknown');
   useEffect(() => {
     if (!settling) return;
     const ask = (event: BeforeUnloadEvent) => event.preventDefault();
@@ -163,13 +180,14 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         }
         if (isPending(error) && attempt < PENDING_TRIES) { await sleep(Math.max(PENDING_MS, error.retryAfter * 1_000)); continue; }
         setPhase({ kind: 'unknown', sent, message: error.message });
+        if (network === EDGENET) recheckTestNetwork();
         return;
       }
     }
   }
 
   async function run(steps: Step[], wallet: string | undefined, prepare: (input: OrderInput, onStep: (step: Step) => void) => Promise<Sent>) {
-    if (preview || lock.current || !payable) return;
+    if (preview || lock.current || !payable || off) return;
     const input = readOrder();
     if (!input) return;
     lock.current = true;
@@ -183,6 +201,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     } catch (error) {
       setPhase({ kind: 'ready', problem: explain(error) });
       if (error instanceof CheckoutError && /paid|processing|expired|replaced|paused|changed/.test(error.code)) void refresh();
+      if (network === EDGENET) recheckTestNetwork();
     } finally { lock.current = false; }
   }
   const payEdgenet = () => run(EDGENET_STEPS, undefined, (input, onStep) =>
@@ -228,6 +247,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         <h2 className="subtitle">Don’t pay again yet</h2>
         <p>{phase.message}</p>
         <p>You can check it as often as you like. It can’t charge you twice.</p>
+        {off && <TestNetworkNotice brief>{testNetwork === 'ended' ? 'PQ402 can’t confirm this payment without the network. It’s still kept here, and test SOL has no value.' : 'Your signed payment is kept here. Check it again when the network answers.'}</TestNetworkNotice>}
         <div className={page.actions}><button type="button" className={page.button} onClick={() => void checkAgain(phase.sent)}>Check payment</button></div>
         <dl className={css.facts}><div><dt>Transaction</dt><dd><code>{phase.sent.payment.transaction}</code></dd></div></dl>
         <p className={css.small}>Keep this tab open. The signed payment is stored only here.</p>
@@ -251,7 +271,8 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         )}
         <Tabs id={id} human={network === EDGENET ? (
           <div className={css.method}>
-            <button type="button" className={css.pay} aria-disabled={preview} onPointerEnter={preview ? undefined : warm} onFocus={preview ? undefined : warm} onClick={() => void payEdgenet()}>Pay {money(total)}</button>
+            {off && !preview && <TestNetworkNotice brief>You haven’t paid.</TestNetworkNotice>}
+            <button type="button" className={css.pay} aria-disabled={preview || off} onPointerEnter={preview ? undefined : warm} onFocus={preview ? undefined : warm} onClick={() => void payEdgenet()}>Pay {money(total)}</button>
             <p className={css.small}>One click creates a temporary ML-DSA-44 wallet in this tab, funds it with free test SOL and settles the payment.</p>
           </div>
         ) : (
@@ -315,7 +336,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
             <h3>{view.splits ? 'Paid straight to these wallets, in one transaction' : 'Paid straight to this wallet'}</h3>
             {(view.splits ?? [{ payTo: view.payTo, bps: 10_000 }]).map((share, i) => (
               <div key={i}>
-                <code data-empty={share.payTo ? undefined : ''}>{share.payTo || 'Your wallet'}</code>
+                <code data-empty={share.payTo ? undefined : ''}>{share.payTo || (i === 0 ? 'Your wallet' : `Recipient ${i + 1}`)}</code>
                 {view.splits && <span>{formatPercent(share.bps)}{shares && ` · ${money(shares[i]!)}`}</span>}
               </div>
             ))}
@@ -325,6 +346,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
       </section>
       <section className={css.panel} aria-label="Payment">
         <div ref={panel} tabIndex={-1} className={css.inner}>
+          {forgetful && (locked || (payable && phase.kind === 'ready')) && <ForgetfulNotice />}
           {content}
           {view.expiresAt && payable && phase.kind === 'ready' && <Expires at={view.expiresAt} />}
           {/* In the dialog of another site the way to pay comes first, so that it can be seen without scrolling. */}
@@ -462,6 +484,9 @@ function Working({ phase, amount }: { phase: Extract<Phase, { kind: 'working' }>
     </div>
   );
 }
+
+/** Shown before the wallet is asked, and for as long as the payment is open. The buyer can go on. */
+export const ForgetfulNotice = () => <p className={page.error} role="note">This browser can’t save your payment. Keep this tab open until you see your receipt. If you reload or close it after you sign, ask the seller before you pay again.</p>;
 
 const BLOCKED: Record<string, [title: string, text: string]> = {
   paused: ['This link is paused', 'The seller has paused payments. Nothing was charged.'],

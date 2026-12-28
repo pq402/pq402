@@ -91,7 +91,7 @@ type RawTransaction = { slot: number; blockTime: number | null; meta: { err: unk
 /** The confirmed transaction from Edgenet, or null when the network does not know the ID. */
 export async function fetchTransaction(id: string, rpc = new EdgenetRpc()): Promise<ChainTransaction | null> {
   const raw = await rpc.call<RawTransaction | null>('getTransaction', [id.trim().toLowerCase(), { encoding: 'base64', commitment: 'confirmed', maxSupportedTransactionVersion: 2 }])
-    .catch((error: unknown) => { if (error instanceof RpcError) throw new Error(`Edgenet could not look that up: ${error.message}`); throw new Error('Could not reach Edgenet. Check your connection and try again.'); });
+    .catch((error: unknown) => { if (error instanceof RpcError) throw new Error(`The test network could not look that up: ${error.message}`); throw new Error('Could not reach the test network. Check your connection and try again.'); });
   if (!raw) return null;
   return { slot: raw.slot, blockTime: raw.blockTime, failed: Boolean(raw.meta?.err), wire: base64ToBytes(raw.transaction[0]) };
 }

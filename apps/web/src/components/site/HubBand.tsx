@@ -1,5 +1,5 @@
-import { Mark } from '../ui';
 import css from './HubBand.module.css';
+import { HubMark } from './HubMark';
 import { HubIcon, type HubIconName } from './HubIcons';
 import { HubWires } from './HubWires';
 import site from './site.module.css';
@@ -9,7 +9,7 @@ const accepts: [HubIconName, string, string][] = [
   ['route', 'Next.js', 'Route handlers'],
   ['layers', 'Express & Hono', 'Middleware'],
   ['plug', 'MCP Clients', '@pq402xyz/mcp'],
-  ['flask', 'Solana Edgenet', 'Dual ML-DSA-44'],
+  ['flask', 'Test network', 'Dual ML-DSA-44'],
   ['globe', 'Solana Mainnet', 'Bridge Mode'],
   ['capsule', '@qavvi/capsules', 'Optional integration'],
   ['plus', 'Any HTTP API', 'Answer with a 402'],
@@ -17,7 +17,7 @@ const accepts: [HubIconName, string, string][] = [
 /** Kinds of event, not a log: nothing here is a live value. 7,632 bytes is the size of a whole dual-signature transaction. */
 const gets: [HubIconName, string, string, string][] = [
   ['open', 'Paid request', 'HTTP 200 Unlocked', '402 to 200'],
-  ['block', 'Edgenet settlement', 'TxV2 0x82 Confirmed', '7,632 B'],
+  ['block', 'Test settlement', 'TxV2 0x82 Confirmed', '7,632 B'],
   ['receipt', 'Delivery proof', 'ML-DSA-65 Receipt', 'Signed'],
   ['link', 'Hosted checkout', 'Checkout Link Paid', '/pay'],
 ];
@@ -27,8 +27,8 @@ export function HubBand() {
     <section id="ecosystem" className={`${site.band} ${site.pink} ${css.root}`}>
       <div className={site.container}>
         <div className={site.centered} data-rise>
-          <h2 className={site.h2}><span>Works with the agents</span> <span>and APIs you run</span></h2>
-          <p className={site.sub}>Connect any agent client or HTTP route and settle through one open facilitator.</p>
+          <h2 className={site.h2}><span>Charge any agent</span> <span>from any HTTP API</span></h2>
+          <p className={site.sub}>PQ402 checks each payment before your code runs.</p>
         </div>
         <div className={css.diagram}>
           <p className={`${css.label} ${css.labelIn}`} id="hub-in"><span>It accepts</span></p>
@@ -40,7 +40,7 @@ export function HubBand() {
           <HubWires side="in" />
           <span className={`${css.link} ${css.linkIn}`} aria-hidden />
           <div className={css.hub}>
-            <Mark className={css.mark} />
+            <HubMark />
             <p className={css.name}>PQ402</p>
             <p>Verifies in milliseconds</p>
           </div>

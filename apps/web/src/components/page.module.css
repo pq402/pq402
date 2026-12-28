@@ -1,9 +1,9 @@
 /* Shared layout for every page except the home page. */
 .intro { padding-block: 16.8rem 7.2rem; background: var(--color-band-pink); color: var(--color-text); }
 .title { font-family: var(--font-pixel); grid-column: 1 / span 7; display: grid; gap: 2rem; }
-.title p { font-size: max(1.4rem, 12px); line-height: 1.4; color: var(--color-text-quiet); }
+.title p { font-size: max(1.4rem, 12px); line-height: 1.4; color: var(--color-dark88); }
 .title h1 { font-family: var(--type-band-family); font-weight: 400; font-size: var(--type-band-size); line-height: var(--type-band-line-height); letter-spacing: var(--type-band-letter-spacing); text-wrap: balance; }
-.lead { grid-column: 8 / -1; align-self: end; font-size: max(var(--type-lead-size), 17px); line-height: var(--type-lead-line-height); letter-spacing: var(--type-lead-letter-spacing); color: var(--color-text-quiet); text-wrap: pretty; }
+.lead { grid-column: 8 / -1; align-self: end; font-size: max(var(--type-lead-size), 17px); line-height: var(--type-lead-line-height); letter-spacing: var(--type-lead-letter-spacing); color: var(--color-dark88); text-wrap: pretty; }
 .lead a { color: var(--color-text); text-decoration: underline; text-underline-offset: .15em; }
 .object, .drawing { display: none; }
 @media (min-width: 800px) {
@@ -21,6 +21,7 @@
 .row { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-gap); row-gap: 3.2rem; }
 .row + .row { margin-top: 12rem; }
 .side { grid-column: 1 / span 4; display: grid; gap: 1.6rem; align-content: start; justify-items: start; }
+.side h2 { text-wrap: balance; }
 .side p, .prose { font-size: max(var(--type-body-size), 16px); line-height: 1.55; color: var(--color-text-long); }
 .side p { max-width: 40rem; }
 /* The heading of a long section stays in view beside it. */

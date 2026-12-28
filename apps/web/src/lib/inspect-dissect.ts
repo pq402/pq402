@@ -56,7 +56,7 @@ function declaredEnd(wire: Uint8Array): number {
 /** Splits a transaction into regions. Nothing is verified here. */
 export function dissect(wire: Uint8Array): Dissection {
   if (!wire.length) throw new Error('Paste a transaction first.');
-  if (wire.length > MAX_TX_V2_BYTES) throw new Error(`That is ${n(wire.length)} bytes. A TransactionV2 on Edgenet is at most ${n(MAX_TX_V2_BYTES)}.`);
+  if (wire.length > MAX_TX_V2_BYTES) throw new Error(`That is ${n(wire.length)} bytes. A TransactionV2 on the test network is at most ${n(MAX_TX_V2_BYTES)}.`);
   if (wire[0] !== TX_VERSION_V2) throw new Error(`That is not a TransactionV2. It starts with 0x${bytesToHex(wire.subarray(0, 1))}, and version 2 starts with 0x82.`);
   const extra = wire.length - declaredEnd(wire);
   if (extra) throw new Error(`There ${extra === 1 ? 'is 1 extra byte' : `are ${n(extra)} extra bytes`} after the last signature. A TransactionV2 ends where its last signature ends.`);
@@ -80,7 +80,7 @@ export function dissect(wire: Uint8Array): Dissection {
     });
     offset += s.bytes;
   });
-  if (offset < inspection.limit) regions.push({ key: 'headroom', kind: 'headroom', name: 'Headroom', offset, length: inspection.limit - offset, meaning: `Not part of the transaction. It is what is left under Edgenet’s ${n(inspection.limit)}-byte limit.`, parts: [] });
+  if (offset < inspection.limit) regions.push({ key: 'headroom', kind: 'headroom', name: 'Headroom', offset, length: inspection.limit - offset, meaning: `Not part of the transaction. It is what is left under the test network’s ${n(inspection.limit)}-byte limit.`, parts: [] });
   return { wire, inspection, regions };
 }
 

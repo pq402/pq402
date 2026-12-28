@@ -2,7 +2,7 @@
 .copy { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 134px 24px 32px; text-align: center; }
 .copy h1 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: min(80px, 8.4vw); line-height: 1.06; letter-spacing: -.04em; }
 .copy h1 > span { display: block; }
-.copy h1 b { white-space: nowrap; }
+.copy h1 i { font-style: normal; white-space: nowrap; }
 .copy p { max-width: 560px; margin: 24px 0 28px; font-size: 19.5px; line-height: 28px; letter-spacing: -.02em; color: rgb(27 24 30 / .76); text-wrap: balance; }
 .copy span { white-space: nowrap; }
 
@@ -26,8 +26,6 @@
 .callout small { font-size: 14px; line-height: 1.3; letter-spacing: -.02em; color: rgb(255 255 255 / .68); }
 .callout[data-on] p { opacity: 1; transform: translate(-50%, 0); transition-duration: .16s, .34s; }
 
-.pause { position: absolute; z-index: 1; right: 24px; bottom: 24px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: var(--pq-dark); color: var(--pq-white); cursor: pointer; transition: color .16s; }
-.pause:hover { color: var(--pq-spark); }
 
 /* The whole scene always fits the window: its dots take a whole number of pixels, fewer in a short window and more in a tall one. */
 @media (min-width: 1000px) {
@@ -54,10 +52,7 @@
   .copy { padding: 108px 20px 56px; }
   .copy h1 { font-size: clamp(38px, 12.9vw, 58px); }
   .copy h1 > span { display: block; }
-.copy h1 b { white-space: nowrap; }
   .copy p { margin: 18px 0 24px; font-size: 17px; line-height: 25px; }
-  .pause { right: 12px; bottom: 12px; width: 32px; height: 32px; border-radius: 8px; }
-  .pause::after { content: ''; position: absolute; inset: -6px; }
 }
 @media (max-width: 599px) {
   .narrow { zoom: 1; }
@@ -66,5 +61,7 @@
   .callout p::after { left: 76%; }
   .callout[data-on] p { transform: translate(-76%, 0); }
 }
-/* On a phone the headline runs on as one sentence and breaks into three lines at a larger size. */
-@media (max-width: 767px) { .copy h1 { font-size: min(11.6vw, 58px); } .copy h1 > span { display: inline; white-space: normal; } }
+/* On a phone the headline runs on as one sentence, breaks into three lines and keeps “for AI agents” whole, at a larger size. */
+@media (max-width: 767px) { .copy h1 { font-size: min(10.7vw, 58px); } .copy h1 > span { display: inline; white-space: normal; } }
+/* Room for the hare's label, which opens above its ears, clear of the button. */
+@media (min-width: 440px) and (max-width: 767px) { .copy { padding-bottom: 116px; } }

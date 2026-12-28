@@ -22,7 +22,7 @@ export function Footer() {
           <a href="/" className={css.logo} aria-label={`${site.name} home`}><Mark /><Wordmark /></a>
           <p>Post-quantum payment rails for Solana.</p>
           <a href={`mailto:${EMAIL}`} className={css.link}>{EMAIL}</a>
-          <a href="/status#feed" className={css.pill}><i aria-hidden /><span className="sr-only">Live feed, </span>Edgenet · v{sdk.version}</a>
+          <a href="/status#feed" className={css.pill}><i aria-hidden />Live feed · v{sdk.version}</a>
           <div className={css.socials}>
             <Social href={X} label="PQ402 on X" icon="x" />
             <Social href={GITHUB} label="PQ402 on GitHub" icon="github" />
@@ -37,7 +37,7 @@ export function Footer() {
           ))}
         </nav>
       </div>
-      <p className={css.note}>Beta. Native payments settle on Solana Edgenet, where SOL has no value. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p>
+      <p className={css.note}>Beta. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p>
       <div className={css.bottom}>
         <small>© {new Date().getFullYear()} {site.name}</small>
         <nav aria-label="Legal" className={css.legal}>

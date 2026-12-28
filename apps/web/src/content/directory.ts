@@ -9,7 +9,7 @@ export const intro = 'Call three APIs that charge by the request, with no accoun
 export const notes: { title: string; body: string }[] = [
   { title: 'How a call is paid', body: 'The first request returns HTTP 402 with the price. This page creates a wallet, funds it with test SOL, signs a TransactionV2 with ML-DSA-44 and sends the request again with the payment attached. The key stays in this tab and is erased when you close it.' },
   { title: 'When a call is charged', body: 'The API validates your input and payment, does the work and then settles. If the input is wrong or Mainnet can’t be read, the payment isn’t settled.' },
-  { title: 'Networks and receipts', body: 'Payments settle on Solana Edgenet with test SOL, which has no value. Mainnet data is read-only. Every paid answer includes a receipt signed with ML-DSA-65 that anyone can verify offline.' },
+  { title: 'Networks and receipts', body: 'Payments settle on Solana’s test network with test SOL, which has no value. Mainnet data is read-only. Every paid answer includes a receipt signed with ML-DSA-65 that anyone can verify offline.' },
 ];
 
 export const encryption = {
@@ -26,8 +26,8 @@ export const encryption = {
 /** What each API looks at. */
 export const reads: Record<PaidEndpoint['id'], string> = {
   'quantum-audit': 'Mainnet. Read-only · No signature',
-  'txv2-inspect': 'Your transaction, or one from Edgenet',
-  'solana-snapshot': 'Mainnet and Edgenet. Read-only · No signature',
+  'txv2-inspect': 'Your transaction, or one from the test network',
+  'solana-snapshot': 'Mainnet and the test network. Read-only · No signature',
 };
 
 /** The input each code sample starts with. An optional one is left out, so the sample stays short enough to read. */
@@ -68,7 +68,7 @@ const post = (to, body${encrypt ? ', headers' : ''}) => fetch(to, {
   body: JSON.stringify(body),
 });
 
-// A new wallet, funded with Edgenet test SOL.
+// A new wallet, funded with test SOL.
 const agent = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
 const funded = await post(\`\${api}/demo/faucet\`, { address: base58Encode(agent.address) });
 if (!funded.ok) throw new Error(\`The faucet answered HTTP \${funded.status}\`);

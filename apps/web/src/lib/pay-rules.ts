@@ -23,7 +23,10 @@ export const PAY_KEEP = {
   order: 3_600,
   /** A payment that can't land any more. Its blockhash has expired long before this. */
   deadAttempt: 7 * DAY,
-  paymentClaim: 2 * DAY, qr: 600,
+  paymentClaim: 2 * DAY,
+  /** Longer than any route still accepts a Mainnet transfer. A QR code's is looked for as long as `qrRecord` is kept. */
+  mainnetClaim: 7 * DAY,
+  qr: 600,
   /** A QR code that no phone has asked about, and one that a phone may still pay late. */
   unusedQr: 3_600, qrRecord: 3 * DAY,
 } as const;

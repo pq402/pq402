@@ -7,14 +7,14 @@ export const metadata = pageMetadata('privacy');
 export default function Page() {
   return (
     <>
-      <PageIntro page="privacy" eyebrow="Legal">What pq402.com handles, where it goes and how long it stays. Last updated 26 December 2026.</PageIntro>
+      <PageIntro page="privacy" eyebrow="Legal">What pq402.com handles, where it goes and how long it stays. Last updated 28&nbsp;December&nbsp;2026.</PageIntro>
       <Sections>
         <Row title="The short version">
           <Prose>
             <ul>
-              <li>No accounts and no sign-up. You connect a wallet only if you choose to pay a <a href="#pay">checkout</a> with it.</li>
+              <li>No accounts and no sign-up. You connect a wallet only if you choose to pay a <a href="#pay">checkout</a> or the <a href="#agent-chat">agent’s purchases</a> with it.</li>
               <li>No analytics, advertising or tracking cookies.</li>
-              <li>We don’t keep a database of the wallet addresses you check. Results are cached for up to five minutes, without the address.</li>
+              <li>We don’t keep a database of the wallet addresses you check for free. Results are cached for up to five minutes, without the address. If you buy an audit on Mainnet, we keep the address <a href="#agent-chat">with the purchase</a>.</li>
               <li>We never ask for a seed phrase or secret key. Don’t enter one here.</li>
             </ul>
           </Prose>
@@ -31,15 +31,37 @@ export default function Page() {
         <Row title="Wallets and test transactions">
           <Prose>
             <p>The <a href="/wallet">wallet generator</a> and the demo create keys in your browser. Secret keys and seeds are not sent to us. If you fund a wallet or send a transaction, its public address and the transaction are.</p>
-            <p>Transactions settle on Solana Edgenet, a public test network, where anyone can read them. To stop a payment being used twice, we store its transaction ID in a Redis database for 24 hours.</p>
+            <p>Test transactions settle on a public Solana test network, where anyone can read them. To stop a payment being used twice, we store its transaction ID in a Redis database for 24 hours.</p>
             <p>If a seller uses our API for a Bridge Mode payment on Mainnet, the seller sends us the buyer’s authorization and transaction signature. We look up that public transaction through Helius, and store its signature in Redis for 48 hours to stop it being used twice.</p>
             <p>The <a href="/directory">paid APIs</a> work the same way. If you ask one about a Mainnet address, the address is sent in the body of the request and looked up as described above.</p>
             <p>For <a href="/agent">agent spending limits</a>, our server receives the certificate, which holds the owner’s and agent’s public keys and the limits. We don’t store it. We keep its hash, how much of the cap is used and the IDs of its payments in Redis, until an hour after it expires.</p>
             <p>For a <a href="/agent#session">prepaid session</a>, we keep these in Redis until eight days after it expires: its public key, the address that paid, the deposit, the total spent, hashes of recent vouchers and the refund. We also keep the answer to your last call, until you close the session. Your secret keys stay in your browser or program. The <a href="/sandbox">sandbox</a> keeps its temporary session key and deposit in your browser’s local storage until the refund, so that your next visit can finish one that was cut off.</p>
             <p>If you ask a paid API to encrypt its answer, we receive your public key and use it once. We can read the answer, because we make it.</p>
-            <p>The <a href="/status#feed">live feed</a> lists the last 25 payments settled through our API, on Edgenet and Mainnet. It shows each one’s public transaction ID, network, asset, size and time. It doesn’t show the payer, recipient, amount or what was bought, though anyone can look the first three up on the public network. An entry is deleted once 25 newer ones arrive.</p>
+            <p>The <a href="/status#feed">live feed</a> lists the last 25 payments settled through our API, on the test network and Mainnet. It shows each one’s public transaction ID, network, asset, size and time. It doesn’t show the payer, recipient, amount or what was bought, though anyone can look the first three up on the public network. An entry is deleted once 25 newer ones arrive.</p>
             <p>The demo can keep its latest receipt in your browser’s session storage, to open it in the verifier. It’s removed when the verifier reads it or you close the tab.</p>
             <p>The <a href="/verify">verifier</a> checks receipts in your browser. A receipt you paste or upload isn’t sent to us. A link with a receipt in it is different: the receipt names the payer, the recipient, the amount and what was bought, and our host receives it when the link is opened. “Verify” in the live feed makes such a link only for payments made on that page.</p>
+          </Prose>
+        </Row>
+        <Row id="agent-chat" title="Chatting with the agent">
+          <Prose>
+            <p>When you send a message to the <a href="/agent">agent</a>, it goes to our server and from there to Anthropic, whose Claude model writes the reply.</p>
+            <ul>
+              <li><strong>Sent to Anthropic.</strong> Your message, the earlier messages in the conversation, and the results of the agent’s payments: the price, the asset, whether it was paid and the data it bought. If you ask about a wallet, that includes its address, balance and activity. We don’t send your IP address or the address of the wallet you pay with, unless you type it in the chat.</li>
+              <li><strong>Kept by us.</strong> The conversation, under a random ID in our Redis database, until 30 minutes after you last used it. We also keep the model’s total cost for each day. To limit use, we count each visitor’s messages for an hour and what they cost us for about a day, under a hash of the IP address.</li>
+              <li><strong>Kept by Anthropic.</strong> Anthropic deletes API conversations within 30 days, and can keep one for up to two years if its safety systems flag it. It doesn’t train its models on them without permission. See <a href="https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data">Anthropic’s retention policy</a>.</li>
+              <li><strong>Never sent.</strong> The secret keys your browser makes for the agent, the budget and the payment authorization. They don’t leave the tab. Your wallet’s keys stay in your wallet.</li>
+            </ul>
+            <p><strong>On Mainnet, your wallet’s address and each payment are public.</strong> Anyone can see the amount, the asset, the time and that you paid PQ402, for good. The transaction also holds a hash of the payment authorization. Your browser sends our server the signed transaction and the authorization. We send the transaction to Mainnet through Helius or Solana’s public server. If the agent looks up an address, that address is part of the request’s link, so our host’s request logs can include it.</p>
+            <p>For a Mainnet purchase, we keep these in Redis:</p>
+            <ul>
+              <li><strong>The result, for 365 days,</strong> so that the same payment can get it again. For a wallet audit, that includes the address you looked up, its balance and its activity. The result is stored just before the payment is sent, so it stays even if the payment then fails.</li>
+              <li><strong>The receipt, for good.</strong> It names the paying and receiving wallets, the amount, the asset, the transaction, the time and what was bought. For a wallet audit, that includes the address you looked up. Anyone who has the receipt’s ID can read it. We don’t list the ID publicly.</li>
+              <li><strong>The payment’s records, for good.</strong> They hold the transaction ID, the receipt’s ID, the paying wallet, the amount and a hash of the authorization. Until the payment is settled, they also hold the signed transaction and the request’s link. If it fails, they are deleted after 7 days. A payment refused before it was sent leaves only its transaction ID and the reason, for an hour.</li>
+              <li><strong>A visitor count, for about a minute,</strong> under a hash of the IP address.</li>
+            </ul>
+            <p>The public <a href="/pay/dashboard">dashboard</a> shows these payments for our receiving wallet, with the amount, time, paying wallet and transaction. It leaves out the address you looked up.</p>
+            <p><strong>In your browser.</strong> Local storage keeps one record for each payment that was sent and isn’t resolved yet, so that you can still claim it after closing the tab. It holds the time, the tool, the address you looked up, the amount, the terms, your wallet’s address, the signed transaction and its ID, the ML-DSA-65 authorization and our receipt key. It holds no secret key. It’s deleted once you claim the payment, or once it’s confirmed unpaid or expired. Otherwise it goes at your first visit after 365 days.</p>
+            <p>Preset tasks don’t use Claude, and nothing from them goes to Anthropic. On the test network, the agent’s payments are public transactions, and the budget is handled like any other <a href="/agent">spending limit</a>, as described above. Don’t type a seed phrase, a secret key or personal details into the chat.</p>
           </Prose>
         </Row>
         <Row id="pay" title="Payment links and checkouts">
@@ -65,7 +87,7 @@ export default function Page() {
         </Row>
         <Row title="Your IP address">
           <Prose>
-            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. To limit readiness scans, it also counts them in Redis for up to 10 minutes, under a scrambled value made from your address and a secret on our server. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to Edgenet, which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
+            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. To limit readiness scans, it also counts them in Redis for up to 10 minutes, under a scrambled value made from your address and a secret on our server. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to the test network, which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
           </Prose>
         </Row>
         <Row title="Other sites and contact">

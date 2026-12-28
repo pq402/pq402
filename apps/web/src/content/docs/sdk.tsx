@@ -13,7 +13,7 @@ export default <>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
-  <Note kind="warning" title="Beta"><p>PQ402 is in beta and not independently audited. Edgenet SOL has no value. Before you handle real SOL or USDC, read <a href="/docs/bridge">Mainnet Bridge Mode</a> and the <a href="/docs/go-live">Go-live checklist</a>.</p></Note>
+  <Note kind="warning" title="Beta"><p>PQ402 is in beta and not independently audited. Test SOL has no value. Before you handle real SOL or USDC, read <a href="/docs/bridge">Mainnet Bridge Mode</a> and the <a href="/docs/go-live">Go-live checklist</a>.</p></Note>
 
   <H2 id="entry-points">Entry points</H2>
   {table('Entry points', ['Import', 'What it is for'], [
@@ -36,7 +36,7 @@ export default <>
   </ul>
 
   <H2 id="paying">Paying</H2>
-  <p>These functions pay on Solana Edgenet, or in the local simulator. For Mainnet, use <a href="#bridge">bridgeFetch</a>. For a program that a model controls, use the <a href="#agents">agent functions</a>, which also have a total budget.</p>
+  <p>These functions pay on the test network, or in the local simulator. For Mainnet, use <a href="#bridge">bridgeFetch</a>. For a program that a model controls, use the <a href="#agents">agent functions</a>, which also have a total budget.</p>
 
   <H3 id="create-pq402-client">createPq402Client</H3>
   <p>Makes a <code>fetch</code> that pays. When an answer is HTTP 402, it signs one payment and sends the request again.</p>
@@ -44,7 +44,7 @@ export default <>
   <Fields title="Options">
     <Field name="keys" type="{ agent: TxV2Signer }" required>The ML-DSA-44 wallet that pays. Make it with <a href="#wallets"><code>agentFromKeypair</code></a>.</Field>
     <Field name="maxLamports" type="bigint, default 10_000_000n">The most to pay for one request: 0.01 SOL by default. It caps each request, not the total.</Field>
-    <Field name="preferredNetwork" type="string">Picks these terms if the server offers several networks. Otherwise Edgenet comes first, and then the first offer.</Field>
+    <Field name="preferredNetwork" type="string">Picks these terms if the server offers several networks. Otherwise the test network comes first, and then the first offer.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called with the exact transaction before it is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="rpc" type="EdgenetRpc">Used only if the terms have no recent blockhash.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
@@ -101,7 +101,7 @@ export default <>
   {sig('function createPaymentLink(\n  input: PaymentLinkInput,\n  options?: MerchantOptions,\n): Promise<CreatedCheckout & { link: PublicCheckout }>')}
   <Block title="sell.mts" code={code.sellLink} />
   <Fields title="Input">
-    <Field name="mode" type={'"product" | "invoice" | "agent-credits"'} required>What you sell. <code>agent-credits</code> is prepaid credit for your own API, on Edgenet only.</Field>
+    <Field name="mode" type={'"product" | "invoice" | "agent-credits"'} required>What you sell. <code>agent-credits</code> is prepaid credit for your own API, on the test network only.</Field>
     <Field name="merchantName" type="string" required>Your name, as buyers see it.</Field>
     <Field name="title" type="string" required>What the checkout is for.</Field>
     <Field name="network" type={'"solana-edgenet-pq" | "solana-mainnet-bridge"'} required>Where it is paid.</Field>
@@ -144,7 +144,7 @@ export default <>
   <p>Pays a payment link or checkout session once and checks the receipt. The price, the order and the recipients are checked before anything is sent. After a lost answer it sends the identical payment again, never a second one.</p>
   {sig('function payCheckout(\n  checkout: string,\n  options?: PayCheckoutOptions,\n): Promise<PaidCheckout>')}
   <Block title="buy.mts" code={code.buyCheckout} />
-  <p><code>checkout</code> is its ID, its page or its endpoint, on the same site as <code>api</code>. On Edgenet every option is optional. On Mainnet, <code>wallet</code>, <code>authorizationKey</code> and a limit for the asset are required.</p>
+  <p><code>checkout</code> is its ID, its page or its endpoint, on the same site as <code>api</code>. On the test network every option is optional. On Mainnet, <code>wallet</code>, <code>authorizationKey</code> and a limit for the asset are required.</p>
   <Fields title="Options">
     <Field name="promoCode" type="string">A code from the seller.</Field>
     <Field name="customer" type="{ email?: string; reference?: string }">What the seller asks for. Only the seller sees it. The public receipt holds a salted hash.</Field>
@@ -283,7 +283,7 @@ export default <>
   <Block title="download.ts" code={code.accessClient} />
   <Fields title="Input">
     <Field name="receipt" type="SignedDeliveryReceipt" required>The receipt of your payment.</Field>
-    <Field name="key" type="{ publicKey: Uint8Array; secretKey?: Uint8Array }" required>The key that paid. On Edgenet, your ML-DSA-44 wallet. On Mainnet, the ML-DSA-65 <code>authorizationKey</code>.</Field>
+    <Field name="key" type="{ publicKey: Uint8Array; secretKey?: Uint8Array }" required>The key that paid. On the test network, your ML-DSA-44 wallet. On Mainnet, the ML-DSA-65 <code>authorizationKey</code>.</Field>
     <Field name="url" type="string | URL" required>The exact address that you are about to request. HTTPS, or localhost.</Field>
     <Field name="method" type="string, default GET">The method of that request.</Field>
     <Field name="authorization" type="{ fields: BridgeAuthorizationFields }">Mainnet only: the authorization that you paid with, <code>payment.payload.payload.authorization</code>.</Field>
@@ -341,11 +341,11 @@ export default <>
     <Field name="allowedOrigins" type="string[]" required>The only origins that may be requested, such as <code>https://api.example.com</code>. HTTPS, or HTTP to this computer. Redirects to any other origin are refused.</Field>
     <Field name="maxPerCall" type="bigint" required>The most to pay for one request, in lamports of test SOL.</Field>
     <Field name="budget" type="bigint" required>The most to pay in total, in lamports of test SOL, for as long as this object lives.</Field>
-    <Field name="signer" type="TxV2Signer">The wallet that pays on Edgenet. Without it, each payment uses a temporary wallet with free test SOL.</Field>
+    <Field name="signer" type="TxV2Signer">The wallet that pays on the test network. Without it, each payment uses a temporary wallet with free test SOL.</Field>
     <Field name="allowedMethods" type={'("GET" | "HEAD" | "POST")[], default ["GET"]'}>Methods that may be requested.</Field>
     <Field name="api" type="string, default PQ402_API_BASE">The API base of the facilitator to trust.</Field>
     <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt.</Field>
-    <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before an Edgenet transaction is signed. If it throws, nothing is signed or sent.</Field>
+    <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
@@ -357,7 +357,7 @@ export default <>
   {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms mainnet_not_enabled over_call_limit over_budget payment_not_made payment_outcome_unknown paid_without_answer')}
 
   <H2 id="sessions">Sessions</H2>
-  <p>One deposit, then a signed voucher for each call. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit. PQ402’s facilitator holds the deposit and enforces the cap. Sessions use Edgenet test SOL only. The guide is <a href="/docs/sessions">Sessions and credits</a>.</p>
+  <p>One deposit, then a signed voucher for each call. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit. PQ402’s facilitator holds the deposit and enforces the cap. Sessions use test SOL only. The guide is <a href="/docs/sessions">Sessions and credits</a>.</p>
 
   <H3 id="create-session-client">createSessionClient</H3>
   {sig('function createSessionClient(options: SessionClientOptions): SessionClient')}
@@ -554,7 +554,7 @@ export default <>
   ])}
 
   <H2 id="facilitator">Facilitator</H2>
-  <p>Run your own instead of using pq402.com. It checks payments, pays the network fee, settles them on Edgenet and signs the receipts.</p>
+  <p>Run your own instead of using pq402.com. It checks payments, pays the network fee, settles them on the test network and signs the receipts.</p>
 
   <H3 id="create-facilitator">createFacilitator</H3>
   {sig('function createFacilitator(options?: FacilitatorOptions): Facilitator')}
@@ -564,10 +564,10 @@ export default <>
     <Field name="store" type="PaymentStore, default MemoryPaymentStore">Records used payments. Share one across instances. Bridge Mode needs a store that survives a restart.</Field>
     <Field name="payTo" type="string">Where payments go. The default is <code>PQ402_PAY_TO</code>, and then the facilitator’s own address.</Field>
     <Field name="rpc" type="EdgenetRpc">The chain. The default is a client for <code>rpcUrl</code>.</Field>
-    <Field name="rpcUrl" type="string">The default is <code>PQ402_EDGENET_RPC_URL</code>, and then Edgenet’s public server.</Field>
-    <Field name="network" type={'"solana-edgenet-pq" | "local-sim", default Edgenet'}>What <code>rpc</code> is connected to. Only a simulator is <code>local-sim</code>.</Field>
+    <Field name="rpcUrl" type="string">The default is <code>PQ402_EDGENET_RPC_URL</code>, and then the test network’s public server.</Field>
+    <Field name="network" type={'"solana-edgenet-pq" | "local-sim", default "solana-edgenet-pq"'}>What <code>rpc</code> is connected to. Only a simulator is <code>local-sim</code>.</Field>
     <Field name="mainnetRpc" type="MainnetRpc">Accepts Bridge Mode payments, checked through this server. Needs <code>store</code>.</Field>
-    <Field name="autoAirdrop" type="boolean, default true">Asks Edgenet for test SOL when the fee payer runs low. The environment variable <code>PQ402_AUTO_AIRDROP</code> set to <code>false</code> or <code>0</code> turns it off.</Field>
+    <Field name="autoAirdrop" type="boolean, default true">Asks the test network for test SOL when the fee payer runs low. The environment variable <code>PQ402_AUTO_AIRDROP</code> set to <code>false</code> or <code>0</code> turns it off.</Field>
     <Field name="apiBase" type="string, default PQ402_API_BASE">Where this facilitator’s API is served, as its status reports it.</Field>
     <Field name="now" type="() => Date">The clock.</Field>
   </Fields>
@@ -595,7 +595,7 @@ export default <>
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
 
   <H2 id="wallets">Wallets and wire format</H2>
-  <p>An Edgenet wallet is an ML-DSA-44 key pair that is made from a 32-byte seed. Save the seed, and you can always make the wallet again.</p>
+  <p>A test network wallet is an ML-DSA-44 key pair that is made from a 32-byte seed. Save the seed, and you can always make the wallet again.</p>
 
   <H3 id="random-wallet-seed">randomWalletSeed</H3>
   <p>32 random bytes. The seed is a secret.</p>
@@ -612,7 +612,7 @@ export default <>
   <p>Use <code>base58Encode(signer.address)</code> for the address as text.</p>
 
   <H3 id="edgenet-rpc">EdgenetRpc</H3>
-  <p>A small JSON-RPC client for Edgenet.</p>
+  <p>A small JSON-RPC client for the test network.</p>
   {sig('class EdgenetRpc {\n  constructor(options?: { url?: string; fetch?: typeof fetch; timeoutMs?: number });\n}')}
   <Fields>
     <Field name="url" type="string, default https://edgenet.solana.com">The server.</Field>
@@ -674,7 +674,7 @@ export default <>
     ['bridgeAuthorizationBytes', 'The exact bytes that a Bridge authorization’s signature covers'],
     ['bridgeMemo', 'The memo that ties a Mainnet transfer to one authorization'],
     ['buildBridgeTransaction', 'An unsigned Mainnet transaction for a Bridge payment: its transfers and the memo'],
-    ['buildDualSignedPaymentMessage', 'The message of an Edgenet payment, which the facilitator and the payer sign'],
+    ['buildDualSignedPaymentMessage', 'The message of a payment on the test network, which the facilitator and the payer sign'],
     ['bytesToBase64', 'Base64 from bytes'],
     ['bytesToHex', 'Lowercase hex from bytes'],
     ['bytesToUtf8', 'Text from UTF-8 bytes'],
@@ -685,7 +685,7 @@ export default <>
     ['checkSignedBridgeTransaction', 'Checks a signed Mainnet transaction, and its Ed25519 signature, before anyone sends it'],
     ['computeTransactionId', 'The BLAKE3 transaction ID of a TransactionV2, as hex. It doesn’t change when signatures are added'],
     ['concatBytes', 'Joins byte arrays'],
-    ['createPaymentPayload', 'Builds and signs the x402 payload for Edgenet terms. preparePayment also checks the facilitator'],
+    ['createPaymentPayload', 'Builds and signs the x402 payload for terms on the test network. preparePayment also checks the facilitator'],
     ['createProgramAddress', 'A Solana program address from seeds. Throws if it is on the Ed25519 curve'],
     ['createUnlockKey', 'A new secret key for one purchase with instant access. Save it before you pay'],
     ['customerCommitment', 'The salted hash of a customer’s details, as an order holds it'],
@@ -698,7 +698,7 @@ export default <>
     ['encodeHeaderJson', 'JSON in base64, for a header'],
     ['encodeMlDsaTypedSignature', 'An ML-DSA-44 signature with its scheme, bump and public key, as TransactionV2 holds it'],
     ['equalBytes', 'Compares two byte arrays. Arrays of the same length take the same number of steps'],
-    ['estimateDualSignedPaymentSize', 'The size of an Edgenet payment, in bytes'],
+    ['estimateDualSignedPaymentSize', 'The size of a payment on the test network, in bytes'],
     ['exportKeyMaterial', 'The public parts of a facilitator’s keys: its address, bump and both public keys'],
     ['findSystemTransfer', 'The first System Program transfer in a parsed TransactionV2, or null'],
     ['findTypedSignerAddress', 'The Solana address and bump of an ML-DSA-44 public key'],
@@ -771,7 +771,7 @@ export default <>
     ['SCHEME_EXACT', 'The payment scheme "exact"'],
     ['SCHEME_EXACT_SPLIT', 'The payment scheme "exact-split", for several recipients'],
     ['SCHEME_ML_DSA_44', 'The signature scheme number of ML-DSA-44: 1'],
-    ['selectRequirement', 'Picks the terms for a network: the preferred one, then Edgenet, then the first'],
+    ['selectRequirement', 'Picks the terms for a network: the preferred one, then the test network, then the first'],
     ['serializeMessageV2', 'The bytes of a TransactionV2 message'],
     ['serializeTransactionV2', 'A message with its signatures. Throws above 8,192 bytes'],
     ['sessionIdOf', 'The ID of a session: the hash of its signed opening'],
@@ -782,7 +782,7 @@ export default <>
     ['signBridgeAuthorization', 'Signs a Bridge authorization with ML-DSA-65'],
     ['signDeliveryReceipt', 'Signs a receipt with a facilitator’s ML-DSA-65 key'],
     ['signerFromKeypair', 'The same as agentFromKeypair'],
-    ['signFulfillmentClaim', 'Signs which order an Edgenet transaction is for'],
+    ['signFulfillmentClaim', 'Signs which order a transaction on the test network is for'],
     ['signMlDsa44', 'An ML-DSA-44 signature, with an optional context'],
     ['signMlDsa65', 'An ML-DSA-65 signature, with an optional context'],
     ['signSessionClose', 'Signs the end of a session'],
@@ -794,7 +794,7 @@ export default <>
     ['SUBMIT_REVIEWED', 'The extra.submit value of terms that need an optional review: "client-reviewed"'],
     ['transactionIdBytes', 'A TransactionV2’s ID from its message, as bytes'],
     ['transactionIdHex', 'A TransactionV2’s ID from its message, as hex'],
-    ['transactionIndexKey', 'The key that Edgenet’s block index uses for a transaction ID'],
+    ['transactionIndexKey', 'The key that the test network’s block index uses for a transaction ID'],
     ['TX_VERSION_V2', 'The version byte of TransactionV2: 0x82'],
     ['typedSignerAddressAtBump', 'The address of an ML-DSA-44 public key for one bump'],
     ['unlockFulfillment', 'Decrypts what a buyer paid for, on the buyer’s device, after checking the receipt and the order'],
@@ -805,7 +805,7 @@ export default <>
     ['usdcAccount', 'The account that holds a wallet’s USDC'],
     ['utf8ToBytes', 'UTF-8 bytes from text'],
     ['verifyBridgeAuthorization', 'Checks an authorization’s ML-DSA-65 signature, hash and expiry'],
-    ['verifyFulfillmentClaim', 'Checks the signature that ties an Edgenet transaction to an order'],
+    ['verifyFulfillmentClaim', 'Checks the signature that ties a transaction on the test network to an order'],
     ['verifyMlDsa44', 'Checks an ML-DSA-44 signature'],
     ['verifyMlDsa65', 'Checks an ML-DSA-65 signature'],
     ['verifyQavviReviewBinding', 'Checks an optional review’s evidence against the authorization, the receipt or both. Doesn’t check Qavvi’s signature'],
@@ -864,7 +864,7 @@ export default <>
     ['FacilitatorRequest', 'The body of /verify and /settle'],
     ['FacilitatorStatus', 'What getStatus returns'],
     ['Fulfillment', 'What a buyer paid for, decrypted. The value is the seller’s own text'],
-    ['FulfillmentClaimFields', 'What an Edgenet wallet signs to tie its transaction to an order'],
+    ['FulfillmentClaimFields', 'What a test network wallet signs to tie its transaction to an order'],
     ['FulfillmentDocument', 'What is encrypted to the buyer'],
     ['FulfillmentInput', 'What a seller sets for instant access'],
     ['FulfillmentKind', '"url", "invite", "license" or "text"'],
@@ -915,7 +915,7 @@ export default <>
     ['QavviBridgeGuardOptions', 'The options of createQavviBridgeReview and createQavviBridgeGuard (/qavvi)'],
     ['QavviBridgeReview', 'A review of a Bridge payment’s terms that passed (/qavvi)'],
     ['QavviEdgenetGuardOptions', 'The options of createQavviEdgenetGuard (/qavvi)'],
-    ['QavviEdgenetReview', 'A review of an Edgenet payment that passed (/qavvi)'],
+    ['QavviEdgenetReview', 'A review of a test payment that passed (/qavvi)'],
     ['QavviPaymentTerms', 'The terms that qavviPolicyHash takes'],
     ['QavviReviewCheck', 'What verifyQavviReviewBinding returns'],
     ['QavviReviewProblem', 'The reasons of verifyQavviReviewBinding'],
@@ -952,7 +952,7 @@ export default <>
     ['SessionView', 'A session as the server reports it'],
     ['SessionVoucherFields', 'What a voucher says. Its amount is everything spent so far'],
     ['SettleResult', 'What settle returns'],
-    ['SignatureStatus', 'The status of an Edgenet transaction'],
+    ['SignatureStatus', 'The status of a transaction on the test network'],
     ['SignedBridgeAuthorization', 'A Bridge authorization with its signature, public key and hash'],
     ['SignedDeliveryReceipt', 'A receipt: fields, signature, publicKey and hash'],
     ['SignedSessionClose', 'A signed close'],
@@ -981,7 +981,7 @@ export default <>
 
   <H2 id="next">Next steps</H2>
   <Cards>
-    <Card href="/docs/quickstart" title="Quickstart">Make a first payment on Edgenet.</Card>
+    <Card href="/docs/quickstart" title="Quickstart">Make a first payment on the test network.</Card>
     <Card href="/docs/paywalls" title="API paywalls">Charge for a route.</Card>
     <Card href="/docs/errors" title="Errors">Look up a code, and what to do next.</Card>
     <Card href="/docs/cli" title="Command line">Do the same from a terminal.</Card>

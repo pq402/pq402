@@ -21,7 +21,7 @@ const loadVerifier = () => (loading ??= import('@/lib/verify-proof').catch(() =>
 const message = (error: unknown, fallback: string) => (error instanceof Error ? error.message : fallback);
 /** Which request brought the result here, if any. Checking a receipt never makes one. */
 type Network = { request: string; purpose: string } | null;
-const EDGENET: Network = { request: 'getTransaction', purpose: 'to fetch the transaction from Edgenet' };
+const EDGENET: Network = { request: 'getTransaction', purpose: 'to fetch the transaction from the test network' };
 const pretty = (value: SignedDeliveryReceipt | ReceiptInput) => JSON.stringify(value, null, 2);
 
 export function VerifyTool() {
@@ -140,7 +140,7 @@ export function VerifyTool() {
       <form className={`${css.side} ${kit.panel}`} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className={css.field}>
           <label htmlFor={id}>Receipt JSON, pq402.com receipt link, or ID</label>
-          <textarea id={id} className={css.input} value={input} onChange={(e) => edit(e.target.value)} aria-describedby={`${id}-ready`} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={'{ "fields": { … }, "signature": "…" }\n\nor https://pq402.com/receipt/…\n\nor 64 hex characters'} data-lenis-prevent />
+          <textarea id={id} className={`${css.input} ${own.paste}`} value={input} onChange={(e) => edit(e.target.value)} aria-describedby={`${id}-ready`} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={'{ "fields": { … }, "signature": "…" }\n\nor https://pq402.com/receipt/…\n\nor 64 hex characters'} data-lenis-prevent />
           <p id={`${id}-ready`} className={`${css.note} ${own.ready}`} data-state={isId || isLink ? 'online' : ready}>
             {isId ? 'This may be a receipt ID or a transaction ID. Choose one below, and it’s fetched before the check.' : isLink ? 'The receipt is fetched from pq402.com first, then checked in this browser.' : { loading: 'Loading the verifier.', ready: 'Ready. Works offline.', failed: 'The verifier didn’t load. Reload the page.' }[ready]}
           </p>
@@ -155,7 +155,7 @@ export function VerifyTool() {
         <p className={css.note}>Receipts you paste or open stay in this browser. A receipt in a <code>?receipt=</code> link is part of the web address, so PQ402’s host receives it when the page loads.</p>
         <div className={own.second}>
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void live()}>{busy === 'live' ? 'Paying' : 'Make a test payment'}</button>
-          <p className={css.note}>Solana Edgenet · Test SOL. Settles a payment and verifies its receipt here, in a few seconds.</p>
+          <p className={css.note}>Solana test network · Test SOL. Settles a payment and verifies its receipt here, in a few seconds.</p>
         </div>
       </form>
       <div ref={main} className={`${css.main} ${own.main}`}>
@@ -193,7 +193,7 @@ function Explain() {
         <div><dt>Signer</dt><dd>The key must be the one PQ402 publishes, which is built into this page. A receipt signed with any other key is marked.</dd></div>
         <div><dt>Order</dt><dd>A checkout receipt comes with its order. Each line, the total and the recipients must match what was signed.</dd></div>
         <div><dt>Links and IDs</dt><dd>A receipt link or ID is fetched from pq402.com, then goes through the same checks.</dd></div>
-        <div><dt>Edgenet</dt><dd>For an Edgenet payment, you can also fetch the transaction, compute its BLAKE3 ID again and verify both ML-DSA-44 signatures.</dd></div>
+        <div><dt>Test network</dt><dd>For a test payment, you can also fetch the transaction, compute its BLAKE3 ID again and verify both ML-DSA-44 signatures.</dd></div>
       </dl>
     </>
   );
@@ -219,7 +219,7 @@ function ReceiptVerdict({ proof }: { proof: ReceiptProof }) {
 const shortKey = (key: string) => (key.length > 40 ? `${key.slice(0, 20)}…${key.slice(-12)}` : key);
 
 function amountOf({ amount, asset }: SignedDeliveryReceipt['fields'], network: ReceiptProof['network']['id']): string {
-  if (network === 'edgenet') return `${amount} lamports of Edgenet test SOL`;
+  if (network === 'edgenet') return `${amount} lamports of test SOL`;
   if (network === 'local') return `${amount} simulated lamports`;
   if (network === 'bridge' && asset === 'USDC') return `${amount} millionths of a USDC, on Mainnet`;
   if (network === 'bridge' && asset === 'SOL') return `${amount} lamports, on Mainnet`;
@@ -330,13 +330,13 @@ function EdgenetCheck({ receipt }: { receipt: SignedDeliveryReceipt }) {
   async function check() {
     setBusy(true); setError(''); setProof(null);
     try { setProof(await (await loadVerifier()).checkOnEdgenet(receipt)); }
-    catch (e) { setError(message(e, 'Edgenet couldn’t be checked. Try again in a moment.')); }
+    catch (e) { setError(message(e, 'The test network couldn’t be checked. Try again in a moment.')); }
     finally { setBusy(false); }
   }
   return (
     <div className={own.online}>
-      <button type="button" className={css.button} data-quiet disabled={busy} onClick={() => void check()}>{busy ? 'Checking Edgenet' : 'Check Edgenet too'}</button>
-      <p className={css.note}>Looks up the transaction on Edgenet by its ID. The receipt isn’t sent.</p>
+      <button type="button" className={css.button} data-quiet disabled={busy} onClick={() => void check()}>{busy ? 'Checking the test network' : 'Check the test network too'}</button>
+      <p className={css.note}>Looks up the transaction on the test network by its ID. The receipt isn’t sent.</p>
       {error && <p className={css.error} role="alert">{error}</p>}
       <div role="status" className={own.verdict}>{proof && <h3 className="subtitle">{proof.title}</h3>}</div>
       {proof && <Checks checks={proof.checks} />}
@@ -359,7 +359,7 @@ function Transfer({ proof: { inspection } }: { proof: TransactionProof }) {
       <div><dt>Transaction</dt><dd data-mono>{inspection.id}</dd></div>
       <div><dt>Payer</dt><dd data-mono>{from}</dd></div>
       <div><dt>Paid to</dt><dd data-mono>{to}</dd></div>
-      <div><dt>Amount</dt><dd>{lamports} lamports of Edgenet test SOL</dd></div>
+      <div><dt>Amount</dt><dd>{lamports} lamports of test SOL</dd></div>
     </dl>
   );
 }

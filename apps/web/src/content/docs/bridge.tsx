@@ -23,7 +23,7 @@ const payload = `{
 }`;
 
 export default <>
-  <p>Accept SOL or USDC on Mainnet with the same HTTP 402 flow and signed receipts as on Edgenet. Needs SDK 0.5.0 or later.</p>
+  <p>Accept SOL or USDC on Mainnet with the same HTTP 402 flow and signed receipts as on the test network. Needs SDK 0.5.0 or later.</p>
   <Note title="What is post-quantum here"><p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode doesn’t make a Mainnet wallet or transfer quantum-safe. Once Mainnet accepts ML-DSA-44 transactions, a native payment can replace the Ed25519 transfer.</p></Note>
   <Note kind="warning" title="Payments are final"><p>Start with small amounts. Bridge Mode is beta software and hasn’t had an independent audit.</p></Note>
 
@@ -65,7 +65,7 @@ export default <>
     <Step title="Issue a receipt"><p>The seller answers with an ML-DSA-65 receipt for that transaction, URL and authorization.</p></Step>
   </Steps>
   <p>Mainnet typically finalizes a transfer in 10 to 30 seconds, but that isn’t a promise. The money goes straight from the buyer’s wallet to the seller’s.</p>
-  <p>This is what the buyer shows the seller. The memo of the transaction is <code>pq402:</code> followed by the authorization’s <code>hash</code>. A transaction signature is public, so the memo stops anyone else from claiming the payment.</p>
+  <p>This is what the buyer shows the seller. The memo of the transaction is <code>pq402:</code> followed by the authorization’s <code>hash</code>. A transaction signature is public, so the memo stops anyone else from claiming the payment. The hosted facilitator refuses a transfer with a second PQ402 memo. SDK 0.9.1 and earlier don’t check for one.</p>
   <Block title="Payment payload" lang="json" code={payload} />
 
   <H2 id="limits">Limits</H2>

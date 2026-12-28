@@ -89,7 +89,7 @@ const receipt = `{
 
 export default <>
   <p>PQ402 uses HTTP 402, the status code for “payment required”. A server answers a request with its price, the buyer signs a payment and sends the request again, and the server delivers once the payment has settled. Both sides get a signed receipt.</p>
-  <p>This page follows one payment on Solana Edgenet, where the buyer and the facilitator both sign with ML-DSA-44. <a href="#mainnet">Mainnet Bridge Mode</a> has the same flow with a different payment in the middle.</p>
+  <p>This page follows one payment on the test network, where the buyer and the facilitator both sign with ML-DSA-44. <a href="#mainnet">Mainnet Bridge Mode</a> has the same flow with a different payment in the middle.</p>
 
   <H2 id="roles">Who takes part</H2>
   <ul>
@@ -99,7 +99,7 @@ export default <>
   </ul>
 
   <H2 id="run-it">Follow a payment in code</H2>
-  <p><code>createPq402Client</code> does all of this in one call. Here is the same payment with each step visible. It needs a funded Edgenet wallet, whose seed is in <code>AGENT_SEED</code>.</p>
+  <p><code>createPq402Client</code> does all of this in one call. Here is the same payment with each step visible. It needs a funded wallet on the test network, whose seed is in <code>AGENT_SEED</code>.</p>
   <Block title="steps.mts" code={samples.stepByStep} />
 
   <H2 id="flow">The flow, message by message</H2>
@@ -139,17 +139,17 @@ export default <>
 
   <H2 id="keys">Who holds which key</H2>
   <Table label="Keys and who holds them" head={['Key', 'Held by', 'What it can do']} rows={[
-    ['Edgenet wallet, ML-DSA-44', 'The buyer', 'Spend the test SOL in that wallet'],
+    ['Test network wallet, ML-DSA-44', 'The buyer', 'Spend the test SOL in that wallet'],
     ['Mainnet wallet, Ed25519', 'The buyer', 'Spend the SOL and USDC in that wallet'],
     ['Authorization key, ML-DSA-65', 'The buyer, for Bridge Mode', 'Sign what a Mainnet payment is for. It can’t move money'],
-    ['Fee payer key, ML-DSA-44', 'The facilitator', 'Co-sign Edgenet payments and pay their network fee'],
+    ['Fee payer key, ML-DSA-44', 'The facilitator', 'Co-sign payments on the test network and pay their network fee'],
     ['Receipt key, ML-DSA-65', 'The facilitator', 'Sign receipts and checkout webhooks'],
   ]} />
-  <p>PQ402 never asks for your seed or private key. Payments go from the buyer’s wallet straight to the seller’s address. The one exception is a <a href="/docs/sessions">prepaid session</a>, where PQ402 holds a deposit of Edgenet test SOL until the session closes.</p>
+  <p>PQ402 never asks for your seed or private key. Payments go from the buyer’s wallet straight to the seller’s address. The one exception is a <a href="/docs/sessions">prepaid session</a>, where PQ402 holds a deposit of test SOL until the session closes.</p>
 
   <H2 id="algorithms">Which algorithm signs what</H2>
   <Table label="Signature algorithms" head={['Algorithm', 'Signature size', 'Signs', 'Checked by']} rows={[
-    ['ML-DSA-44', '2,420 bytes', 'Edgenet transactions: the buyer and the facilitator', 'Solana Edgenet and the facilitator'],
+    ['ML-DSA-44', '2,420 bytes', 'Transactions on the test network: the buyer and the facilitator', 'The test network and the facilitator'],
     ['ML-DSA-65', '3,309 bytes', 'Receipts, webhooks, session vouchers and Mainnet payment authorizations', 'PQ402, and anyone with the public key'],
     ['Ed25519', '64 bytes', 'The Mainnet transfer in Bridge Mode', 'Solana Mainnet'],
   ]} />
@@ -157,13 +157,13 @@ export default <>
 
   <H2 id="mainnet">What changes on Mainnet</H2>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode doesn’t make a Mainnet wallet or transfer quantum-safe.</p>
-  <Table label="Edgenet and Mainnet Bridge Mode compared" head={['', 'Edgenet', 'Mainnet Bridge Mode']} rows={[
-    ['What the buyer signs first', 'A TransactionV2, with ML-DSA-44', 'A payment authorization, with ML-DSA-65'],
-    ['What moves the money', 'The same transaction', 'A separate Ed25519 transfer'],
-    ['Who pays the network fee', 'The facilitator', 'The buyer'],
-    ['Accepted when', 'confirmed', 'finalized'],
-    ['Transaction ID', 'BLAKE3 hash, 64 hex characters', 'Solana signature, base58'],
-    ['Quantum-safe', 'Transfer and receipt', 'Authorization and receipt only'],
+  <Table label="Mainnet Bridge Mode and the test network compared" head={['', 'Mainnet Bridge Mode', 'Test network']} rows={[
+    ['What the buyer signs first', 'A payment authorization, with ML-DSA-65', 'A TransactionV2, with ML-DSA-44'],
+    ['What moves the money', 'A separate Ed25519 transfer', 'The same transaction'],
+    ['Who pays the network fee', 'The buyer', 'The facilitator'],
+    ['Accepted when', 'finalized', 'confirmed'],
+    ['Transaction ID', 'Solana signature, base58', 'BLAKE3 hash, 64 hex characters'],
+    ['Quantum-safe', 'Authorization and receipt only', 'Transfer and receipt'],
   ]} />
   <p>See <a href="/docs/bridge">Mainnet Bridge Mode</a> for its own steps.</p>
 
@@ -171,18 +171,18 @@ export default <>
   <Block title="receipt.json" code={receipt} />
   <Fields title="Main fields">
     <Field name="fields.transaction" type="string">The payment’s transaction ID on its network.</Field>
-    <Field name="fields.amount" type="string">On Edgenet, the price in lamports. A buyer may have sent more. On Mainnet, what the transfer sent.</Field>
-    <Field name="fields.resource" type="string">The URL that was paid for. On Edgenet, it comes from whoever called <code>/settle</code>.</Field>
+    <Field name="fields.amount" type="string">On the test network, the price in lamports. A buyer may have sent more. On Mainnet, what the transfer sent.</Field>
+    <Field name="fields.resource" type="string">The URL that was paid for. On the test network, it comes from whoever called <code>/settle</code>.</Field>
     <Field name="signature" type="string">An ML-DSA-65 signature over <code>fields</code>, in base64.</Field>
     <Field name="publicKey" type="string">The key that signed. Compare it with a key you trust, because anyone can sign with their own.</Field>
     <Field name="hash" type="string">The BLAKE3 hash of the signed bytes. It also serves as the receipt’s ID.</Field>
   </Fields>
-  <p><strong>It proves</strong> that the facilitator saw this payment confirmed on Edgenet, or finalized on Mainnet. Nobody can edit it without breaking the signature.</p>
+  <p><strong>It proves</strong> that the facilitator saw this payment confirmed on the test network, or finalized on Mainnet. Nobody can edit it without breaking the signature.</p>
   <p><strong>It doesn’t prove:</strong></p>
   <ul>
     <li>That the seller delivered anything.</li>
     <li>That whoever shows it is the buyer. Receipts are public. Use <a href="/docs/receipt-access">access by receipt</a> to let a buyer back in.</li>
-    <li>On Edgenet, that the <code>resource</code> is right, beyond the word of whoever settled the payment.</li>
+    <li>On the test network, that the <code>resource</code> is right, beyond the word of whoever settled the payment.</li>
   </ul>
   <H3 id="check-a-receipt">Check a receipt</H3>
   <Tabs label="Check a receipt" sync="lang">
@@ -202,9 +202,9 @@ export default <>
 
   <H2 id="next">Next steps</H2>
   <Cards>
-    <Card href="/docs/quickstart" title="Make a payment">Run the whole flow on Edgenet with test SOL.</Card>
+    <Card href="/docs/quickstart" title="Make a payment">Run the whole flow on the test network with test SOL.</Card>
     <Card href="/docs/paywalls" title="Charge for an API">Put a price on a Next.js, Hono or Express route.</Card>
-    <Card href="/docs/networks" title="Choose a network">Compare Edgenet, Mainnet and the simulator.</Card>
+    <Card href="/docs/networks" title="Choose a network">Compare Mainnet, the test network and the simulator.</Card>
     <Card href="/docs/receipts" title="Verify receipts">Check signatures in TypeScript, Rust or the command line.</Card>
   </Cards>
 </>;

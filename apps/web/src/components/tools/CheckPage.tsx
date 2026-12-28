@@ -22,7 +22,7 @@ export function CheckPage({ wallet, badLink, price }: { wallet?: string; badLink
         <Row title="Prepare for Solana 3.0">
           <dl className={css.rows}>
             <div><dt>Today</dt><dd>Find out which of your wallets hold the most SOL on an exposed key, and who controls each one. Your funds can stay where they are: Mainnet doesn’t accept post-quantum signatures yet, and a new ordinary wallet would be exposed in the same way.</dd></div>
-            <div><dt>Until Solana 3.0</dt><dd>Solana targets February 2027. Until then, you can practice post-quantum signing on Edgenet with test SOL.</dd></div>
+            <div><dt>Until Solana 3.0</dt><dd>Solana targets February 2027. Until then, you can practice post-quantum signing on the test network with test SOL.</dd></div>
             <div><dt>At any time</dt><dd>Ignore anyone offering to “migrate” your wallet. PQ402 will never ask for your seed phrase or secret key.</dd></div>
           </dl>
           <Prose><p>The Quantum Risk Score is a static heuristic check of public data and doesn’t replace a security audit. Read how post-quantum signatures protect a payment in the <a href="/quantum">Security Model</a>.</p></Prose>

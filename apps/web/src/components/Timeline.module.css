@@ -14,7 +14,7 @@
 .line li[data-state='open'] i { border-style: dotted; }
 .state { display: block; font-family: var(--font-pixel); font-size: max(calc(12 * var(--t)), 13px); color: var(--color-text-quiet); }
 .line li[data-state='live'] .state { color: var(--color-accent-text); }
-.line h3 { margin-top: 1.2rem; font-size: max(calc(20 * var(--t)), 15px); line-height: 1.15; letter-spacing: -.02em; min-height: 3.45em; }
+.line h3 { margin-top: 1.2rem; font-size: max(calc(20 * var(--t)), 15px); line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; min-height: 3.45em; }
 .line b { display: block; margin-top: 1.2rem; font-weight: 400; color: var(--color-text); }
 .line p { margin-top: .6rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.4; color: var(--color-text-quiet); }
 @media (max-width: 799px) {

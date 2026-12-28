@@ -1,8 +1,10 @@
 'use client';
 import { useRef, useState } from 'react';
 import { loadSdk, requestFaucet } from '@/lib/live-payment';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { Code, Copy } from '../Code';
 import css from '../page.module.css';
+import { TestNetworkNotice } from './TestNetworkNotice';
 import kit from './Tool.module.css';
 
 type Scheme = 'ML-DSA-44' | 'ML-DSA-65';
@@ -16,6 +18,7 @@ export function WalletTool() {
   const [busy, setBusy] = useState<'' | 'make' | 'fund'>('');
   const [error, setError] = useState('');
   const [funding, setFunding] = useState<{ balance: string | null; signature: string } | null>(null);
+  const off = useTestNetwork().state !== 'up';
   const current = useRef(0);
 
   async function generate() {
@@ -38,13 +41,14 @@ export function WalletTool() {
     finally { if (run === current.current) setBusy(''); }
   }
   async function fund(address: string) {
+    if (off) return;
     setBusy('fund'); setError('');
     try {
       const signature = await requestFaucet(address);
       // The test SOL is on its way by now, so a failed reading isn't a failed top-up.
       const lamports = await loadSdk().then((sdk) => new sdk.EdgenetRpc().getBalance(address)).catch(() => null);
       setFunding({ signature, balance: lamports === null ? null : (Number(lamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 }) });
-    } catch (e) { setError(e instanceof Error ? e.message : 'The faucet didn’t answer. Try again in a minute.'); }
+    } catch (e) { setError(e instanceof Error ? e.message : 'The faucet didn’t answer. Try again in a minute.'); recheckTestNetwork(); }
     finally { setBusy(''); }
   }
 
@@ -62,6 +66,7 @@ export function WalletTool() {
         <p className={css.note}>Keys are created in this tab and are never sent or saved. Closing the page erases them. For testing only.</p>
       </div>
       <div className={css.main} aria-live="polite">
+        <TestNetworkNotice>You can still create a key here. It’s made in your browser.</TestNetworkNotice>
         {error && <p className={css.error} role="alert">{error}</p>}
         {!wallet && !error && (
           <>
@@ -89,7 +94,7 @@ export function WalletTool() {
               {funding && <div><dt>Faucet transaction</dt><dd data-mono>{funding.signature}</dd></div>}
             </dl>
             <div className={css.actions}>
-              {wallet.address && <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void fund(wallet.address!)}>{busy === 'fund' ? 'Adding' : 'Add 1 test SOL'}</button>}
+              {wallet.address && <button type="button" className={css.button} disabled={Boolean(busy) || off} onClick={() => void fund(wallet.address!)}>{busy === 'fund' ? 'Adding' : 'Add 1 test SOL'}</button>}
               <button type="button" className={css.button} data-quiet aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide seed' : 'Show seed'}</button>
               {wallet.address && <Copy text={wallet.address} label="Copy address" />}
               <Copy text={wallet.seed} label="Copy seed" />

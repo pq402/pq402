@@ -15,6 +15,7 @@
     "og": "node scripts/build-og.mjs"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
     "@fontsource/geist": "5.3.1",
     "@fontsource/geist-mono": "5.3.1",
     "@pq402xyz/sdk": "workspace:*",

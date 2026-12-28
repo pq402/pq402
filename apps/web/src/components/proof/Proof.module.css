@@ -1,0 +1,48 @@
+.check { display: grid; gap: 2rem; padding: 2.4rem; border: 1px solid var(--color-line); border-radius: 1.4rem; background: var(--color-surface); }
+.outcome { font-size: max(calc(16 * var(--t)), 15px); line-height: 1.4; color: var(--color-text-long); }
+.checks { display: grid; }
+.checks li { display: flex; align-items: center; gap: 1.2rem; padding-block: 1.2rem; border-top: 1px solid var(--color-line); font-size: max(var(--type-body-size), 15px); line-height: 1.35; color: var(--color-text-long); }
+.checks li:last-child { padding-bottom: 0; }
+.checks svg { flex: none; }
+/* The mark's box is drawn for a dark ground. */
+.checks li:not([data-state='pass']) svg rect:first-child { stroke: var(--color-text-quiet); }
+
+/* The three signatures, drawn as in QuantumProof with 128 bytes to a row. */
+.proof { display: grid; gap: 2rem; min-width: 0; padding: 2.4rem; border-radius: 1.4rem; background: var(--pq-dark); color: var(--pq-white); font-size: max(calc(16 * var(--t)), 15px); line-height: 1.4; }
+.proof ol { display: grid; gap: 2.8rem; }
+.key { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; }
+.key span, .facts, .scale { color: rgb(255 255 255 / .74); font-size: max(calc(14 * var(--t)), 13px); }
+.signature { display: grid; gap: 1rem; min-width: 0; }
+.top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.top > div { display: flex; gap: 6px; }
+.top button { min-height: 32px; padding: 4px 12px; border-radius: 8px; background: rgb(255 255 255 / .14); color: var(--pq-white); font-size: max(calc(14 * var(--t)), 13px); white-space: nowrap; transition: background-color .16s var(--ease-out), color .16s var(--ease-out); }
+.top button[aria-disabled='true'] { color: rgb(255 255 255 / .74); cursor: progress; }
+.drawing {
+  --byte-0: var(--pq-deep); --byte-1: var(--pq-orange); --byte-2: var(--color-orange-light); --byte-3: var(--pq-pink); --byte-4: var(--pq-pale); --byte-5: var(--pq-paper);
+  display: block; width: 100%; height: auto; border-radius: 4px; image-rendering: pixelated; transition: filter .2s var(--ease-out), opacity .2s var(--ease-out);
+}
+/* A signature that doesn't match loses its color. */
+.signature[data-result='fail'] .drawing { filter: grayscale(1); opacity: .5; }
+.signature[data-result='pass'] .drawing { box-shadow: 0 0 0 2px var(--pq-dark), 0 0 0 4px var(--pq-orange); }
+.result { display: flex; align-items: flex-start; gap: 9px; }
+.result:empty { display: none; }
+.result i { flex: none; margin-top: .2em; line-height: 0; }
+.result svg { width: 14px; height: 14px; }
+/* 64 of the 128 bytes in a row, and as tall as one row. */
+.scale i { display: block; width: 50%; aspect-ratio: 64 / 1; margin-bottom: 7px; background: var(--pq-paper); }
+
+@media (hover: hover) { .top button:not([aria-disabled='true']):hover { background: var(--pq-white); color: var(--pq-dark); } }
+@media (max-width: 799px) {
+  .check, .proof { padding: 2rem 1.8rem; }
+  /* The result can take two lines here, and nothing below may move. */
+  .outcome { min-height: 2.8em; }
+  .top button { min-height: 44px; }
+}
+@media (max-width: 479px) {
+  /* The drawing comes right under its name, and the buttons under the drawing. */
+  .top { display: contents; }
+  .top > div { order: 1; }
+  .top button { flex: 1 1 auto; text-align: center; }
+  .result { order: 2; }
+}
+@media (prefers-reduced-motion: reduce) { .drawing, .top button { transition: none; } }

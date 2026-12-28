@@ -132,6 +132,107 @@ const certificate = {
 };
 
 /** Keyed by method and path. */
+const mainnetWallet = 'CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8';
+const auditResult = {
+  address: 'CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8', network: 'solana-mainnet', access: 'Read-only · No signature',
+  checkedAt: '2026-12-28T06:22:35.284Z',
+  exposure: {
+    status: 'exposed', keyScheme: 'ed25519', publicKeyOnMainnet: true,
+    meaning: 'This address is an Ed25519 public key, and Mainnet already shows it. That is a long-term risk, not a sign of compromise.',
+    grade: { letter: 'B', rule: 'Key public, less than 0.01 SOL' },
+  },
+  account: { kind: 'wallet', lamports: '5', sol: '0.000000005' },
+  activity: {
+    transactions: 1, capped: false, firstSeenAt: '2026-09-21T14:13:20.000Z', oldestCountedAt: '2026-09-21T14:13:20.000Z',
+    lastSeenAt: '2026-09-21T14:13:20.000Z', hasSigned: true, transactionsReadForSigning: 1,
+    note: 'Every transaction the RPC server has for this address was counted, sent or received.',
+  },
+  readiness: {
+    mainnetMigrationAvailable: false,
+    thisAddress: [
+      { id: 'public_key', state: 'attention', finding: 'The Ed25519 public key is on Mainnet, and that can’t be undone.' },
+      { id: 'sol_at_stake', state: 'attention', finding: '0.000000005 SOL is held behind an exposed Ed25519 key.' },
+      { id: 'last_activity', state: 'info', finding: 'The latest transaction was on 2026-09-21.' },
+    ],
+    generalGuidance: [
+      'Mainnet transactions still need an Ed25519 signature. Some programs are testing post-quantum approvals. Be wary of anyone who offers a migration.',
+      'List what this address controls. Tokens, stake accounts and program authorities aren’t part of this audit.',
+      'Note who pays this address or has it saved. They will need a new address when a migration is possible.',
+      'Try an ML-DSA-44 wallet on the Solana test network, with test SOL that has no value: https://pq402.com/wallet',
+    ],
+  },
+};
+const snapshotResult = {
+  readAt: '2026-12-28T06:22:35.308Z', sharedForSeconds: 5,
+  mainnet: {
+    network: 'solana-mainnet', access: 'Read-only · No signature', commitment: 'confirmed', slot: 388908000, blockHeight: 367020118,
+    epoch: { number: 900, slotIndex: 108000, slotsInEpoch: 432000, slotsRemaining: 324000, percentComplete: 25 },
+    priorityFees: {
+      unit: 'micro-lamports per compute unit',
+      meaning: 'One value per slot, as getRecentPrioritizationFees reports it with no accounts named: the lowest priority fee that landed in the block. A typical transaction can pay more.',
+      sampledSlots: 150, firstSlot: 388907851, lastSlot: 388908000, zerosIncluded: true, zeroSlots: 96, median: 0, p90: 5000, max: 120000,
+    },
+  },
+  edgenet: { network: 'solana-edgenet', label: 'Solana Edgenet · Test SOL', health: 'ok', slot: 675454, solanaCore: '5.0.0-alpha.2' },
+};
+/** The same data for real money. Bridge Mode terms, payment and answer. */
+function mainnetTool(path: string, title: string, description: string, price: string, result: object) {
+  const url = `https://pq402.com/api/v1/paid/mainnet/${path}`, endpoint = path.split('?')[0]!, checkoutId = `paid-${endpoint}`;
+  const orderOf = (asset: 'SOL') => ({
+    v: 1, checkoutId, mode: 'product', merchantName: 'PQ402', title, invoiceNumber: null, lineItems: [{ description, quantity: 1, unitAmount: price }],
+    subtotal: price, discount: '0', total: price, network: 'solana-mainnet-bridge', asset, payTo, splits: null, customerCommitment: null, creditSessionId: null,
+  });
+  const orderDigest = '7d0b7e6f4a1c93d25e88b6c0f3a49172d5e60b1f8c3a7294e6d1b05c8f2a3e47', authorizationHash = '1f6c2b9e8d3a47506c7e9f1b2d4a6c8e0f1a3b5c7d9e2f4a6b8c0d1e3f5a7b9c';
+  const transaction = '5'.repeat(87);
+  const offer = (asset: 'SOL') => ({
+    scheme: 'exact', network: 'solana-mainnet-bridge', amount: price, asset, payTo, maxTimeoutSeconds: 300,
+    extra: {
+      notice: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.',
+      authorizationScheme: 'ml-dsa-65', transferScheme: 'ed25519', commitment: 'finalized', submit: 'server', receiptPublicKey, recentBlockhash: 'LbUiWL3xVV8hTFYBVdbTNrpDo41NKS6o3LHHuDzjfcY',
+      lastValidBlockHeight: 367020268, checkoutId, order: orderOf(asset), orderDigest,
+    },
+  });
+  const resource = { url, description: title, mimeType: 'application/json' }, authorizationKey = base64('Qm9iJ3MgTUwtRFNBLTY1IGtl', 1952), query = path.slice(endpoint.length + 1);
+  const required = { x402Version: 2, error: 'PAYMENT-SIGNATURE header is required', resource, accepts: [offer('SOL')] };
+  const get: Example = {
+    calls: [{ name: 'Ask for the price', ...(query && { query }), status: 402, answer: required }, { name: 'Ask whether it is offered', query: 'status=1', status: 200, answer: { available: true, assets: ['SOL'] } }],
+    refused: [503, { ok: false, error: 'mainnet_payments_unavailable', message: 'Mainnet payments aren’t available here right now.', charged: false }],
+  };
+  const post: Example = {
+    calls: [
+      {
+        ...(query && { query }), headers: { 'PAYMENT-SIGNATURE': 'body' },
+        body: {
+          orderDigest,
+          paymentPayload: {
+            x402Version: 2, resource, accepted: offer('SOL'),
+            payload: {
+              mode: 'solana-mainnet-bridge', transaction, signedTransaction: base64('AcXbMZ0dXc7yYB6m', 420),
+              authorization: {
+                fields: { network: 'solana-mainnet-bridge', payerPublicKey: authorizationKey, payTo, amount: price, asset: 'SOL', resource: url, nonce: 'q83vEjRWeJCrze8SNFZ4kA==', expiresAt: '2026-12-28T06:32:35.284Z', order: orderDigest },
+                signature: base64('T3duZXIgc2lnbmF0dXJl', 3309), publicKey: authorizationKey, hash: authorizationHash,
+              },
+            },
+          },
+        },
+        status: 200,
+        answer: {
+          ok: true, endpoint, result, transaction, network: 'solana-mainnet-bridge', order: orderOf('SOL'),
+          receipt: {
+            fields: { mode: 'solana-mainnet-bridge', network: 'solana-mainnet-bridge', transaction, payer: mainnetWallet, payTo, amount: price, asset: 'SOL', resource: url, settledAt: '2026-12-28T06:22:51.120Z', authorizationHash, order: orderDigest },
+            signature: base64('UmVjZWlwdCBzaWduYXR1cmU', 3309), publicKey: receiptPublicKey, hash: 'b2a94f0c7d61e835f29a4c0b8e7d3165a0f9c2e4b6d8130a5c7e9f1b3d5a7c90',
+          },
+          repeated: false,
+        },
+      },
+    ],
+    refused: [402, { ok: false, error: 'insufficient_funds', message: 'The paying wallet doesn’t hold enough, so nothing was sent.', charged: false }],
+  };
+  return { get, post };
+}
+const mainnetAudit = mainnetTool(`quantum-audit?address=${mainnetWallet}`, 'Wallet audit', `Wallet audit of ${mainnetWallet}`, '200000', auditResult);
+const mainnetSnapshot = mainnetTool('solana-snapshot', 'Solana snapshot', 'Solana snapshot', '100000', snapshotResult);
+
 export const examples: Record<string, Example> = {
   'GET /status': {
     calls: [
@@ -609,35 +710,7 @@ export const examples: Record<string, Example> = {
         status: 200,
         answer: {
           ok: true, endpoint: 'quantum-audit',
-          result: {
-            address: 'CktRuQ2mttgRGkXJtyksdKHjUdc2C4TgDzyB98oEzy8', network: 'solana-mainnet', access: 'Read-only · No signature',
-            checkedAt: '2026-12-28T06:22:35.284Z',
-            exposure: {
-              status: 'exposed', keyScheme: 'ed25519', publicKeyOnMainnet: true,
-              meaning: 'This address is an Ed25519 public key, and Mainnet already shows it. That is a long-term risk, not a sign of compromise.',
-              grade: { letter: 'B', rule: 'Key public, less than 0.01 SOL' },
-            },
-            account: { kind: 'wallet', lamports: '5', sol: '0.000000005' },
-            activity: {
-              transactions: 1, capped: false, firstSeenAt: '2026-09-21T14:13:20.000Z', oldestCountedAt: '2026-09-21T14:13:20.000Z',
-              lastSeenAt: '2026-09-21T14:13:20.000Z', hasSigned: true, transactionsReadForSigning: 1,
-              note: 'Every transaction the RPC server has for this address was counted, sent or received.',
-            },
-            readiness: {
-              mainnetMigrationAvailable: false,
-              thisAddress: [
-                { id: 'public_key', state: 'attention', finding: 'The Ed25519 public key is on Mainnet, and that can’t be undone.' },
-                { id: 'sol_at_stake', state: 'attention', finding: '0.000000005 SOL is held behind an exposed Ed25519 key.' },
-                { id: 'last_activity', state: 'info', finding: 'The latest transaction was on 2026-09-21.' },
-              ],
-              generalGuidance: [
-                'Solana Mainnet has no quantum-safe wallets today, so there is nowhere to move funds to yet. Be wary of anyone who offers a migration.',
-                'List what this address controls. Tokens, stake accounts and program authorities aren’t part of this audit.',
-                'Note who pays this address or has it saved. They will need a new address when a migration is possible.',
-                'Try an ML-DSA-44 wallet on Solana Edgenet, with test SOL that has no value: https://pq402.com/wallet',
-              ],
-            },
-          },
+          result: auditResult,
           transaction: 'c3add6175e482358cf695b31d95b7c3cf4383b24b5c975d0026b5003f7c0a1f9', network: 'solana-edgenet-pq',
           receipt: {
             fields: {
@@ -768,19 +841,7 @@ export const examples: Record<string, Example> = {
         status: 200,
         answer: {
           ok: true, endpoint: 'solana-snapshot',
-          result: {
-            readAt: '2026-12-28T06:22:35.308Z', sharedForSeconds: 5,
-            mainnet: {
-              network: 'solana-mainnet', access: 'Read-only · No signature', commitment: 'confirmed', slot: 388908000, blockHeight: 367020118,
-              epoch: { number: 900, slotIndex: 108000, slotsInEpoch: 432000, slotsRemaining: 324000, percentComplete: 25 },
-              priorityFees: {
-                unit: 'micro-lamports per compute unit',
-                meaning: 'One value per slot, as getRecentPrioritizationFees reports it with no accounts named: the lowest priority fee that landed in the block. A typical transaction can pay more.',
-                sampledSlots: 150, firstSlot: 388907851, lastSlot: 388908000, zerosIncluded: true, zeroSlots: 96, median: 0, p90: 5000, max: 120000,
-              },
-            },
-            edgenet: { network: 'solana-edgenet', label: 'Solana Edgenet · Test SOL', health: 'ok', slot: 675454, solanaCore: '5.0.0-alpha.2' },
-          },
+          result: snapshotResult,
           transaction: '419fc3c0d2f17eb4671e012c7873849cf8daceff224dc60c43cec7888b42c965', network: 'solana-edgenet-pq',
           receipt: {
             fields: {
@@ -795,6 +856,31 @@ export const examples: Record<string, Example> = {
       },
     ],
     refused: [400, { ok: false, error: 'invalid_kem_public_key', charged: false }],
+  },
+  'GET /paid/mainnet/quantum-audit': mainnetAudit.get,
+  'POST /paid/mainnet/quantum-audit': mainnetAudit.post,
+  'GET /paid/mainnet/solana-snapshot': mainnetSnapshot.get,
+  'POST /paid/mainnet/solana-snapshot': mainnetSnapshot.post,
+  'GET /agent/chat': {
+    calls: [{ status: 200, answer: { available: true, usedUp: false } }],
+  },
+  'POST /agent/chat': {
+    calls: [
+      {
+        name: 'Ask something', body: { text: 'What is Solana’s current epoch?' }, status: 200,
+        answer: { ok: true, conversation: '3f0c9a7d5be1426899d2c4e8b7a61053', text: '', calls: [{ id: 'toolu_01A7example', name: 'read_solana', input: {} }], messagesLeft: 7 },
+      },
+      {
+        name: 'Send the result',
+        body: {
+          conversation: '3f0c9a7d5be1426899d2c4e8b7a61053',
+          results: [{ id: 'toolu_01A7example', status: 'refused', lamports: 1_000_000, reason: 'The payment is above the limit per payment.' }],
+        },
+        status: 200,
+        answer: { ok: true, conversation: '3f0c9a7d5be1426899d2c4e8b7a61053', text: 'I couldn’t buy that reading. It costs more than your limit for one payment.', calls: [], messagesLeft: 7 },
+      },
+    ],
+    refused: [404, { ok: false, error: 'conversation_not_found', message: 'This conversation has ended. Start a new one.' }],
   },
   'POST /agent-policy/execute': {
     calls: [
@@ -999,7 +1085,7 @@ export const examples: Record<string, Example> = {
             tools: [
               {
                 name: 'edgenet_slot', title: 'Edgenet slot',
-                description: 'The current Edgenet slot, block height and epoch, with the time they were read. Costs 10,000 lamports of test SOL for each call, from a prepaid session.',
+                description: 'The test network’s current slot, block height and epoch, with the time they were read. Costs 10,000 lamports of test SOL for each call, from a prepaid session.',
                 inputSchema: { type: 'object', additionalProperties: false },
                 _meta: { 'com.pq402/price': { lamports: '10000', network: 'solana-edgenet-pq', asset: 'SOL', endpoint: 'edgenet/slot' } },
               },

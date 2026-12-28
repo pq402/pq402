@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import type { SignedDeliveryReceipt } from '@pq402xyz/sdk';
 import { RECEIPT_KEY } from '@/lib/live-payment';
 import type { Check, ReceiptProof, TransactionProof } from '@/lib/verify-proof';
@@ -39,6 +39,9 @@ function Verifier({ receipt, own }: Shown) {
   const [chain, setChain] = useState<TransactionProof | null>(null);
   const [busy, setBusy] = useState<'' | 'receipt' | 'chain'>('');
   const [error, setError] = useState('');
+  const found = useRef<HTMLDivElement>(null);
+  // The button goes once the test network has answered. If it had the focus, the answer takes it.
+  useEffect(() => { if (chain && document.activeElement === document.body) found.current?.focus({ preventScroll: true }); }, [chain]);
   async function check(kind: 'receipt' | 'chain') {
     if (busy) return;
     setBusy(kind); setError('');
@@ -64,14 +67,14 @@ function Verifier({ receipt, own }: Shown) {
         </table>
       </Box>
       <div className={css.panel}>
-        <div role="status"><p><strong>{proof ? verdicts[proof.status] : 'Run the check yourself'}</strong></p>
+        <div ref={found} role="status" tabIndex={-1}><p><strong>{proof ? verdicts[proof.status] : 'Run the check yourself'}</strong></p>
           {chain && <p>{chain.title}.</p>}
           {!proof && <p className={css.quiet}><Unbroken>It checks the ML-DSA-65 signature, computes the BLAKE3 hash again and compares the signer with the key PQ402 publishes.</Unbroken></p>}</div>
         {proof && <><p className={css.quiet}>BLAKE3 receipt hash, computed here</p><code className={css.id}>{proof.hash}</code></>}
         {error && <p role="alert">{error}</p>}
         {!proof
           ? <button type="button" className={css.small} aria-disabled={Boolean(busy)} onClick={() => void check('receipt')}>{busy ? 'Checking' : 'Verify receipt'}</button>
-          : !chain && <button type="button" className={css.small} aria-disabled={Boolean(busy)} onClick={() => void check('chain')}>{busy ? 'Checking Edgenet' : 'Check Edgenet too'}</button>}
+          : !chain && <button type="button" className={css.small} aria-disabled={Boolean(busy)} onClick={() => void check('chain')}>{busy ? 'Checking the test network' : 'Check the test network too'}</button>}
       </div>
       <VerifierLink receipt={receipt} />
     </>
@@ -89,7 +92,7 @@ export function ReceiptsPanel({ mine }: { mine?: Payment }) {
   ];
   return (
     <>
-      <Head over={label(own)} aside={date(fields.settledAt)} title="ML-DSA-65 receipt" sub="Solana Edgenet, test SOL" fact={own ? 'Verified here' : 'From pq402.com'} ok={own} />
+      <Head over={label(own)} aside={date(fields.settledAt)} title="ML-DSA-65 receipt" sub="Solana test network, test SOL" fact={own ? 'Verified here' : 'From pq402.com'} ok={own} />
       <Box name="receipt.json" fact={<CopyButton text={JSON.stringify(receipt, null, 2)} what="the receipt as JSON" />}>
         <dl className={css.fields}>{rows.map(([name, value, full]) => <div key={name}><dt>{name}</dt><dd title={full}>{value}</dd></div>)}</dl>
       </Box>
@@ -118,7 +121,7 @@ export function PayPanel() {
   const total = price ? `${show(price)} USDC` : 'Enter a price';
   return (
     <>
-      <Head over="PQ402 Pay" aside="SOL or USDC" title="Payment link and embed" sub="Paid straight to your wallet" />
+      <Head over="Checkout Links" aside="SOL or USDC" title="Checkout link and embed" sub="Paid straight to your wallet" />
       <Box name="index.html" fact={<CopyButton text={SNIPPET} what="the embed code" />}>
         <pre className={css.code} tabIndex={0} aria-label="Embed code"><code>{SNIPPET}</code></pre>
       </Box>
@@ -133,7 +136,7 @@ export function PayPanel() {
         </div>
       </div>
       <p className={css.quiet}><Unbroken>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</Unbroken></p>
-      <a className={css.more} href={`/pay#title=${encodeURIComponent(item.trim())}&price=${price ?? ''}`}>Create this link on PQ402 Pay</a>
+      <a className={css.more} href={`/pay#title=${encodeURIComponent(item.trim())}&price=${price ?? ''}`}>Create this checkout link</a>
     </>
   );
 }

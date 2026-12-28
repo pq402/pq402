@@ -11,7 +11,7 @@
 /* One line runs from each mark to the next: the steps happen in order. */
 .step:not(:last-child)::before { content: ''; position: absolute; left: calc(.8rem - .5px); top: 2.4rem; bottom: .4rem; width: 1px; background: var(--rule); transition: background-color .3s; }
 .step[data-state='pass']:not(:last-child)::before { background: var(--color-accent); }
-.step h3 { display: flex; gap: .7em; font-family: var(--font-text); font-weight: 400; font-size: max(calc(16 * var(--t)), 14px); line-height: 1.25; letter-spacing: -.02em; }
+.step h3 { display: flex; gap: .7em; padding-right: 6.5em; font-family: var(--font-text); font-weight: 400; font-size: max(calc(16 * var(--t)), 14px); line-height: 1.25; letter-spacing: -.02em; }
 .step h3 b { font-family: var(--font-mono); font-weight: 400; color: var(--quiet); }
 .step p { margin-top: .5rem; color: var(--quiet); font-size: max(calc(14 * var(--t)), 13px); line-height: 1.35; }
 .time { position: absolute; top: .1rem; right: 0; font-family: var(--font-mono); font-size: max(var(--type-caption-size), 13px); letter-spacing: -.02em; text-align: right; font-variant-numeric: tabular-nums; }
@@ -65,3 +65,5 @@
   .rows > div:nth-child(2) { min-height: 7.4rem; }
   .rows > div > dd:nth-child(3) { grid-row: 1; grid-column: 2; }
 }
+/* The times are short, so a long title can use more of the line on a phone. */
+@media (max-width: 479px) { .step h3 { padding-right: 4em; text-wrap: balance; } }

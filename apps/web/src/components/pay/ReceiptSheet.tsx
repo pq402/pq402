@@ -78,7 +78,7 @@ export function ReceiptSheet({ data }: { data: CheckoutReceipt }) {
           <p>The payment went straight from the payer to the seller, who handles any refund. This receipt doesn’t replace a tax invoice.</p>
           <p>{mainnet
             ? 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.'
-            : 'Solana Edgenet · Test SOL. This was a test payment with no value.'}</p>
+            : 'Solana test network · Test SOL. This was a test payment with no value.'}</p>
           <p className={own.address}>{path}</p>
         </footer>
       </article>

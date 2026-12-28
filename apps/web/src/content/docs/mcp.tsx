@@ -5,7 +5,7 @@ import * as code from '@/content/snippets';
 
 export default <>
   <p>The PQ402 MCP server adds five tools to Claude, Cursor or any other MCP client. Add it, then ask your agent to pay for a URL. It makes a wallet, funds it with test SOL, pays and verifies the receipt.</p>
-  <p>You need Node.js 20.19 or later. The server is in beta and hasn’t been independently audited. It pays only on Solana Edgenet, a temporary test network whose SOL has no value, or on a <a href="#offline">local simulator</a>. It can’t pay on Mainnet.</p>
+  <p>You need Node.js 20.19 or later. The server is in beta and hasn’t been independently audited. It pays only on the test network, which is temporary and whose SOL has no value, or on a <a href="#offline">local simulator</a>. It can’t pay on Mainnet.</p>
 
   <H2 id="setup">Add the server</H2>
   <Tabs label="MCP client">
@@ -23,7 +23,7 @@ export default <>
       <p>The URL answers HTTP 402 with a price of 1,000 lamports.</p>
       <Block title="Prompt" lang="text" wrap code={code.mcpPrompt} />
     </Step>
-    <Step title="The agent pays on Edgenet">
+    <Step title="The agent pays on the test network">
       <p><code>pq402_pay_edgenet</code> creates a temporary wallet, funds it with test SOL and settles one TransactionV2. The payer and the facilitator both sign it with ML-DSA-44.</p>
       <Block title="pq402_pay_edgenet input" lang="json" code={code.mcpPayInput} />
       <Block title="pq402_pay_edgenet result, shortened" lang="json" code={code.mcpPayResult} />
@@ -55,7 +55,7 @@ export default <>
     <Field name="trustedKey" type="string">Trust this base64 ML-DSA-65 key instead of pq402.com’s. Take it from the facilitator, never from the receipt.</Field>
   </Fields>
   <H3 id="keygen">pq402_keygen</H3>
-  <p>Creates an ML-DSA-44 wallet and saves it in a new file on your computer. Returns the address, the public key and the file’s path, never the seed. It takes no input. The wallet is empty and works only on Edgenet and the local simulator, so never send Mainnet funds to it.</p>
+  <p>Creates an ML-DSA-44 wallet and saves it in a new file on your computer. Returns the address, the public key and the file’s path, never the seed. It takes no input. The wallet is empty and works only on the test network and the local simulator, so never send Mainnet funds to it.</p>
   <H3 id="check-wallet">pq402_check_wallet</H3>
   <p>Shows whether a Mainnet wallet’s Ed25519 public key is exposed, with its balance and history. The address is sent to pq402.com.</p>
   <Fields title="Input">
@@ -90,7 +90,7 @@ export default <>
   <p>Results and receipts say <code>local-sim</code>, because no real payment is made. If your own local server uses the simulator from another port, set <code>PQ402_API</code> to <code>http://localhost:4020/api/v1</code>.</p>
 
   <H2 id="guard">Optional Qavvi guard</H2>
-  <p>An optional integration with <a href="https://www.npmjs.com/package/@qavvi/capsules">@qavvi/capsules</a>, a separate project. It checks each Edgenet payment before it is signed and blocks one above your limit. The guard is off by default. It needs version 0.9.0 or later of the MCP server and Node.js 22.13 or later. The package isn’t installed with the server, so name both.</p>
+  <p>An optional integration with <a href="https://www.npmjs.com/package/@qavvi/capsules">@qavvi/capsules</a>, a separate project. It checks each payment on the test network before it is signed and blocks one above your limit. The guard is off by default. It needs version 0.9.0 or later of the MCP server and Node.js 22.13 or later. The package isn’t installed with the server, so name both.</p>
   <Block title="claude_desktop_config.json" code={sample.mcpGuard} />
   <ol>
     <li>PQ402 compares every byte of the transaction with the payment.</li>
@@ -101,7 +101,7 @@ export default <>
     <li><strong>It fails closed.</strong> If the package is missing, the server doesn’t start. If Qavvi can’t be reached, nothing is signed.</li>
     <li><strong>A blocked call</strong> has the outcome <code>blocked</code>, with a <code>reason</code> and the code <code>qavvi_policy_refused</code> or <code>qavvi_review_failed</code>. A payment that passed has <code>qavviReview</code> in its result. The receipt doesn’t name the review.</li>
     <li><strong>Qavvi sees a stand-in</strong> with the same payer, recipient, amount and blockhash, not the transaction that is signed. The review’s challenge commits to that transaction.</li>
-    <li><strong>It works only on Edgenet.</strong> Payments to a local simulator are blocked while the guard is on.</li>
+    <li><strong>It works only on the test network.</strong> Payments to a local simulator are blocked while the guard is on.</li>
   </ul>
   <Note kind="warning" title="Not audited by PQ402"><p>PQ402 hasn’t audited <code>@qavvi/capsules</code>. It runs in the same process as the wallet key.</p></Note>
 

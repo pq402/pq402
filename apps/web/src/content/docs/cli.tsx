@@ -13,12 +13,12 @@ npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 # Or add it to a project and use the short name
 npm install @pq402xyz/sdk
 npx pq402 --help`)}
-  <p>Payments from the command line settle on Solana Edgenet, a test network whose SOL has no value, or in the local simulator. The command never makes a Mainnet payment. PQ402 is in beta and not independently audited.</p>
+  <p>Payments from the command line settle on the test network, whose SOL has no value, or in the local simulator. The command never makes a Mainnet payment. PQ402 is in beta and not independently audited.</p>
 
   <H2 id="commands">Commands</H2>
   <Table label="Commands" head={['Command', 'What it does', 'Uses the network']} rows={[
-    [<a key="a" href="#keygen"><code>keygen</code></a>, 'Creates an ML-DSA-44 wallet for Edgenet', 'No'],
-    [<a key="a" href="#pay"><code>pay</code></a>, 'Requests a URL and pays for it if it asks', 'The URL, the facilitator and Edgenet'],
+    [<a key="a" href="#keygen"><code>keygen</code></a>, 'Creates an ML-DSA-44 wallet for the test network', 'No'],
+    [<a key="a" href="#pay"><code>pay</code></a>, 'Requests a URL and pays for it if it asks', 'The URL, the facilitator and the test network'],
     [<a key="a" href="#verify"><code>verify</code></a>, 'Checks a receipt', 'No'],
     [<a key="a" href="#dev"><code>dev</code></a>, 'Runs a local simulator', 'No. Listens on this computer only'],
     [<a key="a" href="#status"><code>status</code></a>, 'Shows whether the facilitator is up', 'The facilitator'],
@@ -48,7 +48,7 @@ npx pq402 --help`)}
   <p>Running <code>pq402</code> with no command prints the help and exits with 2.</p>
 
   <H2 id="keygen">keygen</H2>
-  <p>Creates an ML-DSA-44 wallet and saves it to a file that only you can read. The wallet works on Solana Edgenet and in the simulator.</p>
+  <p>Creates an ML-DSA-44 wallet and saves it to a file that only you can read. The wallet works on the test network and in the simulator.</p>
   {run('pq402 keygen [--out <file>] [--json]')}
   <Fields title="Options">
     <Field name="--out <file>" type="default: ./pq402-key.json">Where to save the wallet. An existing file is never overwritten.</Field>
@@ -209,7 +209,7 @@ settled 1000 lamports of simulated SOL, transaction 3bf54469945a6de67f91d47354ec
   {exits('dev', [['0', 'Stopped with Ctrl+C or a termination signal'], ['2', 'The port is in use, or isn’t a number from 0 to 65535']])}
 
   <H2 id="status">status</H2>
-  <p>Shows the live state of the facilitator, which settles payments on Solana Edgenet and signs their receipts.</p>
+  <p>Shows the live state of the facilitator, which settles payments on the test network and signs their receipts.</p>
   {run('pq402 status [--json] [--api <url>]')}
   <Fields title="Options">
     <Field name="--json">Prints the facilitator’s full answer. The fields are those of <a href="/docs/api/facilitator"><code>GET /status</code></a>.</Field>

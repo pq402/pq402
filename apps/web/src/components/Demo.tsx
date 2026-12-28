@@ -3,7 +3,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { demo } from "@/content/home";
 import { loadSdk, RECEIPT_KEY, runLivePayment, type PaymentProgress, type PaymentResult, type PaymentStep } from "@/lib/live-payment";
+import { recheckTestNetwork, useTestNetwork } from "@/lib/test-network-client";
 import { Copy } from "./Code";
+import { TestNetworkNotice } from "./tools/TestNetworkNotice";
 import { Heading, Unbroken } from "./ui";
 import css from "./Demo.module.css";
 
@@ -12,7 +14,7 @@ type Made = PaymentProgress & { receiptHash?: string };
 /** `makes` describes the step until it has a real value to show in the same place. */
 const STEPS: { id: PaymentStep; label: string; makes: string; value: (r: Made) => string | undefined }[] = [
   { id: "key", label: "Create an ML-DSA-44 wallet", makes: "The key stays in this browser", value: (r) => r.address && short(r.address) },
-  { id: "faucet", label: "Fund it with Edgenet test SOL", makes: "From the Edgenet faucet", value: (r) => r.faucetSignature && short(r.faucetSignature) },
+  { id: "faucet", label: "Fund it with test SOL", makes: "From the test SOL faucet", value: (r) => r.faucetSignature && short(r.faucetSignature) },
   { id: "challenge", label: "Get the price", makes: "HTTP 402, payment required", value: (r) => r.amount && r.payTo && `${Number(r.amount).toLocaleString("en-US")} lamports to ${short(r.payTo, 4)}` },
   { id: "settle", label: "Settle the payment", makes: "Two ML-DSA-44 signers", value: (r) => r.transaction && short(r.transaction) },
   { id: "proof", label: "Verify the receipt", makes: "Signature and hash, checked here", value: (r) => r.receiptHash && short(r.receiptHash) },
@@ -28,6 +30,7 @@ const IDLE: Run = { phase: "idle", from: 0, starts: [], end: 0, error: "", made:
 
 export function Demo() {
   const [run, setRun] = useState<Run>(IDLE);
+  const off = useTestNetwork().state !== "up";
   const busy = useRef(false);
   const main = useRef<HTMLButtonElement>(null);
   const slip = useRef<HTMLDivElement>(null);
@@ -37,7 +40,7 @@ export function Demo() {
   const at = phase === "done" ? STEPS.length : phase === "idle" ? -1 : Math.max(0, starts.length - 1);
 
   async function start() {
-    if (busy.current) return;
+    if (busy.current || off) return;
     busy.current = true;
     setRun({ ...IDLE, phase: "running", from: performance.now() });
     try {
@@ -46,6 +49,7 @@ export function Demo() {
       setRun((r) => ({ ...r, phase: "done", end: performance.now(), made: { ...r.made, receiptHash: paid.receipt.hash }, result: paid }));
     } catch (caught) {
       setRun((r) => ({ ...r, phase: "failed", end: performance.now(), error: explain(caught) }));
+      recheckTestNetwork();
     } finally {
       busy.current = false;
     }
@@ -74,6 +78,7 @@ export function Demo() {
         <p className={css.lead}><Unbroken>{demo.body}</Unbroken></p>
       </div>
 
+      <TestNetworkNotice className={css.outage} />
       <div className={css.box} data-phase={phase}>
         <div className={css.work}>
           <div className={css.top}>
@@ -82,7 +87,7 @@ export function Demo() {
               <span>{phase === "done" ? "seconds, click to receipt" : phase === "failed" ? "seconds, then it stopped" : "seconds"}</span>
             </p>
             {/* aria-disabled rather than disabled, so a keyboard keeps its place while it runs. */}
-            <button ref={main} type="button" className={css.action} onClick={() => void start()} onPointerEnter={warm} onFocus={warm} aria-disabled={running}>
+            <button ref={main} type="button" className={css.action} onClick={() => void start()} onPointerEnter={warm} onFocus={warm} aria-disabled={running || off} data-off={off || undefined}>
               <span data-on={!running || undefined}>{demo.action}</span><span data-on={running || undefined}>{demo.busy}</span>
             </button>
           </div>
@@ -107,7 +112,7 @@ export function Demo() {
         </div>
 
         <div ref={slip} className={css.slip}>
-          <div className={css.slipHead}><h3 className="subtitle">Receipt</h3><span>Edgenet, test SOL</span></div>
+          <div className={css.slipHead}><h3 className="subtitle">Receipt</h3><span>Test network, test SOL</span></div>
           <div className={css.stack}>
             {result
               ? <Receipt result={result} openVerifier={openVerifier} />
@@ -117,7 +122,7 @@ export function Demo() {
                 <p className="title">Stopped at step {at + 1}</p>
                 <p><Unbroken>{STEPS[at]!.label}</Unbroken></p>
                 <p>{run.error}</p>
-                <button type="button" className={css.action} onClick={() => { main.current?.focus({ preventScroll: true }); void start(); }}>Try again</button>
+                <button type="button" className={css.action} aria-disabled={off} data-off={off || undefined} onClick={() => { main.current?.focus({ preventScroll: true }); void start(); }}>Try again</button>
               </div>
             )}
           </div>

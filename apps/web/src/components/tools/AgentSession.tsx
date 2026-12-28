@@ -7,8 +7,10 @@ import {
   type OpenSession, type SessionRun, type SessionStep,
 } from '@/lib/session-client';
 import { SESSION_ENDPOINTS, type SessionEndpoint } from '@/lib/session-rules';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { Code, Copy } from '../Code';
 import { duration, Row, Step, type State } from './AgentTrace';
+import { TestNetworkNotice } from './TestNetworkNotice';
 import tool from './AgentTool.module.css';
 import trace from './AgentTrace.module.css';
 import css from './AgentSession.module.css';
@@ -26,6 +28,8 @@ export function AgentSession() {
   const [count, setCount] = useState<number>(24);
   const [run, setRun] = useState<SessionRun>(IDLE_SESSION);
   const [busy, setBusy] = useState(false);
+  const network = useTestNetwork().state;
+  const off = network !== 'up';
   const lock = useRef(false);
   const open = useRef<OpenSession | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -37,9 +41,10 @@ export function AgentSession() {
     lock.current = true; setBusy(true);
     try { await work(); } catch (caught) {
       setRun((now) => (now.step === 'done' ? now : { ...now, error: explain(caught, now.step), failedAt: now.step as SessionStep }));
+      recheckTestNetwork();
     } finally { lock.current = false; setBusy(false); }
   }
-  const start = () => guarded(async () => {
+  const start = () => off ? undefined : guarded(async () => {
     open.current = null;
     setRun({ ...IDLE_SESSION, planned: count });
     const session = await startSession(update, (kept) => { open.current = kept; });
@@ -71,14 +76,15 @@ export function AgentSession() {
   const speed = times > 1 ? `In this session, the median call was ${times.toFixed(1)} times faster than the on-chain deposit.` : '';
   const spent = calls.at(-1)?.spent ?? '0';
   const longest = Math.max(opened?.roundTripMs ?? 0, ...calls.map((call) => call.roundTripMs));
-  const status = run.error ? 'Stopped.' : step === 'idle' ? 'Creates a temporary wallet in this tab and settles a deposit on Edgenet.'
-    : { fund: 'Creating a wallet and getting test SOL.', open: 'Settling the deposit on Edgenet.', calls: `${calls.length} of ${run.planned} calls paid.`, refusals: 'Sending two invalid vouchers, which PQ402 refuses.', close: 'Closing and waiting for the refund.', done: `Closed. ${run.calls.length} calls paid from one deposit.` }[step];
+  const status = run.error ? 'Stopped.' : step === 'idle' ? 'Creates a temporary wallet in this tab and settles a deposit on the test network.'
+    : { fund: 'Creating a wallet and getting test SOL.', open: 'Settling the deposit on the test network.', calls: `${calls.length} of ${run.planned} calls paid.`, refusals: 'Sending two invalid vouchers, which PQ402 refuses.', close: 'Closing and waiting for the refund.', done: `Closed. ${run.calls.length} calls paid from one deposit.` }[step];
 
   return (
     <div className={tool.wrap}>
+      <TestNetworkNotice>{stuck && (network === 'ended' ? 'PQ402 can’t refund this deposit without the network. Test SOL has no value.' : 'PQ402 still holds your deposit. Keep this tab open, because only it can close the session, and claim the refund when the network answers.')}</TestNetworkNotice>
       <div className={tool.box}>
         <div className={tool.controls}>
-          <div className={tool.head}><h2 className="subtitle">Fund once, pay by the call</h2><span>Solana Edgenet · Test SOL</span></div>
+          <div className={tool.head}><h2 className="subtitle">Fund once, pay by the call</h2><span>Solana test network · Test SOL</span></div>
           <p className={css.text}>The agent deposits {sol(SESSION_CAP)} on-chain and can’t spend more than that in the session. Each call carries an off-chain voucher, signed with ML-DSA-65 for the total spent so far. Closing the session refunds the rest.</p>
 
           <div className={tool.act}>
@@ -89,7 +95,7 @@ export function AgentSession() {
               ))}
             </fieldset>
             <div className={tool.sign}>
-              <button type="button" className={tool.button} aria-disabled={busy} aria-describedby={`${id}status`} onClick={() => void (stuck ? recover() : start())} onPointerEnter={warm} onFocus={warm}>
+              <button type="button" className={tool.button} aria-disabled={busy || (off && !stuck)} aria-describedby={`${id}status`} onClick={() => void (stuck ? recover() : start())} onPointerEnter={warm} onFocus={warm}>
                 {stuck ? 'Close and refund' : step === 'done' || failedAt ? 'Run another session' : 'Open a session'}
               </button>
               <p id={`${id}status`} role="status">{status}</p>
@@ -118,7 +124,7 @@ export function AgentSession() {
             <div className={trace.head}><h2 className="subtitle">Session</h2><span>{opened ? `Session ${opened.session.id.slice(0, 8)}` : 'Not open'}</span></div>
             <ol className={trace.steps}>
               <Step n={1} state={stateOf('fund')} title="Temporary wallet" time={run.fundMs === null ? '' : duration(run.fundMs)}><p>{run.payer ? `${run.payer.slice(0, 10)}… gets test SOL from the faucet` : 'An ML-DSA-44 key, created in this tab'}</p></Step>
-              <Step n={2} state={stateOf('open')} title="Deposit settled on Edgenet" time={opened ? duration(opened.roundTripMs) : ''}><p>{opened ? `${sol(opened.session.cap)}, held by the facilitator` : 'One TransactionV2 funds the whole session'}</p></Step>
+              <Step n={2} state={stateOf('open')} title="Deposit settled on the test network" time={opened ? duration(opened.roundTripMs) : ''}><p>{opened ? `${sol(opened.session.cap)}, held by the facilitator` : 'One TransactionV2 funds the whole session'}</p></Step>
               <Step n={3} state={stateOf('calls')} title="Calls paid with vouchers" time={calls.length ? `${calls.length} of ${run.planned}` : ''}>
                 <p>{calls.length ? `${sol(spent)} spent of ${sol(SESSION_CAP)}` : 'Each voucher replaces the one before it'}</p>
                 <div className={css.bar} role="meter" aria-label="Session deposit spent" aria-valuemin={0} aria-valuemax={SESSION_CAP / 1e9} aria-valuenow={Number(spent) / 1e9} aria-valuetext={`${formatSol(spent)} of ${sol(SESSION_CAP)}`}><span style={{ transform: `scaleX(${Number(spent) / SESSION_CAP})` }} /></div>
@@ -134,7 +140,7 @@ export function AgentSession() {
             <dl className={trace.rows}>
               <Row label="Deposit" extra={opened && <Copy text={opened.depositTransaction} what="deposit transaction ID" />}>{opened && <Tx id={opened.depositTransaction} />}</Row>
               <Row label="Refund" extra={closed?.refundTransaction && <Copy text={closed.refundTransaction} what="refund transaction ID" />}>{closed?.refundTransaction && <Tx id={closed.refundTransaction} />}</Row>
-              <Row label="On Edgenet">{closed && (closed.refundTransaction === null ? 'No refund was due' : !back ? 'Reading from Edgenet' : back.found === null ? 'Couldn’t be read' : back.found ? `Refund found. Wallet holds ${back.after === null ? 'an unknown balance' : sol(back.after)}` : 'Refund not found')}</Row>
+              <Row label="On the test network">{closed && (closed.refundTransaction === null ? 'No refund was due' : !back ? 'Reading from the test network' : back.found === null ? 'Couldn’t be read' : back.found ? `Refund found. Wallet holds ${back.after === null ? 'an unknown balance' : sol(back.after)}` : 'Refund not found')}</Row>
               <Row label="ML-DSA-65 statement" extra={closed && <button type="button" className={css.view} onClick={() => dialog.current?.showModal()}>View</button>}>{closed && `Signature valid. ${closed.statement.fields.calls} calls, ${sol(closed.statement.fields.spent)} spent`}</Row>
             </dl>
           </div>
@@ -160,7 +166,7 @@ export function AgentSession() {
       </section>
 
       <p className={tool.note}>
-        Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. PQ402 holds the deposit, enforces the cap and pays the refund; no on-chain program enforces the session. The deposit and the refund are Edgenet transactions.
+        Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. PQ402 holds the deposit, enforces the cap and pays the refund; no on-chain program enforces the session. The deposit and the refund are test network transactions.
         {' '}Keep this tab open until the session closes. It holds the only key that can close the session, so leaving early forfeits the refund.
       </p>
 

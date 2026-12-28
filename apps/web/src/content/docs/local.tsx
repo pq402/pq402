@@ -4,6 +4,7 @@ import * as code from '@/content/snippets';
 
 export default <>
   <p><code>pq402 dev</code> runs a facilitator and a simulated ledger on your own computer. You can build and test a whole payment without a network, a faucet or an account. After the first download, it works without an internet connection. You need Node.js 20.19 or later.</p>
+  <H2 id="start">Make a simulated payment</H2>
   <Steps>
     <Step title="Start the simulator"><Block title="Terminal" lang="bash" code={code.devServer} /><p>It listens on <code>http://localhost:4020</code>, and only your computer can reach it. Leave it running.</p></Step>
     <Step title="Pay from another terminal"><Block title="Terminal" lang="bash" code={code.devPay} /><p>The command makes a temporary wallet, funds it with simulated SOL, pays 1,000 lamports and checks the receipt.</p></Step>
@@ -46,15 +47,15 @@ export default <>
   <H3 id="not-real">Not simulated</H3>
   <ul>
     <li>Consensus and confirmation times. Payments confirm at once.</li>
-    <li>Rent. A new address can receive any amount here, but not on Edgenet.</li>
+    <li>Rent. A new address can receive any amount here, but not on the test network.</li>
     <li>Compute limits, priority fees and programs other than System transfers.</li>
   </ul>
-  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development, and test on Edgenet before you release.</p></Note>
+  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development, and try the test network before you release.</p></Note>
 
   <H2 id="next">Next steps</H2>
   <Cards>
     <Card href="/docs/paywalls" title="API paywalls">Build the route that you test here.</Card>
-    <Card href="/docs/networks" title="Networks">Move from the simulator to Edgenet or Mainnet.</Card>
+    <Card href="/docs/networks" title="Networks">Move from the simulator to Mainnet or the test network.</Card>
     <Card href="/docs/cli" title="Command line">Every command, option and exit code.</Card>
     <Card href="/docs/go-live" title="Go-live checklist">What to check before you take real money.</Card>
   </Cards>

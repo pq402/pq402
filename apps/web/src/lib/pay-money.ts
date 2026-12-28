@@ -19,7 +19,7 @@ export function money(amount: string, asset: CheckoutAsset, network: CheckoutNet
 }
 
 export const networkLabel = (network: string) =>
-  network === NETWORK_EDGENET_PQ ? 'Solana Edgenet · Test SOL' : network === NETWORK_MAINNET_BRIDGE ? 'Solana Mainnet' : network;
+  network === NETWORK_EDGENET_PQ ? 'Solana test network · Test SOL' : network === NETWORK_MAINNET_BRIDGE ? 'Solana Mainnet' : network;
 export const isMainnet = (network: string) => network === NETWORK_MAINNET_BRIDGE;
 
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

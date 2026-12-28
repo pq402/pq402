@@ -7,7 +7,7 @@ const mainnet = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs th
 export const home: HomeCopy = {
   meta: {
     title: 'PQ402: post-quantum payments for AI agents on Solana',
-    description: 'Give an AI agent a wallet, a spending limit and a way to pay for APIs over HTTP 402. Every payment returns a receipt signed with ML-DSA-65.',
+    description: 'Give an AI agent a task and a limit. It pays for APIs on Solana over HTTP 402 and brings back a receipt signed with ML-DSA-65.',
   },
   nav: {
     home: 'PQ402 home',
@@ -53,7 +53,7 @@ export const home: HomeCopy = {
       agent: {
         tab: 'Agent Paywall',
         heading: 'Charge for every tool call',
-        detail: 'The server answers HTTP 402 with a price. The calling program pays in test SOL on Edgenet, then gets its result.',
+        detail: 'The server answers HTTP 402 with a price. The calling program pays in test SOL, then gets its result.',
         action: { label: 'Open the sandbox', href: '/sandbox' },
       },
       wallet: {
@@ -63,7 +63,7 @@ export const home: HomeCopy = {
         action: { label: 'Check a wallet', href: '/check' },
       },
       scanner: {
-        tab: 'Repo Scanner',
+        tab: 'Readiness',
         heading: 'Find the lines TransactionV2 will break',
         detail: 'Static heuristic checks read a public GitHub repository for code that assumes the old sizes and address rules.',
         action: { label: 'Scan a repository', href: '/readiness' },
@@ -76,10 +76,10 @@ export const home: HomeCopy = {
     items: [
       { title: 'Checkout Links', tag: 'SOL and USDC', body: 'A hosted payment page for a product or an order. The money goes straight to your wallet.', label: 'Create a link', href: '/pay' },
       { title: 'HTTP 402 Paywalls', tag: '@pq402xyz/sdk', body: 'Unpaid requests get your price. Paid requests reach your handler after settlement.', label: 'Charge for an API', href: '/docs/paywalls' },
-      { title: 'MCP Agent Server', tag: '@pq402xyz/mcp', body: 'Five tools let Claude, Cursor or any MCP client pay with Edgenet test SOL, under a cap you set.', label: 'Connect an agent', href: '/docs/mcp' },
+      { title: 'MCP Agent Server', tag: '@pq402xyz/mcp', body: 'Five tools let Claude, Cursor or any MCP client pay with test SOL, under a cap you set.', label: 'Connect an agent', href: '/docs/mcp' },
       { title: 'Wallet Readiness', tag: 'Grades A to F', body: 'See whether an address has exposed its Ed25519 key on Mainnet. No wallet connection needed.', label: 'Check a wallet', href: '/check' },
-      { title: 'Repo Scanner', tag: 'pq402 scan', body: 'Flags code that larger transactions and ML-DSA wallets will change, on the web or in CI.', label: 'Scan a repository', href: '/readiness' },
-      { title: 'Hosted Facilitator', tag: '/api/v1', body: 'Verifies, co-signs and settles Edgenet payments, and pays the network fee. No API key.', label: 'Read the API reference', href: '/docs/api' },
+      { title: 'Readiness', tag: 'pq402 scan', body: 'Flags code that larger transactions and ML-DSA wallets will change, on the web or in CI.', label: 'Scan a repository', href: '/readiness' },
+      { title: 'Hosted Facilitator', tag: '/api/v1', body: 'Verifies, co-signs and settles test network payments, and pays the network fee. No API key.', label: 'Read the API reference', href: '/docs/api' },
     ],
   },
   integrations: {
@@ -97,7 +97,7 @@ export const home: HomeCopy = {
       { title: 'Custom APIs', body: 'POST /api/v1/settle' },
     ],
     outputs: [
-      { title: 'Solana Edgenet', body: 'Dual ML-DSA-44 TxV2' },
+      { title: 'Solana test network', body: 'Dual ML-DSA-44 TxV2' },
       { title: 'Mainnet Bridge', body: 'ML-DSA-65 receipts' },
       { title: '@qavvi/capsules', body: 'Optional integration for payers' },
       { title: 'Public live feed', body: '/status#feed' },
@@ -108,7 +108,7 @@ export const home: HomeCopy = {
     title: 'What protects a PQ402 payment',
     lead: 'Private keys stay with their owners. PQ402 signs only with its own, for network fees and receipts.',
     cards: [
-      { title: 'Zero Ed25519 signers on Edgenet', body: 'The buyer and the fee payer both sign with ML-DSA-44, standardized by NIST in FIPS 204.' },
+      { title: 'Zero Ed25519 signers on the test network', body: 'The buyer and the fee payer both sign with ML-DSA-44, standardized by NIST in FIPS 204.' },
       { title: 'Your keys never leave your device', body: 'Signing happens in your wallet or your code. PQ402 never asks for a seed or private key.' },
       { title: 'Clear Mainnet Bridge boundaries', body: mainnet },
     ],
@@ -132,7 +132,7 @@ export const home: HomeCopy = {
     items: [
       {
         name: 'Hosted Facilitator', scope: 'For the fastest start', price: '$0', unit: 'no protocol fee in beta',
-        points: ['No account or API key to call it', 'Edgenet network fees paid by PQ402', 'SOL and USDC through Mainnet Bridge'],
+        points: ['No account or API key to call it', 'Test network fees paid by PQ402', 'SOL and USDC through Mainnet Bridge'],
         action: { label: 'Try the API', href: '/playground' },
       },
       {
@@ -152,23 +152,23 @@ export const home: HomeCopy = {
     lead: 'Custody, cryptography and the network your money moves on.',
     action: { label: 'Read the documentation', href: '/docs' },
     items: [
-      { question: 'Can I take real payments today?', answer: `Yes. Checkout links and API paywalls accept SOL and USDC on Mainnet, in beta. ${mainnet} Native post-quantum transfers run on Solana Edgenet with test SOL.` },
-      { question: 'Who holds the money?', answer: 'Checkout and paywall payments go straight from the buyer’s wallet to the seller’s. Prepaid agent sessions work differently: PQ402 holds a deposit of Edgenet test SOL until the session closes, then refunds what wasn’t spent.' },
-      { question: 'Which cryptography does PQ402 use?', answer: 'ML-DSA, the signature standard NIST published as FIPS 204. ML-DSA-44 signs Edgenet transactions, and ML-DSA-65 signs authorizations and receipts. Paid API answers can also be encrypted with ML-KEM-768. The TypeScript SDK runs on the open-source @noble/post-quantum library.' },
+      { question: 'Can I take real payments today?', answer: `Yes. Checkout links and API paywalls accept SOL and USDC on Mainnet, in beta. ${mainnet} Native post-quantum transfers run on the Solana test network with test SOL.` },
+      { question: 'Who holds the money?', answer: 'Checkout and paywall payments go straight from the buyer’s wallet to the seller’s. Prepaid agent sessions work differently: PQ402 holds a deposit of test SOL until the session closes, then refunds what wasn’t spent.' },
+      { question: 'Which cryptography does PQ402 use?', answer: 'ML-DSA, the signature standard NIST published as FIPS 204. ML-DSA-44 signs test network transactions, and ML-DSA-65 signs authorizations and receipts. Paid API answers can also be encrypted with ML-KEM-768. The TypeScript SDK runs on the open-source @noble/post-quantum library.' },
       { question: 'How does PQ402 work with x402 and HTTP 402?', answer: 'PQ402 keeps the x402 request flow: the server answers HTTP 402 with a price, and the client pays and retries. It adds TransactionV2, the Solana format that carries ML-DSA signatures, and a signed receipt. Buyers and sellers both use the PQ402 SDK.' },
       { question: 'Why does Solana need new signatures?', answer: 'An ordinary Solana address is an Ed25519 public key. Shor’s algorithm, on a large enough quantum computer, could recover the secret key from it. No such machine is publicly known to exist, and Solana targets February 2027 for ML-DSA signatures on Mainnet.' },
     ],
   },
   final: {
     title: 'Take your first post-quantum payment',
-    lead: 'Settle a live transaction on Solana Edgenet from your browser. Then see what TransactionV2 will change in your code.',
+    lead: 'Settle a live transaction on the Solana test network from your browser. Then see what TransactionV2 will change in your code.',
     primary: { label: 'Try live demo', href: '/playground#demo' },
     secondary: { label: 'Scan your repo', href: '/readiness' },
     checks: ['No account or API key', 'Test SOL included', 'Open source, MIT license'],
   },
   footer: {
     tagline: 'Post-quantum payment rails for Solana.',
-    note: `Beta. Native payments settle on Solana Edgenet, where SOL has no value. ${mainnet}`,
+    note: `Beta. ${mainnet}`,
     top: 'Back to top',
   },
   notFound: {
@@ -177,6 +177,7 @@ export const home: HomeCopy = {
     lead: 'We speak HTTP 402, not 404. Nothing is served at this address, so try one of these pages.',
     suggestion: 'Closest match',
     links: [
+      { label: 'Run an agent', href: '/agent' },
       { label: 'Checkout Links', href: '/pay' },
       { label: 'Documentation', href: '/docs' },
       { label: 'API Playground', href: '/playground' },

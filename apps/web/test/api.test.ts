@@ -111,6 +111,14 @@ describe("/api/v1 routes", () => {
     }
   });
 
+  it("answers a body of null with the documented error", async () => {
+    const request = (path: string) => new Request(`http://localhost:3000/api/v1/${path}`, { method: "POST", body: "null" });
+    const verified = await postVerify(request("verify"));
+    expect([verified.status, await verified.json()]).toEqual([400, { isValid: false, invalidReason: "invalid_payload" }]);
+    const settled = await postSettle(request("settle"));
+    expect([settled.status, await settled.json()]).toEqual([400, { success: false, errorReason: "invalid_payload", transaction: "", network: "" }]);
+  });
+
   it("rate limits the paid demo route", async () => {
     for (let i = 0; i < 60; i += 1) protectedRateLimiter.check("203.0.113.60");
     const response = await getProtected(

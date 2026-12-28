@@ -5,9 +5,11 @@ import { loadSdk } from '@/lib/live-payment';
 import { needsSample, PaidError, payAndRun, probe, sampleTransaction, type Made, type Paid, type Stage } from '@/lib/paid-client';
 import { formatSol, paidEndpoints, type PaidEndpoint } from '@/lib/paid-endpoints';
 import { encodeReceipt, transactionPath } from '@/lib/receipt-link';
+import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { Copy } from '../Code';
 import { Unbroken } from '../ui';
 import page from '../page.module.css';
+import { TestNetworkNotice } from './TestNetworkNotice';
 import css from './DirectoryTool.module.css';
 
 type Health = 'checking' | 'live' | 'unavailable';
@@ -33,6 +35,7 @@ export function DirectoryTool() {
   const [encrypt, setEncrypt] = useState(false);
   return (
     <>
+      <TestNetworkNotice className={css.outage} />
       <div className={css.encrypt}>
         <div>
           <label><input type="checkbox" checked={encrypt} onChange={(e) => setEncrypt(e.target.checked)} aria-describedby={`${id}-about ${id}-limits`} /><span>{encryption.label}</span></label>
@@ -55,6 +58,7 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
   const [sampling, setSampling] = useState(false);
   const [run, setRun] = useState<Run>(IDLE);
   const [view, setView] = useState<'run' | 'code'>('run');
+  const off = useTestNetwork().state !== 'up';
   const busy = useRef(false);
   const box = useRef<HTMLTextAreaElement>(null);
   const probedAt = useRef(0);
@@ -80,7 +84,7 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
   function edit(next: string) { setValue(next); setInvalid(''); }
 
   async function start() {
-    if (busy.current) return;
+    if (busy.current || off) return;
     const text = value.trim();
     if (field?.required && !text) { setInvalid('Enter a Solana address first.'); box.current?.focus(); return; }
     if (field && text.length > field.maxChars) { setInvalid(`That is too long. Paste one ${field.required ? 'address' : 'transaction'}.`); box.current?.focus(); return; }
@@ -98,6 +102,7 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
       const failure = asPaidError(caught);
       if (failure.code === 'no_terms') setHealth('unavailable');
       setRun((r) => ({ ...r, phase: 'failed', end: performance.now(), error: failure }));
+      recheckTestNetwork();
     } finally { busy.current = false; }
   }
 
@@ -116,12 +121,12 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
     <li className={css.card}>
       <div className={css.head}>
         <h2 className="subtitle" id={`${id}-name`}>{name}</h2>
-        <span className={css.pill} data-health={health}><span className="sr-only">Status: </span>{HEALTH[health]}</span>
+        <span className={css.pill} data-health={off ? 'unavailable' : health}><span className="sr-only">Status: </span>{HEALTH[off ? 'unavailable' : health]}</span>
       </div>
       <dl className={css.facts}>
         <div><dt>Price</dt><dd><strong>{price}</strong> Test SOL</dd></div>
         <div><dt>Endpoint</dt><dd><code>{method} {path}</code></dd></div>
-        <div><dt>Reads</dt><dd>{reads[endpoint.id]}</dd></div>
+        <div><dt>Reads</dt><dd>{reads[endpoint.id].split(/(Read-only · No signature)/).map((part, i) => (i % 2 ? <span key={i} className={css.whole}>{part}</span> : part))}</dd></div>
       </dl>
       <p className={css.about}>{description}</p>
 
@@ -143,7 +148,7 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
         ) : <p className={css.none}>No input needed.<br />Returns a reading from the last few seconds.</p>}
         <div className={css.actions}>
           {/* aria-disabled rather than disabled, so a keyboard keeps its place while it runs. */}
-          <button className={`${page.button} ${css.pay}`} aria-disabled={running} onPointerEnter={warm} onFocus={warm}>{running ? 'Paying' : `Pay ${price} test SOL and run`}</button>
+          <button className={`${page.button} ${css.pay}`} aria-disabled={running || off} onPointerEnter={warm} onFocus={warm}>{running ? 'Paying' : `Pay ${price} test SOL and run`}</button>
           <button type="button" className={page.button} data-quiet aria-expanded={view === 'code'} aria-controls={`${id}-panel`} onClick={() => setView((v) => (v === 'code' ? 'run' : 'code'))}>
             {view === 'code' ? 'Hide code' : 'Show SDK and curl code'}
           </button>

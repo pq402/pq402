@@ -109,8 +109,8 @@ export function SettleDiagram() {
     { y: 222, from: 1, to: 0, text: 'receipt', accent: true },
   ];
   return (
-    <Svg label="The wallet sends a signed transaction to PQ402, which adds the second signature and settles on Edgenet. Edgenet confirms and PQ402 returns a signed receipt.">
-      {['Wallet', 'PQ402', 'Edgenet'].map((name, i) => (
+    <Svg label="The wallet sends a signed transaction to PQ402, which adds the second signature and settles on the test network. The test network confirms and PQ402 returns a signed receipt.">
+      {['Wallet', 'PQ402', 'Test network'].map((name, i) => (
         <g key={name}>
           <path className={css.post} d={`M${X[i]} 50V262`} />
           <rect className={css.plate} x={X[i]! - 40} y="20" width="80" height="30" rx="4" /><text x={X[i]} y="39" textAnchor="middle">{name}</text>

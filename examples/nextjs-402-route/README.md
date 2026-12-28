@@ -1,6 +1,6 @@
 # Next.js 402 route
 
-Charges for a Next.js route handler with a quantum-safe Solana payment. The code is in [`app/api/report/route.ts`](app/api/report/route.ts).
+Charges for a Next.js route handler with a post-quantum Solana payment. The code is in [`app/api/report/route.ts`](app/api/report/route.ts).
 
 Runs on Solana Edgenet, a test network whose SOL has no value.
 

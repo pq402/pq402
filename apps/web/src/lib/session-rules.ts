@@ -11,7 +11,7 @@ export const SESSION_LIMITS = {
 
 /** Lamports for one call. */
 export const SESSION_ENDPOINTS = {
-  'edgenet/slot': { lamports: 10_000, about: 'The current Edgenet slot, block height and epoch, with the time they were read.' },
+  'edgenet/slot': { lamports: 10_000, about: 'The test network’s current slot, block height and epoch, with the time they were read.' },
   'txv2/size': { lamports: 10_000, about: 'The exact size and network fee of a TransactionV2 with ML-DSA-44 signers, before you build it.' },
   'mldsa44/address': { lamports: 20_000, about: 'The Solana address and bump that belong to an ML-DSA-44 public key.' },
 } as const;

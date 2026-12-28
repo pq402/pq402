@@ -13,6 +13,7 @@ import { ACCOUNT, basePrice, currentStatus, hashText, keyRequired, loadCheckout,
 import { receiptOf, refusalFor } from './pay-state';
 import { ANY, commit, countUse, KEEP_TTL, payKeys, read, sizes, touch, trimIndex, type Change, type IndexChange } from './pay-store';
 import { assertOpens, assertVault, reseal, seal, type OrderedFulfillment } from './pay-vault';
+import { networkOf } from './rate-limit';
 
 const ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 /** Sixteen random base58 characters, each equally likely: 93 bits. */
@@ -58,13 +59,8 @@ export async function ownCheckout(token: string | null, id: string): Promise<Loa
   return checkout;
 }
 
-/** Only a hash is stored, for an hour. An IPv6 visitor usually has a whole /64 network. */
-const visitorKey = (ip: string) => hashText(`pq402-pay-visitor:${ip.includes(':') && !ip.includes('.') ? expandV6(ip) : ip}`).slice(0, 32);
-const expandV6 = (ip: string) => {
-  const [head = '', tail] = ip.split('::');
-  const [first, last] = [head, tail ?? ''].map((part) => part.split(':').filter(Boolean)) as [string[], string[]];
-  return [...first, ...(tail === undefined ? [] : Array<string>(Math.max(0, 8 - first.length - last.length)).fill('0')), ...last].slice(0, 4).map((group) => group.replace(/^0+(?=.)/, '').toLowerCase()).join(':');
-};
+/** Only a hash is stored, for an hour. */
+export const visitorKey = (ip: string) => hashText(`pq402-pay-visitor:${networkOf(ip)}`).slice(0, 32);
 
 /** Counted in the store, so the limits hold for all servers together. */
 async function creator(token: string | null, visitor: string): Promise<{ account: string; isNew: boolean; token: string }> {

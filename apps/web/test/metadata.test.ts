@@ -1,13 +1,14 @@
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import type { Metadata } from "next";
 import { expect, it } from "vitest";
 import manifest from "@/app/manifest";
 import sitemap from "@/app/sitemap";
 import { docPages } from "@/content/docs/nav";
 import { site } from "@/config/site";
 import { CRATE, EMAIL, GITHUB, NPM, pages, X, type PageKey } from "@/content/site-map";
-import { cards, pageMetadata, rootMetadata as home } from "@/lib/metadata";
+import { cards, pageMetadata, privatePageMetadata, reportMetadata, rootMetadata as home } from "@/lib/metadata";
 
 const web = resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(resolve(web, file));
@@ -42,7 +43,7 @@ it("every page has its own title, description, canonical and card", () => {
     expect(existsSync(resolve(web, `src/app${path}/page.tsx`)), path).toBe(true);
     expect(meta.alternates?.canonical).toBe(path);
     expect(meta.openGraph).toMatchObject({ url: path, siteName: site.name, title: meta.title, description: meta.description, images: [{ width: 2400, height: 1260, type: "image/png" }] });
-    expect(meta.twitter).toMatchObject({ card: "summary_large_image", site: "@pq402dev", title: meta.title });
+    expect(meta.twitter).toMatchObject({ card: "summary_large_image", site: "@usepqpay", title: meta.title });
     const [image] = meta.openGraph!.images as { url: string; alt: string }[];
     expect(known.has(image!.url), path).toBe(true);
     expect(image!.alt).toBeTruthy();
@@ -69,7 +70,29 @@ it("search engines get the organization, its logo and its official profiles", ()
   const scope = { site, CRATE, EMAIL, GITHUB, NPM, X };
   const [organization, website] = new Function(...Object.keys(scope), `return ${literal}`)(...Object.values(scope))["@graph"];
   expect(organization).toMatchObject({ "@type": "Organization", name: "PQ402", url: "https://pq402.com", email: "dev@pq402.com" });
-  expect(organization.sameAs).toEqual(["https://x.com/pq402dev", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"]);
+  expect(organization.sameAs).toEqual(["https://x.com/usepqpay", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"]);
   expect(pngSize(`public${new URL(organization.logo.url).pathname}`)).toEqual([organization.logo.width, organization.logo.height]);
   expect(website).toMatchObject({ "@type": "WebSite", name: "PQ402", url: "https://pq402.com", publisher: { "@id": organization["@id"] } });
+});
+
+it("gives apps that play video the moving version of each page's card, and none to reports, checkouts and receipts", () => {
+  type Video = { url: string; type: string };
+  const videoOf = (meta: Metadata) => (meta.openGraph as { videos: Video[] }).videos;
+  const nameOf = (url: string) => /^\/og\/(\w+)\.(?:png|mp4)\?v=/.exec(url)![1];
+  expect(nameOf(videoOf(home)[0]!.url)).toBe("home");
+  const seen = new Set<string>();
+  for (const key of keys) {
+    const meta = pageMetadata(key), videos = videoOf(meta), [image] = meta.openGraph!.images as { url: string }[];
+    expect(videos, key).toMatchObject([{ width: 1200, height: 630, type: "video/mp4" }]);
+    expect(nameOf(videos[0]!.url), key).toBe(nameOf(image!.url));
+    seen.add(videos[0]!.url);
+  }
+  expect([...seen].map(nameOf).sort()).toEqual(Object.keys(cards).sort());
+  for (const url of seen) {
+    const [path, hash] = url.split("?v=") as [string, string], file = read(`public${path}`);
+    expect(createHash("sha256").update(file).digest("hex").slice(0, 8), path).toBe(hash);
+    // Messages limits everything a preview loads to about 10 MB.
+    expect(file.length, path).toBeLessThan(1_500_000);
+  }
+  for (const meta of [reportMetadata("11111111111111111111111111111111"), privatePageMetadata("Checkout", "A checkout.")]) expect(meta.openGraph).not.toHaveProperty("videos");
 });
