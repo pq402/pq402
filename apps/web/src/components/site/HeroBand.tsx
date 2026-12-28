@@ -7,9 +7,9 @@ export function HeroBand() {
   return (
     <section className={`${site.pink} ${css.hero}`} aria-labelledby="hero-title">
       <div className={css.copy} data-leave>
-        <h1 id="hero-title"><span>Quantum-ready</span> <span><span className={css.http}>HTTP</span> 402</span></h1>
-        <p>Post-quantum payment rails and checkout links for AI agents on Solana. Dual <span>ML-DSA-44</span> settlement on Edgenet and signed receipts on Mainnet.</p>
-        <DemoLink className={`${site.button} ${css.cta}`}>Run live demo</DemoLink>
+        <h1 id="hero-title"><span>Post-quantum payments</span> <span>for AI <b className={site.pixel}>agents</b> on Solana</span></h1>
+        <p>Give an agent a wallet, a spending limit and a way to pay for APIs over <span>HTTP 402</span>. Dual <span>ML-DSA-44</span> settlement on Edgenet, signed receipts on Mainnet.</p>
+        <DemoLink className={`${site.button} ${css.cta}`}>Run an agent payment</DemoLink>
       </div>
       <HareRun />
     </section>

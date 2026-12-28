@@ -1,8 +1,5 @@
 .band { padding-top: 28px; }
 .label { font-family: var(--font-pixel); margin: 0 0 16px; text-align: center; font-size: 13px; line-height: 1.4; opacity: .7; }
-.stack { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 40px; margin: 0; padding: 0 0 116px; }
-.stack img { flex: none; }
-.stack li { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 500; line-height: 1; letter-spacing: -.035em; }
 .head { margin-bottom: 44px; }
 .sub { opacity: .68; }
 
@@ -35,7 +32,6 @@
   .art { margin: 0 -20px 28px; }
 }
 @media (max-width: 767px) {
-  .stack { gap: 18px 28px; padding-bottom: 80px; }
   .head { margin-bottom: 36px; }
   .card { min-height: 420px; padding: 24px; }
   .art { margin: 0 -24px 32px; }

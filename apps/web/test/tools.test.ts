@@ -128,8 +128,8 @@ describe("links", () => {
     }
     expect(problems).toEqual([]);
   });
-  it("the homepage shows the nine bands in order, inside the new navigation and footer", () => {
-    expect([...read("app/page.tsx").matchAll(/^ +<(\w+Band) \/>$/gm)].map(([, band]) => band)).toEqual(["HeroBand", "StepsBand", "ProductBand", "CapabilitiesBand", "HubBand", "SecurityBand", "TiersBand", "FaqBand", "FinalBand"]);
+  it("the homepage shows the ten bands in order, inside the new navigation and footer", () => {
+    expect([...read("app/page.tsx").matchAll(/^ +<(\w+Band) \/>$/gm)].map(([, band]) => band)).toEqual(["HeroBand", "StepsBand", "ProductBand", "WhyBand", "CapabilitiesBand", "HubBand", "SecurityBand", "TiersBand", "FaqBand", "FinalBand"]);
     expect(read("app/layout.tsx")).toMatch(/<SiteNav[ />][\s\S]*<SiteFooter \/>/);
   });
   it("an old homepage anchor goes to a section that exists", () => {

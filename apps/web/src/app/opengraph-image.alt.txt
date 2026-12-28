@@ -1,1 +1,1 @@
-Quantum-ready HTTP 402. Post-quantum payment rails and checkout links for AI agents on Solana. A running hare carrying a coin, drawn in dots.
+Post-quantum payments for AI agents. A wallet, a spending limit and a way to pay on Solana. A running hare carrying a coin, drawn in dots.

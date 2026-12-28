@@ -1,0 +1,17 @@
+.schemes { display: grid; gap: 52px; margin: 0; padding: 0; list-style: none; }
+.schemes li { display: grid; gap: 22px; }
+.schemes svg { display: block; width: 100%; height: auto; }
+.ed25519 svg { color: var(--pq-pink); }
+.mldsa44 svg { color: var(--pq-orange); }
+.schemes li > div { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 4fr) minmax(0, 5fr); align-items: baseline; gap: 6px 32px; }
+.schemes h3 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 27px; line-height: 1.14; letter-spacing: -.03em; }
+.size { margin: 0; font-size: 16px; }
+.size b { margin-right: 4px; font-family: var(--font-serif); font-weight: 400; font-size: 30px; line-height: 1; letter-spacing: -.04em; }
+.text { margin: 0; font-size: 16px; line-height: 1.5; letter-spacing: -.015em; opacity: .78; text-wrap: pretty; }
+.note { margin: 48px 0 0; font-size: 14px; color: rgb(255 255 255 / .72); }
+.note a { color: var(--pq-white); text-decoration: underline; text-underline-offset: 3px; }
+@media (max-width: 767px) {
+  .schemes { gap: 40px; }
+  .schemes li > div { grid-template-columns: minmax(0, 1fr); }
+  .note a { display: inline-block; padding: 12px 0; }
+}

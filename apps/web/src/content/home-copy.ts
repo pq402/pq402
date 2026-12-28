@@ -6,8 +6,8 @@ const mainnet = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs th
 
 export const home: HomeCopy = {
   meta: {
-    title: 'PQ402: post-quantum payments on Solana',
-    description: 'Payment infrastructure for humans and AI agents. Sell with checkout links, charge for APIs by the request and get a signed ML-DSA-65 receipt for every payment.',
+    title: 'PQ402: post-quantum payments for AI agents on Solana',
+    description: 'Give an AI agent a wallet, a spending limit and a way to pay for APIs over HTTP 402. Every payment returns a receipt signed with ML-DSA-65.',
   },
   nav: {
     home: 'PQ402 home',

@@ -8,6 +8,8 @@
 /* Small text on orange needs nearly all of the dark. */
 .orange :is(.sub, .cardText) { opacity: .92; }
 .white { --ground: var(--pq-white); background: var(--pq-white); color: var(--pq-dark); }
+/* The word agent in a heading, and nothing else, is set in the pixel face. Its letters are wide and tall beside the serif. */
+.pixel { font-family: var(--font-pixel); font-weight: 400; font-size: .86em; letter-spacing: -.075em; word-spacing: -.12em; }
 /* 1344px of content at 1440, with gutters outside it. */
 .container { width: 100%; max-width: 1440px; margin: 0 auto; padding: 0 48px; }
 

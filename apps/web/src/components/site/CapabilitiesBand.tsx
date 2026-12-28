@@ -11,12 +11,12 @@ import { Whole } from './Whole';
 
 type Card = { ground: 'dark' | 'pink' | 'paper'; art: Matrix; tag: string; code?: boolean; title: string; text: string; href: string };
 const cards: Card[] = [
-  { ground: 'dark', art: arrow, tag: 'Edgenet 0x82', title: 'Dual ML-DSA-44 TxV2', text: 'Two post-quantum signers fit inside the 8,192-byte Solana TransactionV2 cap with zero Ed25519 keys.', href: '/inspector' },
-  { ground: 'pink', art: flag, tag: '@pq402xyz/sdk', code: true, title: 'HTTP 402 Middleware', text: 'Gate any API route with a standard 402 challenge and automatic payment verification.', href: '/docs/paywalls' },
-  { ground: 'paper', art: sliders, tag: 'pq402.com/pay', code: true, title: 'Hosted Payment Links', text: 'Generate shareable checkout links and drop-in embeds that customers and AI agents can pay.', href: '/pay' },
+  { ground: 'dark', art: plus, tag: '@pq402xyz/mcp', code: true, title: 'Let Claude or Cursor pay', text: 'Five MCP tools give an agent its own wallet and a way to pay with Edgenet test SOL, under a cap you set.', href: '/docs/mcp' },
+  { ground: 'pink', art: flag, tag: '@pq402xyz/sdk', code: true, title: 'Charge agents for your API', text: 'Answer any route with a 402 and your price. Paid requests reach your handler after the payment settles.', href: '/docs/paywalls' },
+  { ground: 'paper', art: sliders, tag: 'pq402.com/pay', code: true, title: 'Sell to people and agents', text: 'Share one checkout link that a customer or their agent can pay in SOL or USDC on Mainnet.', href: '/pay' },
   { ground: 'pink', art: cylinders, tag: 'Mainnet Bridge', title: 'ML-DSA-65 Receipts', text: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.', href: '/verify' },
   { ground: 'paper', art: socket, tag: '@qavvi/capsules', code: true, title: 'Optional Capsule Guard', text: 'Optional integration with @qavvi/capsules to review Mainnet Bridge payment terms before anything is signed.', href: '/docs/review' },
-  { ground: 'dark', art: plus, tag: '@pq402xyz/mcp', code: true, title: 'Native MCP Server', text: 'Give Claude, Cursor, and autonomous agents direct tools to pay and verify HTTP 402 endpoints.', href: '/docs/mcp' },
+  { ground: 'dark', art: arrow, tag: 'Edgenet 0x82', title: 'Dual ML-DSA-44 TxV2', text: 'Two post-quantum signers fit inside the 8,192-byte Solana TransactionV2 cap with zero Ed25519 keys.', href: '/inspector' },
 ];
 
 export function CapabilitiesBand() {
@@ -24,8 +24,8 @@ export function CapabilitiesBand() {
     <section id="capabilities" aria-labelledby="capabilities-title" className={`${css.band} ${css.orange}`}>
       <div className={css.container}>
         <header className={css.split} data-rise>
-          <h2 id="capabilities-title" className={css.h2}><span>Built for every</span><span>agent payment flow</span></h2>
-          <p className={`${css.sub} ${own.lead}`}><Whole>Drop in HTTP 402 paywalls, hosted checkout links, MCP tools, and post-quantum wire signing without rewriting your stack.</Whole></p>
+          <h2 id="capabilities-title" className={css.h2}><span>Everything agents need</span><span>to pay and get paid</span></h2>
+          <p className={`${css.sub} ${own.lead}`}><Whole>MCP tools for the agent that buys. Paywalls and checkout links for whoever sells to it.</Whole></p>
         </header>
         <ul className={`${css.three} ${own.cards}`} data-rise-each="3-2">
           {cards.map(({ ground, art, tag, code, title, text, href }) => (

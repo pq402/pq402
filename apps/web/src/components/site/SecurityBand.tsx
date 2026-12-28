@@ -25,8 +25,8 @@ export function SecurityBand() {
     <section id="security" className={`${site.band} ${site.dark}`}>
       <div className={site.container}>
         <div className={`${site.split} ${css.head}`} data-rise>
-          <h2 className={`${site.h2} ${css.title}`}><span>Non-custodial by design,</span> <span>honest on Mainnet</span></h2>
-          <p className={site.sub}>Your security review will ask how keys are held, what runs on Edgenet, and what runs on Mainnet. Here it is upfront.</p>
+          <h2 className={`${site.h2} ${css.title}`}><span>You set the budget,</span> <span>your agent keeps its key</span></h2>
+          <p className={site.sub}>Sign a limit for each payment and a total for the agent. PQ402 refuses any payment above them, and never sees the agent’s private key.</p>
         </div>
         <div className={site.three} data-rise-each>
           {cards.map(({ art, ground, title }) => (

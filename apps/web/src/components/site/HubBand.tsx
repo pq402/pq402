@@ -27,7 +27,7 @@ export function HubBand() {
     <section id="ecosystem" className={`${site.band} ${site.pink} ${css.root}`}>
       <div className={site.container}>
         <div className={site.centered} data-rise>
-          <h2 className={site.h2}><span>Plugs into what</span> <span>you already run</span></h2>
+          <h2 className={site.h2}><span>Works with the agents</span> <span>and APIs you run</span></h2>
           <p className={site.sub}>Connect any agent client or HTTP route and settle through one open facilitator.</p>
         </div>
         <div className={css.diagram}>

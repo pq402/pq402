@@ -37,7 +37,7 @@ function dots(rows, { pitch, x: right, y: top, field, max = 0.6, gap = false, sw
 }
 
 const cards = {
-  home: { title: ['Quantum-ready', 'HTTP 402'], sub: 'Post-quantum payment rails and<br>checkout links for AI agents on Solana.', panel: 'pink', art: () => dots(hare, { pitch: 8, x: 3, y: 32, field: 'var(--pq-orange)', max: 0.76 }) },
+  home: { title: ['Post-quantum', 'payments for', 'AI <b class="pixel">agents</b>'], sub: 'A wallet, a spending limit and<br>a way to pay on Solana.', panel: 'pink', art: () => dots(hare, { pitch: 7, x: 2, y: 40, field: 'var(--pq-orange)', max: 0.76 }) },
   check: { title: ['Your wallet’s', 'quantum', 'risk score'], sub: 'Graded A to F.<br>No wallet connection.', panel: 'dark', art: () => dots(eye, { pitch: 16, x: 1, y: 9, field: 'var(--pq-orange)', max: 0.5, gap: true, swap: { K: 'P' } }) },
   docs: { title: ['Build', 'post-quantum', 'payments'], sub: 'Docs for @pq402xyz/sdk.<br>Checkout, paywalls and agents.', panel: 'paper', art: () => dots(plug, { pitch: 15, x: -23, y: 13, field: 'var(--pq-orange)', max: 0.6, gap: true, swap: { W: 'P' } }) },
   quantum: { title: ['Why Solana', 'needs new', 'signatures'], sub: 'What a quantum computer could<br>do to Ed25519, and what resists it.', panel: 'orange', art: () => dots(flatten(padlock), { pitch: 9, x: 2, y: 2, field: 'var(--pq-deep)', max: 0.8, swap: { D: '.' } }) },
@@ -45,7 +45,7 @@ const cards = {
 
 const font = (family, weight, pkg) => `@font-face{font-family:"${family}";font-weight:${weight};src:url("${pathToFileURL(path.join(WEB, `node_modules/@fontsource/${pkg}/files/${pkg}-latin-${weight}-normal.woff2`))}")}`;
 const styles = ['src/styles/tokens.css', 'src/components/site/site.module.css'].map((file) => fs.readFileSync(path.join(WEB, file), 'utf8')).join('');
-const css = `${font('Geist', 400, 'geist')}${font('Geist', 600, 'geist')}@font-face{font-family:"Geist Serif";src:url("${pathToFileURL(path.join(WEB, 'src/styles/fonts/geist-serif.woff2'))}")}${styles}
+const css = `@font-face{font-family:"Geist Pixel Square";src:url("${pathToFileURL(path.join(WEB, 'src/styles/fonts/geist-pixel-square.woff2'))}")}${font('Geist', 400, 'geist')}${font('Geist', 600, 'geist')}@font-face{font-family:"Geist Serif";src:url("${pathToFileURL(path.join(WEB, 'src/styles/fonts/geist-serif.woff2'))}")}${styles}
 *{margin:0;box-sizing:border-box}html,body{overflow:hidden}
 main{position:absolute;inset:0 auto auto 0;width:${WIDTH}px;height:${HEIGHT}px;overflow:hidden;font:400 32px/1.3 'Geist';letter-spacing:-.02em;-webkit-font-smoothing:antialiased}
 .logo{position:absolute;left:56px;top:48px;display:flex;gap:15px;align-items:center;font:600 42px/1 "Geist";letter-spacing:-.03em}.logo span{display:grid;place-items:center;width:58px;height:58px;border-radius:12px;background:var(--pq-paper);color:var(--pq-dark)}.logo svg{width:78%}

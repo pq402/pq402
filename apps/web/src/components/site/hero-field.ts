@@ -1,15 +1,13 @@
-import { HARE, hareAt, type Pose } from '../dot-matrix/art/hare-rig';
+import { HARE, hareAt, STRETCHED, STRIDE_COLS, type Pose } from '../dot-matrix/art/hare-rig';
 
 /**
  * The hero as one drawing on one dot grid. A field of dots climbs the sides of the headline and moves like grass, the hare gallops
  * through it from left to right, its wake turns to text that lifts off and thins out, and the light it touches fires.
  */
-const SPEED = 54; // Columns a second.
-const STRIDE = 0.74; // Seconds.
-const POSES = 28;
+const SPEED = 84; // Columns a second: a stride takes three quarters of a second.
 const HOLD = 0.9; // The hare stands at full stretch before it first leaves.
-const GAP = 34; // Columns between leaving on the right and entering on the left.
-const LIFE = 1.25; // The longest a character lasts where the hare was.
+const GAP = 52; // Columns between leaving on the right and entering on the left.
+const LIFE = 0.95; // The longest a character lasts where the hare was.
 const FEET = 3; // Rows of field below the feet.
 const TOP = 0.41; // The largest dot, as a share of the pitch.
 const STEPS = 9; // Dot sizes.
@@ -21,7 +19,9 @@ export const FIELD_ROWS = HARE.rows + FEET + 1;
 const noise = (x: number, y: number) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 const smooth = (a: number, b: number, x: number) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-let poses: Pose[] | undefined;
+/** One pose for each column of a stride, drawn when it is first needed, starting from full stretch. */
+const poses: Pose[] = [];
+const poseAt = (column: number) => { const i = column % STRIDE_COLS; return (poses[i] ??= hareAt(STRETCHED + i / STRIDE_COLS)); };
 type Spark = { x: number; y: number; vx: number; vy: number; born: number; life: number; char: string };
 
 export type HeroField = { stop: () => void; pause: (on: boolean) => void };
@@ -33,8 +33,7 @@ export type HeroField = { stop: () => void; pause: (on: boolean) => void };
 export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTMLCanvasElement, node: HTMLElement, onTouch: (on: boolean) => void): HeroField {
   const field = back.getContext('2d'), ctx = front.getContext('2d');
   if (!field || !ctx) return { stop() {}, pause() {} };
-  poses ??= Array.from({ length: POSES }, (_, i) => hareAt(0.02 + i / POSES));
-  const stride = poses, style = getComputedStyle(front), color = (name: string) => style.getPropertyValue(name).trim();
+  const style = getComputedStyle(front), color = (name: string) => style.getPropertyValue(name).trim();
   const ink = { K: color('--pq-dark'), W: color('--pq-white'), Y: color('--pq-spark') }, pink = color('--pq-pink'), orange = color('--pq-orange'), deep = color('--pq-deep');
   let cols = 0, rows = 0, cell = 10, pitch = 10, start = 0, lightX = 0, lightY = 0, crowded = false;
   let left = new Float32Array(), sparks: Spark[] = [], tiles: { orange: CanvasPattern[]; deep: CanvasPattern[] } = { orange: [], deep: [] };
@@ -58,11 +57,11 @@ export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTM
     tiles = { orange: sizes.map((i) => tile(orange, i)), deep: sizes.map((i) => tile(deep, i)) };
     ctx.font = `600 ${cell * 1.12}px ${style.fontFamily}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     left = new Float32Array(cols * rows).fill(-9); sparks = []; painted = -1; drawn = '';
-    start = (cols - HARE.cols) / 2;
+    start = Math.floor((cols - HARE.cols) / 2); // Always a whole column.
     // The light hangs at the height of the coin, on the hare's way out.
-    lightX = Math.round(cols / 2 + Math.min(Math.max(46, 450 / pitch), cols / 2 - (w < 600 ? 12 : 130 / pitch))); lightY = rows - HARE.rows - FEET + 16;
+    lightX = Math.round(cols / 2 + Math.min(Math.max(46, 450 / pitch), cols / 2 - (w < 600 ? 12 : 130 / pitch))); lightY = rows - HARE.rows - FEET + 23;
     // On a phone the standing hare already covers the light, so the light first appears once the hare has left.
-    crowded = start + stride[0]!.coin[0] + 8 > lightX;
+    crowded = start + poseAt(0).coin[0] + 8 > lightX;
     node.style.setProperty('--x', `${(lightX + 0.5) * pitch - (cols * pitch - w) / 2}px`);
     node.style.setProperty('--y', `${(FIELD_ROWS + 1) * pitch}px`);
   };
@@ -106,7 +105,7 @@ export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTM
   const draw = () => {
     const run = Math.max(0, time - HOLD), moved = Math.floor(run * SPEED), first = cols - start + GAP, lap = cols + HARE.cols + GAP;
     const x = moved < first ? start + moved : ((moved - first) % lap) - HARE.cols;
-    const pose = stride[Math.floor((run / STRIDE) * POSES) % POSES]!, top = rows - HARE.rows - FEET;
+    const pose = poseAt(moved), top = rows - HARE.rows - FEET;
     if (x < hareX) { touched = false; onTouch(false); }
     hareX = x;
     const hidden = crowded && moved < first;
@@ -179,6 +178,7 @@ export function heroField(hero: HTMLElement, back: HTMLCanvasElement, front: HTM
   const tick = (now: number) => {
     frame = 0;
     if (!seen || held) return;
+    if (time < HOLD && poses.length < STRIDE_COLS) { poseAt(poses.length); poseAt(poses.length % STRIDE_COLS); } // The stride is ready before the hare leaves.
     time += Math.min(0.05, (now - last) / 1000); // A slow frame or a hidden tab never makes the hare jump.
     last = now;
     draw();

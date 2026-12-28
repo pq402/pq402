@@ -15,7 +15,7 @@ export const rootMetadata: Metadata = {
 
 /** Social cards, drawn by scripts/build-og.mjs. It also writes the hashes, so a changed card gets a new URL. */
 export const cards = {
-  home: { url: '/og/home.png?v=ad97ea8e', alt: 'Quantum-ready HTTP 402. Post-quantum payment rails and checkout links for AI agents on Solana. A running hare carrying a coin, drawn in dots.' },
+  home: { url: '/og/home.png?v=e167ac8b', alt: 'Post-quantum payments for AI agents. A wallet, a spending limit and a way to pay on Solana. A running hare carrying a coin, drawn in dots.' },
   check: { url: '/og/check.png?v=dff49eab', alt: 'Your wallet’s quantum risk score. Graded A to F, with no wallet connection. An open eye, drawn in dots.' },
   docs: { url: '/og/docs.png?v=1dc5ba2c', alt: 'Build post-quantum payments. Docs for @pq402xyz/sdk: checkout, paywalls and agents. A plug about to meet its socket, drawn in dots.' },
   quantum: { url: '/og/quantum.png?v=b3fadaa0', alt: 'Why Solana needs new signatures. What a quantum computer could do to Ed25519, and what resists it. A six-sided padlock, drawn in dots.' },

@@ -9,17 +9,19 @@ import { ProductBand } from "@/components/site/ProductBand";
 import { SecurityBand } from "@/components/site/SecurityBand";
 import { StepsBand } from "@/components/site/StepsBand";
 import { TiersBand } from "@/components/site/TiersBand";
+import { WhyBand } from "@/components/site/WhyBand";
 import { home } from "@/content/home-copy";
 
 export const metadata: Metadata = { title: home.meta.title, description: home.meta.description };
 
-/** Ten bands with the footer. The grounds alternate, so every edge between two bands is sharp. */
+/** Eleven bands with the footer. The grounds alternate, so every edge between two bands is sharp. */
 export default function Home() {
   return (
     <>
       <HeroBand />
       <StepsBand />
       <ProductBand />
+      <WhyBand />
       <CapabilitiesBand />
       <HubBand />
       <SecurityBand />
