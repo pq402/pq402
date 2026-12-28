@@ -13,7 +13,7 @@ const REQUESTS = [
   { label: 'GET /api/v1/supported', what: 'PQ402 only' },
   { label: 'edgenet.solana.com', what: 'Solana’s Edgenet RPC, called from your browser' },
 ];
-const BRIDGE = 'SOL and USDC, with an ML-DSA-65 authorization and receipt';
+const BRIDGE = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.';
 const WAITING = 'Checking';
 
 async function timed<T>(request: () => Promise<Response>): Promise<{ timing: Timing; body: T | null }> {
@@ -77,7 +77,7 @@ export function StatusTool() {
         <dl className={css.rows}>
           <Item label="Edgenet" state={known(s?.health === 'ok')} good="Operational" bad="Not answering" detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
           <Item label="Edgenet settlement" state={known(Boolean(s?.ok))} good="Ready to settle" bad="Not ready" detail="" />
-          <Item label="Mainnet Bridge Mode" state={known(bridge)} good="Accepting payments" bad="Off" detail={bridge ? `${BRIDGE}.` : ''} waiting={BRIDGE} />
+          <Item label="Mainnet Bridge Mode" state={known(bridge)} good="Accepting payments" bad="Off" detail={bridge ? BRIDGE : ''} waiting={BRIDGE} />
           <Item label="Replay protection" state={known(guarded)} good="Operational" bad={replay?.store === 'memory' ? 'One server' : 'Not answering'} detail={guarded ? 'Each payment can settle only once.' : replay?.store === 'memory' ? 'Payments are tracked on this server only.' : 'Payments are paused until it recovers.'} />
         </dl>
         {/* Laid out before the first answer, so nothing below moves and /status#feed stays on the feed. */}
