@@ -7,8 +7,8 @@ import site from './site.module.css';
 /** Sources for every answer: CLAIMS.md and content/compare.ts. Recheck the second one with each release of @x402/svm. */
 const items = [
   {
-    question: 'Are Mainnet transfers post-quantum?', icon: 'M12 3l8 3v6c0 4.5-3.3 7.5-8 9-4.7-1.5-8-4.5-8-9V6ZM8.5 12l2.5 2.5 4.5-5',
-    answer: 'No. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Native dual ML-DSA-44 payments run on Solana’s test network with test SOL.',
+    question: 'What’s post-quantum on Mainnet today?', icon: 'M12 3l8 3v6c0 4.5-3.3 7.5-8 9-4.7-1.5-8-4.5-8-9V6ZM8.5 12l2.5 2.5 4.5-5',
+    answer: 'The payment authorization and the archival receipt, both signed with ML-DSA-65. The transfer itself settles with Ed25519, Solana’s standard signature. Transfers that also carry an ML-DSA-44 signature run on Solana’s test network with test SOL.',
   },
   {
     question: 'If Ed25519 breaks, what does the ML-DSA signature protect?', icon: 'M6 3.5h12v17l-3-2-3 2-3-2-3 2ZM9.5 8h5M9.5 11.5h5',
