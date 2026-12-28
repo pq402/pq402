@@ -18,7 +18,7 @@
     "@fontsource/geist": "5.3.1",
     "@fontsource/geist-mono": "5.3.1",
     "@pq402xyz/sdk": "workspace:*",
-    "@qavvi/capsules": "0.32.0",
+    "@qavvi/capsules": "0.34.0",
     "embla-carousel-react": "8.6.0",
     "gsap": "3.15.1",
     "lenis": "1.3.32",

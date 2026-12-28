@@ -136,7 +136,7 @@
     }
   },
   "devDependencies": {
-    "@qavvi/capsules": "0.32.0",
+    "@qavvi/capsules": "0.34.0",
     "@types/node": "22.20.8",
     "@types/react": "19.3.4",
     "@types/react-dom": "19.3.0",
