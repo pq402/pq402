@@ -9,7 +9,7 @@ const table = (label: string, head: string[], rows: [string, ReactNode][]) => <T
 const reasons = (label: string, list: string) => <p>{label} {names(list)}.</p>;
 
 export default <>
-  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.9.1 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
+  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.9.2 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>

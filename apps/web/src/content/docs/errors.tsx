@@ -111,7 +111,7 @@ export default <>
     ['unexpected_transaction_contents', 'Anything beyond the agreed transfers, or a second PQ402 memo', 'Build it again with only those transfers.'],
     ['split_mismatch', <>A <a href="/docs/checkout#splits">split</a> that doesn’t pay every recipient exactly its share</>, 'Pay each share in one transfer, in the order of the terms.'],
   ])}
-  <p>A Mainnet payment can get the last three too. If you have sent the transfer, don’t pay again. Contact the seller. In the SDK, the check for a second memo on Mainnet comes with the version after 0.9.1.</p>
+  <p>A Mainnet payment can get the last three too. If you have sent the transfer, don’t pay again. Contact the seller. The SDK checks for a second memo on Mainnet from 0.9.2.</p>
   <H3 id="verify-authorization">Mainnet authorization</H3>
   <p>Mainnet Bridge Mode is in beta and hasn’t been independently audited. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. If you have already sent the transfer, don’t pay again for any code in these three tables except <code>transaction_failed</code>. Send the same payment again, or contact the seller.</p>
   {list('Verify errors about a Mainnet authorization', [

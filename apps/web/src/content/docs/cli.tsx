@@ -6,7 +6,7 @@ const json = (code: string) => <Block title="JSON output" lang="json" code={code
 const exits = (command: string, rows: [string, string][]) => <Table label={`Exit codes of pq402 ${command}`} head={['Exit code', 'When']} rows={rows.map(([code, when]) => [<code key="c">{code}</code>, when])} />;
 
 export default <>
-  <p>The <code>pq402</code> command makes payments, checks receipts, runs a local simulator and scans code. It comes with <code>@pq402xyz/sdk</code> and needs Node.js 20.19 or later. This page describes version 0.9.1.</p>
+  <p>The <code>pq402</code> command makes payments, checks receipts, runs a local simulator and scans code. It comes with <code>@pq402xyz/sdk</code> and needs Node.js 20.19 or later. This page describes version 0.9.2.</p>
   {run(`# Run it without installing anything
 npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 
@@ -30,7 +30,7 @@ npx pq402 --help`)}
   <H2 id="global-options">Global options</H2>
   <Fields>
     <Field name="--help, -h">Shows the list of commands. After a command, as in <code>pq402 pay --help</code>, it shows the help of that command.</Field>
-    <Field name="--version">Prints the version, such as <code>0.9.1</code>.</Field>
+    <Field name="--version">Prints the version, such as <code>0.9.2</code>.</Field>
     <Field name="--json">Prints one JSON object to standard output. <code>keygen</code>, <code>pay</code>, <code>verify</code>, <code>status</code>, <code>check</code> and <code>audit</code> have it. <code>scan</code> uses <code>--format json</code>, and <code>dev</code> has no JSON output.</Field>
     <Field name="--api <url>">The API to call. <code>pay</code>, <code>status</code>, <code>check</code> and <code>audit</code> have it. It must use HTTPS, except on localhost.</Field>
   </Fields>

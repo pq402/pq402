@@ -4,6 +4,18 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-28
+
+Fixes a security problem in Bridge Mode. Update if you take Mainnet payments with the SDK. The MCP server and the Rust crate have no code changes.
+
+### Security
+
+- **Bridge Mode:** a Mainnet transaction with more than one `pq402:` memo is now refused with `unexpected_transaction_contents`. Before, one transfer could carry two payment memos, so a seller with separate stores, or one that checks `/settle` and checkouts apart, could accept it for both. This is in 0.9.1 and earlier. [What a transaction may hold](docs/PROTOCOL.md#the-transaction).
+
+### Changed
+
+- The checkout dialog of `openCheckout` and `Pq402CheckoutButton` has the new colors of pq402.com.
+
 ## [0.9.1] - 2026-12-27
 
 Fixes slow handling of hostile input, above all in `pq402 scan`. Update if you scan repositories that you don't trust. The Rust crate has no changes.
@@ -229,6 +241,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.9.2]: https://github.com/pq402/pq402/releases/tag/v0.9.2
 [0.9.1]: https://github.com/pq402/pq402/releases/tag/v0.9.1
 [0.9.0]: https://github.com/pq402/pq402/releases/tag/v0.9.0
 [0.8.0]: https://github.com/pq402/pq402/releases/tag/v0.8.0

@@ -1,6 +1,6 @@
 {
   "name": "@pq402xyz/sdk",
-  "version": "0.9.1",
+  "version": "0.9.2",
   "description": "Post-quantum payments for AI agents on Solana. Pay and charge over HTTP 402 (x402), with ML-DSA-44 transactions on the test network and ML-DSA-65 receipts for SOL and USDC on Mainnet.",
   "homepage": "https://pq402.com",
   "repository": {
