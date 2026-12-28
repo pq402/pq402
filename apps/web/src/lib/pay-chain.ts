@@ -11,7 +11,7 @@ import { outcomeUnknown, PayRefusal } from './pay-refusal';
 
 const TOKEN_PROGRAM = 'TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA';
 /** Mainnet's limit for a transaction is 1,232 bytes. */
-const MAX_WIRE_BASE64 = 1_644;
+export const MAX_WIRE_BASE64 = 1_644;
 /** A blockhash is good for 150 blocks. The rest is for RPC servers that lag. */
 const BLOCKHASH_LIFE = 150 + 10;
 const PREFLIGHT_FAILURE = -32002;
@@ -111,7 +111,7 @@ export function readPayment(value: unknown, network: CheckoutNetwork): OfferedPa
   return { payload, transaction: id, authorization: authorization as unknown as SignedBridgeAuthorization, wire: signedTransaction ?? null };
 }
 /** 64 bytes, in the only spelling that base58 allows, so that one payment can't have two names. */
-function isSignature(value: string): boolean {
+export function isSignature(value: string): boolean {
   try { return value.length <= 88 && base58Decode(value).length === 64 && base58Encode(base58Decode(value)) === value; } catch { return false; }
 }
 

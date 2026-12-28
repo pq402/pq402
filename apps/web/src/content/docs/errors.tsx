@@ -47,8 +47,8 @@ export default <>
   <H2 id="pay-again">Before you pay again</H2>
   <p>Signing a new payment is only safe if the last one can’t land. Sending the same signed payment again is always safe: it is one transaction, and it can land only once.</p>
   <Table label="Whether it is safe to pay again" head={['What you got', 'What to do']} rows={[
-    [<><code>charged: false</code>, or <code>paid</code> is <code>no</code></>, <>This request cost nothing. Fix the cause, then you can start again. Don’t pay again if the code is <code>order_already_paid</code>, <code>payment_already_used</code> or <code>payment_processing</code>, if an earlier request got no answer, or if you sent a Mainnet transfer yourself.</>],
-    [<><code>charged: &quot;unknown&quot;</code></>, <>{stop} Money may have moved. Send the identical request again. If it is refused again, look up the transaction.</>],
+    [<><code>charged: false</code>, or <code>paid</code> is <code>no</code></>, <>This request cost nothing. Fix the cause, then you can start again. Don’t pay again if the code is <code>order_already_paid</code>, <code>payment_already_used</code> or <code>payment_processing</code>, or if an earlier request got no answer. For a Mainnet checkout, PQ402 looks your transfer up before it answers <code>false</code>.</>],
+    [<><code>charged: &quot;unknown&quot;</code></>, <>{stop} Money may have moved. Send the identical request again. If it is refused again, look up the transaction. If Mainnet has it, correct the request with that same transaction, or contact the seller.</>],
     [<><code>paid</code> is <code>unknown</code> or <code>yes</code></>, <>{stop} Send the same payment with <code>sendPayment</code>, or look up its transaction.</>],
     [codes('transaction_not_finalized mainnet_unavailable payment_store_unavailable rate_limited'), <>{stop} The payment is still good. Send the same one again shortly.</>],
     [codes('settlement_failed facilitator_unreachable'), <>{stop} Money may have moved. Look up the transaction ID first.</>],
@@ -216,6 +216,7 @@ export default <>
 
   <H2 id="pay">PQ402 Pay</H2>
   <p>Refusals have the form <code>{'{ "ok": false, "error", "message", "charged" }'}</code>. <code>charged</code> is <code>false</code> if the request certainly cost nothing. If it is <code>&quot;unknown&quot;</code>, send the identical request again. It can’t pay twice.</p>
+  <p>For a Mainnet checkout, <code>false</code> means that PQ402 asked Mainnet, and the transfer isn’t there or failed. A refusal is <code>&quot;unknown&quot;</code> if the transfer is on Mainnet, if you sent it yourself and it isn’t visible yet, if Mainnet doesn’t answer, or if the payment can’t be read.</p>
   <H3 id="pay-request">Pay requests</H3>
   {answers('PQ402 Pay errors about the request', [
     ['400', 'invalid_<field>', <>A field breaks a rule, as in <code>invalid_status</code>, <code>invalid_payTo</code> or <code>invalid_idempotency_key</code></>, <>Read <code>message</code>.</>],
@@ -245,7 +246,7 @@ export default <>
     ['409 or 503', 'payment_processing', '409: another payment for this checkout is on its way. 503: yours is sent, but not final', <>409: wait a minute or two. 503: {stop} Send the identical request again.</>],
   ])}
   <H3 id="pay-order">Order details</H3>
-  <p>These say what the order still needs. PQ402 sent nothing to the network. If <code>charged</code> is <code>&quot;unknown&quot;</code>, you sent the transfer yourself: don’t pay again, and contact the seller. The same goes for the codes under <a href="#pay-fulfillment">Instant access and reviews</a>.</p>
+  <p>These say what the order still needs. PQ402 sent nothing to the network. If <code>charged</code> is <code>&quot;unknown&quot;</code>, your transfer may be on Mainnet already: don’t pay again. Correct the request with the same transaction, or contact the seller. The same goes for the codes under <a href="#pay-fulfillment">Instant access and reviews</a>.</p>
   {answers('PQ402 Pay errors about the order', [
     ['400', 'promo_code_invalid', 'The promo code isn’t valid here', 'Correct it or leave it out.'],
     ['400', 'customer_required', 'The seller asks for buyer details', <>Send them as <code>customer</code> before you pay.</>],
@@ -268,7 +269,7 @@ export default <>
   <H3 id="pay-payment">Payment mismatches</H3>
   <p>The payment isn’t the one in the terms. Codes from <a href="#verify">Verify</a> apply here too, with status 402.</p>
   {answers('PQ402 Pay errors about the payment', [
-    ['400 or 402', 'network_mismatch', 'The payment is for another network', 'Pay on the checkout’s network.'],
+    ['400 or 402', 'network_mismatch', 'The payment is for another network', <>If <code>charged</code> is <code>false</code>, pay on the checkout’s network.</>],
     ['402', 'amount_mismatch', 'Not exactly the order’s total', <>If <code>charged</code> is <code>false</code>, sign the exact total.</>],
     ['402', 'transaction_mismatch', 'The transaction ID isn’t the signed transaction’s', 'Send the ID of the transaction you signed.'],
     ['402', 'payer_is_recipient', 'The paying wallet is one that gets paid', 'Pay from another wallet.'],

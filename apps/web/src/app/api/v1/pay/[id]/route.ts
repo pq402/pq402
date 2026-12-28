@@ -1,5 +1,6 @@
-import { decodeHeaderJson, HEADER_PAYMENT_SIGNATURE } from "@pq402xyz/sdk";
+import { decodeHeaderJson, HEADER_PAYMENT_SIGNATURE, type CheckoutNetwork } from "@pq402xyz/sdk";
 import { optionsResponse } from "@/lib/cors";
+import { UNREADABLE, withTrueCharge } from "@/lib/pay-charged";
 import { termsFor } from "@/lib/pay-checkout";
 import { checkoutUrl, paidResponse, pathId, payRoute, readBody, shareMainnet, sweepLater, termsResponse } from "@/lib/pay-http";
 import { isObject, onlyFields, type Fields } from "@/lib/pay-input";
@@ -31,20 +32,37 @@ export async function POST(request: Request, context: Context) {
 
 async function handle(request: Request, { params }: Context): Promise<Response> {
   return payRoute(request, payRateLimiter, async () => {
-    const id = pathId((await params).id, CHECKOUT_ID);
-    const body = await readBody(request, PAY_LIMITS.payBody);
-    const { paymentPayload, ...fields } = withHeader(request, body);
-    onlyFields(fields, ["promoCode", "customer", "credit", "orderDigest", "kemPublicKey", "fulfillmentClaim"]);
-    if (isMainnet((await mustLoad(id)).value.terms.network)) shareMainnet();
-    if (paymentPayload === undefined) {
-      const terms = await termsFor(id, body, checkoutUrl(request, id), clientIp(request));
-      await sweepLater();
-      return termsResponse(request, terms);
+    const { offered, ...read } = await readRequest(request);
+    let network: CheckoutNetwork | null = null;
+    try {
+      const id = pathId((await params).id, CHECKOUT_ID);
+      ({ network } = (await mustLoad(id)).value.terms);
+      if (isMainnet(network)) shareMainnet();
+      if ("problem" in read) throw read.problem;
+      const { body, fields } = read;
+      onlyFields(fields, ["promoCode", "customer", "credit", "orderDigest", "kemPublicKey", "fulfillmentClaim"]);
+      if (offered === undefined) {
+        const terms = await termsFor(id, body, checkoutUrl(request, id), clientIp(request));
+        await sweepLater();
+        return termsResponse(request, terms);
+      }
+      // They are part of the order, which was priced before. Taking them here too would leave open which of the two counts.
+      if (fields.promoCode !== undefined || fields.customer !== undefined || fields.kemPublicKey !== undefined) throw invalid("order_digest_required", "Send promoCode, customer and kemPublicKey first, without a payment. Then pay with the orderDigest from the answer.");
+      return paidResponse(request, await settlePayment(id, { paymentPayload: offered, orderDigest: fields.orderDigest, credit: fields.credit, fulfillmentClaim: fields.fulfillmentClaim }, checkoutUrl(request, id)));
+    } catch (error) {
+      throw await withTrueCharge(error, network, offered);
     }
-    // They are part of the order, which was priced before. Taking them here too would leave open which of the two counts.
-    if (fields.promoCode !== undefined || fields.customer !== undefined || fields.kemPublicKey !== undefined) throw invalid("order_digest_required", "Send promoCode, customer and kemPublicKey first, without a payment. Then pay with the orderDigest from the answer.");
-    return paidResponse(request, await settlePayment(id, { paymentPayload, orderDigest: fields.orderDigest, credit: fields.credit, fulfillmentClaim: fields.fulfillmentClaim }, checkoutUrl(request, id)));
   }, { paid: true });
+}
+
+type ReadRequest = { offered: unknown } & ({ body: Fields | null; fields: Fields } | { problem: unknown });
+/** `offered` is the payment. A problem is thrown later, once the checkout says whether real money can be in question. */
+async function readRequest(request: Request): Promise<ReadRequest> {
+  try {
+    const body = await readBody(request, PAY_LIMITS.payBody);
+    const { paymentPayload: offered, ...fields } = withHeader(request, body);
+    return { offered, body, fields };
+  } catch (problem) { return { offered: UNREADABLE, problem }; }
 }
 
 /** A payment arrives in the header, as `paymentPayload` in the body, or as the whole body, as it can at any PQ402 paywall. */

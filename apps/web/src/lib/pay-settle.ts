@@ -112,11 +112,7 @@ export async function settlePayment(id: string, body: { paymentPayload: unknown;
     if (i > 0) checkout = await mustLoad(id);
     const known = parse<AttemptRecord>((await orElse(read([payKeys.attempt(payment.transaction)]), outcomeUnknown))[0]);
     if (known && !(await landedAfterAll(known.value, terms.network))) return answerKnown(checkout.value, known, payment, body.orderDigest, deadline);
-    const priced = await orderFor(checkout.value, body.orderDigest, body.credit).catch((error: unknown) => {
-      // The payer has sent it to Mainnet already, so nobody may tell them that it cost nothing.
-      if (payment.wire === null && error instanceof PayRefusal && error.charged === false) throw new PayRefusal(error.status, error.code, error.message, 'unknown', error.more);
-      throw error;
-    });
+    const priced = await orderFor(checkout.value, body.orderDigest, body.credit);
     const { order } = priced.order;
     if (priced.order.credit && priced.order.credit.fields.depositTransaction !== payment.transaction) throw new PayRefusal(403, 'credit_mismatch', 'The session key signed for another payment.');
 

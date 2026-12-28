@@ -841,6 +841,8 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 
 Refusals have the form `{ "ok": false, "error", "message", "charged" }`. `charged` is `false` if the request certainly cost nothing. If it is `"unknown"`, send the identical request again: it can't pay twice.
 
+A buyer can send a Mainnet transfer without PQ402, so a wrong request says nothing about the money. For a Mainnet checkout, a refused payment gets `false` only after Mainnet was asked and the transfer isn't there or failed. It is `"unknown"` if the transfer is on Mainnet, if the buyer sent it and it isn't visible yet, if Mainnet doesn't answer, or if the payment can't be read.
+
 | Code | Meaning |
 |---|---|
 | `invalid_<field>` such as `invalid_status` and `invalid_idempotency_key`, `unknown_field`, `invalid_json`, `body_too_large` | The request is malformed or breaks a rule. `message` says which |

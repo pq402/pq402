@@ -1001,10 +1001,10 @@ describe("answers from the real handlers match the document", () => {
       expect((await call("GET", "/pay/{id}", unreviewed)).body).toMatchObject({ error: "qavvi_review_required", accepts: [] });
       const evidenced = await pay(reviewed.id, { ...mainnetKeys, review: ({ challenge }) => ({ evidence: { challenge } }) });
       expect(evidenced.receipt.fields).toMatchObject({ transactionDigest: expect.stringMatching(/^[0-9a-f]{64}$/), qavviCapsuleReview: expect.stringMatching(/^[0-9a-f]{64}$/) });
-      // A refused payment moves nothing.
+      // The transfer in it has landed under its real name, so nobody may say that it cost nothing.
       const changed = structuredClone(seen.at(-1)!) as { paymentPayload: { payload: { signedTransaction: string; transaction: string } } };
       changed.paymentPayload.payload.transaction = base58Encode(new Uint8Array(64).fill(9));
-      expect(await call("POST", "/pay/{id}", { params, body: changed })).toMatchObject({ status: 402, body: { error: "transaction_mismatch", charged: false } });
+      expect(await call("POST", "/pay/{id}", { params, body: changed })).toMatchObject({ status: 402, body: { error: "transaction_mismatch", charged: "unknown" } });
 
       // The page prices the order and signs. The phone gets the transaction and sends it by itself.
       const price = async (checkout: string) => (await call("POST", "/pay/{id}", { params: { id: checkout }, body: {} })).body as unknown as PaymentRequired;

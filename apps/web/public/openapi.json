@@ -5647,7 +5647,7 @@
         }
       },
       "CheckoutNotFound": {
-        "description": "There is no such checkout, or it isn't in this merchant account.",
+        "description": "There is no such checkout, or it isn't in this merchant account. If `charged` is `unknown`, the request had a payment, so don't pay again.",
         "content": {
           "application/json": {
             "schema": {
@@ -5791,7 +5791,7 @@
         }
       },
       "CheckoutGone": {
-        "description": "The checkout or the priced order can't be paid any more. If `charged` is `unknown`, you sent the transfer yourself, so don't pay again.",
+        "description": "The checkout or the priced order can't be paid any more. If `charged` is `unknown`, the transfer may be on Mainnet already, so don't pay again.",
         "content": {
           "application/json": {
             "schema": {
@@ -5815,7 +5815,7 @@
         }
       },
       "PayBodyTooLarge": {
-        "description": "The body is too long. Nothing was paid.",
+        "description": "The body is too long. `charged` is `unknown` only where a Mainnet checkout is paid, because a payment in the body can't be read.",
         "content": {
           "application/json": {
             "schema": {
@@ -8121,7 +8121,7 @@
               false,
               "unknown"
             ],
-            "description": "`unknown` means that the outcome isn't known. Send the identical request again: it can't pay twice."
+            "description": "`false` means that the request cost nothing. For a Mainnet checkout, that is said only after the transfer was looked up. `unknown` means that money may have moved. Send the identical request again: it can't pay twice."
           },
           "retryAfterSeconds": {
             "type": "integer",
