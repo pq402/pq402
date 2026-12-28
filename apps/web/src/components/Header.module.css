@@ -1,6 +1,6 @@
 .header { position: fixed; inset: 0 0 auto; z-index: 40; height: 0; margin-inline: var(--space-margin); transition: transform var(--motion-reveal-duration) var(--motion-reveal-ease); }
 .header[data-hidden] { transform: translateY(-8.4rem); visibility: hidden; transition: transform .5s var(--ease-out-expo), visibility 0s .5s; }
-.logo { position: absolute; top: 2.4rem; left: 0; display: flex; align-items: center; gap: .9rem; color: var(--color-accent); font-size: 2.6rem; }
+.logo { position: absolute; top: 2.4rem; left: 0; display: flex; align-items: center; gap: .9rem; color: var(--color-accent-text); font-size: 2.6rem; }
 .markBox { position: relative; display: block; width: 2.7rem; height: 2.7rem; }
 .markBox i { position: absolute; left: 0; top: 0; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--control-bg); opacity: 0; }
 .markBox > span { position: relative; display: block; transform-origin: 0 0; }
@@ -45,7 +45,7 @@
 .item[data-cta] > a { margin: -1.6rem; padding: 1.6rem; }
 .socials svg { width: 1.6rem; height: 1.6rem; fill: currentColor; }
 .socials { display: flex; gap: .2rem; margin-top: 1.2rem; }
-.socials a { display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--color-surface); color: var(--color-accent); transition: background .3s, color .3s; }
+.socials a { display: grid; place-items: center; width: 3.6rem; height: 3.6rem; border-radius: 50%; background: var(--color-surface); color: var(--color-accent-text); transition: background .3s, color .3s; }
 .socials a:hover { background: var(--color-accent); color: var(--color-surface); }
 @media (max-width: 799px) {
   /* A solid bar, so nothing scrolls through the logo or the buttons. */

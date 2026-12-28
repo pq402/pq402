@@ -17,7 +17,6 @@
   "dependencies": {
     "@fontsource/geist": "5.3.1",
     "@fontsource/geist-mono": "5.3.1",
-    "@fontsource/host-grotesk": "5.3.1",
     "@pq402xyz/sdk": "workspace:*",
     "@qavvi/capsules": "0.32.0",
     "embla-carousel-react": "8.6.0",

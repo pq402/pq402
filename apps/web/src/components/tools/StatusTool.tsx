@@ -109,5 +109,5 @@ export function StatusTool() {
 
 /** `state` is undefined while the first answer is on its way, and null when it couldn't be loaded. */
 function Item({ label, state, good, bad, detail, waiting = '' }: { label: string; state: boolean | null | undefined; good: string; bad: string; detail: string; waiting?: string }) {
-  return <div data-state={state == null ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state == null ? <>{state === null ? 'Couldn’t be loaded' : WAITING}{waiting && `. ${waiting}.`}</> : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
+  return <div data-state={state == null ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state == null ? <>{state === null ? 'Couldn’t be loaded' : WAITING}{waiting && `. ${waiting}`}</> : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
 }

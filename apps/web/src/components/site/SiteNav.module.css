@@ -1,0 +1,58 @@
+/* A compact dark bar that floats over every page. The hairline keeps its edge on the dark bands. px, not the scaled rem. */
+.header, .menu { --hair: rgb(255 255 255 / .14); --hover: rgb(255 255 255 / .1); color: var(--pq-white); font-family: var(--font-text); }
+.header { position: fixed; inset: 20px 0 auto; z-index: 50; display: flex; justify-content: center; pointer-events: none; transition: transform .5s var(--ease-settle), visibility 0s; }
+.header[data-hidden] { transform: translateY(calc(-100% - 28px)); visibility: hidden; transition: transform .4s var(--ease-travel), visibility 0s .4s; }
+.bar { display: inline-flex; align-items: center; gap: 24px; padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--pq-dark); box-shadow: 0 0 0 1px var(--hair), 0 10px 15px -3px rgb(27 24 30 / .16), 0 4px 6px -4px rgb(27 24 30 / .16); pointer-events: auto; }
+.logo { display: flex; align-items: center; gap: 9px; color: inherit; font-weight: 600; font-size: 18px; line-height: 1; letter-spacing: -.035em; }
+.tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--pq-paper); color: var(--pq-dark); }
+.tile svg { width: 78%; height: 78%; }
+.nav > ul { display: flex; gap: 4px; }
+.nav a { display: flex; align-items: center; min-height: 36px; padding: 0 11px; border-radius: 8px; font-size: 13px; line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: background-color .16s var(--ease-out); }
+.nav a:hover { background: var(--hover); }
+.actions { display: flex; align-items: center; gap: 8px; }
+.cta { font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 38px; padding: 0 14px; border-radius: 9px; background: var(--pq-pink); color: var(--pq-dark); font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: background-color .16s var(--ease-out); }
+.cta:hover { background: var(--pq-white); }
+.cta::after { content: ''; width: 13px; height: 10px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 6h13M9.3 1.2 14 6l-4.7 4.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s var(--ease-out); }
+.cta:hover::after { transform: translateX(3px); }
+.header :focus-visible, .menu :focus-visible { outline: 2px solid var(--pq-white); outline-offset: 2px; }
+
+.toggle { position: relative; display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 9px; }
+.toggle i::before, .toggle i::after { content: ''; position: absolute; left: calc(50% - 10px); top: calc(50% - .75px); width: 20px; height: 1.5px; border-radius: 1px; background: currentColor; transform: translateY(-3.5px); }
+.toggle i::after { transform: translateY(3.5px); }
+.toggle[data-close] i::before { transform: rotate(45deg); }
+.toggle[data-close] i::after { transform: rotate(-45deg); }
+.toggle:active { background: var(--hover); }
+
+.menu { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: var(--pq-dark); opacity: 0; visibility: hidden; transition: opacity .2s var(--ease-out), visibility 0s .2s; }
+.menu[data-open] { opacity: 1; visibility: visible; transition-delay: 0s; }
+
+/* Full size. From 800 to 999px it stays smaller, clear of the subpage headers. */
+@media (min-width: 1000px) {
+  .header { inset: 28px 0 auto; }
+  .bar { gap: 20px; padding: 9px 9px 9px 12px; }
+  .bar .logo { gap: 10px; font-size: 22px; }
+  .bar .tile { width: 34px; height: 34px; border-radius: 8px; }
+  .nav a { min-height: 40px; padding: 0 13px; font-size: 16px; letter-spacing: -.02em; }
+  .bar .cta { min-height: 40px; padding: 0 16px; font-size: 16px; letter-spacing: -.02em; }
+}
+@media (max-width: 799px) {
+  .header { inset: 12px 16px auto; }
+  .bar { display: flex; width: 100%; max-width: 480px; gap: 8px; padding: 6px 6px 6px 12px; }
+  .actions { margin-left: auto; gap: 4px; }
+  .logo { min-width: 44px; min-height: 44px; }
+  .cta { min-height: 44px; }
+  .bar .cta { gap: 10px; }
+  /* The same place as the bar behind it, so the logo and the button don't move. */
+  .top { display: flex; align-items: center; justify-content: space-between; flex: none; width: calc(100% - 32px); max-width: 480px; margin: 12px auto; padding: 6px 6px 6px 12px; }
+  .panel { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; border-top: 1px solid var(--hair); }
+  .panel > * { max-width: 480px; margin: 0 auto; padding: 14px 28px; border-bottom: 1px solid var(--hair); }
+  .panel > :last-child { border-bottom: 0; }
+  .panel li a { display: flex; align-items: center; min-height: 44px; font-size: 15px; line-height: 1.2; letter-spacing: -.015em; }
+  .panel .main a { min-height: 48px; font-family: var(--font-serif); font-size: 29px; line-height: 1; letter-spacing: -.03em; }
+  .panel h2 { margin-bottom: 2px; font-family: var(--font-text); font-weight: 400; font-size: 13px; line-height: 1.4; letter-spacing: -.005em; opacity: .6; }
+  .panel section ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px; }
+  .foot { flex: none; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
+  .foot .cta { display: flex; max-width: 480px; min-height: 48px; margin: 0 auto; font-size: 14px; }
+}
+/* The mark stands for the name where the bar has no room for both. */
+@media (max-width: 339px) { .bar .name { display: none; } }

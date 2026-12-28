@@ -1,4 +1,4 @@
-.wordmark { font-family: var(--font-brand); font-weight: 700; letter-spacing: -.03em; line-height: 1; color: var(--color-accent); }
+.wordmark { font-family: var(--font-brand); font-weight: 600; letter-spacing: -.03em; line-height: 1; color: var(--color-accent-text); }
 .button { position: relative; transition: transform .2s; display: inline-flex; align-items: center; justify-content: center; font-size: var(--type-body-size); padding: var(--button-pad-y) var(--button-pad-x); border-radius: var(--button-radius); background: var(--button-bg); color: var(--button-fg); white-space: nowrap; }
 .button:active { transform: scale(.98); }
 .quiet { background: var(--control-bg); color: var(--color-text); height: var(--control-height); padding: 0 var(--control-pad-x); }
@@ -6,12 +6,12 @@
 .roll span { display: block; transition: transform var(--motion-reveal-duration) var(--motion-reveal-ease); }
 .roll span + span { position: absolute; inset: 100% 0 auto; }
 @media (hover: hover) { .button:hover .roll span { transform: translateY(-100%); } }
-.eyebrow { font-family: var(--font-mono); font-weight: 500; width: fit-content; font-size: max(var(--type-caption-size), 12px); line-height: var(--type-caption-line-height); letter-spacing: -.01em; padding: var(--eyebrow-pad-y) var(--eyebrow-pad-x); border-radius: var(--eyebrow-radius); background: var(--eyebrow-bg); }
+.eyebrow { font-family: var(--font-pixel); font-weight: 400; width: fit-content; font-size: max(var(--type-caption-size), 12px); line-height: var(--type-caption-line-height); letter-spacing: -.01em; padding: var(--eyebrow-pad-y) var(--eyebrow-pad-x); border-radius: var(--eyebrow-radius); background: var(--eyebrow-bg); }
 .heading { display: grid; gap: .7rem; }
 .heading h2 { text-wrap: balance; }
 .unbroken { white-space: nowrap; }
 .command { min-width: 0; overflow-x: auto; scrollbar-width: none; white-space: nowrap; font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); }
-.command i { margin-right: 1rem; font-style: normal; color: var(--color-accent); }
+.command i { margin-right: 1rem; font-style: normal; color: var(--color-accent-text); }
 .chevron { width: 1.6rem; height: 1.6rem; flex: none; fill: none; stroke-width: 1; }
 .chevron circle { stroke: var(--color-line); fill: var(--color-surface); transition: fill .3s, stroke .3s; }
 .chevron path { stroke: var(--color-accent); transition: stroke .3s; }

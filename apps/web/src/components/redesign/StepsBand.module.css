@@ -1,0 +1,23 @@
+section.steps { padding-top: 2.4rem; }
+.stack { display: grid; justify-items: center; gap: 1.6rem; text-align: center; }
+.stack ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 1.2rem 4.4rem; }
+.stack li { display: flex; align-items: center; gap: 1rem; color: var(--ink); font-size: max(2rem, 14px); font-weight: 500; line-height: 1.2; letter-spacing: -.035em; white-space: nowrap; }
+.stack svg { width: 1em; height: 1em; flex: none; fill: currentColor; }
+.stack p, .card p { font-size: max(var(--type-copy-size), 13px); }
+.head { margin-top: 13rem; }
+.head h2 { max-width: 80rem; }
+.head p { font-size: max(var(--type-lead-size), 14px); text-wrap: balance; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 2.4rem; margin-top: 5.2rem; }
+.card { display: grid; grid-template-rows: auto auto 1fr; min-height: 49rem; padding: 4.4rem 2.8rem 3.2rem; }
+.art { display: block; justify-self: center; margin: 0 -2.8rem 7.2rem; }
+.card p { margin-top: 1.2rem; }
+
+@media (max-width: 799px) {
+  section.steps { padding-top: 2.8rem; }
+  .stack ul { gap: 1.2rem 2.4rem; }
+  .stack li { font-size: 1.8rem; gap: .8rem; }
+  .head { margin-top: 8rem; }
+  .cards { grid-template-columns: 1fr; gap: 1.2rem; margin-top: 3.6rem; }
+  .card { min-height: 0; padding: 3.2rem 2.2rem 2.6rem; }
+  .art { margin: 0 -2.2rem 4rem; }
+}

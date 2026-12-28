@@ -14,9 +14,9 @@
 .line li[data-state='live'] i::after { content: ''; position: absolute; inset: -2px; border: 1px solid var(--color-accent); animation: ring 2.4s var(--ease-out-quad) infinite; }
 .line li[data-state='open'] i { border-style: dotted; }
 @keyframes ring { to { transform: scale(2.1); opacity: 0; } }
-.state { display: block; font-family: var(--font-mono); font-size: max(calc(12 * var(--t)), 11px); color: var(--color-text-quiet); }
-.line li[data-state='live'] .state { color: var(--color-accent); }
-.line h3 { margin-top: 1.2rem; font-size: calc(20 * var(--t)); line-height: 1.15; letter-spacing: -.02em; min-height: 3.45em; }
+.state { display: block; font-family: var(--font-pixel); font-size: max(calc(12 * var(--t)), 12px); color: var(--color-text-quiet); }
+.line li[data-state='live'] .state { color: var(--color-accent-text); }
+.line h3 { margin-top: 1.2rem; font-size: max(calc(20 * var(--t)), 15px); line-height: 1.15; letter-spacing: -.02em; min-height: 3.45em; }
 .line b { display: block; margin-top: 1.2rem; font-weight: 400; color: var(--color-text); }
 .line p { margin-top: .6rem; font-size: max(var(--type-caption-size), 12px); line-height: 1.4; color: var(--color-text-quiet); }
 @media (max-width: 799px) {

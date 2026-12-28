@@ -121,7 +121,7 @@ async function latestPayment(chain: typeof import('@/lib/inspect')): Promise<Uin
   const status = await fetch('/api/v1/status').then((r) => { if (!r.ok) throw new Error(); return r.json() as Promise<{ facilitator: { address: string } }>; })
     .catch(() => { throw new Error('PQ402 couldn’t be reached. Check your connection and try again.'); });
   const wire = await chain.findLatestPayment(status.facilitator.address).catch(() => { throw new Error('Edgenet didn’t answer the lookup. Try again in a moment.'); });
-  if (!wire) throw new Error('Edgenet has no recent PQ402 payment. Run a live payment on the homepage, then try again.');
+  if (!wire) throw new Error('Edgenet has no recent PQ402 payment. Run a live payment in the API Playground, then try again.');
   return wire;
 }
 

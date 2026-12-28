@@ -298,7 +298,7 @@ function Rubric({ grade }: { grade?: Grade | null }) {
 const STEPS = [
   { href: '/agent', name: 'Set a spending limit for an AI agent', detail: 'Sign the limit with ML-DSA-65, then watch a payment inside it settle and one above it get refused.' },
   { href: '/directory', name: 'Buy an API call', detail: 'Pay for one request over HTTP 402 and get a signed receipt.' },
-  { href: '/#demo', name: 'Run a live payment', detail: 'Settle a post-quantum transaction from a new ML-DSA-44 wallet.' },
+  { href: '/playground#demo', name: 'Run a live payment', detail: 'Settle a post-quantum transaction from a new ML-DSA-44 wallet.' },
   { href: '/wallet', name: 'Generate a Test Wallet', detail: 'Create an ML-DSA-44 key and its Solana address in your browser.' },
 ];
 function NextSteps() {

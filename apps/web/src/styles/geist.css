@@ -1,0 +1,4 @@
+/* Geist Serif and Geist Pixel, from the geist package 1.10.0 (SIL Open Font License, see fonts/LICENSE-geist.txt). One weight each. */
+@font-face { font-family: "Geist Serif"; src: url("./fonts/geist-serif.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist Pixel Square"; src: url("./fonts/geist-pixel-square.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Geist Pixel Circle"; src: url("./fonts/geist-pixel-circle.woff2") format("woff2"); font-weight: 400; font-display: swap; }

@@ -21,11 +21,11 @@
 .points { width: 100%; margin-top: 2.4rem; list-style: none; }
 .points li { line-height: 1.2; display: flex; gap: 1.2rem; padding: 1.8rem 0; border-bottom: 1px solid var(--color-line); }
 .points li:last-child { border: 0; }
-.points li > span:first-child { flex: none; width: 2.4rem; color: var(--color-accent); font-variant-numeric: tabular-nums; }
+.points li > span:first-child { flex: none; width: 2.4rem; color: var(--color-accent-text); font-variant-numeric: tabular-nums; }
 .info > a { margin-top: auto; }
 
 .meta { display: flex; align-items: center; justify-content: space-between; width: 100%; padding-bottom: 1.6rem; border-bottom: 1px solid var(--color-line); font-size: var(--type-caption-size); color: var(--color-text-quiet); }
-.meta b { font-weight: 400; font-family: var(--font-mono); color: var(--color-accent); }
+.meta b { font-weight: 400; font-family: var(--font-pixel); color: var(--color-accent-text); }
 .command { border: 1px solid transparent; transition: border-color .2s; display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; width: 100%; min-height: 4.8rem; margin-top: 2.4rem; padding: .8rem .8rem .8rem 1.6rem; border-radius: var(--radius-s); background: var(--color-surface-quiet); }
 .command:has([data-state='done']) { border-color: var(--color-accent); }
 @media (hover: hover) { .command:hover { border-color: var(--color-accent); } }

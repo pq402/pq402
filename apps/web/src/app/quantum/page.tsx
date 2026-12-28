@@ -1,5 +1,6 @@
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import css from '@/components/page.module.css';
+import { Benchmarks } from '@/components/Benchmarks';
 import { BudgetBar } from '@/components/Budget';
 import { SchemeTable } from '@/components/SchemeTable';
 import { CurveDiagram, LatticeDiagram } from '@/components/Diagrams';
@@ -120,6 +121,7 @@ export default function Page() {
           </Prose>
         </Row>
       </Sections>
+      <Benchmarks />
     </>
   );
 }

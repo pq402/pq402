@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { createElement as h, type ReactElement } from 'react';
 import { site } from '@/config/site';
 import { cardLines, formatSol, NOT_SAFETY, READ_ONLY, SCORE, shortAddress, verdictTitles, withHistory } from '@/content/check';
-import { keyArt, mark, VIOLET } from './check-card';
+import { keyArt, mark, ORANGE } from './check-card';
 import { lookupExposure } from './check-lookup';
 import { parseAddress, type Exposure } from './exposure';
 import { pageMetadata, reportMetadata } from './metadata';
@@ -58,7 +58,7 @@ export function cardFacts({ verdict, chain }: Exposure): string[] {
   return [count, ...signing];
 }
 
-const OBSIDIAN = '#07070a', QUIET = '#a9a8b8', LINE = '#24232f';
+const OBSIDIAN = '#1b181e', QUIET = '#b9aeb4', LINE = '#3a343c';
 
 /** The balance on the card. Null when there is nothing to say: no result, or an address Mainnet has never seen. */
 export function cardBalance({ verdict, chain }: Exposure): { label: string; value: string } | null {
@@ -89,7 +89,7 @@ export function reportCard(address: string | null, result: Exposure | null): Rea
   const row = { display: 'flex', alignItems: 'center', justifyContent: 'space-between' } as const;
   return h('div', { style: { width: '100%', height: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '44px 64px 38px', background: OBSIDIAN, color: '#fff', fontFamily: 'Geist', letterSpacing: '-0.02em' } },
     h('div', { style: row },
-      h('div', { style: { display: 'flex', alignItems: 'center', fontFamily: 'Host Grotesk', fontWeight: 700, fontSize: 42, letterSpacing: '-0.01em' } },
+      h('div', { style: { display: 'flex', alignItems: 'center', fontWeight: 600, fontSize: 42, letterSpacing: '-0.03em' } },
         h('img', { src: mark, width: 46, height: 46, style: { marginRight: 14 } }), site.name),
       h('div', { style: { display: 'flex', fontSize: 26 } }, READ_ONLY)),
     h('div', { style: row },
@@ -98,10 +98,10 @@ export function reportCard(address: string | null, result: Exposure | null): Rea
         h('div', { style: { display: 'flex', marginTop: 12, fontWeight: 500, fontSize: 76, lineHeight: 1.05, letterSpacing: '-0.05em', whiteSpace: 'nowrap' } }, title),
         h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 18, fontSize: 29, lineHeight: 1.3, color: QUIET } },
           ...lines.map((line) => h('div', { key: line, style: { display: 'flex' } }, line))),
-        balance && h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 26, paddingLeft: 22, borderLeft: `4px solid ${VIOLET}` } },
+        balance && h('div', { style: { display: 'flex', flexDirection: 'column', marginTop: 26, paddingLeft: 22, borderLeft: `4px solid ${ORANGE}` } },
           h('div', { style: { display: 'flex', fontSize: 26, color: QUIET } }, balance.label),
           h('div', { style: { display: 'flex', marginTop: 4, fontWeight: 300, fontSize: 60, lineHeight: 1.1, letterSpacing: '-0.03em', whiteSpace: 'nowrap' } }, balance.value)),
-        result?.verdict === 'unused' && h('div', { style: { display: 'flex', marginTop: 26, padding: '8px 0 8px 22px', borderLeft: `4px solid ${VIOLET}`, fontSize: 32 } }, NOT_SAFETY)),
+        result?.verdict === 'unused' && h('div', { style: { display: 'flex', marginTop: 26, padding: '8px 0 8px 22px', borderLeft: `4px solid ${ORANGE}`, fontSize: 32 } }, NOT_SAFETY)),
       gradeTile(address, result)),
     h('div', { style: { ...row, paddingTop: 22, borderTop: `2px solid ${LINE}`, fontSize: 22, whiteSpace: 'nowrap' } },
       h('div', { style: { display: 'flex' } }, `${site.domain}/check`, ...facts.map((fact) => h('div', { key: fact, style: { display: 'flex', marginLeft: 20, paddingLeft: 20, borderLeft: `2px solid ${LINE}`, color: QUIET } }, fact))),

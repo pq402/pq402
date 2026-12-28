@@ -1,6 +1,6 @@
 import css from './CardDiagrams.module.css';
 
-/** Large diagrams for the three product cards. Same language as Diagrams.tsx: hairlines, matte plates, one violet accent. */
+/** Large diagrams for the three product cards. Same language as Diagrams.tsx: hairlines, matte plates, one orange accent. */
 const f = (v: number) => Number(v.toFixed(1));
 const Svg = ({ label, children }: { label: string; children: React.ReactNode }) => (
   <div className={css.frame}><svg className={css.svg} viewBox="0 0 400 440" role="img" aria-label={label}>{children}</svg></div>
@@ -96,8 +96,8 @@ export function BridgeDiagram() {
       {[L, R].map(tower)}
       <path className={css.hair} d="M0 356.5H400M24 364H376M56 371H344" />
       <g textAnchor="middle">
-        <text x={L} y="84" className={css.quiet}>Authorization</text><text x={L} y="103" className={css.violet}>ML-DSA-65</text>
-        <text x={R} y="84" className={css.quiet}>Receipt</text><text x={R} y="103" className={css.violet}>ML-DSA-65</text>
+        <text x={L} y="84" className={css.quiet}>Authorization</text><text x={L} y="103" className={css.orange}>ML-DSA-65</text>
+        <text x={R} y="84" className={css.quiet}>Receipt</text><text x={R} y="103" className={css.orange}>ML-DSA-65</text>
         <text x="200" y="298" className={css.quiet}>Mainnet transfer</text><text x="200" y="317">Ed25519</text>
         <text x="200" y="406" className={css.quiet}>Dashed: Ed25519 transfer</text>
       </g>

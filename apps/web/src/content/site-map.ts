@@ -1,4 +1,4 @@
-/** Every page and link in the navigation, menu, footer and sitemap comes from here. The menu lists every page; the footer has its own selection. */
+/** Every page and link in the navigation, menu, footer and sitemap comes from here. The footer has its own selection. */
 export type NavLink = { label: string; href: string };
 const link = (label: string, href: string): NavLink => ({ label, href });
 
@@ -9,40 +9,31 @@ export const MCP_NPM = 'https://www.npmjs.com/package/@pq402xyz/mcp';
 export const CRATE = 'https://crates.io/crates/pq402-wire';
 export const EMAIL = 'dev@pq402.com';
 
-/** A group with `href` is a plain link in the header, and has its list in the menu. */
+/** A group with `href` is a plain link. */
 export type NavGroup = { title: string; href?: string; links: NavLink[] };
 export const groups: NavGroup[] = [
-  { title: 'Pay', href: '/pay', links: [
-    link('Checkout Links', '/pay'), link('Dashboard', '/pay/dashboard'), link('Seller quickstart', '/docs#pay'),
-  ] },
-  { title: 'Tools', links: [
-    link('Agent Sessions', '/agent'), link('Agent Sandbox', '/sandbox'), link('Paid APIs', '/directory'), link('Wallet Check', '/check'), link('Solana 3.0 Readiness', '/readiness'), link('Receipt Verifier', '/verify'), link('Test Wallet', '/wallet'), link('Transaction Inspector', '/inspector'),
-    link('API Playground', '/playground'), link('Live Demo', '/#demo'),
+  { title: 'Product', links: [
+    link('Checkout Links', '/pay'), link('Dashboard', '/pay/dashboard'), link('Agent Sessions', '/agent'), link('Agent Sandbox', '/sandbox'), link('Paid APIs', '/directory'),
+    link('Wallet Check', '/check'), link('Repo Scanner', '/readiness'), link('Receipt Verifier', '/verify'), link('Test Wallet', '/wallet'),
   ] },
   { title: 'Developers', links: [
-    link('Documentation', '/docs'), link('Guide for agents', '/docs#agents'), link('API reference', '/docs#api'),
-    link('Mainnet Bridge Mode', '/docs#bridge'), link('SDK on GitHub', GITHUB), link('@pq402xyz/sdk on npm', NPM),
-    link('pq402-wire on crates.io', CRATE),
+    link('Documentation', '/docs'), link('Seller quickstart', '/docs#pay'), link('Guide for agents', '/docs#agents'), link('API reference', '/docs#api'),
+    link('Mainnet Bridge Mode', '/docs#bridge'), link('API Playground', '/playground'), link('Transaction Inspector', '/inspector'),
+    link('@pq402xyz/sdk on npm', NPM), link('pq402-wire on crates.io', CRATE), link('SDK on GitHub', GITHUB),
   ] },
   { title: 'Network', links: [
-    link('Status', '/status'), link('Security Model', '/quantum'), link('Roadmap', '/#roadmap'),
+    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Security Model', '/quantum'), link('Roadmap', '/docs#roadmap'),
   ] },
+  { title: 'Pricing', href: '/#pricing', links: [] },
 ];
 
-/** The footer's four columns. */
+/** The footer's three columns. */
 export const footer: NavGroup[] = [
-  { title: 'Developers', links: [
-    link('Documentation', '/docs'), link('Transaction Inspector', '/inspector'), link('Agent Discovery', '/llms.txt'), link('Well-Known Spec', '/.well-known/pq402.json'),
-    link('npm SDK', NPM), link('MCP Server', MCP_NPM), link('Rust Crate', CRATE),
-  ] },
-  { title: 'Products', links: [
-    link('Checkout Links', '/pay'), link('Agent Sandbox', '/sandbox'), link('Receipt Verifier', '/verify'), link('Solana 3.0 Readiness', '/readiness'), link('Wallet Check', '/check'), link('Agent Sessions', '/agent'),
-  ] },
+  { title: 'Product', links: [link('Live Demo', '/#product'), link('PQ402 Pay', '/pay'), link('Check Wallet', '/check'), link('Pricing', '/#pricing')] },
+  { title: 'Developers', links: [link('Docs', '/docs'), link('GitHub', GITHUB), link('npm SDK', NPM), link('crates.io', CRATE)] },
   { title: 'Network', links: [
-    link('Live Feed', '/status#feed'), link('Status', '/status'), link('Supported Schemes', '/docs#api'), link('GitHub Releases', `${GITHUB}/releases`), link('Security Model', '/quantum#trust'),
-  ] },
-  { title: 'Ecosystem', links: [
-    link('402 Index', 'https://402index.io'), link('Optional @qavvi/capsules', '/docs#qavvi'), link('Open Source Repo', GITHUB), link('Issue Tracker', `${GITHUB}/issues`),
+    link('Live Feed', '/status#feed'), link('Status', '/status'), link('Supported Schemes', '/docs#api'), link('Agent Discovery', '/llms.txt'), link('Well-Known Spec', '/.well-known/pq402.json'),
+    link('Security Model', '/quantum#trust'), link('Optional @qavvi/capsules', '/docs#qavvi'),
   ] },
 ];
 

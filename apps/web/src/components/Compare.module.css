@@ -9,22 +9,25 @@
 .table td { width: 15.2%; color: var(--color-text-quiet); }
 .table thead th { font-family: var(--font-display); font-weight: var(--weight-heading); font-size: calc(20 * var(--t)); letter-spacing: -.03em; white-space: nowrap; }
 .table thead a { display: inline-block; padding-block: .4rem; }
-@media (hover: hover) { .table thead a:hover { color: var(--color-accent); } }
+@media (hover: hover) { .table thead a:hover { color: var(--color-accent-text); } }
 /* PQ402's own column. */
-.table tr > :nth-child(2) { background: #f7f6ff; }
-.table thead tr > :nth-child(2) { color: var(--color-accent); }
+.table tr > :nth-child(2) { background: var(--color-pink); }
+.table thead tr > :nth-child(2) { color: var(--color-accent-text); }
 .mark { position: relative; display: block; padding-left: 1.8rem; }
 .mark::before { content: ''; position: absolute; left: 0; top: .42em; width: .8rem; height: .8rem; border: 1px solid var(--color-text-quiet); border-radius: 50%; }
 .table [data-mark='yes'] { color: var(--color-text); }
 .table [data-mark='yes'] .mark::before { border-color: var(--color-accent); background: var(--color-accent); }
 .table [data-mark='unknown'] .mark::before { height: 0; top: .72em; border-width: 1px 0 0; border-radius: 0; }
 .note { margin-top: 2.4rem; max-width: 68rem; text-wrap: pretty; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); }
-.note a { color: var(--color-accent); text-decoration: underline; text-underline-offset: .15em; }
+.note a { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .15em; }
 
 @media (max-width: 799px) {
   .head > p { font-size: calc(15 * var(--t)); }
   .frame { margin-top: 3.2rem; }
-  .table { min-width: 86rem; }
-  .table th, .table td { padding: 1.4rem 1.2rem; }
-  .table tr > :first-child { width: 13.6rem; min-width: 13.6rem; padding-left: 1.4rem; border-right: 1px solid var(--color-line); }
+  .table { min-width: 0; table-layout: fixed; }
+  .table thead th { font-size: calc(16 * var(--t)); }
+  .table thead a { padding-block: max(1.4rem, 15px); margin-block: calc(-1 * max(1.4rem, 15px)); }
+  .table td { width: auto; }
+  .table th, .table td { padding: 1.4rem 1rem; overflow-wrap: anywhere; }
+  .table tr > :first-child { width: 10.8rem; padding-left: 1.2rem; border-right: 1px solid var(--color-line); }
 }

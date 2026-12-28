@@ -2,17 +2,41 @@ import { DropIn } from '@/components/pay/DropIn';
 import { Code } from '@/components/Code';
 import { CodeTabs, type CodeTab } from '@/components/CodeTabs';
 import { StarCard } from '@/components/GitHubStar';
+import { Compare } from '@/components/Compare';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
+import { Roadmap } from '@/components/Roadmap';
 import css from '@/components/page.module.css';
 import { QavviReviewOption } from '@/components/tools/QavviReviewOption';
 import { site } from '@/config/site';
-import { CRATE, GITHUB, MCP_NPM, NPM } from '@/content/site-map';
+import { CRATE, GITHUB, MCP_NPM, NPM, pages } from '@/content/site-map';
 import * as code from '@/content/snippets';
 import { pageMetadata } from '@/lib/metadata';
 
 export const metadata = pageMetadata('docs');
 
-const contents = [['MCP quickstart', '#mcp'], ['Checkout Links', '#pay'], ['SDK quickstart', '#quickstart'], ['Code examples', '#snippets'], ['API Paywalls', '#charge'], ['Access by receipt', '#receipts'], ['Agent payments', '#agents'], ['Local testing', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Mainnet Bridge Mode', '#bridge'], ['Optional review', '#qavvi']] as const;
+const contents = [['Tools', '#tools'], ['MCP quickstart', '#mcp'], ['Checkout Links', '#pay'], ['SDK quickstart', '#quickstart'], ['Code examples', '#snippets'], ['API Paywalls', '#charge'], ['Access by receipt', '#receipts'], ['Agent payments', '#agents'], ['Local testing', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Mainnet Bridge Mode', '#bridge'], ['Optional review', '#qavvi'], ['PQ402 and x402', '#compare'], ['Roadmap', '#roadmap']] as const;
+/** Every tool page. The footer and the desktop navigation list only some of them. */
+const tools = [
+  [pages.pay, 'Create a link that people and AI agents can pay.'],
+  [pages.payDashboard, 'See your links, payments and webhook deliveries.'],
+  [pages.agent, 'Give an AI agent a signed spending limit or a prepaid session.'],
+  [pages.sandbox, 'Watch one program pay another for a tool call over MCP.'],
+  [pages.directory, 'Call three APIs that charge by the request.'],
+  [pages.check, 'Grade a Solana wallet by its exposed public key and balance.'],
+  [pages.readiness, 'Scan a GitHub repository for code that Solana 3.0 will change.'],
+  [pages.verify, 'Check the signature on a PQ402 receipt.'],
+  [pages.wallet, 'Create an ML-DSA-44 wallet with test SOL.'],
+  [pages.inspector, 'Read a TransactionV2 byte by byte.'],
+  [pages.playground, 'Send live requests to the PQ402 API.'],
+  [pages.status, 'See live settlement status and recent payments.'],
+  [pages.quantum, 'Read what PQ402 signs and who holds the keys.'],
+] as const;
+const elsewhere = [
+  ['MCP Server', MCP_NPM, 'Install @pq402xyz/mcp from npm.'],
+  ['GitHub Releases', `${GITHUB}/releases`, 'Read what changed in each version.'],
+  ['Issue Tracker', `${GITHUB}/issues`, 'Report a bug or ask for a feature.'],
+  ['402 Index', 'https://402index.io', 'Browse a public directory of HTTP 402 services.'],
+] as const;
 const api = [
   ['GET', '/status', 'Health, facilitator key and balance, receipt key. Cached for 10 seconds', '60'],
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
@@ -158,6 +182,13 @@ export default function Page() {
           </Prose>
         </Row>
 
+        <Row id="tools" title="Tools" intro="Try each part of PQ402 in your browser, with no account.">
+          <dl className={css.rows}>
+            {tools.map(([page, text]) => <div key={page.path}><dt className={css.link}><a href={page.path}>{page.title}</a></dt><dd>{text}</dd></div>)}
+            {elsewhere.map(([name, href, text]) => <div key={href}><dt className={css.link}><a href={href}>{name}</a></dt><dd>{text}</dd></div>)}
+          </dl>
+        </Row>
+
         <Row id="mcp" title="Pay from Claude or Cursor with MCP" intro={<>The PQ402 MCP server adds five tools to Claude, Cursor or any other MCP client. Add the server, then ask your agent to pay. It creates and funds a wallet for you.</>}>
           <Prose>
             <p><strong>Requirements.</strong> Node.js 20.19 or later. The server is in beta and pays only on Solana Edgenet, a temporary test network whose SOL has no value.</p>
@@ -291,10 +322,11 @@ export default function Page() {
         </Row>
 
         <Row id="api" title="API reference" intro={<>Base URL: <code>https://pq402.com/api/v1</code>. You don’t need an API key. Send requests from the <a href="/playground">API Playground</a>.</>}>
-          <div className={css.tableWrap} tabIndex={0} role="region" aria-label="Endpoints">
-            <table className={css.table} style={{ minWidth: '46rem' }}>
+          <div className={css.tableWrap}>
+            <table className={css.table} data-stack>
+              <caption className="sr-only">Endpoints</caption>
               <thead><tr><th scope="col">Endpoint</th><th scope="col">What it does</th><th scope="col" data-num>Requests a minute</th></tr></thead>
-              <tbody>{api.map(([method, path, what, limit]) => <tr key={path}><td><code>{method} {path}</code></td><td>{what}</td><td data-num>{limit === 'None' ? 'No set limit' : limit}</td></tr>)}</tbody>
+              <tbody>{api.map(([method, path, what, limit]) => <tr key={path}><td><code>{method} {path}</code></td><td>{what}</td><td data-num data-label="Requests a minute">{limit === 'None' ? 'No set limit' : limit}</td></tr>)}</tbody>
             </table>
           </div>
           <Prose>
@@ -355,6 +387,8 @@ export default function Page() {
           </Prose>
         </Row>
       </Sections>
+      <Compare />
+      <Roadmap />
     </>
   );
 }

@@ -1,18 +1,16 @@
 import type { Viewport } from "next";
-import "@fontsource/host-grotesk/latin-700.css";
-import "@fontsource/geist/latin-300.css";
 import "@fontsource/geist/latin-400.css";
 import "@fontsource/geist/latin-500.css";
 import "@fontsource/geist/latin-600.css";
 import "@fontsource/geist-mono/latin-400.css";
 import "@fontsource/geist-mono/latin-500.css";
+import "@/styles/geist.css";
 import "./globals.css";
-import { Footer } from "@/components/Footer";
-import { Header } from "@/components/Header";
+import { SiteFooter } from "@/components/site/SiteFooter";
+import { SiteNav } from "@/components/site/SiteNav";
 import { ScrollRoot } from "@/components/ScrollRoot";
 import { site } from "@/config/site";
-import { CRATE, EMAIL, GITHUB, groups, NPM, X } from "@/content/site-map";
-import { githubStars } from "@/lib/github-stars";
+import { CRATE, EMAIL, GITHUB, NPM, X } from "@/content/site-map";
 import { rootMetadata } from "@/lib/metadata";
 
 export const metadata = rootMetadata;
@@ -36,8 +34,7 @@ const structuredData = {
   ],
 };
 
-export default async function RootLayout({ children }: { children: React.ReactNode }) {
-  const stars = await githubStars();
+export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
       <body id="top">
@@ -46,12 +43,12 @@ export default async function RootLayout({ children }: { children: React.ReactNo
           Skip to content
         </a>
         <ScrollRoot />
-        <Header groups={groups} stars={stars} />
+        <SiteNav />
         <div className="page">
           <main id="content" tabIndex={-1} style={{ outline: "none" }}>
             {children}
           </main>
-          <Footer />
+          <SiteFooter />
         </div>
       </body>
     </html>

@@ -1,0 +1,19 @@
+/* Zero specificity, so a className from the page always wins. */
+:where(.field) { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.whole { position: absolute; inset: auto 0 0; height: 100%; margin: 0 auto; overflow: hidden; }
+.grid { position: absolute; bottom: 0; left: 50%; display: block; max-width: none; }
+
+:where(.art) { display: block; max-width: 100%; height: auto; }
+/* Lights swell once, one ink after another, when the drawing, its parent or a [data-dots] card is hovered. */
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .pulse:hover path, :hover > .pulse path, [data-dots]:hover .pulse path { animation: swell .7s var(--ease-out, ease-out) var(--wait) 1; }
+}
+@keyframes swell { 40% { stroke-width: 9.6px; } }
+
+:where(.wordmark) { width: 100%; user-select: none; }
+.wordmark svg { display: block; width: 100%; height: auto; }
+.wordmark .phone { display: none; }
+@media (max-width: 767px) {
+  .wordmark .desktop { display: none; }
+  .wordmark .phone { display: block; }
+}

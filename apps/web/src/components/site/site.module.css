@@ -1,0 +1,48 @@
+/* Shared by the ten homepage bands. These sizes are real pixels, as the design gives them, not the scaled rem. */
+.band { position: relative; width: 100%; padding: 96px 0; font-family: var(--font-sans, var(--font-text)); font-size: 14px; line-height: 1.5; letter-spacing: -.01em; }
+.pink { --ground: var(--pq-pink); background: var(--pq-pink); color: var(--pq-dark); }
+.pale { --ground: var(--pq-pale); background: var(--pq-pale); color: var(--pq-dark); }
+.dark { --ground: var(--pq-dark); background: var(--pq-dark); color: var(--pq-white); }
+.paper { --ground: var(--pq-paper); background: var(--pq-paper); color: var(--pq-dark); }
+.orange { --ground: var(--pq-orange); background: var(--pq-orange); color: var(--pq-dark); }
+/* Small text on orange needs nearly all of the dark. */
+.orange :is(.sub, .cardText) { opacity: .92; }
+.white { --ground: var(--pq-white); background: var(--pq-white); color: var(--pq-dark); }
+/* 1344px of content at 1440, with gutters outside it. */
+.container { width: 100%; max-width: 1440px; margin: 0 auto; padding: 0 48px; }
+
+/* Each heading line is a span, so it breaks where the design does. */
+.h2 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 60px; line-height: 1.06; letter-spacing: -.035em; }
+.h2 > span { display: block; }
+.sub { margin: 0; font-size: 18px; line-height: 1.5; letter-spacing: -.015em; opacity: .78; text-wrap: pretty; }
+.centered { display: grid; justify-items: center; gap: 16px; text-align: center; margin-bottom: 56px; }
+.split { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; margin-bottom: 56px; }
+.split .sub { flex: none; width: 36.6%; max-width: 492px; padding-top: 10px; text-wrap: pretty; }
+.three { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+
+.card { position: relative; display: flex; flex-direction: column; justify-content: space-between; padding: 28px; border-radius: 14px; overflow: hidden; }
+.cardTitle { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 27px; line-height: 1.14; letter-spacing: -.03em; }
+.cardText { margin: 8px 0 0; font-size: 16px; line-height: 1.45; letter-spacing: -.015em; opacity: .78; text-wrap: pretty; }
+
+.button { display: inline-flex; align-items: center; justify-content: space-between; gap: 20px; min-height: 46px; padding: 12px 20px; border: 1px solid transparent; border-radius: 8px; background: var(--pq-dark); color: var(--pq-white); font-size: 15px; font-weight: 500; line-height: 1; white-space: nowrap; cursor: pointer; transition: background-color .16s var(--ease-out), transform var(--duration-release) var(--ease-out); }
+.button::after, .arrow::after { content: ''; width: 14px; height: 11px; flex: none; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 6h13M9.3 1.2 14 6l-4.7 4.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s var(--ease-out); }
+:is(.button, .arrow):hover::after { transform: translateX(3px); }
+.button:active { transform: translateY(1px) scale(.985); transition-duration: .16s, var(--duration-press); }
+.accent { background: var(--pq-orange); color: var(--pq-dark); }
+.outline { background: transparent; border-color: color-mix(in srgb, currentColor 60%, transparent); color: inherit; }
+.arrow { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; }
+.mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+
+@media (min-width: 768px) and (max-width: 1199px) { .h2 { font-size: 46px; } .sub { font-size: 16px; } .cardText { font-size: 15px; } }
+@media (max-width: 767px) {
+  .band { padding: 72px 0; }
+  .container { padding: 0 20px; }
+  .h2 { font-size: 37px; }
+  .sub { font-size: 16px; }
+  .split .sub { width: auto; padding-top: 0; }
+  .cardText { font-size: 15px; }
+  .split { flex-direction: column; align-items: flex-start; margin-bottom: 40px; }
+  .centered { margin-bottom: 40px; }
+  .three { grid-template-columns: minmax(0, 1fr); }
+}
+@media (prefers-reduced-motion: reduce) { .button, .button::after, .arrow::after { transition: none; } }

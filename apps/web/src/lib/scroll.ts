@@ -1,23 +1,20 @@
 'use client';
-import { useEffect, useRef, type RefObject } from 'react';
-import gsap from 'gsap';
 import Lenis from 'lenis';
+import { useEffect, useRef, type RefObject } from 'react';
 import { clamp } from './math';
 
-/**
- * One scroll source and one frame loop for the whole page.
- * Lenis supplies all smoothing, so scroll-linked values are applied directly with no scrub.
- */
+/** One scroll source for the whole page. Lenis smooths the wheel and in-page links; touch, keys and reduced motion stay the browser's own. */
 type Listener = (scroll: number) => void;
 type Tracker = { el: HTMLElement; a: number; b: number; run: (p: number) => void; top: number; height: number; last: number };
 
 const trackers = new Set<Tracker>();
 const listeners = new Set<Listener>();
-let lenis: Lenis | null = null;
 let viewport = 0;
 
+let lenis: Lenis | null = null;
+/** Null with reduced motion, where callers use the browser's own methods. */
 export const getLenis = () => lenis;
-export const getScroll = () => (typeof window === 'undefined' ? 0 : (lenis?.scroll ?? window.scrollY));
+export const getScroll = () => (typeof window === 'undefined' ? 0 : window.scrollY);
 
 const measure = (t: Tracker) => {
   const rect = t.el.getBoundingClientRect();
@@ -47,18 +44,20 @@ const remeasure = () => {
   emit();
 };
 
-export function startScroll(smooth: boolean) {
-  viewport = window.innerHeight;
-  let raf: ((time: number) => void) | undefined;
-  if (smooth) {
-    lenis = new Lenis({ lerp: 0.1, wheelMultiplier: 1, touchMultiplier: 1, smoothWheel: true, syncTouch: false, anchors: { offset: -80 } });
-    lenis.on('scroll', emit);
-    raf = (time) => lenis?.raf(time * 1000);
-    gsap.ticker.lagSmoothing(0);
-    gsap.ticker.add(raf);
-  } else {
-    window.addEventListener('scroll', emit, { passive: true });
-  }
+export function startScroll() {
+  const still = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const smooth = () => {
+    lenis?.destroy();
+    // Links stop at the page's scroll-padding-top. Panels that scroll by themselves keep their own wheel.
+    // The low `lerp` is the weight: the page closes about 6% of the gap each frame, so it glides on after the wheel stops.
+    lenis = still.matches ? null : new Lenis({ lerp: 0.06, wheelMultiplier: 1.1, anchors: true, allowNestedScroll: true, stopInertiaOnNavigate: true, autoRaf: true });
+  };
+  smooth();
+  still.addEventListener('change', smooth);
+  // Lenis can miss a jump the browser makes right after a wheel turn, and then measure a link from the old position.
+  const settle = () => { if (lenis && lenis.isScrolling !== 'smooth' && Math.abs(lenis.animatedScroll - window.scrollY) > 1) lenis.resize(); };
+  window.addEventListener('click', settle, true);
+  window.addEventListener('scroll', emit, { passive: true });
   // Any layout change (resize, fonts, an accordion opening) refreshes cached positions once it settles.
   let timer: ReturnType<typeof setTimeout>;
   const queue = () => { clearTimeout(timer); timer = setTimeout(remeasure, 150); };
@@ -71,7 +70,8 @@ export function startScroll(smooth: boolean) {
     observer.disconnect();
     window.removeEventListener('resize', queue);
     window.removeEventListener('scroll', emit);
-    if (raf) gsap.ticker.remove(raf);
+    still.removeEventListener('change', smooth);
+    window.removeEventListener('click', settle, true);
     lenis?.destroy();
     lenis = null;
   };

@@ -1,0 +1,19 @@
+/* Element names in front, so these win over site.module.css whatever the load order. */
+/* White at 72% is too faint on orange for text this small. */
+p.lead { opacity: .92; }
+ul.cards { list-style: none; margin: 0; padding: 0; }
+li.card { justify-content: flex-start; gap: 24px; min-height: 246px; padding: 24px 26px 26px; transition: transform .2s var(--ease-out); }
+.top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
+/* Every icon stands on the same line, whatever its height. */
+.icon { display: flex; align-items: flex-end; height: 110px; }
+.tag { font-family: var(--font-pixel); margin: 0; font-size: 13px; line-height: 1.4; opacity: .85; }
+/* The link in the title covers its whole card. */
+.link::after { content: ''; position: absolute; inset: 0; border-radius: 14px; }
+.link:focus-visible { outline: 0; }
+.link:focus-visible::after { outline: 2px solid currentColor; outline-offset: -6px; }
+.link { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .25s var(--ease-out); }
+.card:hover .link, .link:focus-visible { background-size: 100% 1px; }
+.card:active { transform: scale(.992); }
+@media (max-width: 1023px) and (min-width: 768px) { ul.cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) { li.card { min-height: 224px; } }
+@media (prefers-reduced-motion: reduce) { .card, .link { transition: none; } }

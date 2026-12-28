@@ -1,11 +1,11 @@
 import { site } from '@/config/site';
 import css from './ui.module.css';
 
-/** Official PQ402 mark. The viewBox trims the empty margin of the 256px original. */
+/** The PQ402 mark. The viewBox trims most of the margin of the 1024px original. */
 export function Mark({ className = '' }: { className?: string }) {
   return (
-    <svg viewBox="12 12 232 232" aria-hidden className={className} fill="none">
-      <path fill="currentColor" fillRule="evenodd" clipRule="evenodd" d="M118.5 12.0L224.5 73.0L226.5 106.0L189.5 129.0L180.5 129.0L156.5 113.0L193.5 90.0L121.5 47.0L115.5 48.0L67.5 77.0L114.5 106.0L114.5 140.0L31.5 92.0L30.5 64.0Z M138.5 121.0L226.5 174.0L226.5 210.0L203.5 199.0L129.5 244.0L29.5 184.0L29.5 152.0L67.5 130.0L95.5 148.0L62.5 169.0L126.5 207.0L134.5 207.0L177.5 181.0L138.5 156.0Z" />
+    <svg viewBox="212 212 600 600" aria-hidden className={className} fill="none">
+      <path fill="currentColor" fillRule="evenodd" clipRule="evenodd" d="M392 257H632a95 95 0 0 1 95 95V540a95 95 0 0 1-95 95H406V750a17 17 0 0 1-17 17H314a17 17 0 0 1-17-17V352a95 95 0 0 1 95-95ZM452.5 351.5a48 48 0 0 0-48 48V492.5a48 48 0 0 0 48 48H570a48 48 0 0 0 48-48V399.5a48 48 0 0 0-48-48Z" />
     </svg>
   );
 }
@@ -20,7 +20,7 @@ export function Button({ href, children, className = '', quiet }: { href: string
 }
 /** Keeps names such as ML-DSA-44 and quantum-safe on one line: browsers break after a hyphen. */
 export const Unbroken = ({ children }: { children: string }) =>
-  children.split(/(ML-DSA-\d+|SIMD-\d+|quantum-safe|post-quantum|@pq402xyz\/sdk)/i).map((part, i) => (i % 2 ? <span key={i} className={css.unbroken}>{part}</span> : part));
+  children.split(/(ML-DSA(?:-\d+)?|ML-KEM-\d+|SIMD-\d+|quantum-safe|post-quantum|@pq402xyz\/sdk)/i).map((part, i) => (i % 2 ? <span key={i} className={css.unbroken}>{part}</span> : part));
 /** A shell command on one line. It scrolls inside its row if the screen is too narrow. */
 export const Command = ({ children }: { children: string }) => (
   <code className={css.command}><i aria-hidden>$</i><span>{children}</span></code>

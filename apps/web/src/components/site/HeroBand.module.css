@@ -1,0 +1,68 @@
+.hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; width: 100%; min-height: clamp(600px, 100svh, 1180px); overflow: hidden; font-family: var(--font-text); }
+.copy { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 134px 24px 32px; text-align: center; }
+.copy h1 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: min(80px, 9.4vw); line-height: 1.06; letter-spacing: -.04em; }
+/* The gap after HTTP is wide at its looser tracking. */
+.copy h1 > span:last-child { word-spacing: -.05em; }
+/* Its serifs touch at the heading's tracking. */
+.copy h1 .http { display: inline; letter-spacing: -.02em; }
+.copy p { max-width: 560px; margin: 24px 0 28px; font-size: 19.5px; line-height: 28px; letter-spacing: -.02em; color: rgb(27 24 30 / .76); text-wrap: balance; }
+.copy span { white-space: nowrap; }
+
+.copy .cta { min-width: 218px; min-height: 50px; padding-inline: 22px; font-size: 17px; letter-spacing: -.02em; }
+
+.field { flex: none; width: 100%; }
+.scene { position: relative; width: 100%; overflow: hidden; }
+.narrow { display: none; }
+.art { position: absolute; left: 50%; max-width: none; transform: translateX(-50%); }
+.art svg { max-width: none; }
+/* Once the field lives, it fills the whole hero and the still picture only holds the space. */
+.field[data-live] .scene { visibility: hidden; }
+.sky { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.sky canvas { position: absolute; bottom: 0; left: 50%; transform: translateX(-50%); font-family: var(--font-mono); }
+
+/* The light hangs in the hare's way. Its label opens above the ears on touch, so it never covers the hare. */
+.callout { position: absolute; z-index: 1; left: var(--x, calc(50% + min(460px, 50% - 160px))); bottom: var(--y, calc(50 * var(--dot, 10px))); width: 0; height: 0; }
+.callout p { position: absolute; bottom: 6px; left: 0; display: grid; gap: 2px; margin: 0; padding: 11px 14px; border-radius: 8px; background: var(--pq-dark); color: var(--pq-white); box-shadow: 0 20px 25px -5px rgb(27 24 30 / .2), 0 8px 10px -6px rgb(27 24 30 / .2); white-space: nowrap; opacity: 0; transform: translate(-50%, 22px) scale(.86); transform-origin: 50% 100%; transition: opacity .3s var(--ease-out), transform .3s var(--ease-out); }
+.callout p::after { content: ''; position: absolute; bottom: -5px; left: 50%; width: 12px; height: 12px; border-radius: 2px; background: inherit; transform: translateX(-50%) rotate(45deg); }
+.callout b { font-family: var(--font-pixel); color: var(--pq-spark); font-size: 16px; font-weight: 400; line-height: 1.3; letter-spacing: -.02em; }
+.callout small { font-size: 14px; line-height: 1.3; letter-spacing: -.02em; color: rgb(255 255 255 / .68); }
+.callout[data-on] p { opacity: 1; transform: translate(-50%, 0); transition-duration: .16s, .34s; }
+
+.pause { position: absolute; z-index: 1; right: 24px; bottom: 24px; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: var(--pq-dark); color: var(--pq-white); cursor: pointer; transition: color .16s; }
+.pause:hover { color: var(--pq-spark); }
+
+/* The whole scene always fits the window: its dots take a whole number of pixels, fewer in a short window and more in a tall one. */
+@media (min-width: 1000px) {
+  @media (min-height: 1010px) { .wide { zoom: 1.1; } .callout { --dot: 11px; } }
+  @media (min-height: 1070px) { .wide { zoom: 1.2; } .callout { --dot: 12px; } }
+  @media (max-height: 919px) {
+    .copy { padding: 112px 24px 22px; }
+    .copy h1 { font-size: min(72px, 9.4vw); }
+    .copy p { margin: 16px 0 20px; }
+  }
+  @media (max-height: 867px) { .wide { zoom: .9; } .callout { --dot: 9px; } }
+  @media (max-height: 818px) { .wide { zoom: .8; } .callout { --dot: 8px; } }
+  @media (max-height: 769px) { .wide { zoom: .7; } .callout { --dot: 7px; } }
+  @media (max-height: 720px) { .wide { zoom: .6; } .callout { --dot: 6px; } }
+  @media (max-height: 671px) { .wide { zoom: .5; } .callout { --dot: 5px; } }
+}
+@media (max-width: 999px) {
+  .wide { display: none; }
+  .narrow { display: block; zoom: 1.6; }
+  .callout { --dot: 8px; }
+}
+@media (max-width: 767px) {
+  .hero { min-height: 780px; }
+  .copy { padding: 108px 20px 56px; }
+  .copy h1 { font-size: clamp(38px, 12.9vw, 58px); }
+  .copy h1 > span { display: block; }
+  .copy p { margin: 18px 0 24px; font-size: 17px; line-height: 25px; }
+  .pause { right: 12px; bottom: 12px; width: 32px; height: 32px; border-radius: 8px; }
+}
+@media (max-width: 599px) {
+  .narrow { zoom: 1; }
+  .callout { left: var(--x, calc(50% + 85px)); --dot: 5px; }
+  .callout p { transform: translate(-76%, 14px) scale(.86); transform-origin: 76% 100%; }
+  .callout p::after { left: 76%; }
+  .callout[data-on] p { transform: translate(-76%, 0); }
+}

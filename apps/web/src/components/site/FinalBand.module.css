@@ -1,0 +1,31 @@
+/* The drawing is 640px wide on a 10px pitch, which puts its dots on the grid of the field: it starts 30px past the middle, and the padding is whole tens. */
+.root.root { padding: 90px 0; overflow: hidden; }
+.root :focus-visible { outline-color: var(--pq-dark); }
+/* The dots start past the middle, so the text column never meets them. */
+.field { position: absolute; inset: 0; }
+.grid { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 640px; align-items: center; }
+.title.title { font-size: 80px; line-height: 1.04; letter-spacing: -.04em; margin-left: -2px; }
+.lead { max-width: 470px; margin: 28px 0 0; font-size: 18px; line-height: 1.55; color: color-mix(in srgb, var(--pq-dark) 90%, transparent); text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 32px; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px 22px; margin: 40px 0 0; padding: 0; list-style: none; font-size: 14px; }
+.checks li { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+.checks svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.art { justify-self: end; margin-right: 2px; }
+
+@media (max-width: 1199px) {
+  .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 48px; }
+  .title.title { font-size: 54px; }
+}
+@media (max-width: 1023px) {
+  .root.root { --art: 400px; padding: 96px 0 0; }
+  .grid { grid-template-columns: minmax(0, 1fr); gap: 56px; }
+  .art { justify-self: center; width: auto; max-height: var(--art); margin: 48px 0; }
+  .field { inset: auto 0 0; height: calc(var(--art) + 96px); }
+}
+@media (max-width: 767px) {
+  .root.root { --art: 320px; padding-top: 72px; }
+  .title.title { font-size: 43px; }
+  .lead { margin-top: 20px; font-size: 15px; }
+  .grid { gap: 40px; }
+}
+@media (max-width: 359px) { .title.title { font-size: 37px; } }

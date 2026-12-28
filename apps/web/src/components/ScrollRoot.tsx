@@ -1,10 +1,9 @@
 'use client';
 import { useEffect } from 'react';
-import { useReducedMotion } from '@/lib/media';
+import 'lenis/dist/lenis.css';
 import { startScroll } from '@/lib/scroll';
 
 export function ScrollRoot() {
-  const reduced = useReducedMotion();
-  useEffect(() => startScroll(!reduced), [reduced]);
+  useEffect(() => startScroll(), []);
   return null;
 }

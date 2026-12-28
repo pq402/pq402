@@ -1,27 +1,16 @@
-.page { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-gap); min-height: min(76rem, 100svh); margin-inline: var(--space-margin); padding-top: 10.4rem; }
-.copy { display: grid; align-content: center; justify-items: start; gap: 2.4rem; padding-block: 4rem; }
-.copy h1 { max-width: 9em; font-size: calc(72 * var(--t)); text-wrap: balance; }
-.copy > p:not(:first-child) { max-width: 44rem; font-size: max(calc(18 * var(--t)), 15px); line-height: 1.45; color: var(--color-text-quiet); text-wrap: pretty; }
-.copy nav { margin-top: .8rem; }
-/* A quiet glow over the site's hairline grid, with the mark drawn large behind the object. */
-.stage {
-  position: relative; display: grid; place-items: center; min-height: 48rem; border-radius: var(--radius-m); overflow: hidden;
-  background:
-    radial-gradient(ellipse 58% 52% at 50% 58%, color-mix(in srgb, var(--color-accent) 16%, transparent), transparent 72%),
-    linear-gradient(var(--color-line) 1px, transparent 1px) 0 -1px / 5.6rem 5.6rem,
-    linear-gradient(90deg, var(--color-line) 1px, transparent 1px) -1px 0 / 5.6rem 5.6rem,
-    var(--color-surface-quiet);
-}
-.stage > * { grid-area: 1 / 1; }
-.lock { width: 52rem; height: auto; overflow: visible; color: var(--color-accent); opacity: .22; }
-.lock path { fill: none; stroke: currentColor; stroke-width: .6; stroke-linejoin: round; }
+.page { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 4.8rem; align-items: center; min-height: min(84rem, 100svh); padding-block: 13rem 8rem; }
+.copy { display: grid; justify-items: start; }
+.eyebrow { font-size: max(1.4rem, 12px); line-height: 1.4; color: var(--quiet); }
+.copy h1 { max-width: 9em; margin-top: 2rem; }
+.lead { max-width: 48rem; margin-top: 1.8rem; }
+.links { display: flex; flex-wrap: wrap; gap: 1.2rem; margin-top: 3.2rem; }
+/* The object stands on the band, as it does in the page headers. */
+.stage { display: grid; place-items: center; }
 
+@media (min-width: 800px) { .links a { min-height: max(5.2rem, 40px); } }
 @media (max-width: 799px) {
-  .page { grid-template-columns: minmax(0, 1fr); gap: 1.6rem; min-height: 0; padding-top: 8.4rem; }
-  .copy { gap: 1.8rem; padding-block: 3.2rem 2.4rem; }
-  .copy h1 { max-width: none; font-size: calc(46 * var(--t)); }
-  .copy > p:not(:first-child) { font-size: calc(16 * var(--t)); }
-  .copy nav { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
-  .stage { min-height: 28rem; background-size: auto, 4rem 4rem, 4rem 4rem, auto; }
-  .lock { width: 30rem; }
+  .page { grid-template-columns: minmax(0, 1fr); gap: 4rem; min-height: 0; padding-block: 12.8rem 4.8rem; }
+  .copy h1 { max-width: none; margin-top: 1.4rem; }
+  .links { display: grid; grid-template-columns: 1fr 1fr; width: 100%; margin-top: 2.8rem; }
+  .links a { min-height: max(4.8rem, 44px); gap: .8rem; padding-inline: 1.4rem; font-size: 1.5rem; }
 }

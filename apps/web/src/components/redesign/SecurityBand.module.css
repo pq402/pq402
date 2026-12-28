@@ -1,0 +1,33 @@
+.title { max-width: 64rem; }
+.cards { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: auto auto auto; gap: 0 2.4rem; margin-top: 6.4rem; }
+.card { display: grid; grid-row: span 3; grid-template-rows: subgrid; padding: 0 2.8rem 3rem; }
+/* The field is centered on the art and as tall as a whole number of dots, so both share one grid. */
+.art { position: relative; display: grid; justify-items: center; margin: 0 -2.8rem; padding: 3rem 0 2.6rem; }
+.field { position: absolute; z-index: -1; inset: 0 0 1.6rem; opacity: .45; mask: linear-gradient(black 70%, transparent); }
+.card h3 { padding-right: 2rem; }
+.card p { margin-top: 1.2rem; }
+
+.items { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2.4rem; margin-top: 4.8rem; list-style: none; }
+.items li { display: flex; align-items: flex-start; gap: 1.8rem; }
+.micro { flex: none; }
+.items h3 { font-size: max(1.6rem, 13px); font-weight: 500; line-height: 1.3; letter-spacing: -.015em; }
+.items p { margin-top: .3rem; font-size: max(1.4rem, 12px); line-height: 1.4; letter-spacing: -.01em; color: var(--quiet); text-wrap: pretty; }
+
+.links { display: flex; align-items: center; justify-content: space-between; gap: 2rem 4.4rem; margin-top: 4.4rem; padding-top: 2rem; border-top: 1px solid var(--rule); }
+.links ul { display: flex; flex-wrap: wrap; gap: 0 4.4rem; list-style: none; }
+.links ul a { display: inline-flex; align-items: center; min-height: 4.4rem; font-size: max(1.6rem, 13px); letter-spacing: -.015em; transition: color .16s var(--ease-out); }
+.links ul a:hover { color: var(--color-orange-soft); }
+.links > a { flex: none; font-size: max(1.6rem, 13px); color: var(--color-orange-soft); }
+
+@media (min-width: 800px) {
+  .root { --type-copy-size: max(calc(16 * var(--t)), 13px); --type-lead-size: max(calc(19 * var(--t)), 14px); }
+}
+@media (max-width: 799px) {
+  .cards { grid-template-columns: 1fr; grid-template-rows: none; gap: 1.2rem; margin-top: 4rem; }
+  .card { display: block; grid-row: auto; padding: 0 2.2rem 2.6rem; }
+  .art { margin: 0 -2.2rem; padding: 2.4rem 0; }
+  .items { grid-template-columns: 1fr; gap: 2.4rem; margin-top: 4rem; }
+  .items p { font-size: 1.5rem; }
+  .links { flex-direction: column; align-items: flex-start; gap: 1.2rem; margin-top: 3.2rem; }
+  .links ul { display: grid; grid-template-columns: auto auto; column-gap: 3.2rem; }
+}

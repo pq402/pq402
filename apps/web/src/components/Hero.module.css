@@ -5,7 +5,7 @@
 .picture > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: right center; }
 /* The drawing is cut along the curve's own corner: same 78px radius, same 630px edge. */
 .drawing { --scan: 100vh; clip-path: inset(var(--scan) -3.07rem 0 0 round 0 7.8rem 0 0); background: var(--color-surface); }
-.logo { color: var(--color-accent); fill: var(--color-accent); font-family: var(--font-brand); font-weight: 700; letter-spacing: -.03em; }
+.logo { color: var(--color-accent-text); fill: var(--color-accent); font-family: var(--font-brand); font-weight: 600; letter-spacing: -.03em; }
 .logo > * { opacity: 0; transition: opacity .5s; }
 .logo[data-on] > * { opacity: 1; }
 .logo[data-on] text { transition-delay: .2s; }

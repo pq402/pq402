@@ -1,0 +1,30 @@
+.art { flex: none; max-width: none; height: auto; overflow: hidden; fill: none; stroke-linecap: round; stroke-dasharray: 0 1; }
+.main { stroke: var(--dot-main); }
+.shade { stroke: var(--dot-shade); }
+.light { stroke: var(--dot-light); }
+.accent { stroke: var(--dot-accent); }
+.field { stroke: var(--dot-field); }
+
+/* A rider crosses its track once a cycle, the second one after the first. At rest both are shown midway. */
+.rider { animation: ride 5s var(--ease-travel) infinite both; }
+.rider circle { fill: var(--ground); }
+.second { animation-name: ride-second; }
+@keyframes ride {
+  0% { transform: translateX(var(--from)); }
+  44%, 100% { transform: translateX(var(--to)); }
+}
+@keyframes ride-second {
+  0%, 46% { transform: translateX(var(--from)); }
+  90%, 100% { transform: translateX(var(--to)); }
+}
+@media (prefers-reduced-motion: reduce) { .rider { animation: none; } }
+
+/* The field is a stack of bands, one per dot size, each a whole number of cells deep and measured from the same edge. */
+.fill { position: absolute; z-index: -1; inset: 0; overflow: clip; pointer-events: none; }
+.grid { position: absolute; inset: 0 0 0 50%; width: 100%; width: round(down, 100%, 2 * var(--dot-pitch)); height: 100%; translate: -50% 0; overflow: clip; }
+.bottom, .right { position: absolute; overflow: clip; }
+.bottom { inset-inline: 0; bottom: calc(var(--near) * 100%); bottom: round(var(--near) * 100%, var(--dot-pitch)); height: calc(var(--span) * 100%); height: calc(round((var(--near) + var(--span)) * 100%, var(--dot-pitch)) - round(var(--near) * 100%, var(--dot-pitch))); }
+.right { inset-block: 0; right: calc(var(--near) * 100%); right: round(var(--near) * 100%, var(--dot-pitch)); width: calc(var(--span) * 100%); width: calc(round((var(--near) + var(--span)) * 100%, var(--dot-pitch)) - round(var(--near) * 100%, var(--dot-pitch))); }
+.bottom > svg { position: absolute; bottom: 0; left: 0; }
+.right > svg { position: absolute; top: 0; right: 0; }
+.center { position: absolute; top: 50%; left: 50%; translate: -50% -50%; }

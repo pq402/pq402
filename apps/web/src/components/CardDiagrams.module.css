@@ -5,7 +5,7 @@
 @container (max-width: 360px) { .svg text { font-size: 13.5px; } }
 .svg .quiet { fill: var(--color-text-quiet); }
 :global([data-dark]) .svg .quiet { fill: #c4c2c2; }
-.svg .violet { fill: var(--glow); }
+.svg .orange { fill: var(--glow); }
 .wire { stroke: var(--ink); }
 .hair { stroke: var(--hair); }
 .dash { stroke: var(--soft); stroke-dasharray: 3 4; }

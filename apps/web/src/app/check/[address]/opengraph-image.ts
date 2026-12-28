@@ -18,7 +18,7 @@ const FILES = [
   { name: 'Geist', weight: 500, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-latin-500-normal.woff')) },
   { name: 'Geist', weight: 400, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-latin-400-normal.woff')) },
   { name: 'Geist Mono', weight: 400, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-mono-latin-400-normal.woff')) },
-  { name: 'Host Grotesk', weight: 700, load: () => readFile(join(process.cwd(), 'assets/card-fonts/host-grotesk-latin-700-normal.woff')) },
+  { name: 'Geist', weight: 600, load: () => readFile(join(process.cwd(), 'assets/card-fonts/geist-latin-600-normal.woff')) },
 ] as const;
 const loadFonts = () => Promise.all(FILES.map(async ({ name, weight, load }) => ({ name, weight, style: 'normal' as const, data: await load() })));
 let loading: ReturnType<typeof loadFonts> | undefined;

@@ -3,7 +3,7 @@
 .svg, .callouts { --ink: var(--color-text); --hair: #d3d3d6; --soft: #a9a9ad; --paper: var(--color-surface); --glow: var(--color-accent); }
 .svg text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; letter-spacing: -.01em; }
 .svg .quiet { fill: var(--color-text-quiet); }
-.svg .violet { fill: var(--glow); }
+.svg .orange { fill: var(--glow); }
 :global([data-dark]) .svg { --ink: #fff; --hair: #5f5e5e; --soft: #a5a3a3; --paper: var(--color-text); --glow: #a49cff; }
 
 /* Small copies need larger type to stay readable. */
@@ -29,7 +29,7 @@
 .search { stroke: var(--glow); stroke-dasharray: 3 4; transform-box: fill-box; transform-origin: center; }
 .halo text { paint-order: stroke; stroke: var(--paper); stroke-width: 5px; stroke-linejoin: round; }
 
-/* The violet line draws itself when its step comes into view. */
+/* The orange line draws itself when its step comes into view. */
 .accent { stroke: var(--glow); stroke-width: 1.5; stroke-dasharray: 1; stroke-dashoffset: 1; transition: stroke-dashoffset 1.1s var(--ease-out-quad) .35s; }
 :global([data-on]) .accent { stroke-dashoffset: 0; }
 
@@ -37,10 +37,10 @@
 .slab path:nth-child(1) { fill: #e6e6ea; }
 .slab path:nth-child(2) { fill: #f4f4f6; }
 .slab path:nth-child(3) { fill: #fff; }
-.slab[data-tone='violet'] path { stroke: var(--color-accent); }
-.slab[data-tone='violet'] path:nth-child(1) { fill: #cfcaf9; }
-.slab[data-tone='violet'] path:nth-child(2) { fill: #e6e3fd; }
-.slab[data-tone='violet'] path:nth-child(3) { fill: #f4f3fe; }
+.slab[data-tone='orange'] path { stroke: var(--color-accent); }
+.slab[data-tone='orange'] path:nth-child(1) { fill: #cfcaf9; }
+.slab[data-tone='orange'] path:nth-child(2) { fill: #e6e3fd; }
+.slab[data-tone='orange'] path:nth-child(3) { fill: #f4f3fe; }
 .slab[data-tone='dark'] path { fill: var(--ink); }
 .slab[data-tone='glass'] path { fill: rgba(255, 255, 255, .5); stroke: var(--soft); stroke-dasharray: 2 3; }
 

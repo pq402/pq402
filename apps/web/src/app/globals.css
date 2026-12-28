@@ -1,12 +1,12 @@
 @import '../styles/tokens.css';
 
-/* 1rem is ten layout design pixels: 2.4rem is 24px at 1440 on desktop, and at 390 on mobile. */
-html { font-size: calc(10 * var(--u)); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; scrollbar-width: none; }
+/* scroll-padding-top keeps anchors clear of the floating navigation. 1rem is ten layout design pixels: 2.4rem is 24px at 1440 on desktop, and at 390 on mobile. */
+html { font-size: calc(10 * var(--u)); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; scrollbar-width: none; scroll-padding-top: 11rem; }
 html::-webkit-scrollbar { display: none; }
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { overscroll-behavior: none; }
-body { background: var(--color-surface); color: var(--color-text); overflow-x: clip; }
-body, button, input { font-family: var(--font-text); font-size: var(--type-body-size); line-height: var(--type-body-line-height); letter-spacing: var(--type-body-letter-spacing); font-weight: 400; }
+body { font-synthesis-weight: none; background: var(--color-surface); color: var(--color-text); overflow-x: clip; }
+body, button, input { font-family: var(--font-text); font-size: max(var(--type-body-size), 13px); line-height: var(--type-body-line-height); letter-spacing: var(--type-body-letter-spacing); font-weight: 400; }
 a { color: inherit; text-decoration: none; }
 button, input { border: 0; background: none; color: inherit; border-radius: 0; text-align: inherit; }
 button { cursor: pointer; }
@@ -16,6 +16,7 @@ img, video, svg { display: block; }
 :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 
 h1, h2, h3, h4, .display, .headline, .title, .subtitle, .link-type { font-family: var(--font-display); font-weight: var(--weight-heading); }
+:is(h1, .display, .headline, .title) { font-family: var(--font-serif); font-weight: 400; }
 .display { font-size: var(--type-display-size); line-height: var(--type-display-line-height); letter-spacing: var(--type-display-letter-spacing); }
 .headline { font-size: var(--type-headline-size); line-height: var(--type-headline-line-height); letter-spacing: var(--type-headline-letter-spacing); }
 .title { font-size: var(--type-title-size); line-height: var(--type-title-line-height); letter-spacing: var(--type-title-letter-spacing); }

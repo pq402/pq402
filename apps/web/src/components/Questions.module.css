@@ -10,7 +10,7 @@
 .spine { transition: color .3s; writing-mode: vertical-rl; transform: rotate(180deg); }
 .content { position: absolute; inset: 0 auto 0 2.4rem; width: 91rem; display: flex; flex-direction: column-reverse; justify-content: space-between; opacity: 0; transform: translateX(2.4rem); outline: 0; transition: opacity .2s, transform var(--motion-panel-duration) var(--motion-panel-ease); }
 .item[data-open] .content { opacity: 1; transform: none; transition: opacity .4s .12s, transform var(--motion-panel-duration) var(--motion-panel-ease); }
-@media (hover: hover) { .cover svg { transition: transform .3s var(--ease-out-expo); } .cover:hover svg { transform: scale(1.12); } .cover:hover .spine { color: var(--color-accent); } }
+@media (hover: hover) { .cover svg { transition: transform .3s var(--ease-out-expo); } .cover:hover svg { transform: scale(1.12); } .cover:hover .spine { color: var(--color-accent-text); } }
 .text { font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--type-headline-size); line-height: 1.05; letter-spacing: -.03em; text-wrap: pretty; }
 .text a { text-decoration: underline; text-underline-offset: .12em; }
 .name { font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--type-subtitle-size); line-height: 1.2; letter-spacing: -.03em; }

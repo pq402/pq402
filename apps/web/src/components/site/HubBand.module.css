@@ -1,0 +1,73 @@
+.root { overflow: hidden; isolation: isolate; }
+/* The grid starts below the heading, so that no text sits on dots. Labels have a ground of their own. */
+.root::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, rgb(89 76 233 / .3) 1.3px, transparent 1.8px) 50% 0 / 10px 10px; mask: linear-gradient(transparent 280px, #000 400px); }
+
+.diagram { --wire: clamp(84px, 11vw, 170px); position: relative; display: grid; grid-template: 'labelIn . . . labelOut' auto 'accepts in hub out gets' auto / minmax(0, 1fr) var(--wire) 200px var(--wire) minmax(0, 1fr); row-gap: 12px; }
+.label { font-family: var(--font-pixel); display: flex; justify-content: space-between; margin: 0; font-size: 14px; line-height: 20px; }
+.label > span { padding: 2px 6px; margin: 0 -6px; background: var(--pq-pink); }
+.label > span + span { color: rgb(27 24 30 / .7); }
+.labelIn { grid-area: labelIn; }
+.labelOut { grid-area: labelOut; }
+
+.accepts, .gets { display: grid; gap: 12px; margin: 0; padding: 0; list-style: none; }
+.accepts { grid-area: accepts; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1fr; }
+.accepts li { min-width: 0; min-height: 106px; padding: 14px; border-radius: 10px; background: var(--pq-paper); box-shadow: 0 1px 2px rgb(27 24 30 / .06); }
+.accepts svg { display: block; margin: 0 0 10px -1px; }
+.other svg { color: var(--color-accent-text); }
+.accepts h3, .gets h3 { margin: 0; font-size: 15px; font-weight: 500; line-height: 1.3; letter-spacing: -.02em; white-space: nowrap; }
+.accepts p { margin: 2px 0 0; font-size: 13px; line-height: 1.35; letter-spacing: -.015em; color: rgb(27 24 30 / .66); }
+
+.gets { grid-area: gets; grid-auto-rows: 1fr; }
+.gets li { display: grid; grid-template: 'icon kind badge' auto 'icon title title' auto / 24px minmax(0, 1fr) auto; align-content: center; column-gap: 20px; row-gap: 5px; min-height: 84px; padding: 16px 20px; border-radius: 10px; background: var(--pq-dark); color: var(--pq-white); }
+.gets svg { grid-area: icon; align-self: center; }
+.gets p { grid-area: kind; margin: 0; font-size: 13px; line-height: 1.35; color: rgb(255 255 255 / .6); }
+.gets h3 { grid-area: title; }
+.badge { font-family: var(--font-pixel); grid-area: badge; font-size: 12px; line-height: 18px; color: rgb(255 255 255 / .72); }
+
+.hub { grid-area: hub; align-self: center; display: grid; align-content: center; justify-items: center; width: 200px; height: 200px; border-radius: 18px; background: var(--pq-orange); color: var(--pq-dark); text-align: center; }
+.hub p { margin: 0; font-size: 13px; line-height: 1.4; }
+.mark { width: 82px; height: 82px; border-radius: 18px; background: var(--pq-paper); }
+.hub .name { margin-top: 8px; font-size: 21px; font-weight: 600; line-height: 1.3; letter-spacing: -.03em; }
+
+.wires { position: relative; min-width: 0; }
+.wires svg { position: absolute; inset: 0; display: block; overflow: visible; }
+.in { grid-area: in; }
+.out { grid-area: out; }
+.darkDot { fill: var(--pq-dark); }
+.orangeDot { fill: var(--pq-orange); }
+.packet { fill: var(--pq-orange); offset-rotate: 0deg; opacity: 0; animation: travel 13.6s linear infinite both; }
+@keyframes travel { 0% { offset-distance: 0%; opacity: 0; } 2% { opacity: 1; } 23% { opacity: 1; } 25%, 100% { offset-distance: 100%; opacity: 0; } }
+.link { display: none; }
+
+@media (max-width: 1199px) and (min-width: 1024px) {
+  .diagram { --wire: clamp(76px, 25vw - 180px, 120px); }
+  .accepts li { padding: 12px 9px; }
+  .accepts h3 { font-size: 13.5px; }
+  .gets h3 { font-size: 14px; }
+  .accepts p { font-size: 12px; }
+  .gets li { padding: 14px; column-gap: 14px; }
+}
+@media (max-width: 1023px) {
+  .root::before { mask: linear-gradient(transparent 220px, #000 320px); }
+  .diagram { grid-template: 'labelIn' auto 'accepts' auto 'linkIn' 54px 'hub' auto 'linkOut' 64px 'labelOut' auto 'gets' auto / minmax(0, 1fr); row-gap: 0; }
+  .label { margin-bottom: 12px; }
+  .accepts { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .hub { justify-self: center; }
+  .wires { display: none; }
+  .gets { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* Seven dots, dark and orange in turn. */
+  .link { display: block; justify-self: center; align-self: start; width: 6px; height: 54px; background: radial-gradient(circle at 50% 3px, var(--pq-dark) 2.3px, transparent 2.9px) 0 0 / 6px 16px, radial-gradient(circle at 50% 3px, var(--pq-orange) 2.3px, transparent 2.9px) 0 8px / 6px 16px; }
+  .linkIn { grid-area: linkIn; }
+  .linkOut { grid-area: linkOut; }
+}
+@media (max-width: 767px) {
+  .accepts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .gets { grid-template-columns: minmax(0, 1fr); }
+  .accepts li { min-height: 104px; }
+}
+@media (max-width: 359px) {
+  .accepts li { padding: 12px; }
+  .accepts h3 { font-size: 14px; }
+  .accepts p { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) { .packet { display: none; } }

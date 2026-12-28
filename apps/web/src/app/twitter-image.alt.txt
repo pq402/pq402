@@ -1,1 +1,1 @@
-Accept post-quantum payments. Checkout links and API paywalls for humans and AI agents, on Solana. A vault mounted in a lattice.
+Quantum-ready HTTP 402. Post-quantum payment rails and checkout links for AI agents on Solana. A running hare carrying a coin, drawn in dots.

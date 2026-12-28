@@ -314,7 +314,7 @@ describe("GET /api/v1/readiness/badge", () => {
       const svg = readinessBadge(latest);
       expect(svg).toMatch(/^<svg xmlns="http:\/\/www\.w3\.org\/2000\/svg" .*<\/svg>$/);
       expect(svg).not.toMatch(/script|href|url\(|audit/i);
-      for (const color of svg.match(/#[0-9A-F]{6}/g)!) expect(["#FFFFFF", "#F5F5F5", "#EBEBEB", "#393838", "#5C5C5C", "#594CE9"]).toContain(color);
+      for (const color of svg.match(/#[0-9A-F]{6}/g)!) expect(["#FFFFFF", "#F5F5F5", "#EBEBEB", "#393838", "#5C5C5C", "#C2310B"]).toContain(color);
     }
   });
 });

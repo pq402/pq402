@@ -190,7 +190,7 @@ export const networks = {
   labels: ['Transfer signature', 'Address', 'Transaction limit', 'PQ402 adds', 'Assets', 'Post-quantum transfer'],
   items: [
     { name: 'Solana Mainnet', tag: 'Bridge Mode, beta', lead: 'Elliptic curve signatures today', values: ['Ed25519, 64 bytes', 'The public key', '4,096 bytes', 'ML-DSA-65 authorization and receipt', 'SOL and USDC', 'Solana targets February 2027'], action: link('Create checkout link', '/pay') },
-    { name: 'Solana Edgenet', tag: 'Post-quantum test network', lead: 'Lattice signatures, both signers', values: ['ML-DSA-44, 2,420 bytes', 'A hash of the public key', '8,192 bytes', 'Co-signature, settlement and receipt', 'Test SOL', 'Yes, both signers'], action: link('Run a live payment', '/#demo') },
+    { name: 'Solana Edgenet', tag: 'Post-quantum test network', lead: 'Lattice signatures, both signers', values: ['ML-DSA-44, 2,420 bytes', 'A hash of the public key', '8,192 bytes', 'Co-signature, settlement and receipt', 'Test SOL', 'Yes, both signers'], action: link('Run a live payment', '/playground#demo') },
   ],
   note: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.',
   more: link('See Solana’s timeline', '/quantum#roadmap'),

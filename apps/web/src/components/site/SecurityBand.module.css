@@ -1,0 +1,54 @@
+.head { align-items: flex-start; }
+.head > h2 { flex: none; }
+.head > p { max-width: 340px; padding-top: 10px; }
+
+/* --p is the pitch in whole pixels: the field behind the drawing has the same grid, in line with it. */
+.card { --p: 6px; min-height: 544px; padding-top: 30px; isolation: isolate; }
+.card::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, currentColor .7px, transparent 1.1px) calc(50% + var(--p) / 2) 0 / var(--p) var(--p); opacity: .2; mask: linear-gradient(#000 calc(100% - 210px), transparent calc(100% - 118px)); }
+/* The sheets of a drawing lie on top of each other. */
+.art { display: grid; align-self: center; width: calc(var(--p) * 52); margin-bottom: 28px; }
+.art svg { grid-area: 1 / 1; width: 100%; height: auto; }
+.art .dark { --pq-gold: var(--pq-dark); }
+.card h3 span { display: block; }
+
+.items { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: 48px 0 0; padding: 0; list-style: none; }
+.items li { display: flex; align-items: flex-start; gap: 16px; }
+.icon { flex: none; width: 50px; margin-top: -2px; }
+.icon svg { width: 100%; height: auto; }
+.items h3 { margin: 0; font-size: 16px; font-weight: 500; line-height: 1.4; letter-spacing: -.02em; }
+.items p { margin: 3px 0 0; font-size: 14px; line-height: 1.5; color: rgb(255 255 255 / .6); text-wrap: pretty; }
+.items a { color: inherit; text-decoration: underline; text-decoration-color: rgb(255 255 255 / .3); text-underline-offset: 3px; }
+
+.bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 32px; margin-top: 48px; padding-top: 18px; border-top: 1px solid rgb(255 255 255 / .14); font-size: 14px; }
+.bar ul { display: flex; flex-wrap: wrap; gap: 0 36px; margin: 0; padding: 0; list-style: none; color: rgb(255 255 255 / .72); }
+.bar li, .bar li a { display: flex; align-items: center; min-height: 44px; }
+.bar li a { color: inherit; transition: color .16s; }
+.bar li a:hover, .items a:hover { color: var(--pq-white); }
+.spec { color: var(--pq-spark); }
+
+@media (max-width: 1359px) { .card { --p: 5px; min-height: 480px; } }
+@media (max-width: 1199px) {
+  .items { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 40px; }
+}
+@media (max-width: 1023px) {
+  .head > h2 { font-size: 40px; }
+  .card { --p: 3px; min-height: 324px; padding: 20px 18px; }
+  .card h3 { font-size: 18px; }
+  .card::before { mask: linear-gradient(#000 calc(100% - 150px), transparent calc(100% - 86px)); }
+}
+@media (max-width: 767px) {
+  .head > h2 { font-size: 37px; }
+  .head > p { padding-top: 0; }
+  .card { --p: 6px; min-height: 0; padding: 24px; }
+  .card h3 { font-size: 24px; }
+  .card::before { mask: linear-gradient(#000 calc(100% - 200px), transparent calc(100% - 114px)); }
+  .items { grid-template-columns: minmax(0, 1fr); gap: 28px; }
+  .bar ul { display: grid; grid-template-columns: auto auto; column-gap: 28px; }
+  .items a { display: inline-block; padding: 13px 0; margin: -13px 0; }
+}
+@media (max-width: 359px) {
+  .head > h2 { font-size: 31px; }
+  .card { --p: 5px; }
+}
+/* The first line is wider than a phone, so the heading wraps as one. */
+@media (max-width: 479px) { .title > span { display: inline; } .title { text-wrap: balance; } }

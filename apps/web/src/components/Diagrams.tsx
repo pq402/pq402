@@ -4,7 +4,7 @@ import { useReducedMotion } from '@/lib/media';
 import css from './Diagrams.module.css';
 
 /**
- * One drawing language for every diagram: charcoal hairlines, matte plates, one violet element that carries the point.
+ * One drawing language for every diagram: charcoal hairlines, matte plates, one orange element that carries the point.
  * Sizes are to scale wherever a number is shown.
  */
 const f = (v: number) => Number(v.toFixed(1));
@@ -59,7 +59,7 @@ export function KeyDiagram() {
 
 const C = Math.cos(Math.PI / 6), S = 0.5;
 /** Three visible faces of a slab. `z` is the height of its base. */
-function Slab({ z, h, tone }: { z: number; h: number; tone?: 'violet' | 'dark' | 'glass' }) {
+function Slab({ z, h, tone }: { z: number; h: number; tone?: 'orange' | 'dark' | 'glass' }) {
   const [w, d, ox, oy] = [112, 84, 108, 252];
   const p = (x: number, y: number, up: number) => `${f(ox + (x - y) * C)} ${f(oy - (x + y) * S - z - up)}`;
   return (
@@ -76,7 +76,7 @@ export function EnvelopeDiagram() {
   const u = 1 / 60, gap = 7;
   const parts = [
     { name: 'Message', bytes: 164, tone: 'dark' as const },
-    { name: 'Sender', bytes: 3734, tone: 'violet' as const },
+    { name: 'Sender', bytes: 3734, tone: 'orange' as const },
     { name: 'Fee payer', bytes: 3734, tone: undefined },
     { name: 'Unused', bytes: 560, tone: 'glass' as const },
   ];
@@ -99,7 +99,7 @@ export function EnvelopeDiagram() {
   );
 }
 
-/** Who sends what, in order. The receipt is the violet line. */
+/** Who sends what, in order. The receipt is the orange line. */
 export function SettleDiagram() {
   const X = [52, 180, 308] as const;
   const steps = [
@@ -122,7 +122,7 @@ export function SettleDiagram() {
           <g key={s.y} data-accent={s.accent}>
             <path className={s.accent ? css.accent : css.wire} pathLength={s.accent ? 1 : undefined} d={`M${a} ${s.y}H${b - dir * 3}`} />
             <path className={s.accent ? css.tipAccent : css.tip} d={`M${b - dir * 9} ${s.y - 4}L${b - dir * 2} ${s.y}L${b - dir * 9} ${s.y + 4}`} />
-            <text x={(a + b) / 2} y={s.y - 8} textAnchor="middle" className={s.accent ? css.violet : undefined}>{s.text}</text>
+            <text x={(a + b) / 2} y={s.y - 8} textAnchor="middle" className={s.accent ? css.orange : undefined}>{s.text}</text>
           </g>
         );
       })}
@@ -150,7 +150,7 @@ export function CurveDiagram() {
       <path className={css.tipAccent} d={`M${gx - 5} ${gy - 16}L${gx} ${gy - 9}L${gx + 5} ${gy - 16}`} />
       <circle className={css.node} cx={gx} cy={gy} r="5" /><circle className={css.nodeAccent} cx={qx} cy={qy} r="5" />
       <text x={qx - 14} y={qy - 2} textAnchor="end">Public key</text><text x={gx + 12} y={gy - 8}>Secret key</text>
-      <text x="318" y="30" className={css.violet}>Shor’s algorithm</text>
+      <text x="318" y="30" className={css.orange}>Shor’s algorithm</text>
     </Svg>
   );
 }

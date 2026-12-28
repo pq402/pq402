@@ -15,10 +15,10 @@ export const rootMetadata: Metadata = {
 
 /** Social cards, drawn by scripts/build-og.mjs. It also writes the hashes, so a changed card gets a new URL. */
 export const cards = {
-  home: { url: '/og/home.png?v=313e64e5', alt: 'Accept post-quantum payments. Checkout links and API paywalls for humans and AI agents, on Solana. A vault mounted in a lattice.' },
-  check: { url: '/og/check.png?v=2fe210a8', alt: 'Your wallet’s quantum risk score, graded A to F with no wallet connection. A key drawn as 256 squares.' },
-  docs: { url: '/og/docs.png?v=fb9f06b1', alt: 'Build post-quantum payments. Docs for @pq402xyz/sdk: checkout, paywalls and agents. One call goes from 402 to two ML-DSA-44 signatures to 200.' },
-  quantum: { url: '/og/quantum.png?v=76a8f0cc', alt: 'Why Solana needs new signatures. An elliptic curve, with an arrow from the public key back to the secret key.' },
+  home: { url: '/og/home.png?v=ad97ea8e', alt: 'Quantum-ready HTTP 402. Post-quantum payment rails and checkout links for AI agents on Solana. A running hare carrying a coin, drawn in dots.' },
+  check: { url: '/og/check.png?v=dff49eab', alt: 'Your wallet’s quantum risk score. Graded A to F, with no wallet connection. An open eye, drawn in dots.' },
+  docs: { url: '/og/docs.png?v=1dc5ba2c', alt: 'Build post-quantum payments. Docs for @pq402xyz/sdk: checkout, paywalls and agents. A plug about to meet its socket, drawn in dots.' },
+  quantum: { url: '/og/quantum.png?v=b3fadaa0', alt: 'Why Solana needs new signatures. What a quantum computer could do to Ed25519, and what resists it. A six-sided padlock, drawn in dots.' },
 } as const;
 
 /** Every page not named here shows the home card. */

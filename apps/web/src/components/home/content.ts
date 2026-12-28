@@ -13,7 +13,7 @@ export const hero = {
   links: [
     { ...link('Create checkout link', '/pay'), copy: 'Set a price in SOL or USDC and share the page. Payments go straight to your wallet.' },
     { ...link('Charge for an API', '/docs#charge'), copy: 'Put a price on any route and let AI agents pay by the request.' },
-    { ...link('Run a live payment', '/#demo'), copy: 'Settle a real post-quantum transaction on Edgenet, from this page.' },
+    { ...link('Run a live payment', '/playground#demo'), copy: 'Settle a real post-quantum transaction on Edgenet, from your browser.' },
   ],
 };
 

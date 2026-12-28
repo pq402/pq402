@@ -1,0 +1,61 @@
+/* A dark bar that floats over every band. The hairline keeps its edge on the dark ones. */
+.header { --hair: color-mix(in srgb, var(--color-white) 15%, transparent); --quiet: var(--color-ink-text); position: fixed; inset: 2.4rem 0 auto; z-index: 40; display: flex; justify-content: center; pointer-events: none; color: var(--color-white); transition: transform .5s var(--ease-settle), visibility 0s; }
+.header[data-hidden] { transform: translateY(calc(-100% - 3.2rem)); visibility: hidden; transition: transform .4s var(--ease-travel), visibility 0s .4s; }
+.bar { display: flex; align-items: center; gap: max(2.4rem, 16px); height: max(6.2rem, 52px); padding: 0 max(1rem, 7px) 0 max(1.2rem, 9px); border: 1px solid var(--hair); border-radius: max(1.2rem, 10px); background: var(--color-charcoal); pointer-events: auto; }
+.logo { display: flex; align-items: center; gap: max(1rem, 8px); font-size: max(2.2rem, 17px); }
+.logo > span:first-child { display: grid; place-items: center; flex: none; width: max(3.8rem, 32px); height: max(3.8rem, 32px); border-radius: max(.8rem, 7px); background: var(--color-orange); }
+.logo svg { width: 78%; height: 78%; }
+.logo > span:last-child { color: inherit; }
+.nav > ul { display: flex; }
+.item { position: relative; display: flex; align-items: center; gap: .5em; min-height: max(4.2rem, 36px); padding: 0 max(1.4rem, 9px); border-radius: .7rem; font-size: max(1.6rem, 13px); line-height: 1; letter-spacing: -.015em; white-space: nowrap; transition: background-color .16s var(--ease-out); }
+.item svg { width: .62em; height: auto; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; opacity: .6; transition: transform .2s var(--ease-out); }
+.item:is(:hover, :focus-visible), .group[data-open] .item { background: color-mix(in srgb, var(--color-white) 9%, transparent); }
+.group { position: relative; }
+.group[data-open] .item svg { transform: scaleY(-1); }
+
+/* The clear space above the panel is part of it, so the pointer can cross without closing it. */
+.drop { position: absolute; top: 100%; left: 50%; padding-top: max(1.8rem, 14px); opacity: 0; visibility: hidden; transform: translate(-50%, -.6rem); transition: opacity .16s var(--ease-out), transform .2s var(--ease-out), visibility 0s .16s; }
+.group[data-open] .drop { opacity: 1; visibility: visible; transform: translate(-50%, 0); transition-delay: 0s; }
+.drop ul { display: grid; min-width: max(22rem, 180px); padding: max(.8rem, 6px); border: 1px solid var(--hair); border-radius: max(1.2rem, 10px); background: var(--color-charcoal); }
+.drop ul[data-wide] { grid-template-columns: repeat(2, max-content); }
+.drop a { display: flex; align-items: center; min-height: max(4rem, 34px); padding: 0 max(1.4rem, 10px); border-radius: .7rem; color: var(--quiet); font-size: max(1.5rem, 13px); line-height: 1.2; letter-spacing: -.01em; white-space: nowrap; transition: background-color .16s var(--ease-out), color .16s var(--ease-out); }
+.drop a:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--color-white) 9%, transparent); color: var(--color-white); }
+
+.actions { display: flex; align-items: center; gap: max(1rem, 8px); }
+.bar .cta { min-height: max(4.2rem, 38px); gap: max(1.4rem, 9px); padding: 0 max(1.6rem, 12px); font-size: max(1.6rem, 13px); }
+.bar .cta::after { width: max(1.4rem, 11px); }
+.header :focus-visible, .drawer :focus-visible { outline: 2px solid var(--color-white); outline-offset: 2px; }
+
+.toggle { position: relative; display: grid; place-items: center; flex: none; width: max(4.4rem, 44px); height: max(4.4rem, 44px); border-radius: .7rem; }
+.toggle i::before, .toggle i::after { content: ''; position: absolute; left: calc(50% - 10px); top: calc(50% - .75px); width: 20px; height: 1.5px; border-radius: 1px; background: currentColor; transform: translateY(-3.5px); }
+.toggle i::after { transform: translateY(3.5px); }
+.toggle[data-close] i::before { transform: rotate(45deg); }
+.toggle[data-close] i::after { transform: rotate(-45deg); }
+.toggle:active { background: color-mix(in srgb, var(--color-white) 9%, transparent); }
+
+.drawer { --hair: color-mix(in srgb, var(--color-white) 15%, transparent); --quiet: var(--color-ink-text); position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; background: var(--color-charcoal); color: var(--color-white); opacity: 0; visibility: hidden; transition: opacity .2s var(--ease-out), visibility 0s .2s; }
+.drawer[data-open] { opacity: 1; visibility: visible; transition-delay: 0s; }
+
+@media (max-width: 799px) {
+  .header { inset: 1.6rem 1.6rem auto; }
+  .bar { width: 100%; gap: .8rem; padding: 0 .7rem 0 1.1rem; }
+  .actions { margin-left: auto; gap: .4rem; }
+  .bar .cta { min-height: 44px; padding: 0 max(1.3rem, 11px); font-size: max(1.45rem, 13px); }
+  .bar .cta::after { content: none; }
+  /* The same place as the bar behind it, so the logo and the button don't move. */
+  .top { display: flex; align-items: center; justify-content: space-between; flex: none; height: max(6.2rem, 52px); margin: 1.6rem 1.6rem 0; padding: 0 calc(.7rem + 1px) 0 calc(1.1rem + 1px); }
+  .top { margin-bottom: 1.2rem; }
+  .top .logo, .bar .logo { min-height: 44px; }
+  .panel { flex: 1; border-top: 1px solid var(--hair); min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: .4rem 2.8rem 2.4rem; }
+  .panel section { padding-block: 1.4rem; border-bottom: 1px solid var(--hair); }
+  .panel h2 { margin-bottom: .4rem; font-weight: 400; font-size: max(1.4rem, 13px); line-height: 1.4; letter-spacing: -.005em; color: var(--quiet); }
+  .panel ul { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.6rem; }
+  .panel li a { display: flex; align-items: center; min-height: 44px; font-size: max(1.6rem, 14px); line-height: 1.2; letter-spacing: -.015em; }
+  .github { display: flex; align-items: center; gap: 1rem; min-height: 44px; margin-top: 1.4rem; font-size: max(1.6rem, 14px); }
+  .github svg { width: 18px; height: 18px; fill: currentColor; }
+  .stars { margin-left: auto; color: var(--quiet); font-variant-numeric: tabular-nums; }
+  .foot { flex: none; padding: 1.2rem 1.6rem calc(1.6rem + env(safe-area-inset-bottom)); border-top: 1px solid var(--hair); }
+  .foot .action { width: 100%; min-height: max(4.8rem, 44px); font-size: max(1.6rem, 14px); }
+}
+/* The mark stands for the name where the bar has no room for both. */
+@media (max-width: 359px) { .bar .logo { min-width: 44px; } .bar .logo > span:last-child { display: none; } }

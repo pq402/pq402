@@ -4,8 +4,8 @@ import { useReducedMotion } from '@/lib/media';
 import css from './Lines.module.css';
 
 /**
- * Every line is a grey idle copy with a violet copy on top. `seek(0..1)` draws the violet one.
- * With reduced motion the violet copy is simply shown complete.
+ * Every line is a grey idle copy with a orange copy on top. `seek(0..1)` draws the orange one.
+ * With reduced motion the orange copy is simply shown complete.
  */
 export type Seek = { seek: (p: number) => void };
 type Common = { ref?: Ref<Seek>; className?: string; style?: CSSProperties };

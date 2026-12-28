@@ -3,7 +3,7 @@
 import fs from 'node:fs'; import path from 'node:path'; import { fileURLToPath } from 'node:url';
 
 export const WIDTH = 1440, HEIGHT = 1632;
-const VIOLET = '#594ce9';
+const ORANGE = '#ff4b1f';
 // Parallel projection: plate runs right and slightly up, rows recede up and to the left.
 const P = (x, y, z = 0, drop = 0) => [70 + 0.96 * x - 0.55 * z, 1490 - 0.24 * x - y - 0.42 * z - drop];
 const poly = (pts) => 'M' + pts.map((p) => p.map((n) => n.toFixed(1)).join(' ')).join('L') + 'Z';
@@ -19,9 +19,9 @@ const XS = [0, 332, 664, 996, 1328], YS = [0, 310, 620], LAYERS = 5, GAP = 238;
 const f1 = (n) => n.toFixed(1);
 const strut = (a, b, line, w, glow = 0) => {
   const seg = (width, colour, dy = 0) => `<path d="M${f1(a[0])} ${f1(a[1] + dy)}L${f1(b[0])} ${f1(b[1] + dy)}" stroke="${colour}" stroke-width="${width}" fill="none"/>`;
-  return line ? seg(w + 2.5, VIOLET) + seg(w - 2.5, '#fff') : seg(w, mix('#c3c7cd', '#8f84f5', glow)) + seg(w * 0.55, mix('#e4e6e9', '#cdc7ff', glow), -w * 0.12);
+  return line ? seg(w + 2.5, ORANGE) + seg(w - 2.5, '#fff') : seg(w, mix('#c3c7cd', '#8f84f5', glow)) + seg(w * 0.55, mix('#e4e6e9', '#cdc7ff', glow), -w * 0.12);
 };
-const node = ([x, y], line, r) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${r}" fill="${line ? '#fff' : 'url(#node)'}"${line ? ` stroke="${VIOLET}" stroke-width="2.5"` : ''}/>`;
+const node = ([x, y], line, r) => `<circle cx="${f1(x)}" cy="${f1(y)}" r="${r}" fill="${line ? '#fff' : 'url(#node)'}"${line ? ` stroke="${ORANGE}" stroke-width="2.5"` : ''}/>`;
 
 /** One layer of the lattice, with the struts that join it to the layer in front. */
 function layer(i, { line, drop = 0, glow = 0 }) {
@@ -35,7 +35,7 @@ function layer(i, { line, drop = 0, glow = 0 }) {
 }
 function vault({ line, drop = 0, glow = 0 }) {
   const at = (pts, z) => pts.map(([x, y]) => P(x, y, z, drop)), Z = -70, DEEP = 150;
-  const stroke = line ? ` stroke="${VIOLET}" stroke-width="2.5"` : '';
+  const stroke = line ? ` stroke="${ORANGE}" stroke-width="2.5"` : '';
   const shape = (pts, fill, z = Z) => `<path d="${poly(at(pts, z))}" fill="${line ? '#fff' : fill}"${stroke}/>`;
   const outline = rounded(236, 96, 930, 428, 64), cx = 940, cy = 310;
   let s = `<path d="${poly(hull([...at(outline, Z), ...at(outline, Z + DEEP)]))}" fill="${line ? '#fff' : mix('#f4f5f6', '#b9b1ff', glow)}"${stroke}/>`;
@@ -65,7 +65,7 @@ export function picture({ line = false, time = 99 } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${WIDTH} ${HEIGHT}"><defs><linearGradient id="plate" x1="0" x2="1" y1="0" y2="1"><stop stop-color="#eceef0"/><stop offset="1" stop-color="#d2d5d9"/></linearGradient><linearGradient id="panel" x1="0" x2="1"><stop stop-color="#d9dce0"/><stop offset="1" stop-color="#e4e6e9"/></linearGradient><radialGradient id="node" cx=".38" cy=".3" r=".75"><stop stop-color="#ffffff"/><stop offset="1" stop-color="#b9bdc4"/></radialGradient></defs><rect width="100%" height="100%" fill="#fff"/><g stroke-linejoin="round" stroke-linecap="butt">${body}</g></svg>`;
 }
 
-const v = `fill="#fff" stroke="${VIOLET}" stroke-width="3"`;
+const v = `fill="#fff" stroke="${ORANGE}" stroke-width="3"`;
 const frame = 'xmlns="http://www.w3.org/2000/svg" viewBox="0 0 676 285" preserveAspectRatio="none"';
 // Tile A: a sealed block, lattice on the left and a lock on the right. Tile B: a payment rail with a packet on it.
 const mesh = [70, 150, 230, 310], rows = [78, 142, 206];

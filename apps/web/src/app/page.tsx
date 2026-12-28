@@ -1,37 +1,32 @@
-import { Benchmarks } from "@/components/Benchmarks";
-import { Budget } from "@/components/Budget";
-import { Compare } from "@/components/Compare";
-import { Demo } from "@/components/Demo";
-import { Features } from "@/components/Features";
-import { Closing, Flow } from "@/components/Flow";
-import { Hero } from "@/components/home/Hero";
-import { Showcase } from "@/components/home/Showcase";
-import { LiveFeed } from "@/components/LiveFeed";
-import { Networks } from "@/components/Networks";
-import { Questions } from "@/components/Questions";
-import { Reveal } from "@/components/Reveal";
-import { Roadmap } from "@/components/Roadmap";
-import { Services } from "@/components/Services";
+import type { Metadata } from "next";
+import { OldAnchors } from "@/components/OldAnchors";
+import { CapabilitiesBand } from "@/components/site/CapabilitiesBand";
+import { FaqBand } from "@/components/site/FaqBand";
+import { FinalBand } from "@/components/site/FinalBand";
+import { HeroBand } from "@/components/site/HeroBand";
+import { HubBand } from "@/components/site/HubBand";
+import { ProductBand } from "@/components/site/ProductBand";
+import { SecurityBand } from "@/components/site/SecurityBand";
+import { StepsBand } from "@/components/site/StepsBand";
+import { TiersBand } from "@/components/site/TiersBand";
+import { home } from "@/content/home-copy";
 
-/** The order: what you can sell with it, a payment you can run, how to add it, how it works, the proof, then what comes next. */
+export const metadata: Metadata = { title: home.meta.title, description: home.meta.description };
+
+/** Ten bands with the footer. The grounds alternate, so every edge between two bands is sharp. */
 export default function Home() {
   return (
     <>
-      <Hero />
-      <Showcase />
-      <Demo />
-      <div className="section"><LiveFeed rows={6} more /></div>
-      <Services />
-      <Flow />
-      <Budget />
-      <Networks />
-      <Benchmarks />
-      <Features />
-      <Compare />
-      <Roadmap />
-      <Questions />
-      <Closing />
-      <Reveal />
+      <HeroBand />
+      <StepsBand />
+      <ProductBand />
+      <CapabilitiesBand />
+      <HubBand />
+      <SecurityBand />
+      <TiersBand />
+      <FaqBand />
+      <FinalBand />
+      <OldAnchors />
     </>
   );
 }
