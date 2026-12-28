@@ -16,6 +16,14 @@
 
 > **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 run on Solana Edgenet, a temporary test network whose SOL has no value.
 
+**$PQPAY** contract address on Solana, also at [pq402.com/token](https://pq402.com/token):
+
+```text
+3EqWzHWKR6cKxrwYp6joD5nz2s7T1v4HCodBHdnQavvi
+```
+
+You don't need $PQPAY to use PQ402.
+
 ## Quickstart
 
 Pay for a request with test SOL. You need Node.js 20.19 or later, and no account or wallet:
