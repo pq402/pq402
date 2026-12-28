@@ -4,7 +4,7 @@
     "title": "PQ402 hosted API",
     "version": "1",
     "summary": "Settle ML-DSA-44 payments on Solana Edgenet, and check Bridge Mode payments on Mainnet.",
-    "description": "The facilitator that PQ402 hosts at pq402.com. It checks a payment, co-signs it as fee payer, sends it to Solana\nEdgenet and returns a signed receipt.\n\n**Status:** beta. Edgenet is a temporary test network whose SOL has no value. The code has had no independent\nsecurity audit.\n\n**Mainnet Bridge Mode** checks real SOL and USDC payments, and signs receipts for them.\nMainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.\nIt does not make a Mainnet wallet or transfer quantum-safe. It never holds this money. For a checkout, it sends the transaction that the buyer signed.\n\nNo key or account is needed. Sellers get a merchant token with their first payment link or checkout.\n\n**Rate limits.** `x-rate-limit` gives the number of requests allowed in a sliding window, for each IP address on\neach server. Over the limit, the answer is 429 with `Retry-After` in seconds.\n\n**Browsers.** Any origin may call the API. `Access-Control-Allow-Origin` is `*`, except that pq402.com,\nwww.pq402.com, localhost and 127.0.0.1 get their own origin back. Every answer carries the CORS headers listed\nunder the `Preflight` response, so scripts can read the payment headers.\n\nThe messages are explained in\n[PROTOCOL.md](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md), and the transaction bytes in\n[WIRE-FORMAT.md](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md).\n",
+    "description": "The facilitator that PQ402 hosts at pq402.com. It checks a payment, co-signs it as fee payer, sends it to Solana\nEdgenet and returns a signed receipt.\n\n**Status:** beta. Edgenet is a temporary test network whose SOL has no value. The code has had no independent\nsecurity audit.\n\n**Mainnet Bridge Mode** checks real SOL and USDC payments, and signs receipts for them.\nMainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.\nIt does not make a Mainnet wallet or transfer quantum-safe. It never holds this money. For a checkout, it sends the transaction that the buyer signed.\n\nAn unknown path answers 404 with `{ \"error\": \"NOT_FOUND\", \"message\": \"Unknown API endpoint\" }`.\n\nNo key or account is needed. Sellers get a merchant token with their first payment link or checkout.\n\n**Rate limits.** `x-rate-limit` gives the number of requests allowed in a sliding window, for each IP address on\neach server. Over the limit, the answer is 429 with `Retry-After` in seconds.\n\n**Browsers.** Any origin may call the API. `Access-Control-Allow-Origin` is `*`, except that pq402.com,\nwww.pq402.com, localhost and 127.0.0.1 get their own origin back. Every answer carries the CORS headers listed\nunder the `Preflight` response, so scripts can read the payment headers.\n\nThe messages are explained in\n[PROTOCOL.md](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md), and the transaction bytes in\n[WIRE-FORMAT.md](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md).\n",
     "license": {
       "name": "MIT",
       "identifier": "MIT"
@@ -54,7 +54,11 @@
           "Facilitator"
         ],
         "summary": "Health, keys, balance and replay protection",
-        "description": "Read `receiptPublicKey` here before trusting a receipt. No rate limit is set.",
+        "description": "Read `receiptPublicKey` here before trusting a receipt. One reading serves everyone for 10 seconds.",
+        "x-rate-limit": {
+          "requests": 60,
+          "windowSeconds": 60
+        },
         "responses": {
           "200": {
             "description": "Edgenet answered and is healthy.",
@@ -99,6 +103,9 @@
                 }
               }
             }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
           },
           "503": {
             "description": "Edgenet is unhealthy or can't be reached. The values it would have given can be null.",
@@ -2641,7 +2648,7 @@
             }
           },
           "400": {
-            "description": "The request is wrong, or Edgenet refused the airdrop. `error` is then a message, not a fixed code.",
+            "description": "The request is wrong. `error` is a short reason.",
             "content": {
               "application/json": {
                 "schema": {
@@ -2665,7 +2672,8 @@
                   },
                   "bad-address": {
                     "value": {
-                      "error": "Address must decode to 32 bytes"
+                      "error": "invalid_address",
+                      "message": "address must be 32 bytes in base58"
                     }
                   }
                 }
@@ -2674,6 +2682,24 @@
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "description": "The faucet failed or didn't confirm in time. Nothing about the cause is given.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                },
+                "examples": {
+                  "unavailable": {
+                    "value": {
+                      "error": "faucet_unavailable",
+                      "message": "Edgenet’s faucet didn’t confirm the test SOL. Try again in a minute."
+                    }
+                  }
+                }
+              }
+            }
           }
         }
       },
@@ -7200,6 +7226,10 @@
         "properties": {
           "error": {
             "type": "string"
+          },
+          "message": {
+            "type": "string",
+            "description": "The reason in a sentence, on some routes."
           }
         }
       },

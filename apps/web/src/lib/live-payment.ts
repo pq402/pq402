@@ -7,9 +7,9 @@ const PROTECTED = '/api/v1/demo/protected';
 
 export async function requestFaucet(address: string, lamports = 1_000_000_000): Promise<string> {
   const response = await fetch('/api/v1/demo/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, lamports }) });
-  const body = (await response.json().catch(() => ({}))) as { signature?: string; error?: string };
+  const body = (await response.json().catch(() => ({}))) as { signature?: string; error?: string; message?: string };
   if (response.status === 429) throw new Error('The faucet is limited to 10 requests a minute. Wait a moment and try again.');
-  if (!response.ok || !body.signature) throw new Error(body.error ?? `Faucet failed (${response.status})`);
+  if (!response.ok || !body.signature) throw new Error(body.message ?? body.error ?? `Faucet failed (${response.status})`);
   return body.signature;
 }
 

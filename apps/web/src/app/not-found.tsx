@@ -1,16 +1,12 @@
-import { Prose, Row, Sections } from '@/components/Page';
+import { NotFound } from '@/components/NotFound';
 import { notFoundMetadata } from '@/lib/metadata';
 
 export const metadata = notFoundMetadata;
 
-export default function NotFound() {
+export default function Page() {
   return (
-    <div style={{ paddingTop: '10.6rem' }}>
-      <Sections>
-        <Row title="This page doesn’t exist">
-          <Prose><p>Try the <a href="/">home page</a>, the <a href="/docs">documentation</a> or the <a href="/verify">receipt verifier</a>.</p></Prose>
-        </Row>
-      </Sections>
-    </div>
+    <NotFound eyebrow="404 Not Found" title="HTTP 404: Wrong status code." render="vault" links={[['Home', '/'], ['PQ402 Pay', '/pay'], ['Docs', '/docs'], ['Readiness', '/readiness']]}>
+      We handle 402s, not this route. The page you’re looking for doesn’t exist or moved.
+    </NotFound>
   );
 }

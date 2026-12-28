@@ -2,6 +2,7 @@
 .object { --side: 22rem; flex: none; display: grid; width: var(--side); height: var(--side); pointer-events: none; }
 .object[data-size='header'] { --side: 25rem; }
 .object[data-size='inline'] { --side: 5.6rem; }
+.object[data-size='stage'] { --side: 40rem; }
 .object img { grid-area: 1 / 1; width: 100%; height: 100%; object-fit: contain; transition: transform .3s ease-out, opacity .3s ease-out; }
 /* A close, soft edge keeps the chrome readable on white. */
 .object img:last-child { filter: drop-shadow(0 4px 8px color-mix(in srgb, var(--color-text) 9%, transparent)); }
@@ -14,4 +15,5 @@
 @media (max-width: 799px) {
   .object { --side: 13rem; }
   .object[data-size='header'] { display: none; }
+  .object[data-size='stage'] { --side: 23rem; }
 }

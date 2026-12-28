@@ -9,7 +9,7 @@ type Timing = { ok: boolean; ms: number };
 type Snapshot = { at: Date; status: Status | null; timings: { label: string; what: string; result: Timing }[] };
 const EVERY_MS = 20_000;
 const REQUESTS = [
-  { label: 'GET /api/v1/status', what: 'Facilitator, including its own calls to Edgenet' },
+  { label: 'GET /api/v1/status', what: 'Facilitator and its last reading of Edgenet, at most 10 seconds old' },
   { label: 'GET /api/v1/supported', what: 'Facilitator alone' },
   { label: 'edgenet.solana.com', what: 'Solana’s Edgenet RPC, called directly' },
 ];

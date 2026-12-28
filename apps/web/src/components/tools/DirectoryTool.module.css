@@ -18,7 +18,7 @@
 @keyframes wait { from { opacity: .25; } }
 
 .facts { display: grid; align-content: start; border-top: 1px solid var(--color-line); }
-.facts > div { display: grid; grid-template-columns: 7.2rem minmax(0, 1fr); gap: 1.2rem; align-items: baseline; padding-block: 1.2rem; border-bottom: 1px solid var(--color-line); }
+.facts > div { display: grid; grid-template-columns: max(7.2rem, 76px) minmax(0, 1fr); gap: 1.2rem; align-items: baseline; padding-block: 1.2rem; border-bottom: 1px solid var(--color-line); }
 .facts dt { color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 12px); }
 .facts dd { font-size: max(var(--type-caption-size), 13px); }
 .facts strong { font-family: var(--font-mono); font-size: max(var(--type-body-size), 14px); font-weight: 400; color: var(--color-accent); }

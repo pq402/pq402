@@ -6,7 +6,7 @@ export const renders = ['key', 'receipt', 'chain', 'code', 'vault', 'pens', 'pen
 export type RenderName = (typeof renders)[number];
 
 /** One object standing free on the page. It is decoration, so screen readers skip it. */
-export function Render({ name, size = 'card' }: { name: RenderName; size?: 'card' | 'header' | 'inline' }) {
+export function Render({ name, size = 'card' }: { name: RenderName; size?: 'card' | 'header' | 'inline' | 'stage' }) {
   return (
     <span className={css.object} data-size={size} aria-hidden>
       {[`${name}-shadow`, name].map((file) => <img key={file} src={`/assets/3d/${file}.webp`} alt="" width={800} height={800} loading="lazy" decoding="async" />)}

@@ -14,7 +14,7 @@ export const metadata = pageMetadata('docs');
 
 const contents = [['AI agent quickstart', '#mcp'], ['Accept payments', '#pay'], ['SDK quickstart', '#quickstart'], ['Copy and paste', '#snippets'], ['Charge for an API', '#charge'], ['Access by receipt', '#receipts'], ['Guide for agents', '#agents'], ['Run it locally', '#local'], ['API reference', '#api'], ['Errors', '#errors'], ['Bridge Mode', '#bridge'], ['Qavvi Capsules', '#qavvi']] as const;
 const api = [
-  ['GET', '/status', 'Health, facilitator key and balance, receipt key', 'None'],
+  ['GET', '/status', 'Health, facilitator key and balance, receipt key. Cached for 10 seconds', '60'],
   ['GET', '/supported', 'Accepted schemes, networks and signers', 'None'],
   ['POST', '/verify', 'Checks a payment without taking it', '60'],
   ['POST', '/settle', 'Settles a payment and returns a receipt', '30'],

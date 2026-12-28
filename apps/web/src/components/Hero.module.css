@@ -23,7 +23,8 @@
 @keyframes rise { from { transform: translateY(125%); } }
 
 .commands { width: max(45.7rem, 372px); max-width: 100%; margin-top: 3.2rem; border-top: 1px solid var(--color-line); }
-.commands li { transition: border-color .2s; display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; min-height: 4.8rem; border-bottom: 1px solid var(--color-line); }
+.commands li { transition: border-color .2s; display: flex; align-items: center; justify-content: space-between; gap: max(1.2rem, 12px); min-height: max(4.8rem, 44px); border-bottom: 1px solid var(--color-line); }
+.commands code { flex: 1; }
 .commands button { min-height: 2.8rem; background: var(--color-surface-quiet); }
 .commands li:has([data-state='done']) { border-color: var(--color-accent); }
 @media (hover: hover) { .commands button:hover { background: var(--color-accent); } .commands li:hover { border-color: var(--color-accent); } }
@@ -75,7 +76,6 @@
   .copy p { font-size: calc(15 * var(--t)); }
   .commands { width: 100%; margin-top: 2.4rem; }
   .commands li { min-height: max(5.2rem, 52px); }
-  .commands li { gap: .8rem; }
   .commands button { min-height: 44px; padding-inline: .2em; }
   /* The button above is the first link. The other two stay open, with nothing rotating. */
   .links { position: relative; width: 100%; bottom: auto; margin-top: 2.4rem; }

@@ -5,7 +5,7 @@ const d = (desktop, mobile) => ({desktop, mobile});          // design px at 144
 const type = (family, size, lh, ls) => ({family, size, lineHeight: lh, letterSpacing: ls + 'em'});
 const tokens = {
   primitive: {
-    color: {grey700:'#5c5c5c', grey900:'#393838', grey200:'#ebebeb', grey100:'#f5f5f5', white:'#ffffff', violet:'#594ce9', scrim:'rgba(0,0,0,0.3)', violetLight:'#8b82ff', indigo:'#3b2fc9', ink:'#0f0f10', inkText:'#a1a1aa', inkLine:'rgba(255,255,255,0.1)'},
+    color: {grey700:'#5c5c5c', grey900:'#393838', grey200:'#ebebeb', grey500:'#858585', grey100:'#f5f5f5', white:'#ffffff', violet:'#594ce9', scrim:'rgba(0,0,0,0.3)', violetLight:'#8b82ff', indigo:'#3b2fc9', ink:'#0f0f10', inkText:'#a1a1aa', inkLine:'rgba(255,255,255,0.1)'},
     font: {brand:'"Host Grotesk", sans-serif', display:'"Geist", sans-serif', text:'"Geist", sans-serif', mono:'"Geist Mono", monospace'},
     // Strings, so they stay plain numbers. Figures are light, headings medium, tickers semibold.
     weight: {figure:'300', text:'400', heading:'500', ticker:'600'},
@@ -15,7 +15,7 @@ const tokens = {
     duration: {hover:'300ms', small:'400ms', move:'500ms', panel:'600ms', draw:'1000ms', loop:'1500ms', rotate:'4000ms'}
   },
   semantic: {
-    color: {surface:'{color.white}', surfaceQuiet:'{color.grey100}', surfaceControl:'{color.grey200}', text:'{color.grey900}', textQuiet:'{color.grey700}', textLong:'{color.grey900}', textOnAccent:'{color.white}', accent:'{color.violet}', line:'{color.grey200}', lineActive:'{color.violet}', overlay:'{color.scrim}', footer:'{color.ink}', footerText:'{color.inkText}', footerTitle:'{color.white}', footerLine:'{color.inkLine}', footerAccent:'{color.violetLight}', footerGlow:'{color.indigo}'},
+    color: {surface:'{color.white}', surfaceQuiet:'{color.grey100}', surfaceControl:'{color.grey200}', text:'{color.grey900}', textQuiet:'{color.grey700}', textLong:'{color.grey900}', textOnAccent:'{color.white}', accent:'{color.violet}', line:'{color.grey200}', lineField:'{color.grey500}', lineActive:'{color.violet}', overlay:'{color.scrim}', footer:'{color.ink}', footerText:'{color.inkText}', footerTitle:'{color.white}', footerLine:'{color.inkLine}', footerAccent:'{color.violetLight}', footerGlow:'{color.indigo}'},
     type: {
       display:  type('{font.display}', d(48,44), d(0.96,1), -0.05),
       headline: type('{font.display}', d(48,32), d(1.02,1.1), -0.045),

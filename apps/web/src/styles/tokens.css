@@ -6,6 +6,7 @@
   --color-grey700: #5c5c5c;
   --color-grey900: #393838;
   --color-grey200: #ebebeb;
+  --color-grey500: #858585;
   --color-grey100: #f5f5f5;
   --color-white: #ffffff;
   --color-violet: #594ce9;
@@ -57,6 +58,7 @@
   --color-text-on-accent: var(--color-white);
   --color-accent: var(--color-violet);
   --color-line: var(--color-grey200);
+  --color-line-field: var(--color-grey500);
   --color-line-active: var(--color-violet);
   --color-overlay: var(--color-scrim);
   --color-footer: var(--color-ink);

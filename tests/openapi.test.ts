@@ -121,7 +121,7 @@ function expectValid(pointer: string, value: unknown, label: string) {
 }
 
 const api = resolve(root, "apps/web/src/app/api/v1");
-const routeFiles = readdirSync(api, { recursive: true, encoding: "utf8" }).filter((file) => /(^|\/)route\.tsx?$/.test(file));
+const routeFiles = readdirSync(api, { recursive: true, encoding: "utf8" }).filter((file) => /(^|\/)route\.tsx?$/.test(file) && !file.startsWith("[...slug]")); // The catch-all answers every unknown path, so it is no endpoint.
 const METHODS = ["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"];
 type Handler = (request: Request, context: { params: Promise<Record<string, string>> }) => Response | Promise<Response>;
 let routes: Record<string, Record<string, Handler>>;
@@ -317,6 +317,7 @@ describe("answers from the real handlers match the document", () => {
 
   it("GET /status and /supported", async () => {
     expect((await call("GET", "/status")).body).toMatchObject({ ok: true, replayProtection: { store: "memory", ready: true } });
+    await load();
     edgenet.healthy = false;
     expect(await call("GET", "/status")).toMatchObject({ status: 503, body: { ok: false, health: null, slot: null } });
     await call("GET", "/supported");
@@ -405,7 +406,10 @@ describe("answers from the real handlers match the document", () => {
       expect(await call("POST", "/demo/faucet", { body })).toMatchObject({ status: 400, body: example(media("/demo/faucet", "post", 400), name) });
     }
     edgenet.healthy = false;
-    expect((await call("POST", "/demo/faucet", { body: { address } })).status).toBe(400);
+    const logged = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    expect(await call("POST", "/demo/faucet", { body: { address } })).toMatchObject({ status: 503, body: example(media("/demo/faucet", "post", 503), "unavailable") });
+    expect(logged).toHaveBeenCalledTimes(1);
+    logged.mockRestore();
   });
 
   it("the paid APIs: price, paid answer and refusals", async () => {
@@ -746,7 +750,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(38);
+    expect(limited).toHaveLength(39);
 
     // /check also has a limit that all visitors share.
     await load();

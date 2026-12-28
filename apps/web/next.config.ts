@@ -13,12 +13,22 @@ const FRAMING = {
   ],
 };
 
+/** For every address. A full Content-Security-Policy is left out, because it could stop wallets and embeds. Pages that hold a secret in their address ask for a stricter referrer policy themselves. */
+const EVERYWHERE = {
+  source: "/:path*",
+  headers: [
+    { key: "X-Content-Type-Options", value: "nosniff" },
+    { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+  ],
+};
+
 const nextConfig: NextConfig = {
+  poweredByHeader: false,
   reactStrictMode: true,
   transpilePackages: ["@pq402xyz/sdk"],
   serverExternalPackages: [],
   // API tools in a browser read the description from other origins, as they do the API.
-  headers: async () => [FRAMING, { source: "/openapi.json", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }],
+  headers: async () => [EVERYWHERE, FRAMING, { source: "/openapi.json", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }],
 };
 
 export default nextConfig;

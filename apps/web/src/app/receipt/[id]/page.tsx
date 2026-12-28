@@ -1,6 +1,6 @@
 import { notFound } from 'next/navigation';
 import type { CheckoutReceipt } from '@pq402xyz/sdk';
-import { Prose, Row, Sections } from '@/components/Page';
+import page from '@/components/page.module.css';
 import { ReceiptSheet } from '@/components/pay/ReceiptSheet';
 import { site } from '@/config/site';
 import { privatePageMetadata } from '@/lib/metadata';
@@ -24,9 +24,8 @@ export default async function Page({ params }: Props) {
 }
 
 const Unavailable = () => (
-  <div style={{ paddingTop: '10.6rem' }}>
-    <Sections>
-      <Row title="The receipt can’t be read right now"><Prose><p>Our store didn’t answer, so we don’t know whether this receipt exists. Receipts are kept permanently. Reload the page in a minute.</p></Prose></Row>
-    </Sections>
+  <div className={page.section} style={{ paddingTop: '10.6rem' }}>
+    <h1 className="title">The receipt can’t be read right now</h1>
+    <div className={page.prose} style={{ marginTop: '1.6rem' }}><p>Our store didn’t answer, so we don’t know whether this receipt exists. Receipts are kept permanently. Reload the page in a minute.</p></div>
   </div>
 );

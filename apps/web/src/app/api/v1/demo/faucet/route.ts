@@ -1,4 +1,4 @@
-import { AIRDROP_LAMPORTS_MAX } from "@pq402xyz/sdk";
+import { AIRDROP_LAMPORTS_MAX, base58Decode } from "@pq402xyz/sdk";
 import { getFacilitator } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
 import { clientIp, faucetRateLimiter, rateLimitExceeded } from "@/lib/rate-limit";
@@ -6,6 +6,14 @@ import { clientIp, faucetRateLimiter, rateLimitExceeded } from "@/lib/rate-limit
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+function isAddress(value: unknown): value is string {
+  try {
+    return typeof value === "string" && base58Decode(value).length === 32;
+  } catch {
+    return false;
+  }
+}
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);
@@ -24,6 +32,9 @@ export async function POST(request: Request) {
     return json({ error: "invalid_json" }, 400, undefined, request);
   }
   if (!body?.address) return json({ error: "address is required" }, 400, undefined, request);
+  if (!isAddress(body.address)) {
+    return json({ error: "invalid_address", message: "address must be 32 bytes in base58" }, 400, undefined, request);
+  }
   const lamports = body.lamports ?? 1_000_000_000;
   if (!Number.isInteger(lamports) || lamports <= 0 || lamports > AIRDROP_LAMPORTS_MAX) {
     return json(
@@ -37,11 +48,8 @@ export async function POST(request: Request) {
     const result = await getFacilitator().faucet(body.address, lamports);
     return json(result, 200, undefined, request);
   } catch (error) {
-    return json(
-      { error: error instanceof Error ? error.message : "faucet_failed" },
-      400,
-      undefined,
-      request,
-    );
+    // What went wrong can name servers and internals, so it stays in our log.
+    console.error("[pq402] The faucet failed:", error);
+    return json({ error: "faucet_unavailable", message: "Edgenet’s faucet didn’t confirm the test SOL. Try again in a minute." }, 503, undefined, request);
   }
 }

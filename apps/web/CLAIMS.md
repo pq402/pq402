@@ -73,4 +73,4 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 
 ## Only you can confirm
 
-- The contents and order of v0.9 and v1.0 on the homepage roadmap (from the project owner, 25 December 2026). The v0.9 items were planned as v0.7 and then v0.8, until those versions shipped with other changes. None of them is built. Move an item to Live only after it ships.
+- The contents and order of v0.10 and v1.0 on the homepage roadmap (from the project owner, 25 and 27 December 2026). The v0.10 items were planned as v0.7, v0.8 and then v0.9, until those versions shipped with other changes. None of them is built. Move an item to Live only after it ships.

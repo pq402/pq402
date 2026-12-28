@@ -86,6 +86,8 @@ export const faucetRateLimiter = new SlidingWindowRateLimiter({ limit: 10, windo
 export const settleRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
 export const verifyRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 export const protectedRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
+/** Counts only what the host's cache doesn't answer. */
+export const statusRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 export const feedRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 /** Wallet checks read Solana Mainnet: one limit per visitor, and one per server to stay inside the RPC allowance. */
 export const checkRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
@@ -138,6 +140,7 @@ export function resetRateLimiters(): void {
   bridgeTotalLimiter.reset();
   faucetRateLimiter.reset();
   feedRateLimiter.reset();
+  statusRateLimiter.reset();
   settleRateLimiter.reset();
   verifyRateLimiter.reset();
 }
