@@ -8,6 +8,13 @@ type Status = FacilitatorStatus & { replayProtection?: { store: 'redis' | 'memor
 type Timing = { ok: boolean; ms: number };
 type Snapshot = { at: Date; status: Status | null; timings: { label: string; what: string; result: Timing }[] };
 const EVERY_MS = 20_000;
+const REQUESTS = [
+  { label: 'GET /api/v1/status', what: 'Facilitator, including its own calls to Edgenet' },
+  { label: 'GET /api/v1/supported', what: 'Facilitator alone' },
+  { label: 'edgenet.solana.com', what: 'Solana’s Edgenet RPC, called directly' },
+];
+const BRIDGE = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.';
+const WAITING = 'Checking';
 
 async function timed<T>(request: () => Promise<Response>): Promise<{ timing: Timing; body: T | null }> {
   const start = performance.now();
@@ -33,11 +40,7 @@ export function StatusTool() {
     ]);
     setSnap({
       at: new Date(), status: status.body?.facilitator ? status.body : null,
-      timings: [
-        { label: 'GET /api/v1/status', what: 'Facilitator, including its own calls to Edgenet', result: status.timing },
-        { label: 'GET /api/v1/supported', what: 'Facilitator alone', result: supported.timing },
-        { label: 'edgenet.solana.com', what: 'Solana’s Edgenet RPC, called directly', result: { ...rpc.timing, ok: rpc.timing.ok && rpc.body?.result === 'ok' } },
-      ],
+      timings: [status.timing, supported.timing, { ...rpc.timing, ok: rpc.timing.ok && rpc.body?.result === 'ok' }].map((result, i) => ({ ...REQUESTS[i]!, result })),
     });
     running.current = false; setBusy(false);
   }, []);
@@ -65,32 +68,36 @@ export function StatusTool() {
         <dl className={css.rows}>
           <Item label="Edgenet" state={!snap ? undefined : s?.health === 'ok'} good="Healthy" bad="Not answering" detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
           <Item label="Facilitator" state={!snap ? undefined : Boolean(s?.ok)} good="Ready to settle" bad="Not ready" detail="" />
-          <Item label="Mainnet Bridge Mode" state={!snap ? undefined : Boolean(s?.modes?.includes('solana-mainnet-bridge'))} good="Checking payments" bad="Not taking payments" detail="Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt." />
+          <Item label="Mainnet Bridge Mode" state={!snap ? undefined : Boolean(s?.modes?.includes('solana-mainnet-bridge'))} good="Checking payments" bad="Not taking payments" detail={BRIDGE} waiting={BRIDGE} />
           <Item label="Replay protection" state={!snap ? undefined : guarded} good="Redis is answering" bad={replay?.store === 'memory' ? 'No shared store' : 'Redis is not answering'} detail={guarded ? 'A test reservation was just written.' : replay?.store === 'memory' ? 'Payments are tracked on one server only.' : 'Settlement is refused until it returns.'} />
         </dl>
-        {s && (
-          <dl className={css.rows}>
-            <div><dt>Edgenet version</dt><dd>{s.solanaCore ?? 'Unknown'}</dd></div>
-            <div><dt>Facilitator address</dt><dd data-mono>{s.facilitator.address}</dd></div>
-            <div><dt>Address type</dt><dd>ML-DSA-44, pays the network fee</dd></div>
-            <div><dt>Balance</dt><dd>{s.facilitator.balanceLamports === null ? 'Unknown' : `${(Number(s.facilitator.balanceLamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} Edgenet SOL (test money, no value)`}</dd></div>
-          </dl>
+        {/* Laid out before the first answer, so nothing below moves and /status#feed stays on the feed. */}
+        {(s || !snap) && (
+          <>
+            <dl className={css.rows}>
+              <div><dt>Edgenet version</dt><dd>{s ? s.solanaCore ?? 'Unknown' : WAITING}</dd></div>
+              <div><dt>Facilitator address</dt><dd data-mono>{s ? s.facilitator.address : WAITING}</dd></div>
+              <div><dt>Address type</dt><dd>ML-DSA-44, pays the network fee</dd></div>
+              <div><dt>Balance</dt><dd>{!s ? WAITING : s.facilitator.balanceLamports === null ? 'Unknown' : `${(Number(s.facilitator.balanceLamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} Edgenet SOL (test money, no value)`}</dd></div>
+            </dl>
+            <div className={css.actions} style={s ? undefined : { visibility: 'hidden' }}><Copy text={s?.facilitator.address ?? ''} label="Copy address" /></div>
+          </>
         )}
-        {s && <div className={css.actions}><Copy text={s.facilitator.address} label="Copy address" /></div>}
-        {snap && (
-          <div className={css.tableWrap}>
-            <table className={css.table}>
-              <thead><tr><th scope="col">Response time from your browser</th><th scope="col" data-num>Result</th><th scope="col" data-num>Time</th></tr></thead>
-              <tbody>{snap.timings.map((t) => <tr key={t.label}><td><code>{t.label}</code><br /><span className={css.note}>{t.what}</span></td><td data-num>{t.result.ok ? 'OK' : 'Failed'}</td><td data-num>{t.result.ms.toLocaleString('en-US')} ms</td></tr>)}</tbody>
-            </table>
-          </div>
-        )}
+        <div className={css.tableWrap}>
+          <table className={css.table}>
+            <thead><tr><th scope="col">Response time from your browser</th><th scope="col" data-num>Result</th><th scope="col" data-num>Time</th></tr></thead>
+            <tbody>{REQUESTS.map(({ label, what }, i) => {
+              const result = snap?.timings[i]?.result;
+              return <tr key={label}><td><code>{label}</code><br /><span className={css.note}>{what}</span></td><td data-num>{result ? (result.ok ? 'OK' : 'Failed') : WAITING}</td><td data-num>{result ? `${result.ms.toLocaleString('en-US')} ms` : ''}</td></tr>;
+            })}</tbody>
+          </table>
+        </div>
         <p className={css.note}>These are live readings, not history. To test <code>/verify</code> and <code>/settle</code>, use the <a href="/playground">API playground</a>.</p>
       </div>
     </div>
   );
 }
 
-function Item({ label, state, good, bad, detail }: { label: string; state?: boolean; good: string; bad: string; detail: string }) {
-  return <div data-state={state === undefined ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state === undefined ? 'Checking' : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
+function Item({ label, state, good, bad, detail, waiting = '' }: { label: string; state?: boolean; good: string; bad: string; detail: string; waiting?: string }) {
+  return <div data-state={state === undefined ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state === undefined ? <>{WAITING}{waiting && `. ${waiting}`}</> : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
 }
