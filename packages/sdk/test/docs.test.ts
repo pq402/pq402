@@ -110,11 +110,15 @@ it("every document and page about Bridge Mode says that Mainnet still uses Ed255
     "README.md", "packages/sdk/README.md", "spec/README.md", "spec/openapi.yaml", "docs/PROTOCOL.md", "docs/THREAT-MODEL.md", "CHANGELOG.md", "AGENTS.md", "llms.txt", "examples/README.md", "examples/agent-client/README.md", "examples/agent-client/src/bridge.ts", "examples/qavvi-capsule-bridge/README.md", "examples/qavvi-capsule-bridge/index.ts",
     "apps/web/CLAIMS.md", "apps/web/src/app/docs/page.tsx", "apps/web/src/content/docs/bridge.tsx", "apps/web/src/app/quantum/page.tsx", "apps/web/src/app/terms/page.tsx",
     "apps/web/src/content/home.ts", "apps/web/src/components/Footer.tsx", "apps/web/src/content/home-copy.ts", "apps/web/src/components/tools/StatusTool.tsx",
-    // The homepage says it in Security, in the FAQ and in the footer, whose text is in home-copy.ts.
-    "apps/web/src/components/site/FaqBand.tsx", "apps/web/src/components/site/SecurityBand.tsx",
+    // The homepage says it in Security and in the footer, whose text is in home-copy.ts.
+    "apps/web/src/components/site/SecurityBand.tsx",
   ]) {
     expect(read(path), path).toContain(constants.BRIDGE_NOTICE);
   }
+  // The homepage FAQ says the same in its own words.
+  const faq = read("apps/web/src/components/site/FaqBand.tsx");
+  expect(faq).toContain("The payment authorization and the archival receipt, both signed with ML-DSA-65.");
+  expect(faq).toContain("The transfer itself settles with Ed25519, Solana’s standard signature.");
 });
 
 describe("PROTOCOL.md", () => {
