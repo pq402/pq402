@@ -4,6 +4,7 @@ import { buildSignedPayment } from '@/lib/live-payment';
 import { endpoints, toCurl, type EndpointName } from '@/lib/playground';
 import { Code } from '../Code';
 import css from '../page.module.css';
+import kit from './Tool.module.css';
 
 type Name = EndpointName;
 type Reply = { status: number; ms: number; body: string };
@@ -41,8 +42,9 @@ export function PlaygroundTool() {
 
   return (
     <div className={css.row}>
-      <div className={css.side} style={{ justifyItems: 'stretch' }}>
-        <fieldset className={css.choices} disabled={Boolean(busy)}>
+      <div className={`${css.side} ${kit.panel}`}>
+        <h2 className="subtitle">Send a request</h2>
+        <fieldset className={`${css.choices} ${kit.pairs}`} disabled={Boolean(busy)}>
           <legend>Endpoint</legend>
           {(Object.keys(endpoints) as Name[]).map((key) => (
             <label key={key}><input type="radio" name="endpoint" checked={name === key} onChange={() => { setName(key); setReply(null); setError(''); }} /><span>{endpoints[key].method} /{key}</span></label>
@@ -55,7 +57,7 @@ export function PlaygroundTool() {
             <textarea id={id} className={css.input} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Build a signed payment to fill this in" data-lenis-prevent />
           </div>
         )}
-        <div className={css.actions}>
+        <div className={`${css.actions} ${kit.actions}`}>
           <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void send()}>{busy === 'send' ? 'Sending' : 'Send request'}</button>
           {post && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void build()}>{busy === 'build' ? 'Building' : 'Build a signed payment'}</button>}
         </div>
@@ -66,7 +68,7 @@ export function PlaygroundTool() {
         <div aria-live="polite">
           {error && <p className={css.error} role="alert">{error}</p>}
           {reply && <Code label={`Response: ${reply.status}, ${reply.ms.toLocaleString('en-US')} ms`} wrap>{reply.body}</Code>}
-          {!reply && !error && <p className={css.note}>{busy === 'send' ? 'Waiting for the response.' : 'The response appears here.'}</p>}
+          {!reply && !error && <p className={kit.waiting}>{busy === 'send' ? 'Waiting for the response.' : 'The response appears here.'}</p>}
         </div>
       </div>
     </div>

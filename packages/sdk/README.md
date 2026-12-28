@@ -136,9 +136,9 @@ export { handler as GET, handler as POST };
 - `price` is a string in whole SOL or USDC, or a bigint in the smallest unit. Numbers are refused, because floats round.
 - `network` is Edgenet unless you set it, and `facilitatorUrl` is PQ402's hosted API. Receipts are checked against its key before your handler runs. For a facilitator of your own, set `receiptKey`.
 - `requireQavvi: true` is for Mainnet, and takes only payments that name a review by the optional integration with `@qavvi/capsules`. PQ402 doesn't check Qavvi's signature.
-- They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs#pay-credits).
+- They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs/sessions#credits).
 
-`OPTIONS` and `HEAD` never charge. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs#next)
+`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs/paywalls)
 
 An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
 
@@ -223,7 +223,7 @@ export async function startCheckout(orderId: string) {
 - **A strict Content Security Policy** needs `frame-src https://pq402.com`.
 - **Errors** are a `CheckoutError` with a `code`, and `paid`: `no` or `unknown`. If it is `unknown`, look up `payment` before you pay again.
 
-[Code to copy](https://pq402.com/docs#pay) · [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#pq402-pay)
+[Code to copy](https://pq402.com/docs/checkout) · [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#pq402-pay)
 
 ## Give an agent a payment tool
 
@@ -255,7 +255,7 @@ From 0.7.0. A buyer sends an ML-KEM-768 public key (FIPS 203) in `X-PQ402-KEM-Pu
 - `await encryptPaidResponse({ publicKey, receiptId, body })` is for the seller. `body` is text or bytes.
 - `await decryptPaidResponse({ secretKey, receiptId, envelope })` is for the buyer, and returns bytes. It throws `ResponseEncryptionError` for a wrong key, a changed envelope or another receipt.
 
-`receiptId` is the receipt's `hash`. Verify the receipt first: encryption alone doesn't show who sent the answer. The paid APIs on pq402.com accept the header, and return the envelope as `encrypted`. Send the payment in the body, as `createPq402Client` does, because it is too large for most servers' headers. [Code to copy](https://pq402.com/docs#ml-kem)
+`receiptId` is the receipt's `hash`. Verify the receipt first, and check that its `transaction` is your payment. It shows that the payment was confirmed, not who encrypted the answer: anyone who knows the public key can encrypt to it. HTTPS is what shows that the answer came from the seller. The paid APIs on pq402.com accept the header, and return the envelope as `encrypted`. Send the payment in the body, as `createPq402Client` does, because it is too large for most servers' headers. [Code to copy](https://pq402.com/docs/encryption)
 
 ## Pay by session
 
@@ -288,7 +288,7 @@ Vouchers are off-chain ML-DSA-65 claims, settled against the session deposit. Th
 
 From 0.7.0, for webhooks between your own servers, and for the ones that PQ402 Pay sends. `signSettlementWebhook({ body, secretKey })` returns the headers to send, signed with ML-DSA-65. `await verifySettlementWebhook({ body, headers, publicKey, seen })` returns `{ valid: true, eventId, timestamp }`, or `valid: false` with a `reason`.
 
-Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs#webhooks)
+Pin the sender's key and pass the exact body text. A timestamp more than five minutes off is refused. `seen` is where you record each event ID, because a webhook can arrive twice. [Code to copy](https://pq402.com/docs/webhooks)
 
 From 0.9.0, `verifyPQ402Webhook({ rawBody, signature, timestamp, publicKey, maxAgeSec })` checks the `X-PQ402-Signature` and `X-PQ402-Timestamp` headers that PQ402 Pay sends too. The key is `keys.webhook.publicKey` in [`/.well-known/pq402.json`](https://pq402.com/.well-known/pq402.json): copy it once, and keep it on your server.
 
@@ -397,6 +397,7 @@ To check Mainnet payments with your own facilitator, give it an RPC server you t
 
 ## More
 
+- [Documentation](https://pq402.com/docs): guides, and the [SDK reference](https://pq402.com/docs/sdk)
 - [Examples](https://github.com/pq402/pq402/tree/main/examples): Express, Hono, Next.js and an autonomous agent
 - [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) and [wire format](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md)
 - [Threat model](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md) and [security policy](https://github.com/pq402/pq402/blob/main/SECURITY.md)

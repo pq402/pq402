@@ -1,13 +1,12 @@
-.form { justify-items: stretch; }
 .ready { display: flex; align-items: center; gap: .8rem; }
 .ready::before { content: ''; flex: none; width: .8rem; height: .8rem; border: 1px solid var(--color-accent); }
 .ready[data-state='ready']::before { background: var(--color-accent); }
-.second { display: grid; gap: 1.2rem; justify-items: start; padding-top: 1.6rem; border-top: 1px solid var(--color-line); }
+.second { display: grid; gap: 1.2rem; justify-items: stretch; padding-top: 1.6rem; border-top: 1px solid var(--color-line); }
 
 .main { scroll-margin-top: 0; }
 .verdict { display: grid; gap: 1.6rem; justify-items: start; }
-/* Still in the page while empty, so screen readers announce what appears. This takes back the gap. */
-.verdict:empty { margin-bottom: -3.2rem; }
+/* Still in the page while empty, so screen readers announce what appears. Out of the flow, so it leaves no gap. */
+.verdict:empty { position: absolute; }
 .verdict p:not(.badge) { max-width: 66rem; font-size: max(var(--type-body-size), 14px); line-height: 1.45; color: var(--color-text-long); }
 /* The words and the mark differ in each state, as well as the fill. */
 .badge { display: inline-flex; align-items: center; gap: .8rem; min-height: 3.6rem; padding: .4em 1.1em; border: 1px solid var(--color-accent); border-radius: var(--eyebrow-radius); font-size: max(var(--type-body-size), 14px); line-height: 1.2; }
@@ -21,7 +20,6 @@
 .request { overflow-wrap: anywhere; font-family: var(--font-mono); }
 .evidence { min-height: 10rem; }
 .online { display: grid; gap: 1.6rem; justify-items: start; min-width: 0; }
-.online .verdict:empty { margin-bottom: -1.6rem; }
 .online > dl, .online > p[role='alert'] { width: 100%; }
 
 @media (max-width: 799px) {

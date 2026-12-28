@@ -18,7 +18,7 @@ const html = renderToStaticMarkup(createElement(Footer));
 const links = [...html.matchAll(/<a href="([^"]+)"[^>]*>(.*?)<\/a>/g)].map(([, href, inner]) => ({ href: href!, label: inner!.replace(/<[^>]*>/g, "") }));
 
 /** The file that answers a path on pq402.com. */
-const source = (path: string) => [`src/app${path === "/" ? "" : path}/page.tsx`, `src/app${path}/route.ts`, `public${path}`].find((file) => path !== "/" || file.endsWith("page.tsx") ? existsSync(resolve(web, file)) : false);
+const source = (path: string) => [`src/app${path === "/" ? "" : path}/page.tsx`, `src/app${path}/route.ts`, `public${path}`, `src/content/docs/${path.replace(/^\/docs\//, "").replaceAll("/", "-")}.tsx`].find((file) => path !== "/" || file.endsWith("page.tsx") ? existsSync(resolve(web, file)) : false);
 
 describe("footer", () => {
   it("has the three columns, in order", () => {
@@ -40,8 +40,8 @@ describe("footer", () => {
   it("sends people to pages, never to raw API answers", () => {
     expect(links.filter(({ href }) => href.startsWith("/api/"))).toEqual([]);
     const network = Object.fromEntries(links.map(({ href, label }) => [label, href]));
-    expect(network).toMatchObject({ "Live Feed": "/status#feed", Status: "/status", "Supported Schemes": "/docs#api" });
-    expect(read("src/app/docs/page.tsx")).toContain("'/supported', 'Accepted schemes, networks and signers'");
+    expect(network).toMatchObject({ "Live Feed": "/status#feed", Status: "/status", "Supported Schemes": "/docs/api" });
+    expect(read("src/content/docs/api.tsx")).toContain("Accepted schemes, networks and signers");
   });
   it("opens files in a new tab with plain links, and pages in this one", () => {
     const newTab = [...html.matchAll(/<a href="([^"]+)" target="_blank" rel="noopener noreferrer"/g)].map(([, href]) => href);

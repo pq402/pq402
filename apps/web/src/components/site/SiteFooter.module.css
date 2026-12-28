@@ -1,4 +1,4 @@
-.root.root { --quiet: color-mix(in srgb, var(--pq-white) 62%, transparent); padding: 72px 0 32px; overflow: hidden; font-size: 14px; }
+.root.root { --quiet: color-mix(in srgb, var(--pq-white) 62%, transparent); padding: 72px 0 32px; overflow: clip; font-size: 14px; }
 .root :focus-visible { outline-color: var(--pq-pink); }
 .root :is(a, button) { color: var(--quiet); font: inherit; letter-spacing: inherit; transition: color .16s var(--ease-out); }
 .root :is(a, button):is(:hover, :focus-visible) { color: var(--pq-white); }
@@ -12,15 +12,19 @@
 .columns ul { display: grid; justify-items: start; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .columns a { display: block; }
 .wordmark { width: 100%; margin: 72px 0 48px; padding: 0 48px; user-select: none; }
-.small { font-size: 12px; color: var(--quiet); }
+.small { font-size: 13px; color: var(--quiet); }
 .note { margin: 0; text-wrap: pretty; }
 .bottom { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 24px; margin-top: 12px; }
 .bottom small { margin-right: auto; font-size: inherit; }
 .contact, .legal { display: flex; align-items: center; gap: 20px; white-space: nowrap; }
 .contact svg { width: 14px; height: 14px; fill: currentColor; }
 
+/* The icons are small, so they answer a little outside themselves. */
+@media (min-width: 768px) { .contact a:has(svg) { display: block; padding: 10px; margin: -10px; } .contact svg { display: block; } }
 @media (max-width: 1023px) {
   .top { flex-direction: column; }
+  .columns ul { gap: 0; }
+  .columns a { padding: 6px 0; }
   .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
@@ -30,7 +34,7 @@
   .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
   .columns h2 { margin: 0 0 4px; }
   .columns ul { gap: 0; justify-items: stretch; }
-  .columns a { display: flex; align-items: center; min-height: 44px; line-height: 1.25; }
+  .columns a { display: flex; align-items: center; min-height: 44px; padding: 0; line-height: 1.25; }
   .columns > :last-child { grid-column: 1 / -1; }
   .columns > :last-child ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
   .wordmark { margin: 40px 0 28px; padding: 0 20px; }
@@ -39,4 +43,4 @@
   .contact, .legal { flex-wrap: wrap; gap: 0 20px; }
   .bottom :is(a, button) { justify-content: flex-start; display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
 }
-@media (max-width: 359px) { .contact.contact, .legal.legal { gap: 0 10px; } }
+@media (max-width: 359px) { .contact.contact, .legal.legal { gap: 0 10px; } .contact.contact a:has(svg) { min-width: 28px; } }

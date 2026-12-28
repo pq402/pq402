@@ -1,6 +1,6 @@
 .frame { width: 46rem; max-width: 100%; container-type: inline-size; }
 .svg { --ink: var(--color-text); --hair: #cfcfd3; --soft: #96969b; --paper: var(--color-surface); --side: #eeeef1; --edge: #e1e1e6; --glow: var(--color-accent); width: 100%; height: auto; overflow: visible; fill: none; stroke-width: 1; stroke-linejoin: round; }
-:global([data-dark]) .svg { --ink: #fff; --hair: #626161; --soft: #a5a3a3; --paper: #454444; --side: #3f3e3e; --edge: #323131; --glow: #a49cff; }
+:global([data-dark]) .svg { --ink: #fff; --hair: #626161; --soft: #a5a3a3; --paper: #454444; --side: #3f3e3e; --edge: #323131; --glow: #ffb2e7; }
 .svg text { fill: var(--ink); font-family: var(--font-mono); font-size: 12px; letter-spacing: -.01em; }
 @container (max-width: 360px) { .svg text { font-size: 13.5px; } }
 .svg .quiet { fill: var(--color-text-quiet); }

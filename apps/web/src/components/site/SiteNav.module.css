@@ -6,6 +6,8 @@
 .logo { display: flex; align-items: center; gap: 9px; color: inherit; font-weight: 600; font-size: 18px; line-height: 1; letter-spacing: -.035em; }
 .tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--pq-paper); color: var(--pq-dark); }
 .tile svg { width: 78%; height: 78%; }
+/* The bar and its menu are all lowercase, the name included. */
+.name, .nav, .cta, .panel { text-transform: lowercase; }
 .nav > ul { display: flex; gap: 4px; }
 .nav a { display: flex; align-items: center; min-height: 36px; padding: 0 11px; border-radius: 8px; font-size: 13px; line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: background-color .16s var(--ease-out); }
 .nav a:hover { background: var(--hover); }

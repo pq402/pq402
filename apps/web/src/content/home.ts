@@ -38,7 +38,7 @@ export const help = {
       body: 'Share a hosted checkout or open it as a modal on your own site. Buyers pay in SOL or USDC, and the money goes straight to your wallet. Webhooks and receipts are signed with ML-DSA-65, so your records can be verified offline.',
     },
     {
-      title: 'APIs and AI agents', action: link('Charge for an API', '/docs#charge'),
+      title: 'APIs and AI agents', action: link('Charge for an API', '/docs/paywalls'),
       lead: 'Charge by the request.',
       body: 'Put a price on any route in Next.js, Hono or Express. The buyer gets an HTTP 402 with your terms, signs the payment and gets the answer. Agents can pay without an account, an API key or a card on file.',
     },
@@ -82,7 +82,7 @@ export const services = {
       command: install },
     { title: 'Facilitator API', tag: 'Live on Edgenet', points: ['Verifies each payment before it signs', 'Pays the network fee and settles', 'Returns an ML-DSA-65 receipt'], action: link('Try the API', '/playground'),
       command: 'curl https://pq402.com/api/v1/supported' },
-    { title: 'Mainnet Bridge Mode', tag: 'SOL and USDC, beta', points: ['Accepts real SOL and USDC', 'ML-DSA-65 authorization and receipt', 'Transfers settle with Ed25519 today'], action: link('Read the guide', '/docs#bridge'),
+    { title: 'Mainnet Bridge Mode', tag: 'SOL and USDC, beta', points: ['Accepts real SOL and USDC', 'ML-DSA-65 authorization and receipt', 'Transfers settle with Ed25519 today'], action: link('Read the guide', '/docs/bridge'),
       command: '' },
   ],
 };

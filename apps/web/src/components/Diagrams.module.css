@@ -4,7 +4,7 @@
 .svg text { fill: var(--ink); font-family: var(--font-mono); font-size: 11px; letter-spacing: -.01em; }
 .svg .quiet { fill: var(--color-text-quiet); }
 .svg .orange { fill: var(--glow); }
-:global([data-dark]) .svg { --ink: #fff; --hair: #5f5e5e; --soft: #a5a3a3; --paper: var(--color-text); --glow: #a49cff; }
+:global([data-dark]) .svg { --ink: #fff; --hair: #5f5e5e; --soft: #a5a3a3; --paper: var(--color-text); --glow: #ffb2e7; }
 
 /* Small copies need larger type to stay readable. */
 .frame { container-type: inline-size; }

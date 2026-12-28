@@ -1,5 +1,5 @@
 .band { padding-top: 28px; }
-.label { font-family: var(--font-pixel); margin: 0 0 16px; text-align: center; font-size: 12px; line-height: 1.4; opacity: .7; }
+.label { font-family: var(--font-pixel); margin: 0 0 16px; text-align: center; font-size: 13px; line-height: 1.4; opacity: .7; }
 .stack { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 14px 40px; margin: 0; padding: 0 0 116px; }
 .stack img { flex: none; }
 .stack li { display: flex; align-items: center; gap: 9px; font-size: 19px; font-weight: 500; line-height: 1; letter-spacing: -.035em; }
@@ -12,7 +12,12 @@
 .paper { --ground: var(--pq-paper); background: var(--pq-paper); color: var(--pq-dark); }
 /* Every drawing is on one grid of 36 dots across the card. The plug's 84 columns run on past both edges, whatever the width. */
 .art { --card: min(100%, 480px); flex: 1; display: grid; justify-items: center; align-items: center; margin: -8px -28px 52px; }
+.art > div { grid-area: 1 / 1; display: grid; justify-items: center; width: 100%; }
 .art svg { width: calc(var(--card) * var(--cols) / 36); max-width: none; }
+/* The plug is drawn twice, and each copy shows its own half: the plug with its pins, and the socket. */
+.left div, .right div { display: grid; justify-items: center; }
+.left svg { clip-path: inset(0 50% 0 0); }
+.right svg { clip-path: inset(0 0 0 50%); }
 .text { opacity: .76; }
 .orange .text { opacity: .88; }
 .keep { white-space: nowrap; }

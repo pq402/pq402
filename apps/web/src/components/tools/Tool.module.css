@@ -1,0 +1,37 @@
+/* Shared by the tool pages: the form sits in a card, answers sit on paper, and a value that isn't known yet is a row of dots. */
+.panel.panel { justify-items: stretch; gap: 2rem; padding: 2.4rem; border: 1px solid var(--color-line); border-radius: 1.4rem; background: var(--color-surface); }
+.panel.panel p { max-width: 60rem; font-size: max(calc(14 * var(--t)), 14px); line-height: 1.5; }
+.panel textarea { border-radius: .9rem; }
+.panel input:not([type='radio'])::placeholder, .panel textarea::placeholder { color: var(--color-text-quiet); }
+.actions.actions > button { flex: 1 1 auto; }
+.pairs.pairs { display: grid; grid-template-columns: 1fr 1fr; }
+.pairs.pairs legend { padding: 0; }
+.pairs.pairs span { justify-content: center; }
+.panel button:active, .press:active { transform: scale(.98); }
+.panel button:disabled:active { transform: none; }
+.panel label span { transition: background .2s, color .2s; }
+@media (hover: hover) { .panel label:hover input:not(:checked, :disabled) + span { background: var(--color-line); color: var(--color-text); } }
+
+/* Rows of facts, grouped by their ground instead of a line under each. */
+.sheet.sheet { display: grid; gap: 1.6rem; padding: 2.4rem; border: 0; border-radius: 1.4rem; background: var(--color-surface-quiet); }
+.sheet.sheet > div { padding-block: 0; border-bottom: 0; }
+.framed.framed { padding: .8rem 2.4rem; border: 1px solid var(--color-line); border-radius: 1.4rem; }
+.framed.framed tbody tr:last-child td { border-bottom: 0; }
+
+.blank { display: block; width: 17ch; max-width: 100%; height: 5px; background: radial-gradient(circle, color-mix(in srgb, var(--color-text) 34%, transparent) 0 1.25px, transparent 1.75px) 0 50% / 8px 5px repeat-x; }
+
+/* Where an answer will appear. */
+.waiting { display: grid; align-content: center; justify-items: center; gap: 1.2rem; min-height: max(20rem, 160px); padding: 3.2rem; border-radius: 1.4rem; background: var(--color-surface-quiet); color: var(--color-text-quiet); text-align: center; font-size: max(calc(15 * var(--t)), 14px); line-height: 1.45; text-wrap: balance; }
+
+@media (min-width: 800px) {
+  .panel.panel { grid-column: 1 / span 5; margin-right: 2.4rem; }
+  /* Leaves room for a 64-digit hash on one line. */
+  .sheet.sheet > div { grid-template-columns: max(15.6rem, 128px) minmax(0, 1fr); }
+}
+@media (max-width: 799px) {
+  .panel.panel { padding: 2rem 1.8rem; }
+  .sheet.sheet { padding: 2rem 1.8rem; }
+  .framed.framed { padding: .4rem 1.4rem; }
+  .framed.framed :is(th, td) { padding-right: 1rem; }
+  .framed.framed :is(th, td):last-child { padding-right: 0; }
+}

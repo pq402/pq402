@@ -33,7 +33,7 @@ export function SiteFooter() {
           ))}
         </nav>
       </div>
-      <DotWordmark className={css.wordmark} />
+      <div className={css.wordmark} data-floor><DotWordmark /></div>
       <div className={`${site.container} ${css.small}`}>
         <p className={css.note}><Unbroken>{home.footer.note}</Unbroken></p>
         <div className={css.bottom}>

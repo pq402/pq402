@@ -73,9 +73,9 @@ export function CheckBatch({ examples, price }: { examples: string[]; price: Sol
       <form className={`${css.side} ${card.form}`} noValidate onSubmit={(e) => { e.preventDefault(); void audit(); }}>
         <div className={css.field}>
           <label htmlFor={id}>Solana Mainnet addresses, up to {BATCH_LIMIT}</label>
-          <textarea id={id} className={`${css.input} ${card.list}`} rows={8} value={input} onChange={(e) => { clear(); setInput(e.target.value); }}
+          <textarea id={id} className={`${css.input} ${card.field} ${card.list}`} rows={8} value={input} onChange={(e) => { clear(); setInput(e.target.value); }}
             aria-invalid={Boolean(invalid)} aria-describedby={`${invalid ? `${id}-error ` : ''}${id}-count ${id}-warn`} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" placeholder="One address per line" />
-          <p id={`${id}-count`} className={css.note}>{entries} of {BATCH_LIMIT} entered</p>
+          <p id={`${id}-count`} className={`${css.note} ${card.note}`}>{entries} of {BATCH_LIMIT} entered</p>
           {invalid && <p id={`${id}-error`} className={css.error} role="alert">{invalid}</p>}
         </div>
         <div className={css.actions}>
@@ -83,7 +83,7 @@ export function CheckBatch({ examples, price }: { examples: string[]; price: Sol
           <button type="button" className={css.button} data-quiet onClick={() => { clear(); setInput(examples.join('\n')); }}>Use example addresses</button>
         </div>
         <p className={card.readOnly}>{READ_ONLY}</p>
-        <p id={`${id}-warn`} className={css.note}><b>Never paste a seed phrase or secret key.</b> PQ402 looks the addresses up on Mainnet and doesn’t store them. <a href="/privacy">Privacy</a></p>
+        <p id={`${id}-warn`} className={`${css.note} ${card.note}`}><b>Never paste a seed phrase or secret key.</b> PQ402 looks the addresses up on Mainnet and doesn’t store them. <a href="/privacy">Privacy</a></p>
       </form>
       <div ref={main} className={`${css.main} ${card.main}`} aria-busy={busy}>
         <p className="sr-only" role="status">{busy ? 'Checking the addresses.' : result ? `The report is ready. ${plural(result.totals.addresses, 'address', 'addresses')} checked.` : ''}</p>
@@ -95,7 +95,7 @@ export function CheckBatch({ examples, price }: { examples: string[]; price: Sol
         ) : result ? <Report result={result} price={price} /> : (
           <>
             <h2 className="title">{busy ? 'Reading Mainnet' : 'What the report shows'}</h2>
-            <dl className={css.rows}>
+            <dl className={`${css.rows} ${card.guide}`}>
               <div><dt>Each address</dt><dd>Its {SCORE}, A to F, with the reasons, the SOL it holds and a migration plan</dd></div>
               <div><dt>Together</dt><dd>How many keys are exposed, and the total SOL they hold</dd></div>
               <div><dt>Export</dt><dd>A CSV or JSON file for your records, made in your browser</dd></div>

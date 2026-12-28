@@ -17,12 +17,12 @@ export const groups: NavGroup[] = [
     link('Wallet Check', '/check'), link('Repo Scanner', '/readiness'), link('Receipt Verifier', '/verify'), link('Test Wallet', '/wallet'),
   ] },
   { title: 'Developers', links: [
-    link('Documentation', '/docs'), link('Seller quickstart', '/docs#pay'), link('Guide for agents', '/docs#agents'), link('API reference', '/docs#api'),
-    link('Mainnet Bridge Mode', '/docs#bridge'), link('API Playground', '/playground'), link('Transaction Inspector', '/inspector'),
+    link('Documentation', '/docs'), link('Seller quickstart', '/docs/checkout'), link('Guide for agents', '/docs/agents'), link('API reference', '/docs/api'),
+    link('Mainnet Bridge Mode', '/docs/bridge'), link('API Playground', '/playground'), link('Transaction Inspector', '/inspector'),
     link('@pq402xyz/sdk on npm', NPM), link('pq402-wire on crates.io', CRATE), link('SDK on GitHub', GITHUB),
   ] },
   { title: 'Network', links: [
-    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Security Model', '/quantum'), link('Roadmap', '/docs#roadmap'),
+    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Security Model', '/quantum'), link('Roadmap', '/docs/roadmap'),
   ] },
   { title: 'Pricing', href: '/#pricing', links: [] },
 ];
@@ -32,8 +32,8 @@ export const footer: NavGroup[] = [
   { title: 'Product', links: [link('Live Demo', '/#product'), link('PQ402 Pay', '/pay'), link('Check Wallet', '/check'), link('Pricing', '/#pricing')] },
   { title: 'Developers', links: [link('Docs', '/docs'), link('GitHub', GITHUB), link('npm SDK', NPM), link('crates.io', CRATE)] },
   { title: 'Network', links: [
-    link('Live Feed', '/status#feed'), link('Status', '/status'), link('Supported Schemes', '/docs#api'), link('Agent Discovery', '/llms.txt'), link('Well-Known Spec', '/.well-known/pq402.json'),
-    link('Security Model', '/quantum#trust'), link('Optional @qavvi/capsules', '/docs#qavvi'),
+    link('Live Feed', '/status#feed'), link('Status', '/status'), link('Supported Schemes', '/docs/api'), link('Agent Discovery', '/llms.txt'), link('Well-Known Spec', '/.well-known/pq402.json'),
+    link('Security Model', '/quantum#trust'), link('Optional @qavvi/capsules', '/docs/review'),
   ] },
 ];
 

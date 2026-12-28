@@ -6,6 +6,7 @@ import { needsSample, PaidError, payAndRun, probe, sampleTransaction, type Made,
 import { formatSol, paidEndpoints, type PaidEndpoint } from '@/lib/paid-endpoints';
 import { encodeReceipt, transactionPath } from '@/lib/receipt-link';
 import { Copy } from '../Code';
+import { Unbroken } from '../ui';
 import page from '../page.module.css';
 import css from './DirectoryTool.module.css';
 
@@ -40,7 +41,7 @@ export function DirectoryTool() {
         <ul id={`${id}-limits`}>{encryption.limits.map((limit) => <li key={limit}>{limit}</li>)}</ul>
       </div>
       <ul className={css.grid}>{paidEndpoints.map((endpoint) => <Card key={endpoint.id} endpoint={endpoint} encrypt={encrypt} />)}</ul>
-      <dl className={css.notes}>{notes.map(({ title, body }) => <div key={title}><dt className="subtitle">{title}</dt><dd>{body}</dd></div>)}</dl>
+      <dl className={css.notes} data-rise-each>{notes.map(({ title, body }) => <div key={title}><dt className="subtitle">{title}</dt><dd><Unbroken>{body}</Unbroken></dd></div>)}</dl>
     </>
   );
 }

@@ -19,7 +19,7 @@ Accept post-quantum payments on Solana. PQ402 gives people and AI agents checkou
 
 > **Beta, with no independent security audit.** Quantum-safe settlement runs on Solana Edgenet, which is temporary and whose SOL has no value. Bridge Mode takes real payments on Mainnet, but isn't quantum-safe end to end: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
-[Website](https://pq402.com) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Examples](examples) · [Changelog](CHANGELOG.md)
+[Website](https://pq402.com) · [Docs](https://pq402.com/docs) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Examples](examples) · [Changelog](CHANGELOG.md)
 
 ## Quickstart
 
@@ -45,7 +45,19 @@ export const GET = handler;
 export const POST = handler;
 ```
 
-[Copy-paste code](https://pq402.com/docs#snippets) covers Next.js, Hono, Express, AI agents, encrypted answers, sessions and webhooks.
+[API paywalls](https://pq402.com/docs/paywalls) has the code for Next.js, Hono and Express.
+
+## Documentation
+
+The full guide is at [pq402.com/docs](https://pq402.com/docs). Add `.md` to the address of any page to get it as Markdown.
+
+| To do this | Read |
+|---|---|
+| Start | [Quickstart](https://pq402.com/docs/quickstart) · [How PQ402 works](https://pq402.com/docs/how-it-works) · [Networks](https://pq402.com/docs/networks) · [Go-live checklist](https://pq402.com/docs/go-live) |
+| Accept payments | [Checkout links](https://pq402.com/docs/checkout) · [Embed and React](https://pq402.com/docs/embed) · [Webhooks](https://pq402.com/docs/webhooks) · [API paywalls](https://pq402.com/docs/paywalls) · [Bridge Mode](https://pq402.com/docs/bridge) |
+| Give an agent a wallet | [Agent payments](https://pq402.com/docs/agents) · [MCP server](https://pq402.com/docs/mcp) · [Sessions and credits](https://pq402.com/docs/sessions) · [Encrypted responses](https://pq402.com/docs/encryption) |
+| Build and test | [Local simulator](https://pq402.com/docs/local) · [Verify receipts](https://pq402.com/docs/receipts) · [Command line](https://pq402.com/docs/cli) · [SDK reference](https://pq402.com/docs/sdk) |
+| Look something up | [API reference](https://pq402.com/docs/api) · [Errors](https://pq402.com/docs/errors) |
 
 ## Accept payments
 
@@ -65,7 +77,7 @@ const { url, merchantToken } = await createPaymentLink({
 });
 ```
 
-It also has single-use checkouts for an order, splits between up to three wallets, promo codes, signed webhooks, a dialog for your own site, and public receipts that prove each line of the order. [Guide for sellers](https://pq402.com/docs#pay) · [What to trust](docs/THREAT-MODEL.md#pq402-pay)
+It also has single-use checkouts for an order, splits between up to three wallets, promo codes, signed webhooks, a dialog for your own site, and public receipts that prove each line of the order. [Guide for sellers](https://pq402.com/docs/checkout) · [What to trust](docs/THREAT-MODEL.md#pq402-pay)
 
 ## Try it in the browser
 
@@ -327,7 +339,7 @@ pnpm test
 | [`spec`](spec) | Test vectors and the OpenAPI spec |
 | [`tests`](tests) | Conformance, fuzz and OpenAPI tests |
 | [`apps/web`](apps/web) | pq402.com and the hosted facilitator |
-| [`examples`](examples) | Four standalone programs |
+| [`examples`](examples) | Standalone programs |
 | [`benchmarks`](benchmarks) | ML-DSA-44 timings and the byte budget of a payment |
 | [`docs`](docs) | Protocol, wire format and threat model |
 

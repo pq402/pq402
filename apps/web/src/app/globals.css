@@ -1,4 +1,5 @@
 @import '../styles/tokens.css';
+@import '../styles/scroll-motion.css';
 
 /* scroll-padding-top keeps anchors clear of the floating navigation. 1rem is ten layout design pixels: 2.4rem is 24px at 1440 on desktop, and at 390 on mobile. */
 html { font-size: calc(10 * var(--u)); -webkit-text-size-adjust: 100%; -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; scrollbar-width: none; scroll-padding-top: 11rem; }

@@ -75,11 +75,11 @@ export const home: HomeCopy = {
     lead: 'Sell to people, charge software by the request and get your code ready for Solana 3.0.',
     items: [
       { title: 'Checkout Links', tag: 'SOL and USDC', body: 'A hosted payment page for a product or an order. The money goes straight to your wallet.', label: 'Create a link', href: '/pay' },
-      { title: 'HTTP 402 Paywalls', tag: '@pq402xyz/sdk', body: 'Unpaid requests get your price. Paid requests reach your handler after settlement.', label: 'Charge for an API', href: '/docs#charge' },
-      { title: 'MCP Agent Server', tag: '@pq402xyz/mcp', body: 'Five tools let Claude, Cursor or any MCP client pay with Edgenet test SOL, under a cap you set.', label: 'Connect an agent', href: '/docs#mcp' },
+      { title: 'HTTP 402 Paywalls', tag: '@pq402xyz/sdk', body: 'Unpaid requests get your price. Paid requests reach your handler after settlement.', label: 'Charge for an API', href: '/docs/paywalls' },
+      { title: 'MCP Agent Server', tag: '@pq402xyz/mcp', body: 'Five tools let Claude, Cursor or any MCP client pay with Edgenet test SOL, under a cap you set.', label: 'Connect an agent', href: '/docs/mcp' },
       { title: 'Wallet Readiness', tag: 'Grades A to F', body: 'See whether an address has exposed its Ed25519 key on Mainnet. No wallet connection needed.', label: 'Check a wallet', href: '/check' },
       { title: 'Repo Scanner', tag: 'pq402 scan', body: 'Flags code that larger transactions and ML-DSA wallets will change, on the web or in CI.', label: 'Scan a repository', href: '/readiness' },
-      { title: 'Hosted Facilitator', tag: '/api/v1', body: 'Verifies, co-signs and settles Edgenet payments, and pays the network fee. No API key.', label: 'Read the API reference', href: '/docs#api' },
+      { title: 'Hosted Facilitator', tag: '/api/v1', body: 'Verifies, co-signs and settles Edgenet payments, and pays the network fee. No API key.', label: 'Read the API reference', href: '/docs/api' },
     ],
   },
   integrations: {
@@ -138,7 +138,7 @@ export const home: HomeCopy = {
       {
         name: 'SDK & MCP Server', scope: 'For apps and agents', price: 'MIT', unit: 'open source on npm', featured: true,
         points: ['Paywalls for Next.js, Hono and Express', 'ML-DSA-44 wallets and TransactionV2', 'Five MCP tools for Claude and Cursor'],
-        action: { label: 'Install the SDK', href: '/docs#quickstart' },
+        action: { label: 'Install the SDK', href: '/docs/quickstart' },
       },
       {
         name: 'Self-Hosted', scope: 'For your own infrastructure', price: 'Custom', unit: 'your servers, your keys',

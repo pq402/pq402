@@ -2,15 +2,22 @@ import { resolve } from "node:path";
 import ts from "typescript";
 import { expect, it } from "vitest";
 import * as snippets from "@/content/snippets";
+import * as accept from "@/content/docs/samples/accept";
+import * as agents from "@/content/docs/samples/agents";
+import * as concepts from "@/content/docs/samples/concepts";
+import * as reference from "@/content/docs/samples/reference";
 
 /** The code people copy from /docs has to compile against the SDK it documents. */
 it("every documentation snippet type-checks", () => {
   const dir = resolve(import.meta.dirname, "../src/content");
-  const files = new Map(Object.entries(snippets).filter(([, text]) => /from "@pq402xyz\/sdk[/"]/.test(text)).map(([name, text]) => [resolve(dir, `__${name}.${text.includes('</') ? 'tsx' : 'ts'}`), text]));
-  expect(files.size).toBe(24);
+  const all = [["", snippets], ["accept_", accept], ["agents_", agents], ["concepts_", concepts], ["reference_", reference]] as const;
+  const named = all.flatMap(([from, set]) => Object.entries(set as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string").map(([name, text]) => [from + name, text] as const));
+  const files = new Map(named.filter(([, text]) => /from "@pq402xyz\/sdk[/"]/.test(text)).map(([name, text]) => [resolve(dir, `__${name}.${text.includes('</') ? 'tsx' : 'ts'}`), text]));
+  expect(files.size).toBeGreaterThan(24);
   const options: ts.CompilerOptions = { strict: true, noEmit: true, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: ["node"], paths: {
     // The site doesn't use these frameworks. The examples do.
     hono: [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono")],
+    "hono/cors": [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono/dist/middleware/cors/index.d.ts")],
     express: [resolve(dir, "../../../../examples/express-paywall/node_modules/@types/express")],
   } };
   const host = ts.createCompilerHost(options);

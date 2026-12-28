@@ -40,7 +40,7 @@ export function FaqBand() {
           <h2 className={`${site.h2} ${css.title}`}><span>What builders</span> <span>ask us first</span></h2>
           <p className={site.sub}><span>Settlement, receipts and self-hosting.</span> <span>The docs cover the rest.</span></p>
           <a href="/docs" className={site.button}>Read the docs</a>
-          <DotArt rows={question} pitch={7} className={css.art} />
+          <div className={css.art} data-drift><DotArt rows={question} pitch={7} /></div>
         </div>
         <FaqList items={items} />
       </div>

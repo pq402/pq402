@@ -16,7 +16,7 @@ const cards = [
 const items = [
   { art: key, title: 'Client-side signing', text: 'Keys stay in the agent or browser.' },
   { art: bridge, title: 'Honest Mainnet Bridge', text: 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.' },
-  { art: wire, title: 'Open wire format', text: <><a href={CRATE}>pq402-wire</a> on crates.io, the <a href={NPM}>SDK</a> on npm.</> },
+  { art: wire, title: 'Open wire format', text: <><a href={CRATE}>pq402-wire</a> on crates.io, <span className={site.whole}>the <a href={NPM}>SDK</a> on npm.</span></> },
   { art: flask, title: 'Beta software', text: 'MIT licensed and currently unaudited.' },
 ];
 
@@ -24,19 +24,19 @@ export function SecurityBand() {
   return (
     <section id="security" className={`${site.band} ${site.dark}`}>
       <div className={site.container}>
-        <div className={`${site.split} ${css.head}`}>
+        <div className={`${site.split} ${css.head}`} data-rise>
           <h2 className={`${site.h2} ${css.title}`}><span>Non-custodial by design,</span> <span>honest on Mainnet</span></h2>
           <p className={site.sub}>Your security review will ask how keys are held, what runs on Edgenet, and what runs on Mainnet. Here it is upfront.</p>
         </div>
-        <div className={site.three}>
+        <div className={site.three} data-rise-each>
           {cards.map(({ art, ground, title }) => (
             <article key={title[0]} className={`${site.card} ${ground} ${css.card}`}>
-              <div className={css.art}>{art.map(({ rows, dark }, i) => <DotArt key={i} rows={rows} pitch={6} className={dark ? css.dark : ''} />)}</div>
+              <div className={css.art} data-sheets>{art.map(({ rows, dark }, i) => <DotArt key={i} rows={rows} pitch={6} className={dark ? css.dark : ''} />)}</div>
               <h3 className={site.cardTitle}><span>{title[0]}</span> <span>{title[1]}</span></h3>
             </article>
           ))}
         </div>
-        <ul className={css.items}>
+        <ul className={css.items} data-rise-each="4-2">
           {items.map(({ art, title, text }) => (
             <li key={title}>
               <div className={css.icon}><DotArt rows={art} pitch={4} /></div>

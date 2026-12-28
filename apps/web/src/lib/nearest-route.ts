@@ -4,11 +4,11 @@ import { pages } from '@/content/site-map';
 const aliases: Record<string, string> = {
   home: '/', index: '/', pricing: '/#pricing', price: '/#pricing', plans: '/#pricing', faq: '/#faq', demo: '/playground#demo',
   checkout: '/pay', checkouts: '/pay', payments: '/pay', payment: '/pay', links: '/pay', invoice: '/pay', dashboard: '/pay/dashboard', login: '/pay/dashboard',
-  agents: '/agent', sessions: '/agent', mcp: '/docs#mcp', apis: '/directory', paywall: '/docs#charge', paywalls: '/docs#charge',
+  agents: '/agent', sessions: '/agent', mcp: '/docs/mcp', apis: '/directory', paywall: '/docs/paywalls', paywalls: '/docs/paywalls',
   'wallet-check': '/check', 'check-wallet': '/check', checker: '/check', grade: '/check', score: '/check', risk: '/check',
   scan: '/readiness', scanner: '/readiness', ready: '/readiness', repo: '/readiness', repository: '/readiness',
   receipts: '/verify', receipt: '/verify', verifier: '/verify', inspect: '/inspector', play: '/playground',
-  api: '/docs#api', reference: '/docs#api', doc: '/docs', documentation: '/docs', sdk: '/docs', guide: '/docs', quickstart: '/docs#quickstart', bridge: '/docs#bridge',
+  api: '/docs/api', reference: '/docs/api', doc: '/docs', documentation: '/docs', sdk: '/docs', guide: '/docs', quickstart: '/docs/quickstart', bridge: '/docs/bridge',
   security: '/quantum', health: '/status', uptime: '/status', legal: '/terms', tos: '/terms',
 };
 

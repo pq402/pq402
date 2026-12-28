@@ -5,7 +5,6 @@ import { api, CheckoutError } from '@/lib/pay-client-flow';
 import { EDGENET, EMPTY_FORM, MAINNET, PRESETS, previewOf, readItemHash, settle, toLinkInput, UNLOCK_KINDS, type BuilderForm, type FormErrors } from '@/lib/pay-client';
 import { MERCHANT_TOKEN, PAY_LIMITS } from '@/lib/pay-rules';
 import { Created } from './BuilderCreated';
-import { Render } from '../Render';
 import { Checkout } from './Checkout';
 import { Choices, Field, Select } from './fields';
 import page from '../page.module.css';
@@ -89,7 +88,8 @@ export function Builder() {
   return (
     <div className={css.builder}>
       <form ref={root} className={css.form} noValidate onSubmit={(e) => { e.preventDefault(); void create(); }}>
-        <div className={css.presets} role="group" aria-label="Start from an example">
+        <div className={css.presets} role="group" aria-labelledby={`${id}examples`}>
+          <p id={`${id}examples`}>Start from an example</p>
           {PRESETS.map((preset) => (
             <button key={preset.id} type="button" aria-pressed={chosen === preset.id} onClick={() => applyPreset(preset)}><span>{preset.label}</span><small>{preset.detail}</small></button>
           ))}
@@ -128,6 +128,7 @@ export function Builder() {
           </fieldset>
         )}
 
+        <div className={css.extras}>
         {!credits && (
           <details className={css.more} open={form.splits.length > 0 || undefined}>
             <summary>Split the payment<span>{form.splits.length ? form.splits.map((share) => `${share.percent || 0}%`).join(' / ') : 'Off'}</span></summary>
@@ -147,7 +148,7 @@ export function Builder() {
         )}
 
         <details className={css.more}>
-          <summary><Render name="vault" size="inline" />Instant access<span>{form.unlockKind ? UNLOCK_KINDS[form.unlockKind] : 'Off'}</span></summary>
+          <summary>Instant access<span>{form.unlockKind ? UNLOCK_KINDS[form.unlockKind] : 'Off'}</span></summary>
           <div className={css.list}>
             <div className={css.fields}>
               <Select id={`${id}unlockKind`} label="The buyer gets" value={form.unlockKind} options={UNLOCKS} onChange={(unlockKind) => change({ unlockKind, ...(unlockKind === '' && { unlockValue: '', unlockLabel: '' }) })} />
@@ -193,6 +194,8 @@ export function Builder() {
             )}
           </div>
         </details>
+
+        </div>
 
         {failure && <p className={page.error} role="alert">{failure}</p>}
         {Object.keys(errors).length > 0 && <p className={page.note} role="status">{Object.keys(errors).length === 1 ? 'Fix 1 field to continue.' : `Fix ${Object.keys(errors).length} fields to continue.`}</p>}

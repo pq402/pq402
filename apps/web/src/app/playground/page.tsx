@@ -1,3 +1,4 @@
+import { arrow } from '@/components/dot-matrix/art/arrow';
 import { Demo } from '@/components/Demo';
 import { PageIntro, Sections } from '@/components/Page';
 import { PlaygroundTool } from '@/components/tools/PlaygroundTool';
@@ -8,7 +9,7 @@ export const metadata = pageMetadata('playground');
 export default function Page() {
   return (
     <>
-      <PageIntro page="playground" eyebrow="Developers">Call the PQ402 API from your browser. Build a post-quantum payment, verify it and settle it on Solana Edgenet, then copy the request as curl.</PageIntro>
+      <PageIntro page="playground" art={arrow} eyebrow="Developers">Call the PQ402 API from your browser. Build a post-quantum payment, verify it and settle it on Solana Edgenet, then copy the request as curl.</PageIntro>
       <Demo />
       <Sections><PlaygroundTool /></Sections>
     </>

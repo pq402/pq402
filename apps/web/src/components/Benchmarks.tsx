@@ -7,7 +7,7 @@ export function Benchmarks() {
   return (
     <section aria-labelledby="benchmarks-title" id="benchmarks" className={`section ${css.section}`}>
       <div className={css.head}><Eyebrow>{benchmarks.eyebrow}</Eyebrow><h2 id="benchmarks-title" className="title">{benchmarks.title}</h2></div>
-      <dl className={css.figures}>
+      <dl className={css.figures} data-rise-each>
         {benchmarks.items.map((m) => (
           <div key={m.label}>
             <dt><Unbroken>{m.label}</Unbroken><small>{m.detail}</small></dt>

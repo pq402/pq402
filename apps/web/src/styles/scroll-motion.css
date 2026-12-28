@@ -1,0 +1,66 @@
+/* Motion tied to the scroll position, run by the browser off the main thread. Each effect moves only translate, scale, opacity or clip-path,
+   ends in the design's resting state, and has a job named beside it. Browsers without view timelines, and people who ask for less motion, get the resting state.
+   An ancestor with overflow: hidden would become the timeline's scroller, so bands use overflow: clip.
+   view() counts from the scroll padding under the navigation unless its inset is given, so the inset is 0. */
+@media screen and (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    /* Order: things arrive as they come into view, and a row arrives from left to right. */
+    [data-rise], [data-rise-each] > * { --late: 0px; animation: sm-rise cubic-bezier(.22, .7, .25, 1) both; animation-timeline: view(block 0px); animation-range: entry var(--late) entry calc(var(--late) + min(280px, 34vh)); }
+    [data-section] + [data-section] > * { animation: sm-rise cubic-bezier(.22, .7, .25, 1) both; animation-timeline: view(block 0px); animation-range: entry 0px entry 220px; }
+    @media (min-width: 768px) {
+      [data-rise-each] > :nth-child(3n + 2) { --late: 60px; }
+      [data-rise-each] > :nth-child(3n) { --late: 120px; }
+    }
+    /* Rows of three or four that become rows of two: '3-2' below 1024px, '4-2' below 1200px. */
+    @media (min-width: 768px) and (max-width: 1023px) {
+      [data-rise-each='3-2'] > :nth-child(n) { --late: 0px; }
+      [data-rise-each='3-2'] > :nth-child(2n) { --late: 60px; }
+    }
+    @media (min-width: 768px) {
+      [data-rise-each='4-2'] > :nth-child(n) { --late: 0px; }
+      [data-rise-each='4-2'] > :nth-child(2n) { --late: 60px; }
+    }
+    @media (min-width: 1200px) {
+      [data-rise-each='4-2'] > :nth-child(4n + 2) { --late: 40px; }
+      [data-rise-each='4-2'] > :nth-child(4n + 3) { --late: 80px; }
+      [data-rise-each='4-2'] > :nth-child(4n) { --late: 120px; }
+    }
+    /* Whatever the keyboard reaches is plainly visible at once. */
+    :is([data-rise], [data-rise-each] > *, [data-grow]):has(:focus-visible) { animation: none; }
+    /* Focus: the product grows to full size as it becomes the subject. */
+    [data-grow] { animation: sm-grow cubic-bezier(.22, .7, .25, 1) both; animation-timeline: view(block 0px); animation-range: entry 0px entry min(460px, 48vh); }
+    /* Depth: a drawing beside text moves a little slower than the page. */
+    [data-drift] { animation: sm-drift linear both; animation-timeline: view(block 0px); animation-range: cover 0% cover 100%; }
+    @media (max-width: 1023px) { [data-drift] { --far: 20px; } }
+    /* Story: the two halves of a plug meet. */
+    [data-half] { animation: sm-half cubic-bezier(.3, .5, .3, 1) both; animation-timeline: view(block 0px); animation-range: entry 40px cover 36%; }
+    [data-half='left'] { --from: -26%; }
+    [data-half='right'] { --from: 26%; }
+    /* Story: an eye opens. */
+    [data-open-eye] { animation: sm-eye cubic-bezier(.3, .5, .3, 1) both; animation-timeline: view(block 0px); animation-range: entry 40px cover 36%; }
+    /* Story: the sheets of a drawing settle on top of each other. */
+    [data-sheets] > * { animation: sm-sheet cubic-bezier(.22, .7, .25, 1) both; animation-timeline: view(block 0px); animation-range: entry 40px cover 38%; }
+    [data-sheets] > :nth-child(1) { --lift: 26px; }
+    [data-sheets] > :nth-child(2) { --lift: -20px; }
+    [data-sheets] > :nth-child(n + 3) { --lift: -52px; }
+    /* Quantity: a meter fills, one column of dots at a time. */
+    [data-dot-fill] { animation: sm-wipe steps(16) both; animation-timeline: view(block 0px); animation-range: entry 40px cover 38%; }
+    /* Direction: wires run from left to right, through the hub. */
+    [data-wire] { animation: sm-wipe linear both; animation-timeline: view(block 0px); animation-range: cover 14% cover 27%; }
+    [data-wire='out'] { animation-range: cover 26% cover 38%; }
+    /* Exit: the hero's text gives way to what comes next. */
+    [data-leave] { animation: sm-leave linear both; animation-timeline: view(block 0px); animation-range: exit 0% exit 90%; }
+    /* Closing: the name comes up from the floor of the page. */
+    [data-floor] { overflow: clip; }
+    [data-floor] > * { animation: sm-floor cubic-bezier(.3, .5, .3, 1) both; animation-timeline: view(block 0px); animation-range: entry 0% entry 96%; }
+  }
+}
+@keyframes sm-rise { from { opacity: 0; translate: 0 56px; } }
+@keyframes sm-grow { from { opacity: .4; translate: 0 90px; scale: .9; } }
+@keyframes sm-drift { from { translate: 0 var(--far, 44px); } to { translate: 0 calc(-1 * var(--far, 44px)); } }
+@keyframes sm-half { from { translate: var(--from) 0; } }
+@keyframes sm-eye { from { clip-path: inset(46% 0); } to { clip-path: inset(0); } }
+@keyframes sm-sheet { from { translate: 0 var(--lift); opacity: .5; } }
+@keyframes sm-wipe { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0); } }
+@keyframes sm-leave { to { opacity: 0; translate: 0 90px; } }
+@keyframes sm-floor { from { translate: 0 62%; } }

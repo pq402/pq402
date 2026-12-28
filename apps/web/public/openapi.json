@@ -4572,7 +4572,7 @@
             "$ref": "#/components/responses/RateLimited"
           },
           "503": {
-            "description": "A lookup, the budget store or the facilitator is unavailable. For the first two, nothing was co-signed.",
+            "description": "A lookup, the budget store or the facilitator is unavailable. After `resource_unavailable` and `policy_store_unavailable`, nothing was co-signed. After `service_unavailable` the payment may have settled, so look it up before you pay again.",
             "headers": {
               "Retry-After": {
                 "$ref": "#/components/headers/RetryAfter"
@@ -5606,7 +5606,7 @@
         }
       },
       "PayInvalid": {
-        "description": "The request is malformed or breaks a rule. Nothing was paid.",
+        "description": "The request is malformed or breaks a rule. If `charged` is `false`, this request paid nothing.",
         "content": {
           "application/json": {
             "schema": {
@@ -5791,7 +5791,7 @@
         }
       },
       "CheckoutGone": {
-        "description": "The checkout or the priced order can't be paid any more. This request paid nothing.",
+        "description": "The checkout or the priced order can't be paid any more. If `charged` is `unknown`, you sent the transfer yourself, so don't pay again.",
         "content": {
           "application/json": {
             "schema": {
@@ -7940,11 +7940,10 @@
               "$ref": "#/components/schemas/Address"
             },
             "bps": {
-              "0": null,
               "type": "integer",
               "minimum": 1,
               "maximum": 9999,
-              "description": "Share in basis points. All of them add up to 10"
+              "description": "Share in basis points. All of them add up to 10,000."
             },
             "amount": {
               "$ref": "#/components/schemas/Lamports",
@@ -9102,8 +9101,7 @@
           },
           "duplicate": {
             "type": "boolean",
-            "description": "The order was already paid",
-            "or a newer session had replaced this one. The seller should send this money back.": null
+            "description": "The order was already paid, a newer session had replaced this one, or the same QR code was paid twice. The seller should send this money back."
           },
           "webhook": {
             "oneOf": [

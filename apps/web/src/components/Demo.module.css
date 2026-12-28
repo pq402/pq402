@@ -1,7 +1,7 @@
 .section { margin-top: 6.4rem; }
 .head { grid-column: 1 / span 6; }
 .lead { grid-column: 7 / span 5; align-self: end; font-size: max(var(--type-body-size), 13px); line-height: 1.35; text-wrap: pretty; }
-.box { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 6.4rem var(--space-margin) 0; border: var(--card-border); border-radius: var(--card-radius); overflow: hidden; font-size: max(var(--type-body-size), 13px); }
+.box { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); margin: 6.4rem var(--space-margin) 0; border: var(--card-border); border-radius: 1.4rem; overflow: hidden; font-size: max(var(--type-body-size), 13px); }
 
 .work { display: flex; flex-direction: column; min-width: 0; padding: 3.2rem 3.2rem 1.6rem; }
 .top { display: flex; align-items: flex-end; justify-content: space-between; gap: 2.4rem; padding-bottom: 3.2rem; border-bottom: 1px solid var(--color-line); }
@@ -10,8 +10,9 @@
 .total > span { color: var(--color-text-quiet); }
 .box[data-phase='done'] .total > span { color: var(--color-accent-text); }
 
-.action { position: relative; display: inline-grid; flex: none; place-items: center; width: fit-content; min-height: max(3.8rem, 38px); padding-inline: 1.6rem; border-radius: var(--button-radius); background: var(--button-bg); color: var(--button-fg); white-space: nowrap; font-size: max(var(--type-body-size), 13px); transition: transform .2s; }
+.action { position: relative; display: inline-grid; flex: none; place-items: center; width: fit-content; min-height: max(3.8rem, 38px); padding-inline: 1.6rem; border-radius: var(--button-radius); background: var(--button-bg); color: var(--button-fg); white-space: nowrap; font-size: max(var(--type-body-size), 13px); transition: transform .2s, background .2s, color .2s; }
 .action:active { transform: scale(.97); }
+@media (hover: hover) { .work .action:not([aria-disabled='true']):hover { background: var(--color-text); color: var(--color-surface); } .slip .action:hover { background: var(--color-surface); color: var(--color-text); } }
 .action[aria-disabled='true'] { cursor: progress; }
 .action[aria-disabled='true']:active { transform: none; }
 /* Both labels are laid out, so the button is always wide enough for either. */
@@ -21,11 +22,11 @@
 .steps { flex: 1; display: grid; grid-auto-rows: minmax(max-content, 1fr); list-style: none; }
 .step { position: relative; display: grid; grid-template-columns: 2.4rem minmax(0, 1fr) 6.4rem 1.6rem; align-items: center; column-gap: 1.6rem; min-height: 7.6rem; padding-block: 1.4rem; }
 .step + .step { border-top: 1px solid var(--color-line); }
-.step b { font-weight: 400; font-family: var(--font-pixel); font-size: max(var(--type-caption-size), 12px); color: var(--color-accent-text); }
+.step b { font-weight: 400; font-family: var(--font-pixel); font-size: max(var(--type-caption-size), 13px); color: var(--color-accent-text); }
 .step p { line-height: 1.35; }
-.step p > span[data-value], .step p > span:last-child { display: block; margin-top: .3rem; color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 12px); line-height: 1.45; }
+.step p > span[data-value], .step p > span:last-child { display: block; margin-top: .3rem; color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 13px); line-height: 1.45; }
 .step p > span[data-value] { font-family: var(--font-mono); letter-spacing: -.02em; color: var(--color-accent-text); animation: settle .5s var(--ease-out-expo) backwards; }
-.time { font-family: var(--font-mono); font-size: max(var(--type-caption-size), 12px); letter-spacing: -.02em; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.time { font-family: var(--font-mono); font-size: max(var(--type-caption-size), 13px); letter-spacing: -.02em; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mark { width: 1.6rem; height: 1.6rem; fill: none; overflow: visible; }
 .mark rect { stroke: var(--color-text-quiet); transition: fill .2s, stroke .2s; }
 .mark path { stroke-width: 1.5; }
@@ -47,25 +48,25 @@
 
 /* Edgenet sits on charcoal here as it does in the comparison above. */
 .slip { --rule: rgba(255, 255, 255, .16); --quiet: #c4c2c2; display: flex; flex-direction: column; min-width: 0; padding: 3.2rem 3.2rem 1.6rem; scroll-margin-block: 1.6rem; background: var(--color-text); color: var(--color-surface); }
-.slip :focus-visible { outline-color: #a49cff; }
+.slip :focus-visible { outline-color: var(--pq-pink); }
 .slipHead { display: flex; align-items: baseline; justify-content: space-between; gap: 1.6rem; padding-bottom: 2.4rem; }
-.slipHead span { font-size: max(var(--type-caption-size), 12px); color: var(--quiet); }
+.slipHead span { font-size: max(var(--type-caption-size), 13px); color: var(--quiet); }
 .stack { flex: 1; display: grid; }
 .stack > * { grid-area: 1 / 1; min-width: 0; }
 .rows { display: grid; grid-auto-rows: minmax(max-content, auto); align-content: space-between; }
 .rows > div { position: relative; display: grid; grid-template-columns: 14.4rem minmax(0, 1fr) auto; gap: 1.6rem; align-items: center; min-height: 5.2rem; padding-block: 1.2rem; border-top: 1px solid var(--rule); line-height: 1.45; }
 .rows > div > :first-child { color: var(--quiet); }
 .rows > div > :nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
-.rows code, .hash { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: -.02em; font-variant-ligatures: none; }
+.rows code, .hash { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 13px); letter-spacing: -.02em; font-variant-ligatures: none; }
 .rows a { text-decoration: underline; text-underline-offset: .15em; }
 .hash { display: block; max-width: 37ch; }
 .hash > * { display: inline-block; margin-right: 1ch; }
 dl.rows > div { animation: settle .6s var(--ease-out-expo) calc(var(--i) * 45ms) backwards; }
 .valid::before { content: ''; display: inline-block; width: .9rem; height: .9rem; margin-right: .9rem; background: var(--color-accent); border: 1px solid #fff; }
 
-/* Unfilled lines, as on a form. The width comes from hidden zeros in the same type. */
-.rows i { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: -.02em; font-style: normal; color: transparent; background: linear-gradient(#5f5e5e, #5f5e5e) 0 100% / 100% 1px no-repeat; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
-.rows i::before { content: attr(data-fill); }
+/* One dot for each character to come. Drawn as text in the type of the answer, so it takes the same space. */
+.rows i { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 13px); letter-spacing: -.02em; font-style: normal; color: #a89fa4; }
+.rows i::before { content: attr(data-text); }
 .rows[data-hidden] { visibility: hidden; }
 
 .error { align-self: start; display: grid; justify-items: start; gap: 1.2rem; padding-top: 2.4rem; border-top: 1px solid var(--rule); line-height: 1.45; overflow-wrap: anywhere; animation: settle .5s var(--ease-out-expo); }
@@ -74,7 +75,7 @@ dl.rows > div { animation: settle .6s var(--ease-out-expo) calc(var(--i) * 45ms)
 .error button { margin-top: 1.2rem; }
 .error .action { display: inline-flex; align-items: center; }
 
-.note { margin: 2.4rem var(--space-margin) 0; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); }
+.note { margin: 2.4rem var(--space-margin) 0; font-size: max(var(--type-caption-size), 13px); line-height: 1.45; color: var(--color-text-quiet); }
 .note a { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .15em; }
 
 @media (max-width: 799px) {
@@ -97,9 +98,9 @@ dl.rows > div { animation: settle .6s var(--ease-out-expo) calc(var(--i) * 45ms)
   .rows .copy { grid-row: 1; grid-column: 2; }
   /* Room for the Copy buttons, before and after they arrive. */
   .rows > div:nth-child(-n + 2) { grid-template-rows: max(4rem, 40px) auto; }
-  .rows code, .hash, .rows i { font-size: max(calc(13 * var(--t)), 12px); }
+  .rows code, .hash, .rows i { font-size: max(calc(13 * var(--t)), 13px); }
   .error, .error p { font-size: calc(15 * var(--t)); }
   .error p:first-child { font-size: var(--type-title-size); }
-  .note { font-size: max(calc(13 * var(--t)), 12px); }
+  .note { font-size: max(calc(13 * var(--t)), 13px); }
 }
 @media (prefers-reduced-motion: reduce) { .step[data-state='working']::after { transform: none; } }

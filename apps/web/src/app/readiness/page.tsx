@@ -1,3 +1,4 @@
+import { eye } from '@/components/dot-matrix/art/eye';
 import { StarCard } from '@/components/GitHubStar';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import { ReadinessTool } from '@/components/tools/ReadinessTool';
@@ -12,7 +13,7 @@ const SCORE = [['High', 20, 5, 40], ['Medium', 10, 2, 20], ['Low', 4, 1, 8], ['I
 export default function Page() {
   return (
     <>
-      <PageIntro page="readiness" eyebrow="Tool">Find the code that Solana 3.0 will change. Scan any public GitHub repository for lines that assume today’s transaction sizes, versions and signatures, and see what to do about each one. Scores are static heuristic checks, not a security audit.</PageIntro>
+      <PageIntro page="readiness" art={eye} eyebrow="Tool">Find the code that Solana 3.0 will change. Scan any public GitHub repository for lines that assume today’s transaction sizes, versions and signatures, and see what to do about each one. Scores are static heuristic checks, not a security audit.</PageIntro>
       <Sections>
         <ReadinessTool reports={baseline.reports} />
         <StarCard>The scanner and all its rules are open source under the MIT license.</StarCard>

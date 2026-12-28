@@ -108,7 +108,7 @@ describe("the claims behind it", () => {
 it("every document and page about Bridge Mode says that Mainnet still uses Ed25519", () => {
   for (const path of [
     "README.md", "packages/sdk/README.md", "spec/README.md", "spec/openapi.yaml", "docs/PROTOCOL.md", "docs/THREAT-MODEL.md", "CHANGELOG.md", "AGENTS.md", "llms.txt", "examples/README.md", "examples/agent-client/README.md", "examples/agent-client/src/bridge.ts", "examples/qavvi-capsule-bridge/README.md", "examples/qavvi-capsule-bridge/index.ts",
-    "apps/web/CLAIMS.md", "apps/web/src/app/docs/page.tsx", "apps/web/src/app/quantum/page.tsx", "apps/web/src/app/terms/page.tsx",
+    "apps/web/CLAIMS.md", "apps/web/src/app/docs/page.tsx", "apps/web/src/content/docs/bridge.tsx", "apps/web/src/app/quantum/page.tsx", "apps/web/src/app/terms/page.tsx",
     "apps/web/src/content/home.ts", "apps/web/src/components/Footer.tsx", "apps/web/src/content/home-copy.ts", "apps/web/src/components/tools/StatusTool.tsx",
     "apps/web/src/components/site/SecurityBand.tsx", "apps/web/src/components/site/FaqBand.tsx", "apps/web/src/components/site/CapabilitiesBand.tsx",
   ]) {

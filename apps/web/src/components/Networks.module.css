@@ -8,7 +8,7 @@
 .panel dl { width: 100%; margin: 2.4rem 0 3.2rem; border-top: 1px solid var(--rule); }
 .panel dl > div { position: relative; display: grid; grid-template-columns: 2fr 3fr; gap: 1.6rem; padding-block: 1.5rem; border-bottom: 1px solid var(--rule); }
 .panel dl > div::after { content: ''; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--color-accent); transform: scaleX(0); transform-origin: left; transition: transform .4s var(--ease-out-quad); }
-.panel[data-dark] dl > div::after { background: #a49cff; }
+.panel[data-dark] dl > div::after { background: #ffb2e7; }
 .panel dl > div[data-hot]::after { transform: none; }
 .panel dt { color: var(--quiet); }
 .panel [data-last] dd { display: flex; align-items: center; gap: .9rem; }

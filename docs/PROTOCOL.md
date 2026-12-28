@@ -66,7 +66,7 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 | `X-PQ402-KEM-Public-Key` | Request, optional | Base64 of an ML-KEM-768 public key, 1,184 bytes. The paid APIs then [encrypt their answer](#encrypted-responses) |
 | `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID, 64 hex characters. Also sent when settling fails, so the payer can look it up |
 
-**Why payments go in the body.** As a base64 header, one payment is about 16.7 KB, more than Node.js accepts by default. The client sends `PAYMENT-SIGNATURE: body` and puts `{ "paymentPayload": … }` in a JSON body whenever the encoded payment is over 6,000 characters. A `GET` becomes a `POST`, so a paid route has to accept both. The payment replaces any body the original request had.
+**Why payments go in the body.** As a base64 header, one payment is about 20 KB, more than Node.js accepts by default. The client sends `PAYMENT-SIGNATURE: body` and puts `{ "paymentPayload": … }` in a JSON body whenever the encoded payment is over 6,000 characters. A `GET` becomes a `POST`, so a paid route has to accept both. The payment replaces any body the original request had.
 
 ## The challenge: `PaymentRequired`
 
@@ -287,7 +287,7 @@ The key is bound to the KEM exchange, and the ciphertext to the receipt, so an e
 
 **On the hosted API,** the answer keeps its shape, with `encrypted` in place of `result`. The plaintext is the JSON of `result`. Settle reasons and refusals aren't encrypted. A key that isn't valid is refused before anything is charged.
 
-**Verify the receipt first,** then decrypt with its `hash`. Anyone who knows the public key can make an envelope, so the receipt is what ties the answer to a payment and a signer.
+**Verify the receipt first,** then decrypt with its `hash`. The receipt shows that the payment was confirmed. Check that its `transaction` is your payment. It doesn't cover the ciphertext, and the envelope isn't signed, so anyone who knows the public key can make one. HTTPS is what shows that the answer came from the seller.
 
 **Send the payment in the body.** The key fits in a header, at 1,580 characters. A payment in a header is over 20,000, and Node.js accepts 16 KiB for all headers together by default.
 
@@ -926,7 +926,8 @@ On Mainnet the buyer has already sent the transfer when a server answers 403. Te
 
 `Pq402AgentError` and the tool's result use these codes. `paid` says whether money moved.
 
-- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `mainnet_not_enabled`, `over_call_limit`, `over_budget`.
+- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `mainnet_not_enabled`, `over_call_limit`.
+- **Refused before anything was sent:** `over_budget`. On Edgenet and the local simulator, the payment has been signed on your computer by then, but the seller never gets it. On Mainnet, the ML-DSA-65 authorization has been signed, but the wallet hasn't signed the transfer.
 - **Failed without a payment:** `request_failed`, `payment_not_made`.
 - **After a payment was sent:** `payment_outcome_unknown`, which still counts against the budget, and `paid_without_answer`.
 
@@ -952,11 +953,11 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `GET /supported` | Accepted schemes, networks and signers | No set limit |
 | `POST /verify` | Checks a payment without taking it | 60, and 120 Bridge Mode checks for everyone together |
 | `POST /settle` | Settles a payment and returns a receipt | 30, and part of the same 120 |
-| `POST /pay/links`, `/checkout/sessions` | A [payment link or checkout](#pq402-pay) | 60, together with QR codes. In an hour also 600 for each visitor, 600 for each account, 20 new accounts for each visitor and 5,000 in total |
+| `POST /pay/links`, `/checkout/sessions` | A [payment link or checkout](#pq402-pay) | 60. In an hour also 600 for each visitor, 600 for each account, 20 new accounts for each visitor and 5,000 in total |
 | `GET /pay/links/<id>`, `/checkout/sessions/<id>` | The public part of a checkout | 120, for everything of PQ402 Pay that is read |
 | `POST /pay/links/<id>`, `/checkout/sessions/<id>` | Pauses or resumes a link, or replaces what a checkout unlocks, with the merchant token | Shared with reading |
-| `GET`, `POST /pay/<id>` | The terms of a checkout, and its payment | 60, and 600 Mainnet requests for everyone together. In an hour also 200 orders with a promo code, customer details or a key, together with QR codes |
-| `POST /pay/<id>/qr` | A QR code for a phone wallet | Shared with creating |
+| `GET`, `POST /pay/<id>` | The terms of a checkout, and its payment | 60, together with QR codes, and 600 Mainnet requests for everyone together. In an hour also 200 orders with a promo code, customer details or a key, together with QR codes |
+| `POST /pay/<id>/qr` | A QR code for a phone wallet | Shared with `/pay/<id>` |
 | `GET`, `POST /pay/qr/<attempt>`, `GET /pay/qr/<attempt>/status` | What the phone wallet asks for, and whether it paid | Shared with reading |
 | `GET /pay/receipts/<id>` | A public receipt with its order | Shared with reading |
 | `GET /pay/receipts/<id>/fulfillment` | What a payment unlocked, encrypted to its buyer | Shared with reading |

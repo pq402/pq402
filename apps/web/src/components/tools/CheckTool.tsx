@@ -103,7 +103,7 @@ export function CheckTool({ wallet, badLink, price }: { wallet?: string; badLink
   const [solPrice, setSolPrice] = useState<SolPrice | null>(null);
   useEffect(() => { let here = true; price.then((p) => { if (here) setSolPrice(p); }, () => {}); return () => { here = false; }; }, [price]);
   return (
-    <div className={card.tool}>
+    <div className={card.tool} data-section>
       <fieldset className={`${css.choices} ${card.modes}`}>
         <legend>What to check</legend>
         {(Object.keys(MODES) as Mode[]).map((key) => <label key={key}><input type="radio" name={`${id}mode`} checked={mode === key} onChange={() => setMode(key)} /><span>{MODES[key]}</span></label>)}
@@ -180,7 +180,7 @@ function SingleCheck({ wallet, badLink, price }: { wallet?: string; badLink?: bo
       <form className={`${css.side} ${card.form}`} noValidate onSubmit={(e) => { e.preventDefault(); void check(input); }}>
         <div className={css.field}>
           <label htmlFor={id}>Solana Mainnet address</label>
-          <textarea id={id} className={`${css.input} ${card.input}`} rows={1} value={input} onChange={(e) => { clear(); setInput(e.target.value.replace(/[\r\n]+/g, '')); }}
+          <textarea id={id} className={`${css.input} ${card.field} ${card.input}`} rows={1} value={input} onChange={(e) => { clear(); setInput(e.target.value.replace(/[\r\n]+/g, '')); }}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); e.currentTarget.form?.requestSubmit(); } }}
             aria-invalid={Boolean(invalid)} aria-describedby={invalid ? `${id}-error` : `${id}-note`} enterKeyHint="go" spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" placeholder="Paste a wallet address" maxLength={100} />
           {invalid && <p id={`${id}-error`} className={css.error} role="alert">{invalid}</p>}
@@ -195,7 +195,7 @@ function SingleCheck({ wallet, badLink, price }: { wallet?: string; badLink?: bo
             </button>
           ))}
         </div>
-        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 looks the address up on Mainnet and caches the result for up to five minutes. The address is added to this page’s link. <a href="/privacy">Privacy</a></p>
+        <p id={`${id}-note`} className={`${css.note} ${card.note}`}>Only paste a public address, never a seed phrase or secret key. PQ402 looks the address up on Mainnet and caches the result for up to five minutes. The address is added to this page’s link. <a href="/privacy">Privacy</a></p>
       </form>
       <div ref={main} className={`${css.main} ${card.main}`}>
         <p className="sr-only" role="status">{status}</p>
@@ -323,7 +323,7 @@ function Guide() {
         <figure><div className={card.key} data-art="open"><KeyArt bits={bits} art="open" /></div><figcaption><b>Exposed</b>Mainnet shows the key, so anyone can read all 256 bits.</figcaption></figure>
         <figure><div className={card.key} data-art="closed"><KeyArt bits={bits} art="closed" /></div><figcaption><b>Not exposed yet</b>The address has never been used on Mainnet.</figcaption></figure>
       </div>
-      <dl className={css.rows}>
+      <dl className={`${css.rows} ${card.guide}`}>
         <div><dt>Score</dt><dd>A to F, from whether the key is public and how much SOL it holds</dd></div>
         <div><dt>Context</dt><dd>The wallet’s transactions, signing history, and first and latest activity on Mainnet</dd></div>
         <div><dt>Plan</dt><dd>What to do now, and what to do when Mainnet activates post-quantum signatures</dd></div>

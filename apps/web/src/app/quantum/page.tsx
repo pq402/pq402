@@ -1,3 +1,4 @@
+import { vault } from '@/components/dot-matrix/art/vault';
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import css from '@/components/page.module.css';
 import { Benchmarks } from '@/components/Benchmarks';
@@ -36,7 +37,7 @@ const scope = [
 export default function Page() {
   return (
     <>
-      <PageIntro page="quantum" eyebrow="Security">Solana is replacing the signatures that protect its wallets with post-quantum ones. PQ402 already signs with ML-DSA, and your private keys stay with you.</PageIntro>
+      <PageIntro page="quantum" art={vault} eyebrow="Security">Solana is replacing the signatures that protect its wallets with post-quantum ones. PQ402 already signs with ML-DSA, and your private keys stay with you.</PageIntro>
       <Sections>
         <Row title="How Solana’s signatures are changing">
           <Prose>
@@ -115,7 +116,7 @@ export default function Page() {
             <p>If Redis can’t be reached, the facilitator refuses new payments until it is back. The <a href="/status">Status page</a> shows whether replay protection is running.</p>
             <h3>On Mainnet</h3>
             <p>In Mainnet Bridge Mode, PQ402 claims the signature of the finalized Mainnet transaction. The transaction’s memo must name the buyer’s authorization, so someone who copies the transfer from the chain can’t use it.</p>
-            <p>To have a payment’s terms reviewed before the wallet signs, use the <a href="/docs#qavvi">optional integration with @qavvi/capsules</a>.</p>
+            <p>To have a payment’s terms reviewed before the wallet signs, use the <a href="/docs/review">optional integration with @qavvi/capsules</a>.</p>
             <h3>If confirmation times out</h3>
             <p>A payment can still land after the server stops waiting. The error includes the transaction ID. Look it up before paying again.</p>
           </Prose>

@@ -31,7 +31,7 @@ export function HubWires({ side }: { side: 'in' | 'out' }) {
   const row = (height - GAP * 3) / 4;
   return (
     <div ref={box} className={`${css.wires} ${css[side]}`} aria-hidden>
-      <svg width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+      <svg data-wire={side} width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
         {[0, 1, 2, 3].map((i) => {
           const card = i * (row + GAP) + row / 2, port = height / 2 + (i - 1.5) * PORTS;
           const points = side === 'in' ? curve(width, card, port) : curve(width, port, card), [a, b, c, d] = points;

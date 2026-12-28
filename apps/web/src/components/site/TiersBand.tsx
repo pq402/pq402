@@ -1,9 +1,9 @@
 import { DotArt } from '@/components/dot-matrix';
 import { meter } from '@/components/dot-matrix/art/meter';
-import { Unbroken } from '@/components/ui';
 import { GITHUB } from '@/content/site-map';
 import site from './site.module.css';
 import css from './TiersBand.module.css';
+import { Whole } from './Whole';
 
 /** The meters are drawings, not usage: a few dots, a share and the whole board. */
 const tiers = [
@@ -28,18 +28,18 @@ export function TiersBand() {
   return (
     <section id="pricing" className={`${site.band} ${site.paper}`}>
       <div className={site.container}>
-        <div className={`${site.split} ${css.split}`}>
+        <div className={`${site.split} ${css.split}`} data-rise>
           <h2 className={site.h2}><span>Open source forever,</span> <span>hosted when you want</span></h2>
           <p className={site.sub}>Run the SDK and Rust wire crate yourself, or use the hosted Edgenet facilitator and payment links out of the box.</p>
         </div>
-        <div className={`${site.three} ${css.cards}`}>
+        <div className={`${site.three} ${css.cards}`} data-rise-each>
           {tiers.map((tier) => (
             <article key={tier.name} className={`${site.card} ${tier.featured ? site.dark : site.white} ${css.card}`}>
               <h3 className={css.name}>{tier.name}</h3>
-              <div className={css.meter}><DotArt rows={tier.art} pitch={24} /></div>
+              <div className={css.meter}><div data-dot-fill><DotArt rows={tier.art} pitch={24} /></div></div>
               <p className={css.scope}>{tier.scope}</p>
               <p className={css.price}>{tier.price}</p>
-              <ul className={css.points}>{tier.points.map((point) => <li key={point}><span><Unbroken>{point}</Unbroken></span></li>)}</ul>
+              <ul className={css.points}>{tier.points.map((point) => <li key={point}><span><Whole>{point}</Whole></span></li>)}</ul>
               <a href={tier.action.href} className={`${site.button} ${tier.featured ? site.accent : ''}`}>{tier.action.label}</a>
             </article>
           ))}

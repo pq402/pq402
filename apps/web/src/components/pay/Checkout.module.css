@@ -5,7 +5,7 @@
 .panel { display: flex; flex-direction: column; justify-content: space-between; gap: 4rem; min-width: 0; padding: 6.4rem 8rem 3.2rem; }
 .inner { display: grid; align-content: start; gap: 2.4rem; width: 100%; max-width: 46rem; min-width: 0; outline: none; }
 .checkout a:not([class]) { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .15em; }
-.checkout code { font-family: var(--font-mono); font-size: max(calc(13 * var(--t)), 12px); letter-spacing: 0; overflow-wrap: anywhere; }
+.checkout code { font-family: var(--font-mono); font-size: max(calc(13 * var(--t)), 13px); letter-spacing: 0; overflow-wrap: anywhere; }
 .small { font-size: max(var(--type-caption-size), 13px); line-height: 1.45; color: var(--color-text-quiet); }
 .checkout [data-empty] { color: var(--color-text-quiet); }
 
@@ -50,10 +50,11 @@
 .tabs [role='tab'][aria-selected='true'] { background: var(--color-surface); color: var(--color-text); box-shadow: 0 1px 3px rgba(0, 0, 0, .08); }
 .tabs [role='tabpanel'] { min-width: 0; }
 .method { display: grid; gap: 1.2rem; min-width: 0; }
-.pay { display: flex; align-items: center; justify-content: center; gap: 1rem; width: 100%; min-height: max(5.2rem, 48px); padding: .6rem 2rem; border-radius: var(--radius-s); background: var(--button-bg); color: var(--button-fg); font-size: max(calc(17 * var(--t)), 15px); text-align: center; transition: opacity .2s, transform .2s; }
+.pay { display: flex; align-items: center; justify-content: center; gap: 1rem; width: 100%; min-height: max(5.2rem, 48px); padding: .6rem 2rem; border-radius: var(--radius-s); background: var(--button-bg); color: var(--button-fg); font-size: max(calc(17 * var(--t)), 15px); text-align: center; transition: background .2s, color .2s, transform .2s; }
 .pay span { min-width: 0; overflow-wrap: anywhere; }
 .pay i { flex: none; width: 24px; height: 24px; border-radius: 6px; background: center / contain no-repeat; }
 .pay:active { transform: scale(.99); }
+@media (hover: hover) { .pay:not([aria-disabled='true']):hover { background: var(--color-text); color: var(--color-white); } .foot > span a:hover { color: var(--color-text) !important; } .tabs [role='tab'][aria-selected='false']:hover { color: var(--color-text); } }
 .pay[aria-disabled='true'] { background: var(--control-bg); color: var(--color-text-quiet); cursor: default; transform: none; }
 /* The preview shows the button as buyers see it. */
 [data-preview] .pay[aria-disabled='true'] { background: var(--button-bg); color: var(--button-fg); }
@@ -77,13 +78,13 @@
 @keyframes working { from { background: transparent; } to { background: var(--color-accent); } }
 .facts { width: 100%; }
 .facts dt { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
-.credit { display: grid; gap: 1.2rem; justify-items: start; width: 100%; padding: 2rem; border: 1px solid var(--color-accent); border-radius: var(--radius-m); }
+.credit { display: grid; gap: 1.2rem; justify-items: start; width: 100%; padding: 2rem; border: 1px solid var(--color-accent); border-radius: calc(14 * var(--u)); }
 .credit h3 { font-size: var(--type-subtitle-size); letter-spacing: -.03em; line-height: 1.2; }
 .redirect { display: grid; gap: 1.2rem; width: 100%; padding-top: 2rem; border-top: 1px solid var(--color-line); }
 .redirect b { font-weight: 400; color: var(--color-accent-text); }
 
 .foot { display: flex; align-items: center; justify-content: space-between; gap: 1.6rem; width: 100%; max-width: 46rem; font-size: max(var(--type-caption-size), 13px); }
-.foot > a { display: flex; align-items: center; gap: .6rem; min-height: 32px; color: var(--color-text); text-decoration: none !important; }
+.foot > a { display: flex; align-items: center; gap: .6rem; min-height: 32px; color: var(--color-text) !important; text-decoration: none !important; }
 .foot > a svg { width: 1.8rem; height: 1.8rem; }
 .foot > span { display: flex; gap: 1.6rem; }
 .foot > span a { color: var(--color-text-quiet) !important; }
@@ -105,8 +106,8 @@ body:has(> :global(.page) .checkout:not([data-preview])) footer[data-footer] { d
   .checkout .panel, .checkout[data-stack] .panel { padding: 2.4rem 1.6rem; }
   .inner, .foot { max-width: none; }
   .amount { font-size: calc(38 * var(--t)); }
-  .tabs [role='tab'], .textButton { min-height: 44px; }
-  .promo button { min-height: 46px; }
+  .tabs [role='tab'], .textButton { min-height: max(4.4rem, 44px); }
+  .promo button { min-height: max(4.6rem, 46px); }
   .qr { grid-template-columns: minmax(0, 1fr); }
   .qr svg { max-width: 24rem; }
   .foot > a, .foot > span a { display: flex; align-items: center; min-height: 44px; }
@@ -118,7 +119,7 @@ body:has(> :global(.page) .checkout:not([data-preview])) footer[data-footer] { d
 /* The optional review. */
 .option { display: grid; gap: .6rem; padding: 1.2rem 1.6rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); }
 .option label { display: flex; align-items: center; gap: 1rem; min-height: 28px; cursor: pointer; }
-.option input { flex: none; width: 18px; height: 18px; accent-color: var(--color-accent); }
+.option input { flex: none; width: max(1.8rem, 18px); height: max(1.8rem, 18px); accent-color: var(--color-accent); }
 .option input:disabled { cursor: default; }
 .review { display: grid; gap: 1.2rem; width: 100%; padding: 1.6rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); }
 .reviewed { display: grid; gap: .8rem; width: 100%; }
@@ -127,3 +128,8 @@ body:has(> :global(.page) .checkout:not([data-preview])) footer[data-footer] { d
 .review summary { min-height: 28px; color: var(--color-accent-text); cursor: pointer; }
 .review ol { display: grid; gap: .8rem; padding: .8rem 0 0 2rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.45; }
 @media (max-width: 799px) { .option label, .review summary { min-height: 44px; } }
+
+/* The page when the store or the server didn't answer. */
+.problem { display: grid; gap: 1.6rem; justify-items: start; min-height: 60dvh; align-content: center; padding-top: 10.6rem; }
+.problem > p { max-width: 52rem; font-size: max(var(--type-body-size), 16px); line-height: 1.5; color: var(--color-text-long); }
+.problem > div { margin-top: .8rem; }

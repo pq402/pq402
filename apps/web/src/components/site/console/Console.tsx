@@ -17,7 +17,7 @@ const PLACES = [
   { label: 'Settlements', href: '/status#feed', icon: 'M2 4.5h9.5M9 2l2.5 2.5L9 7M14 11.5H4.5M7 9l-2.5 2.5L7 14' },
   { label: 'Pay Links', href: '/pay', icon: 'M6.5 9.5l3-3M7 4.5l1.3-1.3a3 3 0 0 1 4.3 4.3L11.2 8.8M9 11.5l-1.3 1.3a3 3 0 0 1-4.3-4.3l1.4-1.3' },
   { label: 'Facilitator', href: '/status', icon: 'M2 2.5h12v4H2zM2 9.5h12v4H2zM4.5 4.5h.1M4.5 11.5h.1' },
-  { label: 'Capsules', href: '/docs#qavvi', icon: 'M8 1.8 13 4v4c0 3-2 5-5 6.2C5 13 3 11 3 8V4zM6 8l1.5 1.5L10.2 6.6' },
+  { label: 'Capsules', href: '/docs/review', icon: 'M8 1.8 13 4v4c0 3-2 5-5 6.2C5 13 3 11 3 8V4zM6 8l1.5 1.5L10.2 6.6' },
   { label: 'Settings', href: '/pay/dashboard', icon: 'M2 5h7M12.5 5H14M2 11h1.5M7 11h7M9 3.2h3.4v3.6H9zM3.6 9.2H7v3.6H3.6z' },
 ];
 /** Rows that fit beside the inspector. */
@@ -108,7 +108,7 @@ export function Console({ children }: { children: ReactNode }) {
         </div>
       </div>
 
-      <div className={css.mat}>
+      <div className={css.mat} data-grow>
         <div className={css.dots}><HalftoneGradient direction="edges" size={420} /></div>
         <div className={css.window}>
           <div className={css.side}>
@@ -128,7 +128,7 @@ export function Console({ children }: { children: ReactNode }) {
           <div className={css.work}>
             <div className={css.bar}>
               <div>
-                <h3>HTTP 402 dual ML-DSA-44 settlement</h3>
+                <h3>HTTP 402 dual <span className={site.whole}>ML-DSA-44</span> settlement</h3>
                 <p>Solana Edgenet, test SOL{facilitator && <>. Facilitator <code title={facilitator}>{short(facilitator, 5, 4)}</code></>}</p>
               </div>
               {/* aria-disabled rather than disabled, so a keyboard keeps its place while it runs. */}

@@ -26,13 +26,13 @@ export function HubBand() {
   return (
     <section id="ecosystem" className={`${site.band} ${site.pink} ${css.root}`}>
       <div className={site.container}>
-        <div className={site.centered}>
+        <div className={site.centered} data-rise>
           <h2 className={site.h2}><span>Plugs into what</span> <span>you already run</span></h2>
           <p className={site.sub}>Connect any agent client or HTTP route and settle through one open facilitator.</p>
         </div>
         <div className={css.diagram}>
           <p className={`${css.label} ${css.labelIn}`} id="hub-in"><span>It accepts</span></p>
-          <ul className={css.accepts} aria-labelledby="hub-in">
+          <ul className={css.accepts} data-rise aria-labelledby="hub-in">
             {accepts.map(([icon, title, text]) => (
               <li key={title} className={icon === 'plus' ? css.other : undefined}><HubIcon name={icon} /><h3>{title}</h3><p>{text}</p></li>
             ))}
@@ -47,7 +47,7 @@ export function HubBand() {
           <span className={`${css.link} ${css.linkOut}`} aria-hidden />
           <HubWires side="out" />
           <p className={`${css.label} ${css.labelOut}`} id="hub-out"><span>Your app gets</span><span>Example events</span></p>
-          <ul className={css.gets} aria-labelledby="hub-out">
+          <ul className={css.gets} data-rise aria-labelledby="hub-out">
             {gets.map(([icon, kind, title, badge]) => (
               <li key={title}><HubIcon name={icon} /><p>{kind}</p><h3>{title}</h3><span className={`${site.mono} ${css.badge}`}>{badge}</span></li>
             ))}

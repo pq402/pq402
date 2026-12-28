@@ -1,0 +1,18 @@
+/* Four services, each with its mark, its state and one line about it. The height holds for every answer. */
+.services { display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem; }
+.services > div { display: grid; grid-template-rows: auto 1fr; gap: 2.4rem; min-height: max(15.2rem, 132px); padding: 2rem 2.4rem; border: 1px solid var(--color-line); border-radius: 1.4rem; }
+.services dt { display: flex; align-items: center; justify-content: space-between; gap: 1.2rem; font-size: max(calc(15 * var(--t)), 14px); color: var(--color-text-quiet); }
+.services dt::after { content: ''; flex: none; width: 1.2rem; height: 1.2rem; border: 1px solid var(--color-text-quiet); transition: background-color .2s, border-color .2s; }
+.services [data-state='pass'] dt::after { border-color: var(--color-accent); background: var(--color-accent); }
+.services [data-state='fail'] dt::after { border: 2px solid var(--color-text); }
+.services dd { align-self: end; min-height: calc(max(2.2rem, 18px) * 1.2 + max(1.4rem, 13px) * 1.4 + .6rem); }
+.services b { display: block; font-family: var(--font-display); font-weight: var(--weight-heading); font-size: max(calc(22 * var(--t)), 18px); line-height: 1.2; letter-spacing: -.03em; color: var(--color-text); }
+.services small { display: block; margin-top: .6rem; font-size: max(calc(14 * var(--t)), 13px); line-height: 1.4; color: var(--color-text-quiet); text-wrap: pretty; }
+.address { display: flex; flex-wrap: wrap; align-items: center; gap: .8rem 1.2rem; }
+.address code { min-width: 0; }
+@media (max-width: 799px) {
+  .services { gap: .8rem; }
+  .services > div { gap: 1.6rem; min-height: 14rem; padding: 1.6rem; }
+  .services dt { align-items: flex-start; line-height: 1.25; }
+  .services b { font-size: calc(19 * var(--t)); }
+}

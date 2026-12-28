@@ -247,9 +247,10 @@ export const mcpVerifyResult = `{
 
 export const devServer = `npx @pq402xyz/sdk dev`;
 export const devPay = `npx @pq402xyz/sdk pay http://localhost:4020/protected`;
-export const devPaywall = `import { withPq402Paywall } from "@pq402xyz/sdk";
+export const devPaywall = `// app/report/route.ts
+import { withPq402Paywall } from "@pq402xyz/sdk";
 
-export const report = withPq402Paywall(
+const handler = withPq402Paywall(
   () => Response.json({ report: "Paid content" }),
   {
     priceLamports: 1_000_000,
@@ -258,7 +259,10 @@ export const report = withPq402Paywall(
     networks: ["local-sim"],
     facilitatorUrl: "http://localhost:4020/api/v1",
   },
-);`;
+);
+
+export const GET = handler;
+export const POST = handler;`;
 
 
 /** The tabs on /docs, from version 0.7.0. tests/docs-snippets.test.ts runs them. */
@@ -431,8 +435,11 @@ console.log("Merchant token:", merchantToken);`;
 
 export const sellSession = `import { createCheckoutSession } from "@pq402xyz/sdk";
 
-/** Run this on your server, with the price from your own database. */
-export async function startCheckout(order: { id: string; name: string; lamports: number }) {
+/**
+ * Run this on your server, with the price from your own database.
+ * \`attempt\` is an ID that you save for each try to pay. Reuse it only to repeat a request that got no answer.
+ */
+export async function startCheckout(order: { id: string; name: string; lamports: number }, attempt: string) {
   const { session, url } = await createCheckoutSession({
     mode: "product",
     merchantName: "Example Shop",
@@ -447,7 +454,7 @@ export async function startCheckout(order: { id: string; name: string; lamports:
     cancelUrl: "https://shop.example/cart",
   }, {
     merchantToken: process.env.PQ402_MERCHANT_TOKEN!,
-    idempotencyKey: \`checkout-\${order.id}\`,
+    idempotencyKey: \`checkout-\${order.id}-\${attempt}\`,
   });
   // Save session.id with the order. The webhook names it. Then send the buyer to url.
   return { checkoutId: session.id, url };

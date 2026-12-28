@@ -31,8 +31,9 @@
 .tool[data-seen] .segment { transform: none; }
 .segment[data-kind='message'] { background: var(--color-text); border-right-width: 1px; }
 .segment[data-kind='sender'] { background: var(--color-accent); transition-delay: 0s, 0s, .12s; }
+.segment[data-kind='payer'] span { color: var(--color-surface); }
 .segment[data-kind='payer'] { background: var(--color-rust); transition-delay: 0s, 0s, .24s; }
-.segment span { position: absolute; left: 1.6rem; bottom: 1.4rem; display: grid; gap: .3rem; color: var(--color-text-on-accent); white-space: nowrap; font-family: var(--font-mono); font-size: max(calc(13 * var(--t)), 12px); letter-spacing: 0; }
+.segment span { position: absolute; left: 1.6rem; bottom: 1.4rem; display: grid; gap: .3rem; color: var(--color-text-on-accent); white-space: nowrap; font-family: var(--font-mono); font-size: max(calc(13 * var(--t)), 13px); letter-spacing: 0; }
 .segment span { transition: opacity .3s; }
 .segment [data-cut] { opacity: 0; }
 .segment b { font-family: var(--font-text); font-weight: 400; font-size: max(var(--type-body-size), 13px); letter-spacing: -.02em; }
@@ -47,7 +48,7 @@
 
 .envelopes { position: relative; height: max(5.2rem, 48px); margin-top: 1.2rem; }
 .envelopes label { position: absolute; top: 0; left: var(--at); transform: translateX(-100%); }
-.envelopes span { display: grid; justify-items: end; gap: .2rem; padding: .8rem 0 .8rem 1.2rem; color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 12px); white-space: nowrap; transition: color .3s; }
+.envelopes span { display: grid; justify-items: end; gap: .2rem; padding: .8rem 0 .8rem 1.2rem; color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 13px); white-space: nowrap; transition: color .3s; }
 .envelopes i, .envelopes em { font-style: normal; }
 .envelopes b { font-weight: 400; font-size: max(calc(16 * var(--t)), 13px); font-family: var(--font-pixel); letter-spacing: -.02em; transition: color .3s; }
 .envelopes span { padding-right: 1.2rem; }
@@ -63,9 +64,12 @@
 .legend [data-kind='payer'] dt::before { background: var(--color-rust); }
 .legend [data-kind='total'] dt::before { background: none; box-shadow: inset 0 0 0 1px var(--color-text); }
 .legend dd { display: grid; gap: .4rem; margin-top: 1.2rem; font-family: var(--font-pixel); font-size: max(calc(20 * var(--t)), 15px); letter-spacing: -.03em; }
-.legend small { font-family: var(--font-text); font-size: max(var(--type-caption-size), 12px); letter-spacing: -.02em; color: var(--color-text-quiet); line-height: 1.35; }
+.legend small { font-family: var(--font-text); font-size: max(var(--type-caption-size), 13px); letter-spacing: -.02em; color: var(--color-text-quiet); line-height: 1.35; }
 .point { font-size: max(var(--type-body-size), 13px); margin-top: 3.2rem; max-width: 68rem; line-height: 1.35; text-wrap: pretty; }
-.note { margin-top: 1.2rem; max-width: max(68rem, 52ch); text-wrap: pretty; font-size: max(var(--type-caption-size), 12px); line-height: 1.45; color: var(--color-text-quiet); }
+.note { margin-top: 1.2rem; max-width: max(68rem, 52ch); text-wrap: pretty; font-size: max(var(--type-caption-size), 13px); line-height: 1.45; color: var(--color-text-quiet); }
+
+/* On small laptops and tablets the words go under the figure, so they never run into it. */
+@media (min-width: 800px) and (max-width: 1199px) { .readout { flex-direction: column; align-items: flex-start; } }
 
 @media (max-width: 799px) {
   .head, .lead { grid-column: 1 / -1; }

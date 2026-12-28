@@ -36,14 +36,16 @@ export function StepsBand() {
             </li>
           ))}
         </ul>
-        <div className={`${site.centered} ${css.head}`}>
+        <div className={`${site.centered} ${css.head}`} data-rise>
           <h2 id="steps-title" className={`${site.h2} ${site.large}`}><span>Ready before the</span> <span>quantum shift</span></h2>
           <p className={`${site.sub} ${css.sub}`}>Three steps, and agents can pay your endpoint on their own.</p>
         </div>
-        <ol className={`${site.three} ${css.cards}`}>
+        <ol className={`${site.three} ${css.cards}`} data-rise-each>
           {steps.map(({ art, look, title, text }) => (
             <li key={title} className={`${site.card} ${css.card} ${look}`}>
-              <div className={css.art} style={{ '--cols': art[0]!.length } as CSSProperties}><DotArt rows={art} pitch={12} pulse /></div>
+              <div className={css.art} style={{ '--cols': art[0]!.length } as CSSProperties}>{art === plug
+                ? (['left', 'right'] as const).map((half) => <div key={half} className={css[half]}><div data-half={half}><DotArt rows={art} pitch={12} /></div></div>)
+                : <div data-open-eye={art === eye || undefined}><DotArt rows={art} pitch={12} pulse /></div>}</div>
               <h3 className={site.cardTitle}>{title}</h3>
               <p className={`${site.cardText} ${css.text}`}>{text}</p>
             </li>

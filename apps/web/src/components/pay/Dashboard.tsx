@@ -154,16 +154,16 @@ export function Dashboard() {
             <input id={`${id}-value`} key={kind} className={`${css.input} ${own.line}`} type={kind === 'token' ? 'password' : 'text'} value={input} onChange={(e) => { setInput(e.target.value); setError(''); }}
               placeholder={kind === 'token' ? 'pqm_…' : 'Solana address'} aria-describedby={`${id}-help`} aria-invalid={Boolean(error) || undefined} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
           </div>
-          {kind === 'token' && <label className={own.check}><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span>Remember until this tab is closed</span></label>}
-          <button className={css.button} disabled={busy === 'open'}>{busy === 'open' ? 'Opening' : 'Open dashboard'}</button>
           <p id={`${id}-help`} className={css.note}>{kind === 'token'
             ? 'You got it when you created your first link. This page forgets it when you leave, unless you tick the box.'
             : 'Read-only · No signature. Shows the public payments and links of any wallet.'}</p>
+          {kind === 'token' && <label className={own.check}><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span>Remember until this tab is closed</span></label>}
           {error && <p className={css.error} role="alert">{error}</p>}
+          <button className={css.button} disabled={busy === 'open'}>{busy === 'open' ? 'Opening' : 'Open dashboard'}</button>
         </form>
         <div className={css.main}>
           <h2 className="title">What the dashboard shows</h2>
-          <dl className={css.rows}>
+          <dl className={`${css.rows} ${own.guide}`}>
             <div><dt>With the merchant token</dt><dd>Manage your checkout links and sessions, and pause a link at any time. Follow each payment from the buyer to your webhook. Export CSV or JSON for your accounts, with the ML-DSA-65 proof of each payment.</dd></div>
             <div><dt>With a wallet address</dt><dd>See settled payments to that wallet and the public links that pay it. Invoices, receipts, order IDs and buyer details stay private.</dd></div>
             <div><dt>Where the money goes</dt><dd>Payments go straight to your wallet, and PQ402 never holds them. The merchant token can’t move money or change where a link pays.</dd></div>

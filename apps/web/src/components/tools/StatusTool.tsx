@@ -3,6 +3,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { FacilitatorStatus } from '@pq402xyz/sdk';
 import { Copy } from '../Code';
 import css from '../page.module.css';
+import kit from './Tool.module.css';
+import own from './StatusTool.module.css';
 
 type Status = FacilitatorStatus & { replayProtection?: { store: 'redis' | 'memory'; ready: boolean } };
 type Timing = { ok: boolean; ms: number };
@@ -74,7 +76,7 @@ export function StatusTool() {
         <button type="button" className={css.button} disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking' : 'Check again'}</button>
       </div>
       <div className={css.main}>
-        <dl className={css.rows}>
+        <dl className={own.services}>
           <Item label="Edgenet" state={known(s?.health === 'ok')} good="Operational" bad="Not answering" detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
           <Item label="Edgenet settlement" state={known(Boolean(s?.ok))} good="Ready to settle" bad="Not ready" detail="" />
           <Item label="Mainnet Bridge Mode" state={known(bridge)} good="Accepting payments" bad="Off" detail={bridge ? BRIDGE : ''} waiting={BRIDGE} />
@@ -83,16 +85,15 @@ export function StatusTool() {
         {/* Laid out before the first answer, so nothing below moves and /status#feed stays on the feed. */}
         {(s || !snap) && (
           <>
-            <dl className={css.rows}>
+            <dl className={`${css.rows} ${kit.sheet}`}>
               <div><dt>Edgenet version</dt><dd>{s ? s.solanaCore ?? 'Unknown' : WAITING}</dd></div>
-              <div><dt>Facilitator address</dt><dd data-mono>{s ? s.facilitator.address : WAITING}</dd></div>
+              <div><dt>Facilitator address</dt><dd className={own.address}><code>{s ? s.facilitator.address : WAITING}</code><span style={s ? undefined : { visibility: 'hidden' }}><Copy text={s?.facilitator.address ?? ''} label="Copy address" /></span></dd></div>
               <div><dt>Address type</dt><dd>ML-DSA-44, pays the network fee</dd></div>
               <div><dt>Balance</dt><dd>{!s ? WAITING : s.facilitator.balanceLamports === null ? 'Unknown' : `${(Number(s.facilitator.balanceLamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} test SOL`}</dd></div>
             </dl>
-            <div className={css.actions} style={s ? undefined : { visibility: 'hidden' }}><Copy text={s?.facilitator.address ?? ''} label="Copy address" /></div>
           </>
         )}
-        <div className={css.tableWrap}>
+        <div className={`${css.tableWrap} ${kit.framed}`}>
           <table className={css.table}>
             <thead><tr><th scope="col">Response time from your browser</th><th scope="col" data-num>Result</th><th scope="col" data-num>Time</th></tr></thead>
             <tbody>{REQUESTS.map(({ label, what }, i) => {
@@ -109,5 +110,5 @@ export function StatusTool() {
 
 /** `state` is undefined while the first answer is on its way, and null when it couldn't be loaded. */
 function Item({ label, state, good, bad, detail, waiting = '' }: { label: string; state: boolean | null | undefined; good: string; bad: string; detail: string; waiting?: string }) {
-  return <div data-state={state == null ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state == null ? <>{state === null ? 'Couldn’t be loaded' : WAITING}{waiting && `. ${waiting}`}</> : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
+  return <div data-state={state == null ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd><b>{state === undefined ? WAITING : state === null ? 'Couldn’t be loaded' : state ? good : bad}</b><small>{state == null ? waiting : detail}</small></dd></div>;
 }

@@ -1,6 +1,6 @@
-.root { overflow: hidden; isolation: isolate; }
+.root { overflow: clip; isolation: isolate; }
 /* The grid starts below the heading, so that no text sits on dots. Labels have a ground of their own. */
-.root::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, rgb(89 76 233 / .3) 1.3px, transparent 1.8px) 50% 0 / 10px 10px; mask: linear-gradient(transparent 280px, #000 400px); }
+.root::before { content: ''; position: absolute; inset: 0; z-index: -1; background: radial-gradient(circle, rgb(255 75 31 / .42) 1.3px, transparent 1.8px) 50% 0 / 10px 10px; mask: linear-gradient(transparent 280px, #000 400px); }
 
 .diagram { --wire: clamp(84px, 11vw, 170px); position: relative; display: grid; grid-template: 'labelIn . . . labelOut' auto 'accepts in hub out gets' auto / minmax(0, 1fr) var(--wire) 200px var(--wire) minmax(0, 1fr); row-gap: 12px; }
 .label { font-family: var(--font-pixel); display: flex; justify-content: space-between; margin: 0; font-size: 14px; line-height: 20px; }
@@ -22,7 +22,7 @@
 .gets svg { grid-area: icon; align-self: center; }
 .gets p { grid-area: kind; margin: 0; font-size: 13px; line-height: 1.35; color: rgb(255 255 255 / .6); }
 .gets h3 { grid-area: title; }
-.badge { font-family: var(--font-pixel); grid-area: badge; font-size: 12px; line-height: 18px; color: rgb(255 255 255 / .72); }
+.badge { font-family: var(--font-pixel); grid-area: badge; font-size: 13px; line-height: 18px; color: rgb(255 255 255 / .72); }
 
 .hub { grid-area: hub; align-self: center; display: grid; align-content: center; justify-items: center; width: 200px; height: 200px; border-radius: 18px; background: var(--pq-orange); color: var(--pq-dark); text-align: center; }
 .hub p { margin: 0; font-size: 13px; line-height: 1.4; }
@@ -44,7 +44,6 @@
   .accepts li { padding: 12px 9px; }
   .accepts h3 { font-size: 13.5px; }
   .gets h3 { font-size: 14px; }
-  .accepts p { font-size: 12px; }
   .gets li { padding: 14px; column-gap: 14px; }
 }
 @media (max-width: 1023px) {

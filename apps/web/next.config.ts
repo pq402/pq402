@@ -27,6 +27,8 @@ const nextConfig: NextConfig = {
   reactStrictMode: true,
   transpilePackages: ["@pq402xyz/sdk"],
   serverExternalPackages: [],
+  // Every documentation page also has a Markdown version at the same address with .md.
+  rewrites: async () => ({ beforeFiles: [{ source: "/docs.md", destination: "/llms.txt" }, { source: "/docs/:path*.md", destination: "/docs-md/:path*" }], afterFiles: [], fallback: [] }),
   // API tools in a browser read the description from other origins, as they do the API.
   headers: async () => [EVERYWHERE, FRAMING, { source: "/openapi.json", headers: [{ key: "Access-Control-Allow-Origin", value: "*" }] }],
 };

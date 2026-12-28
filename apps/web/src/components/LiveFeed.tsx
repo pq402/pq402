@@ -80,7 +80,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
 
   return (
     <section ref={root} id="feed" aria-label={words.eyebrow} className={css.section}>
-      <div className={css.head}>
+      <div className={css.head} data-rise>
         <Heading eyebrow={words.eyebrow} title={words.title} />
         <p><Unbroken>{words.body}</Unbroken></p>
       </div>
@@ -97,11 +97,18 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
           <ul className={css.list} style={{ '--rows': rows } as React.CSSProperties}>
             {items.map((item) => <Item key={item.id} item={item} now={now} mine={item.id === mine} receipt={receipts[item.id]} />)}
           </ul>
+        ) : !data && !unread ? (
+          <>
+            <p className="sr-only">Reading the latest settlements.</p>
+            <ul className={css.list} style={{ '--rows': rows } as React.CSSProperties} data-blank aria-hidden>
+              {Array.from({ length: Math.min(rows, 6) }, (_, i) => <li key={i}><span className={css.badge}><i /></span><code><i /></code><span className={css.size}><i /></span><time><i /></time><span className={css.go} /></li>)}
+            </ul>
+          </>
         ) : (
           <div className={css.empty} style={{ '--rows': rows } as React.CSSProperties}>
             {unread ? <><p className="title">The feed can’t be read right now</p><p>Settlement doesn’t depend on it. We’ll keep trying while this page is open.</p></>
               : data ? <><p className="title">No settlements yet</p><p>Settle the first one. It’s a real Edgenet transaction, made in this browser with test SOL.</p></>
-              : <p>Reading the latest settlements.</p>}
+              : null}
           </div>
         )}
       </div>

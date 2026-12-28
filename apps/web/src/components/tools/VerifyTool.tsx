@@ -7,6 +7,7 @@ import type { Check, Proof, ReceiptProof, ReceiptStatus, TransactionProof, Verdi
 import type { SignedDeliveryReceipt } from '@pq402xyz/sdk';
 import { Code, Copy } from '../Code';
 import css from '../page.module.css';
+import kit from './Tool.module.css';
 import own from './VerifyTool.module.css';
 
 type Verifier = typeof import('@/lib/verify-proof');
@@ -136,7 +137,7 @@ export function VerifyTool() {
 
   return (
     <div className={css.row}>
-      <form className={`${css.side} ${own.form}`} onSubmit={(e) => { e.preventDefault(); submit(); }}>
+      <form className={`${css.side} ${kit.panel}`} onSubmit={(e) => { e.preventDefault(); submit(); }}>
         <div className={css.field}>
           <label htmlFor={id}>Receipt JSON, pq402.com receipt link, or ID</label>
           <textarea id={id} className={css.input} value={input} onChange={(e) => edit(e.target.value)} aria-describedby={`${id}-ready`} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={'{ "fields": { … }, "signature": "…" }\n\nor https://pq402.com/receipt/…\n\nor 64 hex characters'} data-lenis-prevent />
@@ -144,7 +145,7 @@ export function VerifyTool() {
             {isId ? 'This may be a receipt ID or a transaction ID. Choose one below, and it’s fetched before the check.' : isLink ? 'The receipt is fetched from pq402.com first, then checked in this browser.' : { loading: 'Loading the verifier.', ready: 'Ready. Works offline.', failed: 'The verifier didn’t load. Reload the page.' }[ready]}
           </p>
         </div>
-        <div className={css.actions}>
+        <div className={`${css.actions} ${kit.actions}`}>
           <button className={css.button} disabled={Boolean(busy)}>{busy === 'verify' ? 'Checking' : 'Verify receipt'}</button>
           {isId && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void checkTransaction(input)}>Check transaction</button>}
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void loadSample()}>Load a sample receipt</button>
@@ -176,7 +177,7 @@ export function VerifyTool() {
 /** Says exactly which step used the network. */
 function NetworkUse({ used }: { used: Network }) {
   return (
-    <dl className={css.rows}>
+    <dl className={`${css.rows} ${kit.sheet}`}>
       <div><dt>Network used</dt><dd>{used ? <>Used {used.purpose}: <span className={own.request}>{used.request}</span>. The checks then ran in this browser.</> : 'None for this check. It ran in this browser.'}</dd></div>
     </dl>
   );
@@ -186,7 +187,7 @@ function Explain() {
   return (
     <>
       <h2 className="title">What the verifier checks</h2>
-      <dl className={css.rows}>
+      <dl className={`${css.rows} ${kit.sheet}`}>
         <div><dt>Signature</dt><dd>The ML-DSA-65 signature must match the receipt’s exact contents. One changed character makes it fail.</dd></div>
         <div><dt>Receipt hash</dt><dd>The BLAKE3 hash of the contents is computed again. It is the receipt’s ID.</dd></div>
         <div><dt>Signer</dt><dd>The key must be the one PQ402 publishes, which is built into this page. A receipt signed with any other key is marked.</dd></div>
@@ -230,7 +231,7 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
   return (
     <>
       <Checks checks={proof.checks} />
-      <dl className={css.rows}>
+      <dl className={`${css.rows} ${kit.sheet}`}>
         <div><dt>Algorithm</dt><dd>ML-DSA-65</dd></div>
         <div><dt>Network</dt><dd>{network.label}</dd></div>
         <div><dt>Signer’s public key</dt><dd className={own.copyRow}><code>{shortKey(publicKey)}</code><Copy text={publicKey} what="the full public key" /></dd></div>
@@ -238,7 +239,7 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
       </dl>
       <div className={own.group}>
         <h3 className="subtitle">{status === 'invalid' ? 'What it claims' : 'What was signed'}</h3>
-        <dl className={css.rows}>
+        <dl className={`${css.rows} ${kit.sheet}`}>
           <div><dt>Transaction</dt><dd data-mono>{fields.transaction}</dd></div>
           <div><dt>Payer</dt><dd data-mono>{fields.payer}</dd></div>
           <div><dt>Paid to</dt><dd data-mono>{fields.payTo}</dd></div>
@@ -246,7 +247,7 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
           <div><dt>Resource</dt><dd>{fields.resource}</dd></div>
           <div><dt>Settled</dt><dd>{fields.settledAt}</dd></div>
         </dl>
-        {proof.order && <dl className={css.rows}>
+        {proof.order && <dl className={`${css.rows} ${kit.sheet}`}>
           <div><dt>Order</dt><dd>{proof.order.title}</dd></div>
           <div><dt>Seller’s name</dt><dd>{proof.order.merchantName}. Chosen by the seller, and not verified.</dd></div>
           {proof.order.lineItems.map((line, i) => <div key={i}><dt>Line {i + 1}</dt><dd>{line.quantity} × {line.description}, {line.unitAmount} each</dd></div>)}
@@ -256,7 +257,7 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
         <p className={css.note}>The signature and the hash both cover the text <code>pq402-delivery-receipt-v1</code>, a zero byte, then this JSON.</p>
       </div>
       {network.id === 'bridge' && <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. To see the transfer, look up the transaction on Solana Explorer.</p>}
-      {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered. Receipts are public, so to confirm that the person who sent it is the payer, <a href="/docs#receipts">ask for a signed proof</a>.</p>}
+      {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered. Receipts are public, so to confirm that the person who sent it is the payer, <a href="/docs/receipt-access">ask for a signed proof</a>.</p>}
       {(proof.review || proof.verdict) && (
         <section className={own.group} aria-label="Qavvi Capsule Review">
           <h3 className="subtitle">Qavvi Capsule Review</h3>
@@ -285,7 +286,7 @@ function Verdict({ verdict: { status, checks, value } }: { verdict: VerdictProof
         <p>{view.body}</p>
       </div>
       <Checks checks={checks} />
-      {value && <dl className={css.rows}>
+      {value && <dl className={`${css.rows} ${kit.sheet}`}>
         <div><dt>Verdict ID</dt><dd data-mono>{value.verdictId}</dd></div>
         <div><dt>Policy hash</dt><dd data-mono>{value.policyHash}</dd></div>
         <div><dt>Transaction digest</dt><dd data-mono>{value.txDigest}</dd></div>
@@ -308,7 +309,7 @@ function ReviewCheck({ receipt, digest }: { receipt: SignedDeliveryReceipt; dige
   }
   return (
     <form className={own.group} onSubmit={(e) => { e.preventDefault(); void check(); }}>
-      <dl className={css.rows}><div><dt>Review digest</dt><dd data-mono>{digest}</dd></div></dl>
+      <dl className={`${css.rows} ${kit.sheet}`}><div><dt>Review digest</dt><dd data-mono>{digest}</dd></div></dl>
       <p className={css.note}>The payer’s authorization names this review digest. The facilitator copies it and doesn’t check the review. This is an optional integration with @qavvi/capsules, a separate project. It reviews the payment’s terms through a stand-in transfer and doesn’t review the exact transaction that the wallet signed.{receipt.fields.transactionDigest && ' The receipt also names the digest of the exact transaction, which the facilitator compared with the finalized bytes.'}</p>
       <div className={css.field}>
         <label htmlFor={id}>Review evidence as JSON, if you have it</label>
@@ -345,7 +346,7 @@ function EdgenetCheck({ receipt }: { receipt: SignedDeliveryReceipt }) {
 
 const STATES = { pass: 'Passed.', fail: 'Failed.', skip: 'Not checked.' };
 const Checks = ({ checks }: { checks: Check[] }) => (
-  <dl className={css.rows}>
+  <dl className={`${css.rows} ${kit.sheet}`}>
     {checks.map((c) => <div key={c.label} data-state={c.state}><dt>{c.label}</dt><dd><span className={css.state}>{STATES[c.state]}</span> {c.detail}</dd></div>)}
   </dl>
 );
@@ -354,7 +355,7 @@ function Transfer({ proof: { inspection } }: { proof: TransactionProof }) {
   if (!inspection?.transfer) return null;
   const { from, to, lamports } = inspection.transfer;
   return (
-    <dl className={css.rows}>
+    <dl className={`${css.rows} ${kit.sheet}`}>
       <div><dt>Transaction</dt><dd data-mono>{inspection.id}</dd></div>
       <div><dt>Payer</dt><dd data-mono>{from}</dd></div>
       <div><dt>Paid to</dt><dd data-mono>{to}</dd></div>

@@ -1,0 +1,52 @@
+import { Block, Card, Cards, H2, Table } from '@/components/docs/kit';
+import { comparison, type Cell } from '@/content/compare';
+
+const marks: Record<Cell['mark'], string> = { yes: 'Yes: ', no: 'No: ', unknown: '' };
+const terms = `{
+  "x402Version": 2,
+  "accepts": [
+    {
+      "scheme": "exact",
+      "network": "solana-edgenet-pq",
+      "amount": "1000",
+      "asset": "SOL",
+      …
+    }
+  ],
+  …
+}`;
+
+export default <>
+  <p>{comparison.body}</p>
+  <Table label={comparison.title} head={['Feature', ...comparison.products.map((p) => p.name)]} rows={comparison.rows.map((r) => [r.name, ...r.cells.map((c) => `${marks[c.mark]}${c.text}`)])} />
+  <p>{comparison.note} Sources: {comparison.products.map((p, i) => <span key={p.href}>{i > 0 && ' and '}<a href={p.href}>{p.name}</a></span>)}.</p>
+  <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. PQ402 is in beta and hasn’t had an independent audit. <a href={comparison.more.href}>{comparison.more.label}</a>.</p>
+
+  <H2 id="shared">What stays the same</H2>
+  <p>PQ402 uses the names and shapes of x402 version 2. If you know x402, you can read a PQ402 answer:</p>
+  <Block title="402 answer, shortened" lang="json" code={terms} />
+  <ul>
+    <li>The <code>PaymentRequired</code> answer, with its <code>accepts</code> list.</li>
+    <li>The <code>exact</code> scheme.</li>
+    <li>The <code>PAYMENT-REQUIRED</code>, <code>PAYMENT-SIGNATURE</code> and <code>PAYMENT-RESPONSE</code> headers.</li>
+    <li>A facilitator with <code>/verify</code>, <code>/settle</code> and <code>/supported</code>.</li>
+  </ul>
+
+  <H2 id="different">What is different</H2>
+  <ul>
+    <li><strong>The networks are PQ402’s own.</strong> They are <code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> and, for development, <code>local-sim</code>.</li>
+    <li><strong>Payments travel in the body.</strong> A post-quantum payment is too large for a header, so the client sends <code>PAYMENT-SIGNATURE: body</code> and the payment as JSON.</li>
+    <li><strong>The receipt is an addition.</strong> A paid answer has an <code>X-PQ402-RECEIPT</code> header, signed with ML-DSA-65.</li>
+  </ul>
+
+  <H2 id="compatibility">Use them together</H2>
+  <p>A standard x402 Solana client can’t pay a PQ402 server. It doesn’t support TransactionV2, and Bridge Mode needs an ML-DSA-65 authorization. Buyers need the PQ402 SDK, command line or MCP server.</p>
+  <p>An x402 client can still read PQ402’s terms, and find its paid resources at <a href="https://pq402.com/api/v1/discovery/resources">/discovery/resources</a>, in the format of x402 version 2’s discovery API.</p>
+
+  <H2 id="next">Next steps</H2>
+  <Cards>
+    <Card href="/docs/how-it-works" title="How PQ402 works">Follow a payment message by message.</Card>
+    <Card href="/docs/paywalls" title="API paywalls">Charge for a request in Next.js, Hono or Express.</Card>
+    <Card href="/docs/roadmap" title="Roadmap">See what works today and what is planned.</Card>
+  </Cards>
+</>;

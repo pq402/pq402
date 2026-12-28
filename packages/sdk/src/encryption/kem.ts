@@ -115,7 +115,7 @@ export async function encryptPaidResponse({
 
 /**
  * The decrypted body. `receiptId` is the `hash` of the receipt you checked, not the one the envelope names.
- * A wrong key, a changed envelope and a changed receipt ID all give the same `decryption_failed`.
+ * An envelope that names another receipt gives `receipt_mismatch`. A wrong key and a changed envelope both give `decryption_failed`.
  */
 export async function decryptPaidResponse({
   secretKey,

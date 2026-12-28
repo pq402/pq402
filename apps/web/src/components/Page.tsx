@@ -1,5 +1,7 @@
 import { Children, type ReactNode } from 'react';
 import { pages, type PageKey } from '@/content/site-map';
+import { DotArt, type Matrix } from './dot-matrix';
+import type { Sheet } from './dot-matrix/art/shade';
 import { Render, type RenderName } from './Render';
 import { Unbroken } from './ui';
 import css from './page.module.css';
@@ -7,14 +9,15 @@ import css from './page.module.css';
 /** Keeps names such as ML-DSA-65 on one line in the text around links and code. */
 const whole = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' ? <Unbroken>{child}</Unbroken> : child));
 
-/** The pink band at the top of a page, behind the floating navigation. `render` puts one 3D object at the right of the header, on wide screens only. */
-export function PageIntro({ page, eyebrow, title, render, children }: { page: PageKey; eyebrow: string; title?: string; render?: RenderName; children: ReactNode }) {
+/** The pink band at the top of a page, behind the floating navigation. `render` puts one 3D object at the right of the header and `art` one dot drawing, on wide screens only. */
+export function PageIntro({ page, eyebrow, title, render, art, children }: { page: PageKey; eyebrow: string; title?: string; render?: RenderName; art?: Matrix | Sheet[]; children: ReactNode }) {
   return (
     <header className={css.intro}>
-      <div className="grid" data-render={render && ''}>
+      <div className="grid" data-render={render || art ? '' : undefined}>
         <div className={css.title}><p>{eyebrow}</p><h1>{title ?? pages[page].title}</h1></div>
         <p className={css.lead}>{whole(children)}</p>
         {render && <div className={css.object}><Render name={render} size="header" /></div>}
+        {art && <div className={css.drawing}>{typeof art[0] === 'string' ? <DotArt rows={art as Matrix} pitch={8} pulse /> : (art as Sheet[]).map(({ rows, dark }, i) => <DotArt key={i} rows={rows} pitch={4} className={dark ? css.darkSheet : ''} />)}</div>}
       </div>
     </header>
   );
@@ -23,7 +26,7 @@ export function PageIntro({ page, eyebrow, title, render, children }: { page: Pa
 /** Heading on the left, content on the right. Used by the reading pages. */
 export function Row({ id, title, intro, children }: { id?: string; title: string; intro?: ReactNode; children: ReactNode }) {
   return (
-    <section id={id} className={css.row}>
+    <section id={id} className={css.row} data-section>
       <div className={css.side}><h2 className="title">{whole(title)}</h2>{intro && <p>{whole(intro)}</p>}</div>
       <div className={css.main}>{children}</div>
     </section>

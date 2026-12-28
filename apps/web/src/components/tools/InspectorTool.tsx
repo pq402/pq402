@@ -6,6 +6,7 @@ import { InspectorFeed } from './InspectorFeed';
 import { EmptyMap, InspectorMap } from './InspectorMap';
 import { InspectorVerify } from './InspectorVerify';
 import css from '../page.module.css';
+import kit from './Tool.module.css';
 import tool from './InspectorTool.module.css';
 
 export type InspectorLib = typeof import('@/lib/inspect-dissect');
@@ -80,12 +81,12 @@ export function InspectorTool() {
 
   return (
     <div className={`${css.row} ${tool.layout}`}>
-      <form className={css.side} style={{ justifyItems: 'stretch' }} onSubmit={(e) => { e.preventDefault(); void run('decode', input); }}>
+      <form className={`${css.side} ${kit.panel} ${tool.form}`} onSubmit={(e) => { e.preventDefault(); void run('decode', input); }}>
         <div className={css.field}>
           <label htmlFor={field}>Edgenet transaction ID, or TransactionV2 bytes in hex or base64</label>
           <textarea id={field} className={css.input} value={input} onChange={(e) => { setInput(e.target.value); clear(); }} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="820200010c000000…" data-lenis-prevent />
         </div>
-        <div className={css.actions}>
+        <div className={`${css.actions} ${kit.actions}`}>
           <button className={css.button} disabled={Boolean(busy)}>{busy === 'decode' ? 'Opening' : 'Inspect transaction'}</button>
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void run('sample', '')}>{busy === 'sample' ? 'Loading' : 'Open the latest payment'}</button>
         </div>
@@ -136,13 +137,13 @@ function Result({ lib, found, source, heading }: Omit<Opened, 'load'> & { headin
       </div>
       <InspectorMap lib={lib} found={found} />
       <InspectorVerify lib={lib} found={found} source={source} />
-      <dl className={css.rows}>
+      <dl className={`${css.rows} ${kit.sheet}`}>
         <div><dt>Transaction ID</dt><dd data-mono>{it.id}</dd></div>
         <div><dt>Size</dt><dd>{n(it.messageBytes)} message + {n(it.signatureBytes)} signatures = {n(it.total)} of {n(it.limit)} bytes, {n(it.limit - it.total)} left</dd></div>
         {it.transfer && <div><dt>Transfer</dt><dd>{n(BigInt(it.transfer.lamports))} lamports<br /><code>{it.transfer.from}</code><br />to <code>{it.transfer.to}</code></dd></div>}
         {it.signatures.map((s, i) => <div key={i}><dt>Signer {i + 1}{i === 0 && ', fee payer'}</dt><dd>{s.scheme}, {n(s.bytes)} bytes{s.state === 'unsigned' && ', not signed yet'}<br /><code>{s.address}</code></dd></div>)}
       </dl>
-      <div className={css.tableWrap} tabIndex={0} role="region" aria-label="Every field, in order">
+      <div className={`${css.tableWrap} ${kit.framed}`} tabIndex={0} role="region" aria-label="Every field, in order">
         <table className={`${css.table} ${tool.table}`}>
           <thead><tr><th scope="col" data-num>Offset</th><th scope="col" data-num>Bytes</th><th scope="col">Field</th><th scope="col">Value</th></tr></thead>
           <tbody>{it.segments.map((s) => <tr key={s.offset + s.label}><td data-num>{n(s.offset)}</td><td data-num>{n(s.length)}</td><td>{lib.signerLabel(s.label)}</td><td><code>{s.value}</code></td></tr>)}</tbody>

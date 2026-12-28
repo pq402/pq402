@@ -102,6 +102,7 @@ Report a problem as described in the [security policy](https://github.com/pq402/
 
 ## More
 
+- [MCP server guide](https://pq402.com/docs/mcp): setup, a walkthrough and every tool
 - [`@pq402xyz/sdk`](https://github.com/pq402/pq402/tree/main/packages/sdk): the same payments from code or the command line
 - [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) and [threat model](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md)
 - [Changelog](https://github.com/pq402/pq402/blob/main/CHANGELOG.md)

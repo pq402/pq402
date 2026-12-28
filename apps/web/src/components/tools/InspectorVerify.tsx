@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import type { CheckDone, Dissection } from '@/lib/inspect-dissect';
 import type { InspectorLib, Source } from './InspectorTool';
 import css from '../page.module.css';
+import kit from './Tool.module.css';
 import tool from './InspectorTool.module.css';
 
 const STATES = { pass: 'Passed', fail: 'Failed', unsigned: 'Not signed', skipped: 'Not verified', computed: 'Computed' };
@@ -35,7 +36,7 @@ export function InspectorVerify({ lib, found, source }: { lib: InspectorLib; fou
     <section className={tool.verify} aria-label="Signature verification">
       <div className={css.actions}><button type="button" className={css.button} disabled={busy} onClick={() => void verify()}>Verify the signatures</button></div>
       <p role="status" className={tool.verdict}>{busy ? 'Verifying' : verdict || 'Not verified yet'}</p>
-      <dl className={css.rows}>
+      <dl className={`${css.rows} ${kit.sheet}`}>
         {planned.map(({ key, label }, i) => {
           const result = done[i];
           return (

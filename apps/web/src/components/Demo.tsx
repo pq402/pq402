@@ -191,7 +191,7 @@ const Blank = ({ hidden }: { hidden: boolean }) => (
     {BLANKS.map(([label, length]) => (
       <div key={label}>
         <span>{label}</span>
-        <span>{length === 64 ? <span className={css.hash}>{Array.from({ length: 8 }, (_, i) => <i key={i} data-fill={"0".repeat(8)} />)}</span> : <i data-fill={"0".repeat(length)} />}</span>
+        <span>{length === 64 ? <span className={css.hash}>{Array.from({ length: 8 }, (_, i) => <i key={i} data-text={"·".repeat(8)} />)}</span> : <i data-text={"·".repeat(length)} />}</span>
       </div>
     ))}
   </div>

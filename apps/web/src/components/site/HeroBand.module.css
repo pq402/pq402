@@ -1,4 +1,4 @@
-.hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; width: 100%; min-height: clamp(600px, 100svh, 1180px); overflow: hidden; font-family: var(--font-text); }
+.hero { position: relative; display: flex; flex-direction: column; justify-content: space-between; width: 100%; min-height: clamp(600px, 100svh, 1180px); overflow: clip; font-family: var(--font-text); }
 .copy { position: relative; z-index: 1; display: flex; flex-direction: column; align-items: center; padding: 134px 24px 32px; text-align: center; }
 .copy h1 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: min(80px, 9.4vw); line-height: 1.06; letter-spacing: -.04em; }
 /* The gap after HTTP is wide at its looser tracking. */
@@ -58,6 +58,7 @@
   .copy h1 > span { display: block; }
   .copy p { margin: 18px 0 24px; font-size: 17px; line-height: 25px; }
   .pause { right: 12px; bottom: 12px; width: 32px; height: 32px; border-radius: 8px; }
+  .pause::after { content: ''; position: absolute; inset: -6px; }
 }
 @media (max-width: 599px) {
   .narrow { zoom: 1; }

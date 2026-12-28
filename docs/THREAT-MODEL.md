@@ -86,7 +86,7 @@ ML-KEM-768 and AES-256-GCM protect the body of a paid answer between the server 
 
 - **Protects against** someone who records the traffic now and breaks today's TLS key exchange later, and against proxies and logs in between.
 - **Doesn't hide** the request, the address you asked about, the payment, the receipt, or the length and time of the answer. The server that encrypts sees everything.
-- **Doesn't say who sent it.** Anyone who knows your public key can encrypt to it. Verify the receipt with a pinned key, then decrypt with its hash.
+- **Doesn't say who sent it.** Anyone who knows your public key can encrypt to it. HTTPS is what shows that the answer came from the seller. The receipt shows only that a payment was confirmed: verify it with a pinned key, check that its `transaction` is yours, then decrypt with its hash.
 - **One key for many requests puts them all at risk** if it leaks. Make a key for each request and delete it. There is no other forward secrecy.
 - **The page you decrypt in can read the answer.** In a browser, you trust the site's code.
 

@@ -1,18 +1,21 @@
 .form { display: grid; gap: .8rem; }
 .form label { font-size: max(var(--type-caption-size), 13px); }
 .search { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .8rem; }
-.search input { min-height: max(4.8rem, 44px); padding: 0 1.6rem; border-radius: var(--control-radius); resize: none; }
+.search input { min-height: max(4.8rem, 44px); padding: 0 1.6rem; border-color: var(--color-line-field); border-radius: var(--control-radius); resize: none; }
+.search input::placeholder { color: var(--color-text-quiet); }
+.search input:focus { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
+.search input[aria-invalid='true'] { border-color: var(--color-accent-text); }
 .search button { padding-inline: 2em; }
 .search button[aria-disabled='true'] { background: var(--control-bg); color: var(--color-text-quiet); cursor: progress; }
 .live { display: grid; gap: 1.6rem; }
 .live:empty { display: none; }
 .elapsed { font-family: var(--font-pixel); font-variant-numeric: tabular-nums; color: var(--color-accent-text); white-space: nowrap; }
-.done { display: flex; flex-wrap: wrap; align-items: baseline; gap: .8rem 2.4rem; padding: 2.4rem; border-radius: var(--radius-m); background: var(--color-surface-quiet); font-size: max(var(--type-body-size), 14px); color: var(--color-text-long); }
+.done { display: flex; flex-wrap: wrap; align-items: baseline; gap: .8rem 2.4rem; padding: 2.4rem; border-radius: calc(14 * var(--u)); background: var(--color-surface-quiet); font-size: max(var(--type-body-size), 14px); color: var(--color-text-long); }
 .done strong { font-size: var(--type-subtitle-size); font-weight: 400; overflow-wrap: anywhere; }
 
 .score { display: inline-grid; grid-template-columns: 1fr auto; column-gap: .2em; align-items: baseline; font-variant-numeric: tabular-nums; }
 .score b { text-align: right; font-weight: 400; color: var(--color-text-long); font-size: var(--type-subtitle-size); line-height: 1; }
-.of { color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 12px); }
+.of { color: var(--color-text-quiet); font-size: max(var(--type-caption-size), 13px); }
 .score > i { grid-column: 1 / -1; display: block; width: 8rem; height: 3px; margin-top: .6rem; background: var(--control-bg); }
 .score > i > i { display: block; height: 100%; background: var(--color-accent); }
 .none { white-space: normal; color: var(--color-text-quiet); }
@@ -20,7 +23,7 @@
 .table { table-layout: fixed; }
 .table th:first-child { width: 46%; }
 .table thead button { display: inline-flex; align-items: center; gap: .5em; min-height: 32px; color: inherit; font: inherit; }
-.table thead svg { width: .7em; height: .7em; fill: var(--color-line); }
+.table thead svg { width: .7em; height: .7em; fill: var(--color-line-field); }
 .table thead svg[data-on] { fill: var(--color-accent); }
 .table thead th:not([aria-sort='none']) button { color: var(--color-text-long); }
 .row { cursor: pointer; }
@@ -42,7 +45,7 @@
 .rule > button { justify-self: start; background: var(--control-bg); }
 .rule ul { display: grid; border-top: 1px solid var(--color-line); }
 .rule li { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: .4rem 1.6rem; align-items: baseline; padding-block: .9rem; border-bottom: 1px solid var(--color-line); }
-.rule li a, .rule li > span { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: 0; overflow-wrap: anywhere; }
+.rule li a, .rule li > span { font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 13px); letter-spacing: 0; overflow-wrap: anywhere; }
 .rule small { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); overflow-wrap: anywhere; }
 .tags { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem 1.2rem; font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
 .tags span { padding: .2em .8em; border-radius: var(--eyebrow-radius); background: var(--control-bg); color: var(--color-text-long); text-transform: capitalize; }
@@ -53,6 +56,7 @@
 .take img { height: 24px; width: auto; justify-self: start; }
 
 @media (max-width: 799px) {
+  .search input, .search button { min-height: max(4.8rem, 48px); }
   .search { grid-template-columns: minmax(0, 1fr); }
   .table th:first-child { width: 52%; }
   /* Kept as an empty column, since an open row spans all four. */

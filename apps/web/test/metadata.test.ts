@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import { expect, it } from "vitest";
 import manifest from "@/app/manifest";
 import sitemap from "@/app/sitemap";
+import { docPages } from "@/content/docs/nav";
 import { site } from "@/config/site";
 import { CRATE, EMAIL, GITHUB, NPM, pages, X, type PageKey } from "@/content/site-map";
 import { cards, pageMetadata, rootMetadata as home } from "@/lib/metadata";
@@ -52,7 +53,7 @@ it("every page has its own title, description, canonical and card", () => {
 
 it("the sitemap lists every page once, and no wallet reports", () => {
   const routes = readdirSync(resolve(web, "src/app"), { recursive: true, encoding: "utf8" })
-    .filter((f) => /(^|[\\/])page\.tsx$/.test(f) && !f.includes("[")).map((f) => f.replace(/\\/g, "/").replace(/\/?page\.tsx$/, "")).map((r) => (r ? `${site.url}/${r}` : site.url));
+    .filter((f) => /(^|[\\/])page\.tsx$/.test(f) && !f.includes("[")).map((f) => f.replace(/\\/g, "/").replace(/\/?page\.tsx$/, "")).map((r) => (r ? `${site.url}/${r}` : site.url)).concat(docPages.map((p) => `${site.url}/docs/${p.slug}`));
   expect(sitemap().map((entry) => entry.url).sort()).toEqual(routes.sort());
 });
 

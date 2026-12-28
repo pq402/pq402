@@ -1,0 +1,33 @@
+import type { ReactElement } from 'react';
+import quickstart from './quickstart';
+import howItWorks from './how-it-works';
+import networks from './networks';
+import goLive from './go-live';
+import checkout from './checkout';
+import embed from './embed';
+import webhooks from './webhooks';
+import paywalls from './paywalls';
+import receiptAccess from './receipt-access';
+import bridge from './bridge';
+import review from './review';
+import agents from './agents';
+import mcp from './mcp';
+import sessions from './sessions';
+import encryption from './encryption';
+import local from './local';
+import receipts from './receipts';
+import cli from './cli';
+import sdk from './sdk';
+import tools from './tools';
+import api from './api';
+import apiFacilitator from './api-facilitator';
+import apiPay from './api-pay';
+import apiSessions from './api-sessions';
+import apiPaid from './api-paid';
+import apiReads from './api-reads';
+import errors from './errors';
+import comparison from './comparison';
+import roadmap from './roadmap';
+
+/** What each page in nav.ts contains. */
+export const docContent: Record<string, ReactElement> = { quickstart, 'how-it-works': howItWorks, networks, 'go-live': goLive, checkout, embed, webhooks, paywalls, 'receipt-access': receiptAccess, bridge, review, agents, mcp, sessions, encryption, local, receipts, cli, sdk, tools, api, 'api/facilitator': apiFacilitator, 'api/pay': apiPay, 'api/sessions': apiSessions, 'api/paid': apiPaid, 'api/reads': apiReads, errors, comparison, roadmap };

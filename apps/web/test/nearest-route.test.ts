@@ -7,7 +7,7 @@ describe("nearestRoute", () => {
     for (const { path } of Object.values(pages)) expect(nearestRoute(path)).toBe(path);
   });
   it.each([
-    ["/checkout", "/pay"], ["/wallet-check", "/check"], ["/scan", "/readiness"], ["/api", "/docs#api"], ["/demo", "/playground#demo"], ["/pricing", "/#pricing"],
+    ["/checkout", "/pay"], ["/wallet-check", "/check"], ["/scan", "/readiness"], ["/api", "/docs/api"], ["/demo", "/playground#demo"], ["/pricing", "/#pricing"],
     ["/raediness", "/readiness"], ["/Stauts/", "/status"], ["/playgroud", "/playground"], ["/pay/dashbord", "/pay/dashboard"], ["/doc", "/docs"],
     ["/docs/quick/start", "/docs"], ["/wallet_check.html", "/check"], ["/verify?receipt=1", "/verify"],
   ])("%s means %s", (path, href) => expect(nearestRoute(path)).toBe(href));

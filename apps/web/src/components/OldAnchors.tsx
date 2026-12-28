@@ -4,9 +4,9 @@ import { useEffect } from 'react';
 /** Sections that used to be on the homepage, and where they are now. The browser never sends the part after #, so this runs on the page. */
 const moved: Record<string, string> = {
   '#demo': '/#product',
-  '#roadmap': '/docs#roadmap',
+  '#roadmap': '/docs/roadmap',
   '#feed': '/status#feed',
-  '#compare': '/docs#compare',
+  '#compare': '/docs/comparison',
   '#benchmarks': '/quantum#benchmarks',
   '#budget': '/quantum#txv2',
 };

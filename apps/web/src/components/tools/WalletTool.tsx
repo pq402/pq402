@@ -3,6 +3,7 @@ import { useRef, useState } from 'react';
 import { loadSdk, requestFaucet } from '@/lib/live-payment';
 import { Code, Copy } from '../Code';
 import css from '../page.module.css';
+import kit from './Tool.module.css';
 
 type Scheme = 'ML-DSA-44' | 'ML-DSA-65';
 type Wallet = { scheme: Scheme; seed: string; publicKey: string; publicKeyBytes: number; secretKeyBytes: number; signatureBytes: number; address: string | null };
@@ -49,8 +50,8 @@ export function WalletTool() {
 
   return (
     <div className={css.row}>
-      <div className={css.side}>
-        <fieldset className={css.choices}>
+      <div className={`${css.side} ${kit.panel}`}>
+        <fieldset className={`${css.choices} ${kit.pairs}`}>
           <legend>Signature scheme</legend>
           {(['ML-DSA-44', 'ML-DSA-65'] as const).map((s) => (
             <label key={s}><input type="radio" name="scheme" checked={scheme === s} onChange={() => setScheme(s)} disabled={Boolean(busy)} /><span>{s}</span></label>
@@ -65,7 +66,7 @@ export function WalletTool() {
         {!wallet && !error && (
           <>
             <h2 className="title">Key and signature sizes</h2>
-            <div className={css.tableWrap}><table className={css.table}>
+            <div className={`${css.tableWrap} ${kit.framed}`}><table className={css.table}>
               <thead><tr><th scope="col">Bytes</th><th scope="col" data-num>Ed25519</th><th scope="col" data-num>ML-DSA-44</th><th scope="col" data-num>ML-DSA-65</th></tr></thead>
               <tbody>
                 <tr><td>Public key</td><td data-num>32</td><td data-num>1,312</td><td data-num>1,952</td></tr>
@@ -78,7 +79,7 @@ export function WalletTool() {
         {wallet && (
           <>
             <h2 className="title">{wallet.address ? 'Your test wallet' : 'Your ML-DSA-65 key'}</h2>
-            <dl className={css.rows}>
+            <dl className={`${css.rows} ${kit.sheet}`}>
               {wallet.address && <div><dt>Address</dt><dd data-mono data-address>{wallet.address}</dd></div>}
               <div><dt>Public key</dt><dd>{number(wallet.publicKeyBytes)} bytes</dd></div>
               <div><dt>Secret key</dt><dd>{number(wallet.secretKeyBytes)} bytes, rebuilt from the seed</dd></div>

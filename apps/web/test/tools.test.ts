@@ -6,7 +6,9 @@ import {
   encodeHeaderJson, signDeliveryReceipt, signTransactionV2Message, serializeTransactionV2, unsignedTypedSignatures,
 } from "@pq402xyz/sdk";
 import { toCurl } from "@/lib/playground";
-import { groups, legal, pages } from "@/content/site-map";
+import { docContent } from "@/content/docs/pages";
+import { GITHUB, groups, legal, MCP_NPM, pages } from "@/content/site-map";
+import { markdown } from "@/lib/docs";
 import * as home from "@/content/home";
 import { decodeWire, inspectTransaction, type ChainTransaction } from "@/lib/inspect";
 import { parseReceipt } from "@/lib/receipt-link";
@@ -119,7 +121,7 @@ describe("links", () => {
       for (const [, href] of read(file).matchAll(/(?:href="|'|")((?:\/|#)[a-z][a-z0-9/-]*(?:#[a-z0-9-]+)?|\/#[a-z0-9-]+)["']/g)) {
         if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|mcp|check\/batch|checkout|pay\/links|readiness\/(?:scan|badge))\b/.test(href)) continue;
         const [path = "", hash] = href.split("#");
-        const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : `app${path}/page.tsx`;
+        const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : path.startsWith("/docs/") ? `content/docs/${path.slice(6).replaceAll("/", "-")}.tsx` : `app${path}/page.tsx`;
         if (own !== "home" && !existsSync(resolve(src, own))) problems.push(`${file}: ${href}`);
         else if (hash && hash !== "top" && !anchored(own === "home" ? homeIds : read(own) + (read(own).includes("<LiveFeed") ? read("components/LiveFeed.tsx") : "") + (read(own).includes("<AgentTabs") ? read("components/tools/AgentTabs.tsx") : "") + ["Demo", "Compare", "Roadmap", "Benchmarks"].filter((c) => read(own).includes(`<${c} `)).map((c) => read(`components/${c}.tsx`)).join(""), hash)) problems.push(`${file}: ${href}`);
       }
@@ -132,16 +134,12 @@ describe("links", () => {
   });
   it("an old homepage anchor goes to a section that exists", () => {
     const moved = [...read("components/OldAnchors.tsx").matchAll(/'(#[a-z]+)': '([^']+)'/g)].map(([, from, to]) => [from, to]);
-    expect(moved).toEqual([["#demo", "/#product"], ["#roadmap", "/docs#roadmap"], ["#feed", "/status#feed"], ["#compare", "/docs#compare"], ["#benchmarks", "/quantum#benchmarks"], ["#budget", "/quantum#txv2"]]);
+    expect(moved).toEqual([["#demo", "/#product"], ["#roadmap", "/docs/roadmap"], ["#feed", "/status#feed"], ["#compare", "/docs/comparison"], ["#benchmarks", "/quantum#benchmarks"], ["#budget", "/quantum#txv2"]]);
   });
   it("the documentation links to every tool page", () => {
-    const docs = read("app/docs/page.tsx");
-    const listed = docs.split("const tools = [")[1]!.split("] as const;")[0]!;
-    expect([...listed.matchAll(/\[pages\.(\w+), /g)].map(([, key]) => key).sort()).toEqual(Object.keys(pages).filter((key) => !["docs", "privacy", "terms"].includes(key)).sort());
-    expect([...docs.split("const elsewhere = [")[1]!.split("] as const;")[0]!.matchAll(/^ {2}\['([^']+)', (.+?), '/gm)].map(([, name, href]) => [name, href])).toEqual([["MCP Server", "MCP_NPM"], ["GitHub Releases", "`${GITHUB}/releases`"], ["Issue Tracker", "`${GITHUB}/issues`"], ["402 Index", "'https://402index.io'"]]);
-    expect(docs).toMatch(/<Row id="tools"[\s\S]*?\{elsewhere\.map\(\(\[name, href, text\]\) => .*<a href=\{href\}>/);
-    expect(docs).toContain("['Tools', '#tools']");
-    expect(docs).toMatch(/<Row id="tools"[\s\S]*?\{tools\.map\(\(\[page, text\]\) => .*<a href=\{page\.path\}>/);
+    const text = markdown(docContent.tools);
+    for (const [key, page] of Object.entries(pages)) if (!["docs", "privacy", "terms"].includes(key)) expect(text, key).toContain(`](https://pq402.com${page.path})`);
+    for (const href of [MCP_NPM, `${GITHUB}/releases`, `${GITHUB}/issues`, "https://402index.io"]) expect(text).toContain(`](${href})`);
   });
   it("offers four menu groups on phones, and lists every page", () => {
     expect(groups.map((g) => g.title)).toEqual(["Product", "Developers", "Network", "Pricing"]);
