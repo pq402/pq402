@@ -4,7 +4,7 @@ import { AgentSession } from './AgentSession';
 import { AgentTool } from './AgentTool';
 import css from './AgentSession.module.css';
 
-const TABS = [{ id: 'limits', label: 'Spending limits' }, { id: 'session', label: 'Session Mode (Instant Micropayments)' }] as const;
+const TABS = [{ id: 'limits', label: 'Spending limits' }, { id: 'session', label: 'Prepaid sessions' }] as const;
 type Tab = (typeof TABS)[number]['id'];
 
 /** Both panels stay mounted, so switching tabs doesn't lose a signed limit or an open session. `/agent#session` opens the second. */

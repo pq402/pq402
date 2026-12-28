@@ -45,7 +45,7 @@ describe("the page", () => {
   });
   it("says what a score is, and what it isn't", () => {
     const words = text(html);
-    for (const claim of ["not security audits", "It isn’t a security audit", "static heuristic", "0x82", "SIMD-0759", "1,232 bytes", "@x402/svm", "64 bytes", "100 doesn’t prove that a project is ready", "a low score says nothing about its quality or security",
+    for (const claim of ["static heuristic checks, not a security audit", "0x82", "SIMD-0759", "1,232 bytes", "@x402/svm", "64 bytes", "100 means that the rules found nothing. It doesn’t prove that a project is ready", "It doesn’t measure a project’s quality or security",
       "Solana Mainnet doesn’t run TransactionV2", "aren’t affiliated with PQ402", "one commit at one time", "don’t count"]) expect(words, claim).toContain(claim);
     expect(words).not.toMatch(/\u2014|vulnerab|partner|endors|certified/i);
   });

@@ -15,8 +15,8 @@ export const NOT_VERIFIED = 'PQ402 hasn’t verified this seller';
 
 /** Why a webhook didn't arrive, for the seller. */
 export const WEBHOOK_PROBLEMS: Record<string, string> = {
-  http_status: 'Your server has to answer with a status from 200 to 299.', redirect_not_followed: 'PQ402 doesn’t follow redirects. Use the final address.', timeout: 'It took more than five seconds.',
-  certificate_invalid: 'Its HTTPS certificate isn’t valid.', connection_failed: 'The connection failed.', host_not_found: 'There is no server at that name.', host_not_public: 'That name points to a private address.',
+  http_status: 'Your server has to answer with a status from 200 to 299.', redirect_not_followed: 'PQ402 doesn’t follow redirects. Use the final address.', timeout: 'Your server took more than 5 seconds. Answer first, then do the work.',
+  certificate_invalid: 'Your server’s HTTPS certificate isn’t valid. Renew or replace it.', connection_failed: 'PQ402 couldn’t connect to your server. Check that it is running.', host_not_found: 'No server was found at this address. Check the URL.', host_not_public: 'This address points to a private network. Use a public one.',
 };
 
 const DECIMALS: Record<CheckoutAsset, number> = { SOL: 9, USDC: 6 };
@@ -134,6 +134,20 @@ export function settle(form: BuilderForm): BuilderForm {
   };
 }
 
+/**
+ * The item and the price that the homepage passes on as `#title=…&price=…`. Whatever isn't valid is left out, and nothing else is
+ * ever read: a link that could fill in a wallet or a business name would let someone else choose who gets paid.
+ */
+export function readItemHash(hash: string): Partial<Pick<BuilderForm, 'title' | 'price'>> {
+  const given = new URLSearchParams(hash.replace(/^#/, ''));
+  const title = given.get('title')?.trim() ?? '', price = given.get('price') ?? '';
+  const units = /^\d+(\.\d{1,6})?$/.test(price) ? parseAmount(price, 'USDC') : null;
+  return {
+    ...(title && title.length <= PAY_LIMITS.title && !HIDDEN.test(title) && { title }),
+    ...(units && BigInt(units) <= PAY_LIMITS.maxSubtotal && { price }),
+  };
+}
+
 function lineItems(form: BuilderForm): { description: string; quantity: number; unitAmount: string | null }[] {
   if (form.mode !== 'invoice') return [{ description: form.title.trim(), quantity: 1, unitAmount: parseAmount(form.price, form.asset) }];
   return form.items.map((item) => ({
@@ -173,26 +187,26 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
   };
   const wallet = (field: string, value: string, missing: string) => {
     if (!value.trim()) errors[field] = missing;
-    else if (!isAddress(value.trim())) errors[field] = 'That isn’t a Solana address.';
+    else if (!isAddress(value.trim())) errors[field] = 'That isn’t a Solana address. Paste all 32 to 44 characters.';
   };
   const digits = DECIMALS[form.asset];
-  const priceHelp = `Enter a price above zero, with up to ${digits} decimals and a point.`;
+  const priceHelp = `Enter a price above 0, with up to ${digits} decimals.`;
 
-  text('merchantName', form.merchantName, PAY_LIMITS.merchantName, 'Enter the name your customers know.');
-  text('title', form.title, PAY_LIMITS.title, 'Say what this is for.');
+  text('merchantName', form.merchantName, PAY_LIMITS.merchantName, 'Enter your business name.');
+  text('title', form.title, PAY_LIMITS.title, 'Enter a name for what you’re selling.');
   text('description', form.description, PAY_LIMITS.description);
-  wallet('payTo', form.payTo, 'Enter the wallet that gets the money.');
+  wallet('payTo', form.payTo, 'Enter your wallet address.');
   const items = lineItems(form);
   if (form.mode === 'invoice') {
     text('invoiceNumber', form.invoiceNumber, PAY_LIMITS.invoiceNumber, 'Enter the invoice number.');
     items.forEach((item, i) => {
       text(`items.${i}.description`, item.description, PAY_LIMITS.lineItem, 'Describe this line.');
-      if (item.quantity < 1 || item.quantity > PAY_LIMITS.maxQuantity) errors[`items.${i}.quantity`] = 'Enter a whole number.';
+      if (item.quantity < 1 || item.quantity > PAY_LIMITS.maxQuantity) errors[`items.${i}.quantity`] = 'Enter a whole number, 1 or more.';
       if (!item.unitAmount) errors[`items.${i}.price`] = priceHelp;
     });
   } else if (!items[0]!.unitAmount) errors.price = priceHelp;
   const total = items.reduce((sum, item) => sum + BigInt(item.unitAmount ?? 0) * BigInt(item.quantity), 0n);
-  if (total > PAY_LIMITS.maxSubtotal) errors[form.mode === 'invoice' ? 'items.0.price' : 'price'] = 'That total is too large.';
+  if (total > PAY_LIMITS.maxSubtotal) errors[form.mode === 'invoice' ? 'items.0.price' : 'price'] = 'That total is too large for one payment. Lower the price.';
 
   let splits: SplitShare[] | undefined;
   if (form.splits.length) {
@@ -203,7 +217,7 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
       return { payTo: i === 0 ? form.payTo.trim() : share.payTo.trim(), bps: bps ?? 0 };
     });
     const sum = splits.reduce((all, share) => all + share.bps, 0);
-    if (sum !== 10_000 && !Object.keys(errors).some((key) => key.endsWith('.percent'))) errors['splits.0.percent'] = `The shares add up to ${formatPercent(sum)}, not 100%.`;
+    if (sum !== 10_000 && !Object.keys(errors).some((key) => key.endsWith('.percent'))) errors['splits.0.percent'] = `The shares add up to ${formatPercent(sum)} and must be 100%. Change one of them.`;
     splits.forEach((share, i) => { if (share.payTo && splits!.findIndex((other) => other.payTo === share.payTo) !== i) errors[`splits.${i}.payTo`] = 'Each recipient needs a different wallet.'; });
   }
 
@@ -221,7 +235,7 @@ export function toLinkInput(raw: BuilderForm): { input: PaymentLinkInput; errors
     return { code, amountOff: amountOff ?? '0' };
   });
   for (const field of ['redirectUrl', 'webhookUrl'] as const) {
-    if (form[field].trim() && !safeUrl(form[field].trim())) errors[field] = 'Enter an https:// address on a public host.';
+    if (form[field].trim() && !safeUrl(form[field].trim())) errors[field] = 'Enter a public https:// address.';
   }
   const fulfillment = form.unlockKind ? unlockInput(form.unlockKind, form.unlockValue, form.unlockLabel) : null;
   Object.assign(errors, fulfillment?.errors);

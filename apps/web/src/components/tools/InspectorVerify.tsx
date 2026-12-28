@@ -29,24 +29,24 @@ export function InspectorVerify({ lib, found, source }: { lib: InspectorLib; fou
 
   const finished = done.length === planned.length;
   const bad = done.filter(({ state }) => state === 'fail').length;
-  const verdict = !finished ? '' : lib.allPassed(done) ? 'Every signature and address checks out.' : bad ? `${bad} check${bad === 1 ? '' : 's'} failed. Don’t rely on this transaction.` : 'Not every signer could be verified.';
+  const verdict = !finished ? '' : lib.allPassed(done) ? 'All signatures and addresses are valid.' : bad ? `${bad} check${bad === 1 ? '' : 's'} failed. Don’t rely on this transaction.` : 'Some signers weren’t verified. See the results below.';
 
   return (
     <section className={tool.verify} aria-label="Signature verification">
-      <div className={css.actions}><button type="button" className={css.button} disabled={busy} onClick={() => void verify()}>Verify ML-DSA-44 signatures locally in browser</button></div>
-      <p role="status" className={tool.verdict}>{busy ? 'Checking' : verdict || 'Not checked yet'}</p>
+      <div className={css.actions}><button type="button" className={css.button} disabled={busy} onClick={() => void verify()}>Verify the signatures</button></div>
+      <p role="status" className={tool.verdict}>{busy ? 'Verifying' : verdict || 'Not verified yet'}</p>
       <dl className={css.rows}>
         {planned.map(({ key, label }, i) => {
           const result = done[i];
           return (
             <div key={key} data-state={result?.state === 'pass' ? 'pass' : 'wait'}>
               <dt>{label}</dt>
-              <dd>{result ? <><span className={css.state}>{STATES[result.state]}.</span> {result.detail} <span className={tool.time}>Measured here: {time(result.ms)}</span></> : 'Not checked yet'}</dd>
+              <dd>{result ? <><span className={css.state}>{STATES[result.state]}.</span> {result.detail} <span className={tool.time}>Time: {time(result.ms)}</span></> : 'Not verified yet'}</dd>
             </div>
           );
         })}
       </dl>
-      <p className={css.note}>These checks run in this browser and need no server. A pass means the key in the transaction signed exactly this message, and the signer’s address comes from that key. It doesn’t prove that the transaction landed. The bytes came from {source.from === 'paste' ? 'your paste, so nothing here shows that Edgenet has seen them' : 'Edgenet’s RPC, which is also what says the transaction was confirmed'}.</p>
+      <p className={css.note}>Verification runs in this browser. A pass means that the key in the transaction signed this message and that the signer’s address belongs to that key. {source.from === 'paste' ? 'To confirm that a transaction settled, look it up by its ID.' : 'Edgenet’s RPC supplied these bytes and the confirmation.'}</p>
     </section>
   );
 }

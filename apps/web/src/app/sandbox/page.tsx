@@ -7,7 +7,7 @@ export const metadata = pageMetadata('sandbox');
 export default function Page() {
   return (
     <>
-      <PageIntro page="sandbox" render="vault" eyebrow="Solana Edgenet · Test SOL">Watch one program buy a tool call from another over MCP. It gets a payment demand, opens a prepaid session, pays with an ML-DSA-65 voucher and decrypts the ML-KEM-768 encrypted result. Every request is real, and you can read each one.</PageIntro>
+      <PageIntro page="sandbox" render="vault" eyebrow="Solana Edgenet · Test SOL">Watch one program pay another for a tool call over MCP. The buyer asks for the price, opens a prepaid session, pays with an ML-DSA-65 voucher and decrypts the result with its ML-KEM-768 key. Open any request to read it in full.</PageIntro>
       <Sections><SandboxTool /></Sections>
     </>
   );

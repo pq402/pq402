@@ -31,7 +31,7 @@ export function InspectorMap({ lib, found }: { lib: InspectorLib; found: Dissect
   const rows = limit / COLUMNS;
   const region = regions.find((r) => r.key === regionKey);
   const part = region?.parts.find((p) => p.key === partKey);
-  const chosen = part ?? region ?? { name: 'Whole transaction', offset: 0, length: total, meaning: 'Every byte that was sent. Pick a region to see what it is for.' };
+  const chosen = part ?? region ?? { name: 'Whole transaction', offset: 0, length: total, meaning: 'The full transaction. Choose a region to see what it holds.' };
   // Signers are drawn field by field. Everything else is one block.
   const blocks = (r: Region): Block[] => (r.kind === 'signer' ? r.parts.map((p) => ({ region: r, part: p, offset: p.offset, length: p.length })) : [{ region: r, offset: r.offset, length: r.length }]);
   const drawn = regions.flatMap(blocks);
@@ -102,7 +102,7 @@ export function InspectorMap({ lib, found }: { lib: InspectorLib; found: Dissect
           </div>
           {part && <p className={tool.value}><span>Decoded</span> <code>{part.value}</code></p>}
         </div>
-        {headroom ? <p className={tool.none}>There are no bytes here to show.</p> : (
+        {headroom ? <p className={tool.none}>This space is unused.</p> : (
           <div className={css.code}>
             <div className={css.codeHead}><span>Hex, after each line’s offset</span><Copy text={lib.hexLines(wire, chosen.offset, chosen.length, total).slice(6)} what={`the hex of ${chosen.name}`} /></div>
             {/* One text node, however long. A new key starts it at the top again. */}
@@ -118,8 +118,8 @@ export function InspectorMap({ lib, found }: { lib: InspectorLib; found: Dissect
 export function EmptyMap({ busy }: { busy: boolean }) {
   return (
     <div className={tool.empty}>
-      <h2 className="title">{busy ? 'Loading the transaction' : 'No transaction yet'}</h2>
-      {!busy && <p>Pick a recent settlement, paste an ID, or paste raw bytes. Every byte is drawn to scale, and you can check the signatures yourself.</p>}
+      <h2 className="title">{busy ? 'Loading the transaction' : 'Open a transaction'}</h2>
+      {!busy && <p>Choose a recent payment, or paste a transaction ID or its bytes. The inspector draws every field to scale and verifies the signatures.</p>}
     </div>
   );
 }

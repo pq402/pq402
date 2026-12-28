@@ -14,7 +14,7 @@ const Wallet = ({ address, what }: { address: string; what: string }) => <span c
 function Transaction({ transaction, network }: { transaction: string; network: string }) {
   const link = transactionLink(transaction, network), outside = isMainnet(network);
   if (!link) return <code title={transaction}>{shorten(transaction)}</code>;
-  return <a className={own.link} href={link} {...(outside && { target: '_blank', rel: 'noopener noreferrer' })}><code title={transaction}>{shorten(transaction)}</code><span className="sr-only">{outside ? ' (Solscan, opens in a new tab)' : ' (TxV2 inspector)'}</span></a>;
+  return <a className={own.link} href={link} {...(outside && { target: '_blank', rel: 'noopener noreferrer' })}><code title={transaction}>{shorten(transaction)}</code><span className="sr-only">{outside ? ' (Solscan, opens in a new tab)' : ' (Transaction Inspector)'}</span></a>;
 }
 
 export function DashboardPayments({ payments, more, retry }: { payments: MerchantPayment[]; more: boolean; retry: (id: string) => Promise<void> }) {
@@ -22,7 +22,7 @@ export function DashboardPayments({ payments, more, retry }: { payments: Merchan
   return (
     <section aria-labelledby="dash-payments">
       <h3 id="dash-payments" className="subtitle">Settled payments</h3>
-      {duplicates > 0 && <p className={css.error}>{duplicates === 1 ? 'One payment here arrived' : `${duplicates} payments here arrived`} for an order that was already paid, or for a checkout that a newer one had replaced. Don’t deliver for it. Send the money back to the buyer from your own wallet. PQ402 never held it, so it can’t.</p>}
+      {duplicates > 0 && <p className={css.error}>{duplicates === 1 ? 'One payment came in for an order that was already paid or replaced. Don’t deliver for it.' : `${duplicates} payments came in for orders that were already paid or replaced. Don’t deliver for them.`} Refund the buyer from your own wallet.</p>}
       {payments.length ? (
         <table className={`${css.table} ${own.table}`}>
           <thead><tr><th scope="col">Paid</th><th scope="col">Amount</th><th scope="col">Buyer</th><th scope="col">Order</th><th scope="col">Transaction</th><th scope="col">Webhook</th></tr></thead>
@@ -30,7 +30,7 @@ export function DashboardPayments({ payments, more, retry }: { payments: Merchan
             {payments.map((payment) => (
               <tr key={payment.id}>
                 <td><time dateTime={payment.settledAt}>{formatDate(payment.settledAt)}</time><small><a className={own.link} href={`/receipt/${payment.id}`}>Receipt<span className="sr-only">{` for ${money(payment.amount, payment.asset, payment.network)}`}</span></a></small></td>
-                <td data-label="Amount"><span><Amount payment={payment} />{payment.duplicate && <b className={own.tag} data-alert>Doesn’t count, refund it</b>}</span></td>
+                <td data-label="Amount"><span><Amount payment={payment} />{payment.duplicate && <b className={own.tag} data-alert>Refund this</b>}</span></td>
                 <td data-label="Buyer"><Wallet address={payment.payer} what="the buyer’s address" /></td>
                 <td data-label="Order"><Order payment={payment} /></td>
                 <td data-label="Transaction"><Transaction transaction={payment.transaction} network={payment.network} /></td>
@@ -39,7 +39,7 @@ export function DashboardPayments({ payments, more, retry }: { payments: Merchan
             ))}
           </tbody>
         </table>
-      ) : <p className={own.empty}>{more ? 'No payments on this page. Load more to look further back.' : 'No payments yet. They show up here as soon as they settle.'}</p>}
+      ) : <p className={own.empty}>{more ? 'No payments on this page. Load more to look further back.' : 'No payments yet. They appear here as soon as they settle.'}</p>}
     </section>
   );
 }
@@ -55,7 +55,7 @@ function Webhook({ delivery, retry }: { delivery: WebhookDelivery | null; retry:
   const { status, httpStatus, latencyMs, attempts, problem } = delivery;
   async function again() {
     setBusy(true); setError('');
-    try { await retry(); } catch (e) { setError(e instanceof Error ? e.message : 'That didn’t work. Try again.'); }
+    try { await retry(); } catch (e) { setError(e instanceof Error ? e.message : 'The webhook wasn’t sent. Try again.'); }
     finally { setBusy(false); }
   }
   return (
@@ -71,25 +71,25 @@ function Webhook({ delivery, retry }: { delivery: WebhookDelivery | null; retry:
   );
 }
 
-export function PublicPayments({ payments }: { payments: PublicPayment[] }) {
+export function PublicPayments({ payments, more }: { payments: PublicPayment[]; more: boolean }) {
   return (
     <section aria-labelledby="dash-payments">
       <h3 id="dash-payments" className="subtitle">Settled payments</h3>
       {payments.length ? (
         <table className={`${css.table} ${own.table}`}>
-          <thead><tr><th scope="col">Paid</th><th scope="col">Amount</th><th scope="col">Payer</th><th scope="col">Transaction</th></tr></thead>
+          <thead><tr><th scope="col">Paid</th><th scope="col">Amount</th><th scope="col">Buyer</th><th scope="col">Transaction</th></tr></thead>
           <tbody>
             {payments.map((payment) => (
               <tr key={payment.transaction}>
                 <td><time dateTime={payment.settledAt}>{formatDate(payment.settledAt)}</time></td>
                 <td data-label="Amount"><Amount payment={payment} /></td>
-                <td data-label="Payer"><Wallet address={payment.payer} what="the payer’s address" /></td>
+                <td data-label="Buyer"><Wallet address={payment.payer} what="the buyer’s address" /></td>
                 <td data-label="Transaction"><Transaction transaction={payment.transaction} network={payment.network} /></td>
               </tr>
             ))}
           </tbody>
         </table>
-      ) : <p className={own.empty}>No payments through PQ402 Pay to this wallet.</p>}
+      ) : <p className={own.empty}>{more ? 'No payments on this page. Load more to look further back.' : 'No PQ402 payments to this wallet yet.'}</p>}
     </section>
   );
 }

@@ -3,10 +3,10 @@ import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, ty
 import type { CheckoutOrder, PublicCheckout } from '@pq402xyz/sdk';
 import { connectEmbed, type EmbedLink } from '@/lib/pay-embed';
 import { EDGENET, EDGENET_LABEL, formatAmount, formatPercent, MAINNET_LABEL, MAINNET_NOTICE, NOT_VERIFIED, safeUrl, shareAmounts, UNLOCK_KINDS } from '@/lib/pay-client';
-import { api, CheckoutError, getQuote, getReceipt, isPending, mainnetSteps, orderInput, prepareEdgenet, prepareMainnet, REVIEW_HASH, submit, type OrderInput, type ReviewShown, type Shown, type Step } from '@/lib/pay-client-flow';
+import { api, CheckoutError, explain, getQuote, getReceipt, isPending, mainnetSteps, orderInput, prepareEdgenet, prepareMainnet, REVIEW_HASH, submit, type OrderInput, type ReviewShown, type Shown, type Step } from '@/lib/pay-client-flow';
 import { dropUnlockKey, forget, keptUnlockKey, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
 import { isFramed, openingFrame, readResult, reportResult } from '@/lib/pay-client-window';
-import { connectWallet, watchWallets, walletIcon, WalletError, type StandardWallet } from '@/lib/wallet-standard';
+import { connectWallet, watchWallets, walletIcon, type StandardWallet } from '@/lib/wallet-standard';
 import { loadSdk } from '@/lib/live-payment';
 import { Mark, Wordmark } from '../ui';
 import { AgentPay } from './CheckoutAgent';
@@ -27,15 +27,13 @@ type Phase =
 
 const EDGENET_STEPS: Step[] = ['wallet', 'funds', 'order', 'sign', 'settle'];
 const STEP_TEXT: Record<Step, string> = {
-  wallet: 'Make a temporary ML-DSA-44 wallet in this tab', funds: 'Get test SOL from the faucet', order: 'Get the exact order and its digest',
-  review: 'Check every instruction, and have the terms reviewed by @qavvi/capsules', sign: 'Sign the payment', settle: 'Settle it and check the receipt',
+  wallet: 'Create a temporary ML-DSA-44 wallet', funds: 'Fund it with test SOL', order: 'Confirm the order',
+  review: 'Check every instruction and review the terms', sign: 'Sign the payment', settle: 'Settle the payment and verify the receipt',
 };
 const PENDING_TRIES = 30;
 const PENDING_MS = 3_000;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 const warm = () => { loadSdk().catch(() => {}); };
-const explain = (error: unknown) => (error instanceof CheckoutError || error instanceof WalletError ? error.message
-  : error instanceof Error && error.message ? `${error.message.replace(/\.$/, '')}. Nothing was sent.` : 'Something went wrong before anything was sent. Try again.');
 
 /**
  * The hosted checkout. `preview` draws the same thing for the link builder, where nothing can be paid or requested.
@@ -124,9 +122,9 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   function readOrder(promoCode = promo?.code ?? ''): OrderInput | null {
     const found: typeof missing = {};
     const { email, reference } = view.customerFields;
-    if (email === 'required' && !customer.email.trim()) found.email = 'The seller asks for your email.';
+    if (email === 'required' && !customer.email.trim()) found.email = 'Enter your email. The seller requires it.';
     else if (email && customer.email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email.trim())) found.email = 'That isn’t an email address.';
-    if (reference === 'required' && !customer.reference.trim()) found.reference = 'The seller asks for this.';
+    if (reference === 'required' && !customer.reference.trim()) found.reference = 'Enter your order or account ID. The seller requires it.';
     setMissing(found);
     const first = found.email ? 'email' : found.reference ? 'reference' : null;
     if (first) { document.getElementById(`${id}${first}`)?.focus(); return null; }
@@ -154,7 +152,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         paid({ v: 1, state: 'paid', at: Date.now(), receipt: done.receipt, redirectUrl: done.redirectUrl ?? view.redirectUrl ?? view.successUrl, credit: sent.credit, details: sent.details, ...(sent.unlockKey && { unlockKey: sent.unlockKey }), ...(done.envelope && { envelope: done.envelope }), ...(sent.review && { review: sent.review }) }, started === null ? null : performance.now() - started);
         return;
       } catch (caught) {
-        const error = caught instanceof CheckoutError ? caught : new CheckoutError('unexpected', explain(caught), 'unknown');
+        const error = caught instanceof CheckoutError ? caught : new CheckoutError('unexpected', explain(caught, true), 'unknown');
         if (error.charged === false) {
           forget(initial.id);
           if (sent.unlockKey) dropUnlockKey(sent.unlockKey);
@@ -229,10 +227,10 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
       <div className={css.state} role="alert">
         <h2 className="subtitle">Don’t pay again yet</h2>
         <p>{phase.message}</p>
-        <p>You can check this same payment as often as you like. It can’t charge you a second time.</p>
-        <div className={page.actions}><button type="button" className={page.button} onClick={() => void checkAgain(phase.sent)}>Check this payment</button></div>
+        <p>You can check it as often as you like. It can’t charge you twice.</p>
+        <div className={page.actions}><button type="button" className={page.button} onClick={() => void checkAgain(phase.sent)}>Check payment</button></div>
         <dl className={css.facts}><div><dt>Transaction</dt><dd><code>{phase.sent.payment.transaction}</code></dd></div></dl>
-        <p className={css.small}>Keep this tab open: the signed payment is kept only here.</p>
+        <p className={css.small}>Keep this tab open. The signed payment is stored only here.</p>
       </div>
     );
   } else if (phone && view.kind === 'session' && !payable) {
@@ -248,13 +246,13 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
               onChange={(email) => { setCustomer({ ...customer, email }); setMissing({}); }} />}
             {view.customerFields.reference && <Field id={`${id}reference`} label="Order or account ID" maxLength={100} optional={view.customerFields.reference === 'optional'} value={customer.reference} error={missing.reference}
               onChange={(reference) => { setCustomer({ ...customer, reference }); setMissing({}); }} />}
-            <p className={css.small}>For the seller. PQ402 stores it and deletes it 90 days after you pay. The public receipt holds only a salted hash.</p>
+            <p className={css.small}>Shared with the seller. PQ402 deletes it 90 days after you pay, and the public receipt has only a salted hash.</p>
           </div>
         )}
         <Tabs id={id} human={network === EDGENET ? (
           <div className={css.method}>
             <button type="button" className={css.pay} aria-disabled={preview} onPointerEnter={preview ? undefined : warm} onFocus={preview ? undefined : warm} onClick={() => void payEdgenet()}>Pay {money(total)}</button>
-            <p className={css.small}>One click makes a temporary ML-DSA-44 wallet in this tab, gets it free test SOL and pays. Nothing to install, and no real money.</p>
+            <p className={css.small}>One click creates a temporary ML-DSA-44 wallet in this tab, funds it with free test SOL and settles the payment.</p>
           </div>
         ) : (
           <MainnetPay preview={preview} view={view} paused={phone} total={money(total)} pay={(wallet) => void payMainnet(wallet)} review={review} onReview={setChosen} onAway={setAway} onPaid={paidElsewhere}>
@@ -262,7 +260,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
             {!view.requireQavviCapsule && <div hidden={chosen && !phone}><div className={css.method}>{qr}</div></div>}
           </MainnetPay>
         )} agent={<AgentPay checkout={view} preview={preview} />} />
-        {view.fulfillment && <p className={css.small}>Your browser makes a key before you pay. What you buy is encrypted to that key, and opens here after the payment.</p>}
+        {view.fulfillment && <p className={css.small}>Your purchase opens in this browser right after the payment, encrypted to a key that this browser makes.</p>}
         {phase.problem && <p className={page.error} role="alert">{phase.problem}</p>}
       </>
     );
@@ -273,10 +271,9 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   const shares = view.splits && shareAmounts(total, view.splits);
   const trust = (
     <div className={css.trust}>
-      <p><Shield />Non-custodial. PQ402 never holds the money, so only the seller can refund it.</p>
-      {view.mode === 'agent-credits' && <p><Shield />The seller honors this credit. PQ402 doesn’t hold or refund it.</p>}
+      <p><Shield />You pay the seller’s wallet directly. PQ402 never holds the money, so refunds come from the seller.</p>
+      {view.mode === 'agent-credits' && <p><Shield />Only the seller can accept or refund this credit. PQ402 doesn’t hold it.</p>}
       <p><Shield /><span>{unbroken(network === EDGENET ? 'Both transaction signatures are ML-DSA-44. The receipt is signed with ML-DSA-65.' : MAINNET_NOTICE)}</span></p>
-      {view.requireQavviCapsule && <p><Shield />The seller requires a review through the optional integration with @qavvi/capsules, a separate project. It reviews the payment terms through a stand-in transfer. PQ402 compares every instruction of the exact transaction.</p>}
     </div>
   );
   return (
@@ -296,7 +293,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
             <p className={css.amount}>{money(total)}</p>
             {view.invoiceNumber && <p className={css.small}>Invoice {view.invoiceNumber}</p>}
             {view.description && <p className={css.about}>{view.description}</p>}
-            {view.fulfillment && <p className={css.access}><strong>Instant access after payment</strong><span>{UNLOCK_KINDS[view.fulfillment.kind]}{view.fulfillment.label && `: ${view.fulfillment.label}`}</span></p>}
+            {view.fulfillment && <p className={css.access}><strong>Instant access</strong><span>{UNLOCK_KINDS[view.fulfillment.kind]}{view.fulfillment.label && `: ${view.fulfillment.label}`}</span></p>}
           </div>
           <dl className={css.items}>
             {view.lineItems.map((item, i) => (
@@ -311,14 +308,14 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
           ) : (
             <form className={css.promo} onSubmit={(e) => { e.preventDefault(); void applyPromo(); }}>
               <Field id={`${id}promo`} label="Promo code" value={code} maxLength={32} error={promoState.error || undefined} disabled={locked} onChange={(value) => { setCode(value); setPromoState({ busy: false, error: '' }); }} />
-              <button type="submit" className={page.button} data-quiet aria-disabled={preview || promoState.busy || !code.trim()}>{promoState.busy ? 'Checking' : 'Apply'}</button>
+              <button type="submit" className={page.button} data-quiet aria-disabled={preview || promoState.busy || !code.trim()}>{promoState.busy ? 'Checking' : 'Apply code'}</button>
             </form>
           ))}
           <div className={css.wallets}>
             <h3>{view.splits ? 'Paid straight to these wallets, in one transaction' : 'Paid straight to this wallet'}</h3>
             {(view.splits ?? [{ payTo: view.payTo, bps: 10_000 }]).map((share, i) => (
               <div key={i}>
-                <code data-empty={share.payTo ? undefined : ''}>{share.payTo || 'Wallet not set yet'}</code>
+                <code data-empty={share.payTo ? undefined : ''}>{share.payTo || 'Your wallet'}</code>
                 {view.splits && <span>{formatPercent(share.bps)}{shares && ` · ${money(shares[i]!)}`}</span>}
               </div>
             ))}
@@ -335,7 +332,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         </div>
         {!preview && (
           <footer className={css.foot}>
-            <a href="/pay" target={embed ? '_blank' : undefined} rel={embed ? 'noopener' : undefined} aria-label="PQ402 Pay"><Mark /><Wordmark /></a>
+            <a href="/pay" target={embed ? '_blank' : undefined} rel={embed ? 'noopener' : undefined} aria-label="Checkout Links by PQ402"><Mark /><Wordmark /></a>
             <span>{[['Terms', '/terms'], ['Privacy', '/privacy']].map(([text, href]) => <a key={href} href={href} target="_blank" rel="noopener">{text}</a>)}</span>
           </footer>
         )}
@@ -359,7 +356,7 @@ function Tabs({ id, human, agent }: { id: string; human: ReactNode; agent: React
   return (
     <div className={css.tabs}>
       <div ref={list} role="tablist" aria-label="How to pay" onKeyDown={move}>
-        {['Pay as Human', 'Pay as AI Agent'].map((text, i) => <button key={text} id={`${id}tab${i}`} type="button" role="tab" aria-selected={active === i} aria-controls={`${id}panel${i}`} tabIndex={active === i ? 0 : -1} onClick={() => setActive(i)}>{text}</button>)}
+        {['Pay here', 'Pay with an agent'].map((text, i) => <button key={text} id={`${id}tab${i}`} type="button" role="tab" aria-selected={active === i} aria-controls={`${id}panel${i}`} tabIndex={active === i ? 0 : -1} onClick={() => setActive(i)}>{text}</button>)}
       </div>
       {[human, agent].map((content, i) => <div key={i} id={`${id}panel${i}`} role="tabpanel" aria-labelledby={`${id}tab${i}`} hidden={active !== i}>{content}</div>)}
     </div>
@@ -385,8 +382,8 @@ function MainnetPay({ preview, view, paused, total, pay, review, onReview, onAwa
     <div className={css.method}>
       {!paused && (
         <div className={css.option}>
-          <label><input type="checkbox" checked={review} disabled={preview || view.requireQavviCapsule} aria-describedby={`${id}review`} onChange={(e) => onReview(e.target.checked)} /><span>Optional Qavvi Capsule pre-sign review</span></label>
-          <p id={`${id}review`} className={css.small}>{view.requireQavviCapsule ? 'The seller requires it for this payment. ' : ''}An optional integration with @qavvi/capsules, a separate project. The payment’s terms go to qavvi.xyz, encrypted for its worker, and are reviewed through a stand-in transfer. PQ402 compares every instruction of the exact transaction. If either check fails, nothing is signed.</p>
+          <label><input type="checkbox" checked={review} disabled={preview || view.requireQavviCapsule} aria-describedby={`${id}review`} onChange={(e) => onReview(e.target.checked)} /><span>Review this payment before signing</span></label>
+          <p id={`${id}review`} className={css.small}>{view.requireQavviCapsule ? 'The seller requires this. ' : ''}Optional integration with @qavvi/capsules, a separate project. The payment terms go to qavvi.xyz, encrypted, and are reviewed through a stand-in transfer. PQ402 compares every instruction of the transaction with the order. If either check fails, nothing is signed.</p>
         </div>
       )}
       {preview && <button type="button" className={css.pay} aria-disabled>Pay {total} with your wallet</button>}
@@ -395,8 +392,8 @@ function MainnetPay({ preview, view, paused, total, pay, review, onReview, onAwa
         const icon = walletIcon(wallet);
         return <button key={i} type="button" className={css.pay} onPointerEnter={warm} onFocus={warm} onClick={() => pay(wallet)}>{icon && <i aria-hidden style={{ backgroundImage: `url("${icon}")` }} />}<span>Pay with {wallet.name.slice(0, 40)}</span></button>;
       })}
-      {!paused && wallets?.length === 0 && <div className={css.none}><p>No Solana wallet was found in this browser. Install or unlock one, then reload this page.</p></div>}
-      {(preview || (!paused && Boolean(wallets?.length))) && <p className={css.small}>Your wallet shows the transfer before you sign. PQ402 checks the signed transaction, records it and sends it.</p>}
+      {!paused && wallets?.length === 0 && <div className={css.none}><p>No Solana wallet was found in this browser. Install or open one, then reload this page.</p></div>}
+      {(preview || (!paused && Boolean(wallets?.length))) && <p className={css.small}>Your wallet shows the transfer before you sign. PQ402 then checks the signed transaction and sends it to Mainnet.</p>}
       {children}
     </div>
   );
@@ -416,7 +413,7 @@ function NewWindow({ view, total, review, onAway, onPaid }: Pick<MainnetProps, '
     const finish = async (receiptId: string) => {
       if (done) return;
       done = true;
-      try { await onPaid(receiptId); } catch (error) { done = false; setProblem(`${explain(error)} Look at the receipt in the other window.`); }
+      try { await onPaid(receiptId); } catch (error) { done = false; setProblem(`${explain(error, true)} Look at the receipt in the other window.`); }
     };
     const onMessage = (event: MessageEvent) => {
       const receiptId = readResult(event, opened.current, view.id, window.location.origin);
@@ -436,7 +433,7 @@ function NewWindow({ view, total, review, onAway, onPaid }: Pick<MainnetProps, '
   }, [away, view.id, view.kind, onPaid]);
   return (
     <div className={css.none}>
-      <p role="status">{away ? 'Finish the payment in the window that opened. This one notices it by itself.' : 'Paying with a browser wallet needs a window of its own, so that you can see where you are.'}</p>
+      <p role="status">{away ? 'Finish the payment in the other window. This page updates when you have paid.' : 'Browser wallets open in their own window, so you can check the address before you pay.'}</p>
       <a className={page.button} href={href} target="_blank" rel="noopener" onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey) return;
         // With `opener`, which the link itself leaves out. If the browser refuses, the link still works.
@@ -446,7 +443,7 @@ function NewWindow({ view, total, review, onAway, onPaid }: Pick<MainnetProps, '
         opened.current = next;
         setProblem('');
         setAway(true);
-      }}>{away ? 'Open it again' : `Pay ${total} in a new window`}</a>
+      }}>{away ? 'Open the window again' : `Pay ${total} in a new window`}</a>
       {problem && <p className={page.error} role="alert">{problem}</p>}
     </div>
   );
@@ -454,24 +451,24 @@ function NewWindow({ view, total, review, onAway, onPaid }: Pick<MainnetProps, '
 
 function Working({ phase, amount }: { phase: Extract<Phase, { kind: 'working' }>; amount: string }) {
   const at = phase.steps.indexOf(phase.step);
-  const text = (step: Step) => (step === 'sign' && phase.wallet ? `Approve ${amount} in ${phase.wallet}` : step === 'order' && phase.wallet ? `Connect ${phase.wallet} and get the exact order` : STEP_TEXT[step]);
+  const text = (step: Step) => (step === 'sign' && phase.wallet ? `Approve ${amount} in ${phase.wallet}` : step === 'order' && phase.wallet ? `Connect ${phase.wallet} and confirm the order` : STEP_TEXT[step]);
   return (
     <div className={css.state}>
       <h2 className="subtitle">{phase.step === 'settle' ? 'Confirming the payment' : 'Preparing the payment'}</h2>
       <ol className={css.steps}>{phase.steps.map((step, i) => <li key={step} data-state={i < at ? 'done' : i === at ? 'now' : 'next'} aria-current={i === at ? 'step' : undefined}>{text(step)}</li>)}</ol>
       <p className="sr-only" role="status">{phase.review && phase.step === 'sign' ? 'The review passed. ' : ''}{text(phase.step)}</p>
-      {phase.review && <div className={css.reviewed}><h3>Qavvi Capsule review passed</h3><ReviewSummary {...phase.review} /></div>}
-      <p className={css.small}>{phase.step === 'settle' ? 'Sent. Keep this tab open and don’t pay again.' : 'Nothing has been sent yet.'}</p>
+      {phase.review && <div className={css.reviewed}><h3>Review passed</h3><ReviewSummary {...phase.review} /></div>}
+      <p className={css.small}>{phase.step === 'settle' ? 'Keep this tab open, and don’t pay again.' : 'You haven’t paid yet.'}</p>
     </div>
   );
 }
 
 const BLOCKED: Record<string, [title: string, text: string]> = {
-  paused: ['This link is paused', 'The seller isn’t taking payments through it now. Nothing was charged.'],
-  expired: ['This checkout has expired', 'Ask the seller for a new one. If you already paid, you can still use your receipt.'],
-  replaced: ['There is a newer checkout for this order', 'The seller replaced this one. Go back to the seller and use the new one.'],
-  processing: ['A payment is being confirmed', 'Someone already sent a payment for this order. Don’t pay again. This page checks for the result by itself.'],
-  paid: ['This order is paid', 'It can’t be paid twice.'],
+  paused: ['This link is paused', 'The seller has paused payments. Nothing was charged.'],
+  expired: ['This checkout has expired', 'Ask the seller for a new one. If you already paid, your receipt is still valid.'],
+  replaced: ['There is a newer checkout for this order', 'Go back to the seller and use the new one.'],
+  processing: ['A payment is being confirmed', 'This order may already be paid, so don’t pay again. This page updates when the result is in.'],
+  paid: ['This order is paid', 'The payment has settled, so there is nothing left to pay.'],
 };
 function Blocked({ view, status, embed }: { view: PublicCheckout; status: string; embed: boolean }) {
   const [title, text] = BLOCKED[status] ?? ['This checkout can’t be paid now', 'Reload the page to check it again.'];
@@ -481,7 +478,7 @@ function Blocked({ view, status, embed }: { view: PublicCheckout; status: string
       <h2 className="subtitle">{title}</h2>
       <p>{text}</p>
       <div className={page.actions}>
-        {status === 'paid' && view.receiptId && <a className={page.button} href={`/receipt/${view.receiptId}`} target={embed ? '_blank' : undefined} rel={embed ? 'noopener' : undefined}>View the receipt</a>}
+        {status === 'paid' && view.receiptId && <a className={page.button} href={`/receipt/${view.receiptId}`} target={embed ? '_blank' : undefined} rel={embed ? 'noopener' : undefined}>View receipt</a>}
         {back && status !== 'paid' && !embed && <a className={page.button} data-quiet href={back.href} rel="noreferrer">Back to {back.host}</a>}
       </div>
     </div>

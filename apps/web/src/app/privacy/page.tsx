@@ -44,7 +44,7 @@ export default function Page() {
         </Row>
         <Row id="pay" title="Payment links and checkouts">
           <Prose>
-            <p><a href="/pay">PQ402 Pay</a> stores checkouts and payments in a Redis database. The seller decides what to ask you for, and is responsible for what they do with it.</p>
+            <p><a href="/pay">Checkout Links</a> stores checkouts and payments in a Redis database. The seller decides what to ask you for, and is responsible for what they do with it.</p>
             <ul>
               <li><strong>Public.</strong> Anyone with a checkout’s link can read what the seller wrote in it, the price and the receiving wallets. Anyone with a receipt’s link can read the order, the paying wallet, the transaction and the time. Receipts are permanent, so that they can always be checked. We ask search engines not to list either.</li>
               <li><strong>By wallet.</strong> The <a href="/pay/dashboard">dashboard</a> shows anyone the payment links of a receiving wallet with their titles, and its payments with amount, time, paying wallet and transaction. It leaves out invoices, receipts, customer details and order IDs.</li>

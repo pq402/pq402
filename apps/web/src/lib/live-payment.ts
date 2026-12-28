@@ -60,10 +60,10 @@ export async function runLivePayment(onStep: (step: PaymentStep, made: PaymentPr
   const client = sdk.createPq402Client({ keys: { agent }, preferredNetwork: sdk.NETWORK_EDGENET_PQ });
   const paid = await client.fetch(PROTECTED);
   const body = (await paid.json()) as { transaction?: string; network?: string; receipt?: SignedDeliveryReceipt; error?: string };
-  if (!paid.ok || !body.transaction || !body.receipt) throw new Error(body.error ?? `Settlement failed (${paid.status})`);
+  if (!paid.ok || !body.transaction || !body.receipt) throw new Error(`The payment didn’t settle (${body.error ?? `HTTP ${paid.status}`}). Run it again to start a new one.`);
   onStep('proof', { transaction: body.transaction });
   const checked = sdk.verifyDeliveryReceipt(body.receipt);
-  if (!checked.valid) throw new Error(checked.reason ?? 'Receipt verification failed');
+  if (!checked.valid) throw new Error(`The payment settled, but its receipt couldn’t be verified${checked.reason ? ` (${checked.reason})` : ''}.`);
   window.dispatchEvent(new CustomEvent<Settled>(SETTLED_EVENT, { detail: { transaction: body.transaction, receipt: body.receipt } }));
   return { address, faucetSignature, transaction: body.transaction, receipt: body.receipt, network: body.network ?? requirements.network, scheme: String(requirements.extra?.signatureScheme ?? 'ml-dsa-44') };
 }

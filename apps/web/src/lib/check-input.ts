@@ -44,8 +44,8 @@ export function readBatch(text: string): { addresses: string[] } | { error: stri
 export function notAddresses(positions: number[]): string {
   const last = positions.at(-1);
   return positions.length === 1
-    ? `Entry ${last} isn’t a Solana address, so nothing was checked. An address has 32 to 44 letters and numbers.`
-    : `Entries ${positions.slice(0, -1).join(', ')} and ${last} aren’t Solana addresses, so nothing was checked. An address has 32 to 44 letters and numbers.`;
+    ? `Entry ${last} isn’t a Solana address, so nothing was checked. Fix or remove it.`
+    : `Entries ${positions.slice(0, -1).join(', ')} and ${last} aren’t Solana addresses, so nothing was checked. Fix or remove them.`;
 }
 
 export const countEntries = (text: string) => split(text).length;

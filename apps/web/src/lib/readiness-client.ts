@@ -68,10 +68,10 @@ const wait = (seconds: unknown) => {
 export function scanProblem(answer: { error?: unknown; retryAfterSeconds?: unknown }): ScanProblem {
   switch (answer.error) {
     case 'invalid_repo': case 'invalid_json': case 'body_too_large': return new ScanProblem('Enter a public GitHub repository, such as https://github.com/owner/name.');
-    case 'repo_not_found': return new ScanProblem('GitHub has no public repository with that name. Private repositories can only be scanned on your own computer.', true);
-    case 'repo_too_large': return new ScanProblem('This repository is too large for the live scanner. Clone it and scan it on your own computer.', true);
+    case 'repo_not_found': return new ScanProblem('GitHub has no public repository with that name. To scan a private repository, run the command on your own computer.', true);
+    case 'repo_too_large': return new ScanProblem('This repository is too large to scan here. Clone it and scan it on your own computer.', true);
     case 'nothing_to_scan': return new ScanProblem('There is no TypeScript, JavaScript or Rust code to scan in this repository.');
-    case 'rate_limited': return new ScanProblem(`Too many scans from your network, or in total. Try again ${wait(answer.retryAfterSeconds)}, or scan on your own computer.`, true);
+    case 'rate_limited': return new ScanProblem(`Too many scans right now. Try again ${wait(answer.retryAfterSeconds)}, or scan on your own computer.`, true);
     case 'scanner_busy': return new ScanProblem(`The scanner is busy with other repositories. Try again ${wait(answer.retryAfterSeconds)}.`);
     case 'github_unavailable': return new ScanProblem('GitHub didn’t answer in time. Nothing was scanned. Try again in a moment.');
     default: return new ScanProblem('The scan didn’t finish. Try again in a moment, or scan on your own computer.', true);
@@ -82,7 +82,7 @@ export async function scanRepo(repo: string): Promise<ReadinessScanAnswer> {
   let response: Response;
   try {
     response = await fetch(SCAN_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ repo }), signal: AbortSignal.timeout(65_000) });
-  } catch { throw new ScanProblem('No answer from the scanner. Check your connection and try again.'); }
+  } catch { throw new ScanProblem('Couldn’t reach PQ402. Check your connection and try again.'); }
   const body = (await response.json().catch(() => ({}))) as ReadinessScanAnswer & { error?: string; retryAfterSeconds?: number };
   if (!response.ok) throw scanProblem(body);
   return body;

@@ -17,7 +17,7 @@ export const duration = (ms: number) => (ms < 1000 ? `${Math.max(1, Math.round(m
 const WORDS = { idle: 'Not started', working: 'Working', pass: 'Passed', fail: 'Failed' };
 
 /** Every row is laid out from the start, so nothing moves while a run fills it in. */
-export function AgentTrace({ run }: { run: Run }) {
+export function AgentTrace({ run, ready }: { run: Run; ready: boolean }) {
   const { phase, checks, reply, back } = run;
   const outcome = reply?.outcome;
   const asked = run.askMs !== null;
@@ -28,17 +28,17 @@ export function AgentTrace({ run }: { run: Run }) {
 
   const reading = outcome && !back ? 'Reading from Edgenet' : null;
   const before = run.before, after = back?.after ?? null;
-  const balance = reading ?? (back && (before === null || after === null ? 'Could not be read' : before === after ? `${testSol(after)}, unchanged` : `${formatSol(before)} → ${testSol(after)}`));
-  const landed = outcome?.kind === 'settled' ? 'Confirmed' : reading ?? (back && (back.found === null ? 'Could not be read' : back.found ? 'Found' : 'No record of this transaction'));
+  const balance = reading ?? (back && (before === null || after === null ? 'Couldn’t be read' : before === after ? `${testSol(after)}, unchanged` : `${formatSol(before)} → ${testSol(after)}`));
+  const landed = outcome?.kind === 'settled' ? 'Confirmed' : reading ?? (back && (back.found === null ? 'Couldn’t be read' : back.found ? 'Found' : 'No transaction, as expected'));
 
   return (
     <div className={css.trace} data-phase={phase}>
-      <div className={css.head}><h2 className="subtitle">Live trace</h2><span>{phase === 'idle' ? 'Waiting for a run' : `${testSol(run.amount)} for ${run.endpoint}`}</span></div>
+      <div className={css.head}><h2 className="subtitle">Payment trace</h2><span>{phase === 'idle' ? 'Not started' : `${testSol(run.amount)} for ${run.endpoint}`}</span></div>
       <ol className={css.steps}>
         <Step n={1} state={first} title="HTTP 402 Payment Required" time={asked ? duration(run.askMs!) : ''}>
-          <p>{asked ? `The server asks for ${testSol(run.amount)}` : 'The agent calls the endpoint without paying'}</p>
+          <p>{asked ? `The API charges ${testSol(run.amount)}` : 'The agent calls the API and gets the price'}</p>
         </Step>
-        <Step n={2} state={second} title="ML-DSA-65 Policy Check" time={reply ? duration(reply.policyMs) : ''}>
+        <Step n={2} state={second} title="Check the ML-DSA-65 spending limit" time={reply ? duration(reply.policyMs) : ''}>
           <ul className={css.checks}>
             {(Object.keys(CHECKS) as CheckId[]).map((id) => {
               const result = checks?.find((check) => check.id === id)?.outcome ?? 'not_run';
@@ -46,19 +46,19 @@ export function AgentTrace({ run }: { run: Run }) {
             })}
           </ul>
         </Step>
-        <Step n={3} state={third} title={phase === 'settled' ? 'Dual ML-DSA-44 TxV2 Settled' : phase === 'blocked' ? 'Blocked' : 'Dual ML-DSA-44 TxV2'} time={phase === 'settled' && reply ? duration(reply.settleMs) : ''}>
+        <Step n={3} state={third} title={phase === 'settled' ? 'Payment settled' : phase === 'blocked' ? 'Payment refused' : 'Settle the payment'} time={phase === 'settled' && reply ? duration(reply.settleMs) : ''}>
           <div className={css.verdict} role={phase === 'failed' ? 'alert' : 'status'} data-phase={phase}>
-            <strong>{{ idle: 'No result yet', asking: 'Asking for the price', paying: 'Checking, then settling', settled: 'SETTLED ON EDGENET', blocked: 'BLOCKED BY PQ POLICY', failed: 'STOPPED' }[phase]}</strong>
-            <span>{phase === 'failed' ? run.error : outcome?.kind === 'blocked' ? outcome.message : outcome?.kind === 'settled' ? `Paid ${testSol(run.amount)}. ${summarize(outcome.data)}.` : phase === 'idle' ? 'Sign the limits, then run a payment.' : 'One request, answered by PQ402’s facilitator.'}</span>
+            <strong>{{ idle: 'No result yet', asking: 'Asking for the price', paying: 'Checking, then settling', settled: 'Settled on Edgenet', blocked: 'Refused by the spending limit', failed: 'Stopped' }[phase]}</strong>
+            <span>{phase === 'failed' ? run.error : outcome?.kind === 'blocked' ? outcome.message : outcome?.kind === 'settled' ? `Paid ${testSol(run.amount)}. ${summarize(outcome.data)}.` : phase === 'idle' ? (ready ? 'The budget is signed. Choose a payment to run.' : 'Sign the budget, then choose a payment to run.') : 'Waiting for PQ402.'}</span>
           </div>
         </Step>
       </ol>
       <dl className={css.rows}>
-        <Row label="BLAKE3 ID" extra={outcome && <Copy text={outcome.transaction} what="transaction ID" />}>{outcome && <span className={css.hash}>{outcome.transaction.match(/.{8}/g)!.map((part, i) => <span key={i}>{part}</span>)}</span>}</Row>
-        <Row label="Signatures">{outcome && (outcome.kind === 'settled' ? 'Agent and fee payer, both ML-DSA-44' : outcome.feePayerSigned ? 'Agent and fee payer' : 'Agent only. PQ402 did not co-sign, and without the fee payer’s signature in slot 0 it can’t land.')}</Row>
+        <Row label="Transaction ID" extra={outcome && <Copy text={outcome.transaction} what="transaction ID" />}>{outcome && <span className={css.hash}>{outcome.transaction.match(/.{8}/g)!.map((part, i) => <span key={i}>{part}</span>)}</span>}</Row>
+        <Row label="Signatures">{outcome && (outcome.kind === 'settled' ? 'Agent and fee payer, both ML-DSA-44' : outcome.feePayerSigned ? 'Agent and fee payer' : 'Agent only. PQ402 didn’t co-sign, so the transaction can’t settle.')}</Row>
         <Row label="On Edgenet">{landed}</Row>
         <Row label="Agent’s balance">{balance}</Row>
-        <Row label="ML-DSA-65 receipt">{outcome && (outcome.kind === 'settled' ? <>{outcome.receiptValid ? 'Signature valid' : 'Signature not valid'}. <a href={`${VERIFY_PATH}#receipt=${encodeReceipt(outcome.receipt)}`} target="_blank" rel="noopener">Verify it yourself<span className="sr-only"> (opens a new tab)</span></a></> : 'None. Nothing was paid.')}</Row>
+        <Row label="ML-DSA-65 receipt">{outcome && (outcome.kind === 'settled' ? <>{outcome.receiptValid ? 'Signature valid' : 'Signature not valid'}. <a href={`${VERIFY_PATH}#receipt=${encodeReceipt(outcome.receipt)}`} target="_blank" rel="noopener">Verify the receipt<span className="sr-only"> (opens a new tab)</span></a></> : 'No receipt, because nothing was paid')}</Row>
       </dl>
     </div>
   );

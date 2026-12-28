@@ -7,12 +7,12 @@ export type Plan = { summary: string; stages: { when: string; steps: Step[] }[] 
 export const PLAN_TITLE = 'Solana 3.0 Migration Plan';
 export const OFFICIAL = 'https://solana.com/upgrades/post-quantum-transaction-signing';
 
-const NOTHING_TODAY = 'Nothing a holder can do on Mainnet today makes a wallet quantum-safe. Moving to a fresh Ed25519 address doesn’t fix it, because that address is a public key too.';
+const NOTHING_TODAY = 'Mainnet doesn’t accept post-quantum signatures yet. Until it does, your funds can stay where they are: moving to a fresh Ed25519 address doesn’t fix it, because that address is a public key too.';
 
 const list: Step = { title: 'List your wallets and who controls them', body: 'Include hardware wallets, multisig members, and any wallet that controls stake, tokens or a program.' };
 const able: Step = { title: 'Keep every key and signer able to act', body: 'Moving funds later will take a signature from today’s key. Test your backups, and don’t lock funds where you couldn’t move them.' };
-const practice: Step = { title: 'Try an ML-DSA-44 wallet on Edgenet', body: 'Solana Edgenet · Test SOL. It’s practice, and doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Make a test wallet' } };
-const watch: Step = { title: 'Watch Solana’s official page', body: 'Solana targets February 2027 for Solana 3.0. That’s a target, not a promise, and the Mainnet feature gate isn’t assigned yet.', link: { href: OFFICIAL, text: 'Post-quantum signing on solana.com' } };
+const practice: Step = { title: 'Try an ML-DSA-44 wallet on Edgenet', body: 'Solana Edgenet · Test SOL. See how a post-quantum wallet signs and pays. It doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Generate a wallet' } };
+const watch: Step = { title: 'Follow Solana’s official page', body: 'Solana targets February 2027 for Solana 3.0. The date can change, and the Mainnet feature gate isn’t assigned yet.', link: { href: OFFICIAL, text: 'Post-quantum signing on solana.com' } };
 const move: Step = { title: 'Move funds to an ML-DSA address', body: 'Create it in a wallet you trust, back it up, and send a small test first. Check that you can spend from it before you move the rest.' };
 const retire: Step = { title: 'Stop using the old address', body: 'Its key stays public, so anything sent there later would be exposed again.' };
 const beware: Step = { title: 'Beware of anyone selling a “quantum-safe upgrade” today', body: 'Mainnet can’t do that yet. Never share a seed phrase or secret key, and don’t sign a “migration” that someone sends you.' };
@@ -31,7 +31,7 @@ const plans: Record<Verdict, Plan> = {
     ),
   },
   no_key: {
-    summary: 'This address has no private key, so there’s nothing to migrate here. The wallets behind the program that controls it are ordinary wallets, and nothing a holder can do on Mainnet today makes those quantum-safe.',
+    summary: 'Only a program can control this address, so there’s no wallet key to migrate here. The plan is for the wallets behind that program. Mainnet doesn’t accept post-quantum signatures yet, so they move when it does.',
     stages: [
       { when: 'Now', steps: [
         { title: 'Find who controls it', body: 'Look up the program, then its multisig members or upgrade authority. Check each of those wallets here.' },
@@ -43,7 +43,7 @@ const plans: Record<Verdict, Plan> = {
     ],
   },
   not_wallet: {
-    summary: 'This isn’t an ordinary wallet, so the plan is for the wallet that controls it. Nothing a holder can do on Mainnet today makes that wallet quantum-safe.',
+    summary: 'This plan is for the wallet that controls this account. Mainnet doesn’t accept post-quantum signatures yet, so that wallet moves when it does.',
     stages: [
       { when: 'Now', steps: [
         { title: 'Find the wallet that controls it', body: 'That’s the owner of a token account, the authority of a stake account or mint, or the upgrade authority of a program. Check that wallet here.' },

@@ -212,9 +212,9 @@ describe("the migration plan", () => {
     for (const verdict of verdicts) {
       const { summary, stages } = planFor(verdict);
       expect(stages.map((stage) => stage.when)).toEqual(["Now", "When Mainnet activates it", "At any time"]);
-      expect(summary, verdict).toMatch(/othing a holder can do on Mainnet today makes/);
+      expect(summary, verdict).toContain("Mainnet doesn’t accept post-quantum signatures yet");
       expect(text(verdict)).toContain(OFFICIAL);
-      expect(text(verdict)).toContain("a target, not a promise, and the Mainnet feature gate isn’t assigned yet");
+      expect(text(verdict)).toContain("Solana targets February 2027 for Solana 3.0. The date can change, and the Mainnet feature gate isn’t assigned yet");
       expect(text(verdict)).toContain("Beware of anyone selling");
       expect(text(verdict)).toMatch(/small (test|amount) first/);
       expect(text(verdict)).not.toMatch(/hurry|urgent|act now|before it’s too late|guarantee|invest|—/i);

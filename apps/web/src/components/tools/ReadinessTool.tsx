@@ -48,7 +48,7 @@ export function ReadinessTool({ reports }: { reports: ReadinessReport[] }) {
 
   return (
     <>
-      <Row id="scan" title="Scan a repository" intro="Any public GitHub repository, at the newest commit of its default branch. The code is read and never run.">
+      <Row id="scan" title="Scan a repository" intro="Enter any public GitHub repository to score its newest commit and get the file and line of each finding.">
         <form className={css.form} onSubmit={(event) => void submit(event)} noValidate>
           <label htmlFor={`${id}repo`}>Public GitHub repository</label>
           <div className={css.search}>
@@ -60,14 +60,14 @@ export function ReadinessTool({ reports }: { reports: ReadinessReport[] }) {
           </div>
         </form>
         <div aria-live="polite" className={css.live}>
-          {started !== null && <p className={page.note}>GitHub sends the repository, then the rules read it. Large ones take longer. <Elapsed since={started} /></p>}
+          {started !== null && <p className={page.note}>Downloading and scanning. Large repositories take longer. <Elapsed since={started} /></p>}
           {problem && <p id={`${id}problem`} className={page.error}>{problem.message}</p>}
-          {result && <p className={css.done}><strong>{result.repo}</strong><Score score={result.score} /><span>{result.cached ? `This commit was scanned before, on ${utc(result.scannedAt)}.` : 'Scanned just now.'}</span></p>}
+          {result && <p className={css.done}><strong>{result.repo}</strong><Score score={result.score} /><span>{result.cached ? `Scanned on ${utc(result.scannedAt)}. The code hasn’t changed since.` : 'Scanned just now.'}</span></p>}
         </div>
         {problem?.showCommand && <Code label="Scan on your own computer" wrap>{SCAN_COMMAND}</Code>}
         {result && <ReportDetails report={result} />}
       </Row>
-      <Row id="index" title="The index" intro="Real scans of public repositories, each at one exact commit. Open a row for the findings and what to do about them.">
+      <Row id="index" title="Readiness index" intro="Compare public repositories, each scored at one exact commit. Open a row for the findings and what to do about them.">
         <IndexTable reports={reports} open={open} setOpen={setOpen} />
       </Row>
     </>

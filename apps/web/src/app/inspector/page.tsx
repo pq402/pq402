@@ -8,7 +8,7 @@ export const metadata = pageMetadata('inspector');
 export default function Page() {
   return (
     <>
-      <PageIntro page="inspector" eyebrow="Tool">Take a Solana TransactionV2 apart, byte by byte, and verify its ML-DSA-44 signatures in your browser. Open a recent settlement, or paste your own.</PageIntro>
+      <PageIntro page="inspector" eyebrow="Read-only · No signature">Read any Solana TransactionV2 byte by byte. See its header, addresses, instructions and signatures drawn to scale, and verify each ML-DSA-44 signature in your browser.</PageIntro>
       <Sections>
         <InspectorTool />
         <Row id="budget" title="Where the bytes go" intro="A transaction with one ML-DSA-44 signer or two, drawn to the scale of Edgenet’s 8,192-byte limit."><BudgetBar /></Row>

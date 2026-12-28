@@ -21,11 +21,11 @@ export function PlaygroundTool() {
   async function build() {
     setBusy('build'); setError(''); setReply(null);
     try { setBody(JSON.stringify(await buildSignedPayment(), null, 2)); }
-    catch (e) { setError(e instanceof Error ? e.message : 'Could not build a payment.'); }
+    catch (e) { setError(e instanceof Error ? e.message : 'The payment couldn’t be built. Try again.'); }
     finally { setBusy(''); }
   }
   async function send() {
-    if (post) { try { JSON.parse(body); } catch { setError(body.trim() ? 'The body is not valid JSON.' : 'Build a signed payment first, or paste one.'); return; } }
+    if (post) { try { JSON.parse(body); } catch { setError(body.trim() ? 'The request body isn’t valid JSON. Fix it, or build a new payment.' : 'Build a signed payment first, or paste one.'); return; } }
     setBusy('send'); setError(''); setReply(null);
     try {
       const start = performance.now();
@@ -35,7 +35,7 @@ export function PlaygroundTool() {
       let pretty = text;
       try { pretty = JSON.stringify(JSON.parse(text), null, 2); } catch { /* Shown as it came. */ }
       setReply({ status: response.status, ms, body: pretty });
-    } catch { setError('The request did not go through. Check your connection and try again.'); }
+    } catch { setError(name === 'settle' ? 'The connection dropped, and the payment may have settled. Check your connection, then send the same payment again: it can only settle once.' : 'PQ402 couldn’t be reached. Check your connection and try again.'); }
     finally { setBusy(''); }
   }
 
@@ -59,14 +59,14 @@ export function PlaygroundTool() {
           <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void send()}>{busy === 'send' ? 'Sending' : 'Send request'}</button>
           {post && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void build()}>{busy === 'build' ? 'Building' : 'Build a signed payment'}</button>}
         </div>
-        {post && <p className={css.note}>Building one makes a throwaway key in this tab, funds it with test SOL and signs. Use it within about a minute, before its blockhash expires.</p>}
+        {post && <p className={css.note}>Build a payment to create a temporary key in this tab, fund it with test SOL and sign. Send it within about a minute, before its blockhash expires.</p>}
       </div>
       <div className={css.main}>
         <Code label="curl" wrap={post}>{toCurl(name, body)}</Code>
         <div aria-live="polite">
           {error && <p className={css.error} role="alert">{error}</p>}
           {reply && <Code label={`Response: ${reply.status}, ${reply.ms.toLocaleString('en-US')} ms`} wrap>{reply.body}</Code>}
-          {!reply && !error && <p className={css.note}>{busy === 'send' ? 'Waiting for the response.' : 'The live response appears here.'}</p>}
+          {!reply && !error && <p className={css.note}>{busy === 'send' ? 'Waiting for the response.' : 'The response appears here.'}</p>}
         </div>
       </div>
     </div>

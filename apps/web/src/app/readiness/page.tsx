@@ -12,11 +12,11 @@ const SCORE = [['High', 20, 5, 40], ['Medium', 10, 2, 20], ['Low', 4, 1, 8], ['I
 export default function Page() {
   return (
     <>
-      <PageIntro page="readiness" eyebrow="Tool">Which public repositories have code that Solana’s larger transactions, TransactionV2 (0x82) or post-quantum signatures will break? These are static heuristic checks at one commit, not security audits.</PageIntro>
+      <PageIntro page="readiness" eyebrow="Tool">Find the code that Solana 3.0 will change. Scan any public GitHub repository for lines that assume today’s transaction sizes, versions and signatures, and see what to do about each one. Scores are static heuristic checks, not a security audit.</PageIntro>
       <Sections>
         <ReadinessTool reports={baseline.reports} />
         <StarCard>The scanner and all its rules are open source under the MIT license.</StarCard>
-        <Row id="method" title="How it works" intro={<>Every score comes from the engine of <code>pq402 scan</code>, which reads code as text. The same commit and rules always give the same score.</>}>
+        <Row id="method" title="How it works" intro={<>The scanner reads code as text and never runs it. The same commit and rules always give the same score. Run <code>pq402 scan</code> to use it on your own computer.</>}>
           <Prose>
             <h3>What the rules look for</h3>
             <ul>
@@ -31,14 +31,16 @@ export default function Page() {
               <thead><tr><th scope="col">Severity</th><th scope="col" data-num>First file</th><th scope="col" data-num>Each further</th><th scope="col" data-num>At most</th></tr></thead>
               <tbody>{SCORE.map(([name, ...points]) => <tr key={name}><td>{name}</td>{points.map((n, i) => <td key={i} data-num>{n}</td>)}</tr>)}</tbody>
             </table>
-            <h3>What it doesn’t say</h3>
+            <h3>Scan every pull request</h3>
+            <p>The GitHub Action runs the same scanner in your workflow and writes the findings to the job summary. Set <code>fail-under</code> to fail the job when the score drops below your limit. <a href="https://github.com/pq402/pq402/blob/main/docs/READINESS-SCAN.md#github-action">Add the GitHub Action</a>.</p>
+            <h3>How to read a score</h3>
             <ul>
-              <li><strong>It isn’t a security audit.</strong> The rules are ours. They read text, not types, so they can miss things and can be wrong.</li>
-              <li><strong>100 doesn’t prove that a project is ready</strong>, and a low score says nothing about its quality or security.</li>
-              <li><strong>Some findings can’t be fixed yet.</strong> Solana Mainnet doesn’t run TransactionV2, its rules can still change, and libraries have to support it first.</li>
-              <li><strong>A score is for one commit at one time.</strong> The project may have changed since. Files that a project leaves out of GitHub’s archives aren’t read.</li>
+              <li><strong>It covers Solana 3.0 compatibility.</strong> It doesn’t measure a project’s quality or security. The rules read text without its types, so review each finding before you change code.</li>
+              <li><strong>100 means that the rules found nothing.</strong> It doesn’t prove that a project is ready, so test your transactions on Edgenet too.</li>
+              <li><strong>Some findings wait for Solana.</strong> Solana Mainnet doesn’t run TransactionV2 yet, its rules can still change, and libraries have to support it first.</li>
+              <li><strong>Each score is for one commit at one time.</strong> Scan again after the code changes. Files that a project leaves out of GitHub’s archives aren’t read.</li>
             </ul>
-            <p>The projects in the index aren’t affiliated with PQ402, apart from <code>pq402/pq402</code>, which is our own. Is a finding wrong? <a href="https://github.com/pq402/pq402/issues">Tell us on GitHub</a>. Every rule and its source is in the <a href="https://github.com/pq402/pq402/blob/main/docs/READINESS-SCAN.md">scan documentation</a>.</p>
+            <p>Third-party projects in the index aren’t affiliated with PQ402. To question a finding, <a href="https://github.com/pq402/pq402/issues">open an issue on GitHub</a>. Every rule and its source is in the <a href="https://github.com/pq402/pq402/blob/main/docs/READINESS-SCAN.md">scan documentation</a>.</p>
           </Prose>
         </Row>
       </Sections>

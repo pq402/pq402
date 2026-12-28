@@ -87,7 +87,7 @@ export function BridgeDiagram() {
   const hangers = (fn: (x: number) => number, xs: number[]) => xs.map((x) => `M${x} ${f(fn(x))}V${DECK}`).join('');
   const tower = (x: number) => <g key={x}><path className={css.plate} d={`M${x - 9} 356L${x - 6} ${TOP - 8}H${x + 6}L${x + 9} 356Z`} /><path className={css.wire} d={`M${x - 7} 170H${x + 7}M${x - 8} 214H${x + 8}M${x - 8} 308H${x + 8}`} /></g>;
   return (
-    <Svg label="Bridge Mode drawn as a bridge. The authorization and the receipt at each end use ML-DSA-65. The Mainnet transfer across the middle settles with Ed25519 today and is not quantum-safe.">
+    <Svg label="Bridge Mode drawn as a bridge. The authorization and the receipt at each end use ML-DSA-65. The Mainnet transfer across the middle settles with Ed25519 today.">
       <path className={css.hair} d={`${hangers(left, [24, 40, 56, 72, 88])}${hangers(right, [312, 328, 344, 360, 376])}`} />
       <path className={css.dash} d={hangers(main, [128, 146, 164, 182, 200, 218, 236, 254, 272])} />
       <path className={css.wire} d={`M${curve(left, 4, L)}M${curve(right, R, 396)}`} /><path className={css.dash} data-strong d={`M${curve(main, L, R)}`} />
@@ -99,7 +99,7 @@ export function BridgeDiagram() {
         <text x={L} y="84" className={css.quiet}>Authorization</text><text x={L} y="103" className={css.violet}>ML-DSA-65</text>
         <text x={R} y="84" className={css.quiet}>Receipt</text><text x={R} y="103" className={css.violet}>ML-DSA-65</text>
         <text x="200" y="298" className={css.quiet}>Mainnet transfer</text><text x="200" y="317">Ed25519</text>
-        <text x="200" y="406" className={css.quiet}>Dashed: not quantum-safe</text>
+        <text x="200" y="406" className={css.quiet}>Dashed: Ed25519 transfer</text>
       </g>
     </Svg>
   );

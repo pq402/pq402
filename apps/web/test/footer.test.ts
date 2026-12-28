@@ -24,10 +24,10 @@ describe("footer", () => {
   it("has the four columns, in order", () => {
     const columns = [...html.matchAll(/<h2>(.*?)<\/h2><ul>(.*?)<\/ul>/g)].map(([, title, list]) => [title, [...list!.matchAll(/>([^<]+)<\/a>/g)].map(([, label]) => label!.replace("&amp;", "&"))]);
     expect(columns).toEqual([
-      ["Developers", ["Documentation", "Wire Inspector", "Agent Discovery", "Well-Known Spec", "npm SDK", "MCP Server", "Rust Crate"]],
-      ["Products", ["PQ402 Pay", "Agent Sandbox", "Receipt Verifier", "Solana 3.0 Readiness", "Wallet Check", "Autonomous Agent"]],
-      ["Network", ["Live Feed", "Facilitator Status", "Supported Schemes", "GitHub Releases", "Security & Claims"]],
-      ["Ecosystem", ["402 Index", "Qavvi Capsules Guard", "Open Source Repo", "Issue Tracker"]],
+      ["Developers", ["Documentation", "Transaction Inspector", "Agent Discovery", "Well-Known Spec", "npm SDK", "MCP Server", "Rust Crate"]],
+      ["Products", ["Checkout Links", "Agent Sandbox", "Receipt Verifier", "Solana 3.0 Readiness", "Wallet Check", "Agent Sessions"]],
+      ["Network", ["Live Feed", "Status", "Supported Schemes", "GitHub Releases", "Security Model"]],
+      ["Ecosystem", ["402 Index", "Optional @qavvi/capsules", "Open Source Repo", "Issue Tracker"]],
     ]);
   });
   it.each(links.filter(({ href }) => href.startsWith("/") || href.startsWith("#")).map(({ href }) => href))("%s has a page, a route or a file, and its anchor", (href) => {
@@ -40,7 +40,7 @@ describe("footer", () => {
   it("sends people to pages, never to raw API answers", () => {
     expect(links.filter(({ href }) => href.startsWith("/api/"))).toEqual([]);
     const network = Object.fromEntries(links.map(({ href, label }) => [label, href]));
-    expect(network).toMatchObject({ "Live Feed": "/status#feed", "Facilitator Status": "/status", "Supported Schemes": "/docs#api" });
+    expect(network).toMatchObject({ "Live Feed": "/status#feed", Status: "/status", "Supported Schemes": "/docs#api" });
     expect(read("src/app/docs/page.tsx")).toContain("'/supported', 'Accepted schemes, networks and signers'");
   });
   it("opens files in a new tab with plain links, and pages in this one", () => {

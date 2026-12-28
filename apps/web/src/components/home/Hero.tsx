@@ -54,7 +54,7 @@ export function Hero() {
       <div className={`half ${css.content}`}>
         <div className={css.fold}>
           <div className={css.copy}>
-            <h1 className="display">{hero.title.map((t) => <span key={t} className={css.clip}><span>{t} </span></span>)}</h1>
+            <h1 className={`display ${own.title}`}>{hero.title.map((t) => <span key={t} className={css.clip}><span>{t} </span></span>)}</h1>
             <p className={css.clip}><span><Text>{hero.intro}</Text></span></p>
             <p className={`${css.clip} ${own.note}`}><span><Unbroken>{hero.note}</Unbroken></span></p>
           </div>

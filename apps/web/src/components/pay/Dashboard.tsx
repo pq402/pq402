@@ -12,7 +12,7 @@ import css from '../page.module.css';
 import own from './Dashboard.module.css';
 
 const KEEP = 'pq402-merchant-token';
-const words = (error: unknown) => (error instanceof Error ? error.message : 'Something went wrong. Try again.');
+const words = (error: unknown) => (error instanceof Error ? error.message : 'The dashboard didn’t load. Try again.');
 /** Storage can be blocked, and then the token is simply not kept. */
 const storage = {
   read: () => { try { return sessionStorage.getItem(KEEP); } catch { return null; } },
@@ -61,7 +61,7 @@ export function Dashboard() {
       const handed = takeToken();
       if (handed !== null) {
         if (isMerchantToken(handed)) void open({ kind: 'token', token: handed }, 'open', false);
-        else setError('The link you opened doesn’t hold a complete merchant token.');
+        else setError('That link has an incomplete merchant token. Paste the token below.');
         return true;
       }
       return false;
@@ -79,11 +79,11 @@ export function Dashboard() {
     event.preventDefault();
     const value = input.trim();
     if (kind === 'token') {
-      if (!isMerchantToken(value)) { setError('A merchant token is pqm_ and 43 more characters. You got it when you made your first link.'); return; }
+      if (!isMerchantToken(value)) { setError('That isn’t a complete merchant token. It starts with pqm_ and has 47 characters.'); return; }
       void open({ kind, token: value }, 'open', keep);
     } else {
-      if (isMerchantToken(value)) { setError('That is a merchant token, and it was not sent. Choose “Merchant token” to use it.'); return; }
-      if (!isWalletAddress(value)) { setError('That isn’t a Solana wallet address.'); return; }
+      if (isMerchantToken(value)) { setError('That is a merchant token, so it wasn’t sent. Choose “Merchant token” to use it.'); return; }
+      if (!isWalletAddress(value)) { setError('That isn’t a Solana address. Paste all 32 to 44 characters.'); return; }
       void open({ kind, wallet: value }, 'open');
     }
   }
@@ -116,7 +116,7 @@ export function Dashboard() {
       saveFile(exportFileName(info.exportedAt, type), type === 'csv' ? paymentsCsv(rows, info) : paymentsJson(rows, info));
       const missing = rows.filter((row) => !row.proof).length;
       const failed = rows.filter((row) => row.proof && row.proof.status !== 'genuine' && row.proof.status !== 'local').length;
-      setNote(`Saved ${rows.length} ${rows.length === 1 ? 'payment' : 'payments'}.${missing ? ` ${missing} without a receipt, because it couldn’t be loaded. Try again later.` : ''}${failed ? ` ${failed} with a receipt that didn’t pass its check.` : ''}`);
+      setNote(`Saved ${rows.length} ${rows.length === 1 ? 'payment' : 'payments'}.${missing ? ` ${missing} without a receipt, because it didn’t load. Export again later.` : ''}${failed ? ` ${failed} with a receipt that didn’t pass its check.` : ''}`);
     } catch (e) { if (mine === turn.current) { setError(words(e)); setNote(''); } }
     finally { if (mine === turn.current) setBusy(''); }
   }
@@ -144,7 +144,7 @@ export function Dashboard() {
       <div className={css.row}>
         <form className={`${css.side} ${own.form}`} onSubmit={submit} aria-busy={busy === 'open'}>
           <fieldset className={css.choices}>
-            <legend>Look up by</legend>
+            <legend>Open with</legend>
             {([['token', 'Merchant token'], ['wallet', 'Wallet address']] as const).map(([value, label]) => (
               <label key={value}><input type="radio" name={`${id}-kind`} checked={kind === value} onChange={() => { setKind(value); setInput(''); setError(''); }} /><span>{label}</span></label>
             ))}
@@ -152,23 +152,23 @@ export function Dashboard() {
           <div className={css.field}>
             <label htmlFor={`${id}-value`}>{kind === 'token' ? 'Merchant token' : 'Wallet address'}</label>
             <input id={`${id}-value`} key={kind} className={`${css.input} ${own.line}`} type={kind === 'token' ? 'password' : 'text'} value={input} onChange={(e) => { setInput(e.target.value); setError(''); }}
-              placeholder={kind === 'token' ? 'pqm_…' : 'The wallet that gets paid'} aria-describedby={`${id}-help`} aria-invalid={Boolean(error) || undefined} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
+              placeholder={kind === 'token' ? 'pqm_…' : 'Solana address'} aria-describedby={`${id}-help`} aria-invalid={Boolean(error) || undefined} autoComplete="off" autoCapitalize="off" autoCorrect="off" spellCheck={false} required />
           </div>
-          {kind === 'token' && <label className={own.check}><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span>Keep for this tab, until it is closed</span></label>}
+          {kind === 'token' && <label className={own.check}><input type="checkbox" checked={keep} onChange={(e) => setKeep(e.target.checked)} /><span>Remember until this tab is closed</span></label>}
           <button className={css.button} disabled={busy === 'open'}>{busy === 'open' ? 'Opening' : 'Open dashboard'}</button>
           <p id={`${id}-help`} className={css.note}>{kind === 'token'
-            ? 'You got it once, when you made your first link. It is sent only as a header to PQ402, and stays in this page’s memory unless you keep it.'
-            : 'Read-only · No signature. A wallet address is public, so this shows only what anyone can already see.'}</p>
+            ? 'You got it when you created your first link. This page forgets it when you leave, unless you tick the box.'
+            : 'Read-only · No signature. Shows the public payments and links of any wallet.'}</p>
           {error && <p className={css.error} role="alert">{error}</p>}
         </form>
         <div className={css.main}>
-          <h2 className="title">What you get</h2>
+          <h2 className="title">What the dashboard shows</h2>
           <dl className={css.rows}>
-            <div><dt>With the merchant token</dt><dd>Your links and checkout sessions, with a switch to pause a link. Settled payments, with the buyer, the transaction and how your webhook answered. Files for your accounting, with the ML-DSA-65 proof of each payment.</dd></div>
-            <div><dt>With a wallet address</dt><dd>Settled payments to that wallet, and its public links. No invoices, receipts, order IDs or customer details.</dd></div>
-            <div><dt>What the token can’t do</dt><dd>It can’t move money or change where a link pays. Payments go straight to your wallet, and PQ402 never holds them.</dd></div>
+            <div><dt>With the merchant token</dt><dd>Manage your checkout links and sessions, and pause a link at any time. Follow each payment from the buyer to your webhook. Export CSV or JSON for your accounts, with the ML-DSA-65 proof of each payment.</dd></div>
+            <div><dt>With a wallet address</dt><dd>See settled payments to that wallet and the public links that pay it. Invoices, receipts, order IDs and buyer details stay private.</dd></div>
+            <div><dt>Where the money goes</dt><dd>Payments go straight to your wallet, and PQ402 never holds them. The merchant token can’t move money or change where a link pays.</dd></div>
           </dl>
-          <p className={css.note}>No token yet? You get one when you <a href="/pay">create a payment link</a>.</p>
+          <p className={css.note}>You get a token when you <a href="/pay">create your first checkout link</a>.</p>
         </div>
       </div>
     );
@@ -186,20 +186,20 @@ export function Dashboard() {
           {merchant && <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void save('csv')}>Export CSV</button>}
           {merchant && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void save('json')}>Export JSON</button>}
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void open(access, 'refresh')}>{busy === 'refresh' ? 'Refreshing' : 'Refresh'}</button>
-          <button type="button" className={css.button} data-quiet onClick={leave}>{merchant ? 'Forget token' : 'Look up another'}</button>
+          <button type="button" className={css.button} data-quiet onClick={leave}>{merchant ? 'Forget token' : 'Look up another wallet'}</button>
         </div>
       </div>
       <p role="status" className={`${css.note} ${own.progress}`}>{note}</p>
       {error && <p className={css.error} role="alert">{error}</p>}
-      {!merchant && <p className={css.error}>Read-only · No signature. Anyone can create a link that pays any wallet, so a link listed here wasn’t necessarily made by the wallet’s owner. Invoices, receipts, order IDs and customer details are never shown without the merchant token.</p>}
+      {!merchant && <p className={css.error}>Read-only · No signature. Anyone can create a link that pays this wallet, so the links below may not be the owner’s.</p>}
       {data.view === 'merchant' ? (
         <>
           <DashboardPayments payments={data.payments} more={Boolean(data.nextCursor)} retry={retry} />
-          <DashboardLinks links={data.links} toggle={toggle} replace={replace} />
+          <DashboardLinks links={data.links} more={Boolean(data.nextCursor)} toggle={toggle} replace={replace} />
           <DashboardSessions sessions={data.sessions} replace={replace} />
         </>
       ) : (
-        <><PublicPayments payments={data.payments} /><PublicLinks links={data.links} /></>
+        <><PublicPayments payments={data.payments} more={Boolean(data.nextCursor)} /><PublicLinks links={data.links} more={Boolean(data.nextCursor)} /></>
       )}
       {data.nextCursor && <div className={css.actions}><button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void more()}>{busy === 'more' ? 'Loading' : 'Load more'}</button></div>}
     </div>

@@ -42,7 +42,7 @@ export function InspectorTool() {
     const mine = latest.current;
     try {
       const [lib, chain] = await Promise.all([import('@/lib/inspect-dissect'), import('@/lib/inspect')])
-        .catch(() => { throw new Error('The decoder could not be loaded. Check your connection and try again.'); });
+        .catch(() => { throw new Error('The inspector didn’t load. Check your connection, then reload the page.'); });
       let wire: Uint8Array, source: Source = { from: 'paste' };
       const listed = kind === 'sample' ? await newestInFeed() : '';
       if (mine !== latest.current) return;
@@ -55,7 +55,7 @@ export function InspectorTool() {
         if (read.kind === 'mainnet') { if (mine === latest.current) setMainnet(read.signature); return; }
         if (read.kind === 'id') {
           const found = await chain.fetchTransaction(read.id);
-          if (!found) throw new Error('Edgenet has no confirmed transaction with this ID.');
+          if (!found) throw new Error('Edgenet has no confirmed transaction with this ID. Check the ID, or paste the bytes instead.');
           wire = found.wire;
           source = { from: 'edgenet', id: read.id, slot: found.slot, failed: found.failed };
         } else wire = read.wire;
@@ -66,7 +66,7 @@ export function InspectorTool() {
       setOpened({ lib, found, source, load: mine });
       const id = source.from === 'edgenet' && source.id;
       window.history.replaceState(null, '', id ? `?tx=${id}` : window.location.pathname);
-    } catch (e) { if (mine === latest.current) setError(e instanceof Error ? e.message : 'Could not decode that.'); }
+    } catch (e) { if (mine === latest.current) setError(e instanceof Error ? e.message : 'That couldn’t be read as a transaction. Paste an ID or all of its bytes.'); }
     finally { if (mine === latest.current) setBusy(''); }
   }, [clear]);
 
@@ -82,21 +82,21 @@ export function InspectorTool() {
     <div className={`${css.row} ${tool.layout}`}>
       <form className={css.side} style={{ justifyItems: 'stretch' }} onSubmit={(e) => { e.preventDefault(); void run('decode', input); }}>
         <div className={css.field}>
-          <label htmlFor={field}>Edgenet transaction ID, or raw TxV2 bytes as hex or base64</label>
+          <label htmlFor={field}>Edgenet transaction ID, or TransactionV2 bytes in hex or base64</label>
           <textarea id={field} className={css.input} value={input} onChange={(e) => { setInput(e.target.value); clear(); }} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="820200010c000000…" data-lenis-prevent />
         </div>
         <div className={css.actions}>
-          <button className={css.button} disabled={Boolean(busy)}>{busy === 'decode' ? 'Decoding' : 'Decode'}</button>
-          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void run('sample', '')}>{busy === 'sample' ? 'Fetching' : 'Load a live transaction'}</button>
+          <button className={css.button} disabled={Boolean(busy)}>{busy === 'decode' ? 'Opening' : 'Inspect transaction'}</button>
+          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void run('sample', '')}>{busy === 'sample' ? 'Loading' : 'Open the latest payment'}</button>
         </div>
-        <p className={css.note}>An ID is looked up on Edgenet. Pasted bytes stay in this browser.</p>
+        <p className={css.note}>Transaction IDs are looked up on Edgenet. Pasted bytes stay in this browser.</p>
       </form>
       <div className={`${css.main} ${tool.result}`}>
         <p className="sr-only" role="status">{busy ? 'Loading the transaction' : ''}</p>
         {error && <p className={css.error} role="alert">{error}</p>}
         {mainnet && (
           <p className={css.error} role="alert">
-            That is a Mainnet signature. A Mainnet transfer, including a Mainnet Bridge payment, is an ordinary Ed25519 transaction and not a TransactionV2, so there is nothing to take apart here.{' '}
+            This is a Mainnet transaction ID. The inspector reads TransactionV2, which runs on Edgenet today.{' '}
             <a className={tool.link} href={`https://explorer.solana.com/tx/${mainnet}`} target="_blank" rel="noopener">Open it in Solana Explorer<span className="sr-only"> (opens in a new tab)</span></a>
           </p>
         )}
@@ -119,9 +119,9 @@ async function newestInFeed(): Promise<string> {
 /** The way that doesn't need the feed: ask Edgenet for the facilitator's last payment. */
 async function latestPayment(chain: typeof import('@/lib/inspect')): Promise<Uint8Array> {
   const status = await fetch('/api/v1/status').then((r) => { if (!r.ok) throw new Error(); return r.json() as Promise<{ facilitator: { address: string } }>; })
-    .catch(() => { throw new Error('PQ402 could not be reached. Check your connection and try again.'); });
-  const wire = await chain.findLatestPayment(status.facilitator.address).catch(() => { throw new Error('Edgenet could not be reached, or refused the lookup. Try again in a moment.'); });
-  if (!wire) throw new Error('There is no recent PQ402 transaction on Edgenet. Run the demo on the home page, then try again.');
+    .catch(() => { throw new Error('PQ402 couldn’t be reached. Check your connection and try again.'); });
+  const wire = await chain.findLatestPayment(status.facilitator.address).catch(() => { throw new Error('Edgenet didn’t answer the lookup. Try again in a moment.'); });
+  if (!wire) throw new Error('Edgenet has no recent PQ402 payment. Run a live payment on the homepage, then try again.');
   return wire;
 }
 
@@ -132,7 +132,7 @@ function Result({ lib, found, source, heading }: Omit<Opened, 'load'> & { headin
     <>
       <div className={tool.head}>
         <h2 ref={heading} tabIndex={-1} className={`title ${tool.title}`}>{n(it.total)} bytes, {count} signer{count === 1 ? '' : 's'}, {it.ed25519Signers === 0 ? 'no' : it.ed25519Signers} Ed25519</h2>
-        <p className={css.note}>{source.from === 'paste' ? 'Decoded from the bytes you pasted.' : <>Solana Edgenet · Test SOL. Bytes from Edgenet’s RPC{source.slot !== undefined && <>, slot {n(source.slot)}</>}.{source.failed && ' Edgenet reports that this transaction failed.'}</>}</p>
+        <p className={css.note}>{source.from === 'paste' ? 'Decoded from the bytes you pasted.' : <>Solana Edgenet · Test SOL. Bytes from Edgenet’s RPC{source.slot !== undefined && <>, slot {n(source.slot)}</>}.{source.failed && ' This transaction failed on Edgenet.'}</>}</p>
       </div>
       <InspectorMap lib={lib} found={found} />
       <InspectorVerify lib={lib} found={found} source={source} />

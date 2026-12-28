@@ -45,13 +45,13 @@ export function QrPay({ checkout, preview, readOrder, shown, onPaid, onPending }
             forget(checkout.id);
             setAttempt(null);
             onPending(false);
-            setProblem(status.state === 'expired' ? 'The code has expired without a payment. You can make a new one.' : 'The payment failed on Mainnet. The seller got nothing. You can try again.');
+            setProblem(status.state === 'expired' ? 'The QR code expired before it was paid. Show a new one to pay.' : 'The payment failed on Mainnet and no money reached the seller. Try again.');
             return;
           }
         }
       } catch (error) {
         if (stopped) return;
-        if (error instanceof CheckoutError && /not_found/.test(error.code)) { forget(checkout.id); setAttempt(null); onPending(false); return; }
+        if (error instanceof CheckoutError && /not_found/.test(error.code)) { forget(checkout.id); setAttempt(null); onPending(false); setProblem('This QR code no longer exists. If you paid with it, ask the seller before you pay again.'); return; }
         // Any other failure passes. The next look may work.
       }
       timer = setTimeout(() => void look(), POLL_MS);
@@ -71,12 +71,12 @@ export function QrPay({ checkout, preview, readOrder, shown, onPaid, onPending }
       if (saved.unlockKey) keepUnlockKey(saved.unlockKey);
       setState('waiting');
       setAttempt({ ...saved, qr });
-    } catch (error) { setProblem(error instanceof CheckoutError ? error.message : 'The code couldn’t be made. Nothing was charged.'); } finally { setBusy(false); }
+    } catch (error) { setProblem(error instanceof CheckoutError ? error.message : 'The QR code couldn’t be created. Nothing was charged. Try again.'); } finally { setBusy(false); }
   }
 
   if (!attempt) return (
     <>
-      <button type="button" className={page.button} data-quiet aria-disabled={preview || busy} onClick={() => void start()}>{busy ? 'Making the code' : 'Pay by QR code from a phone wallet'}</button>
+      <button type="button" className={page.button} data-quiet aria-disabled={preview || busy} onClick={() => void start()}>{busy ? 'Creating QR code' : 'Show QR code for a phone wallet'}</button>
       {problem && <p className={page.error} role="alert">{problem}</p>}
     </>
   );
@@ -85,8 +85,8 @@ export function QrPay({ checkout, preview, readOrder, shown, onPaid, onPending }
     <div className={css.qr}>
       {code && state === 'waiting' && <svg viewBox={`0 0 ${code.size} ${code.size}`} role="img" aria-label="QR code to pay with a phone wallet" shapeRendering="crispEdges"><rect width="100%" height="100%" fill="#fff" /><path d={code.path} fill="#000" /></svg>}
       <div>
-        <p role="status">{state === 'processing' ? 'The payment was sent and is being confirmed. Don’t pay again.' : code ? 'Scan it with a Solana wallet on your phone. This page notices the payment by itself.' : 'Looking for a payment from the code this page showed before.'}</p>
-        {code && state === 'waiting' && <p className={css.small}>Works until {new Date(attempt.qr!.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Pay with it once.{attempt.unlockKey && ' What you buy opens in this browser, not on the phone.'}</p>}
+        <p role="status">{state === 'processing' ? 'Your payment is being confirmed. Don’t pay again.' : code ? 'Scan the code with a Solana wallet on your phone. This page updates when you have paid.' : 'Checking whether your last QR code was paid.'}</p>
+        {code && state === 'waiting' && <p className={css.small}>Works until {new Date(attempt.qr!.expiresAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}. Use it once.{attempt.unlockKey && ' Your purchase opens in this browser, so keep this page open.'}</p>}
         {/* Not in a frame, where the site around it could hide what a click does. */}
         {code && state === 'waiting' && !isFramed() && <a className={css.textButton} href={attempt.qr!.url}>Open a wallet on this device</a>}
       </div>

@@ -53,7 +53,7 @@ export function VerifyTool() {
       setReady('ready');
       const result = await work(verifier);
       if (mine === turn.current) { setProof(result); setNetwork(used); }
-    } catch (e) { if (mine === turn.current) setError(message(e, 'Could not check that.')); }
+    } catch (e) { if (mine === turn.current) setError(message(e, 'The receipt couldn’t be checked. Reload the page and try again.')); }
     finally { if (mine === turn.current) setBusy(''); }
   }
   /** Files, links and handed-over receipts come this way. It can't reach the network, whatever they hold. */
@@ -70,11 +70,11 @@ export function VerifyTool() {
     try {
       const text = await fetchReceipt(id);
       if (mine === turn.current) await checkText(text, { request: `GET ${receiptApiPath(id)}`, purpose: 'to fetch the receipt from this site’s API' });
-    } catch (e) { if (mine === turn.current) { setError(message(e, 'The receipt couldn’t be fetched.')); setBusy(''); } }
+    } catch (e) { if (mine === turn.current) { setError(message(e, 'The receipt couldn’t be fetched. Try again in a moment.')); setBusy(''); } }
   }
   function submit() {
     let request: VerifyRequest;
-    try { request = readVerifyRequest(input, window.location.host); } catch (e) { begin('verify'); setBusy(''); setError(message(e, 'Could not read that link.')); return; }
+    try { request = readVerifyRequest(input, window.location.host); } catch (e) { begin('verify'); setBusy(''); setError(message(e, 'That link couldn’t be read. Paste the receipt itself instead.')); return; }
     const { kind, value } = request;
     if (kind === 'id' || kind === 'receipt-id') void checkById(value);
     else if (kind === 'transaction') void checkTransaction(value);
@@ -92,11 +92,11 @@ export function VerifyTool() {
     if (!picked) return;
     edit('');
     const mine = turn.current;
-    if (picked.size > MAX_INPUT_CHARS) { setError('That file is too large to be a PQ402 receipt.'); return; }
+    if (picked.size > MAX_INPUT_CHARS) { setError('That file is too large to be a PQ402 receipt. Choose another file.'); return; }
     try {
       const text = await picked.text();
       if (mine === turn.current) await checkText(text);
-    } catch { if (mine === turn.current) setError('Your browser couldn’t read that file.'); }
+    } catch { if (mine === turn.current) setError('Your browser couldn’t read that file. Try it again, or paste the receipt.'); }
   }
 
   async function live() {
@@ -104,7 +104,7 @@ export function VerifyTool() {
     try {
       const { receipt } = await runLivePayment();
       if (mine === turn.current) await checkReceipt(() => ({ receipt }), { request: 'a faucet request and a payment', purpose: 'to make the test payment through this site’s API' });
-    } catch (e) { if (mine === turn.current) { setError(message(e, 'The test payment failed.')); setBusy(''); } }
+    } catch (e) { if (mine === turn.current) { setError(message(e, 'The test payment didn’t settle. Try again.')); setBusy(''); } }
   }
 
   const openAddress = useEffectEvent((handedOver: string | null) => {
@@ -141,20 +141,20 @@ export function VerifyTool() {
           <label htmlFor={id}>Receipt JSON, pq402.com receipt link, or ID</label>
           <textarea id={id} className={css.input} value={input} onChange={(e) => edit(e.target.value)} aria-describedby={`${id}-ready`} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={'{ "fields": { … }, "signature": "…" }\n\nor https://pq402.com/receipt/…\n\nor 64 hex characters'} data-lenis-prevent />
           <p id={`${id}-ready`} className={`${css.note} ${own.ready}`} data-state={isId || isLink ? 'online' : ready}>
-            {isId ? 'This can be the ID of a receipt or of a transaction. Either one is fetched first, which uses the network.' : isLink ? 'A receipt link is fetched from this site’s own API. The check then runs here.' : { loading: 'Loading the verifier.', ready: 'Ready. Receipts are checked here, even offline.', failed: 'The verifier didn’t load. Reload the page.' }[ready]}
+            {isId ? 'This may be a receipt ID or a transaction ID. Choose one below, and it’s fetched before the check.' : isLink ? 'The receipt is fetched from pq402.com first, then checked in this browser.' : { loading: 'Loading the verifier.', ready: 'Ready. Works offline.', failed: 'The verifier didn’t load. Reload the page.' }[ready]}
           </p>
         </div>
         <div className={css.actions}>
-          <button className={css.button} disabled={Boolean(busy)}>{busy === 'verify' ? 'Checking' : isId ? 'Fetch and verify the receipt' : 'Verify'}</button>
-          {isId && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void checkTransaction(input)}>Check a transaction on Edgenet</button>}
+          <button className={css.button} disabled={Boolean(busy)}>{busy === 'verify' ? 'Checking' : 'Verify receipt'}</button>
+          {isId && <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void checkTransaction(input)}>Check transaction</button>}
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void loadSample()}>Load a sample receipt</button>
-          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => file.current?.click()}>Upload a .json file</button>
+          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => file.current?.click()}>Open a receipt file</button>
           <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Receipt file" onChange={(e) => void openFile(e)} />
         </div>
-        <p className={css.note}>Receipts you paste or upload, and the sample, never leave this browser. A receipt in a <code>?receipt=</code> link is part of the web address, so our host receives it when the page loads.</p>
+        <p className={css.note}>Receipts you paste or open stay in this browser. A receipt in a <code>?receipt=</code> link is part of the web address, so PQ402’s host receives it when the page loads.</p>
         <div className={own.second}>
-          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void live()}>{busy === 'live' ? 'Making a test payment' : 'Get a live receipt'}</button>
-          <p className={css.note}>This uses the network. It settles a real test payment on Edgenet, then checks its receipt here. It takes a few seconds.</p>
+          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void live()}>{busy === 'live' ? 'Paying' : 'Make a test payment'}</button>
+          <p className={css.note}>Solana Edgenet · Test SOL. Settles a payment and verifies its receipt here, in a few seconds.</p>
         </div>
       </form>
       <div ref={main} className={`${css.main} ${own.main}`}>
@@ -177,7 +177,7 @@ export function VerifyTool() {
 function NetworkUse({ used }: { used: Network }) {
   return (
     <dl className={css.rows}>
-      <div><dt>Network used</dt><dd>{used ? <>One step, {used.purpose}: <span className={own.request}>{used.request}</span>. Every check below ran in this browser after that, with no request.</> : 'None. Every check below ran in this browser, with no request.'}</dd></div>
+      <div><dt>Network used</dt><dd>{used ? <>Used {used.purpose}: <span className={own.request}>{used.request}</span>. The checks then ran in this browser.</> : 'None for this check. It ran in this browser.'}</dd></div>
     </dl>
   );
 }
@@ -185,23 +185,23 @@ function NetworkUse({ used }: { used: Network }) {
 function Explain() {
   return (
     <>
-      <h2 className="title">What gets checked</h2>
+      <h2 className="title">What the verifier checks</h2>
       <dl className={css.rows}>
-        <div><dt>Signature</dt><dd>The ML-DSA-65 signature has to match the receipt’s exact contents. Change one character and it fails.</dd></div>
+        <div><dt>Signature</dt><dd>The ML-DSA-65 signature must match the receipt’s exact contents. One changed character makes it fail.</dd></div>
         <div><dt>Receipt hash</dt><dd>The BLAKE3 hash of the contents is computed again. It is the receipt’s ID.</dd></div>
-        <div><dt>Signer</dt><dd>The key has to be the one PQ402 publishes, which is pinned in this page. Anyone can sign a receipt with a key of their own.</dd></div>
-        <div><dt>Order</dt><dd>A receipt from PQ402 Pay comes with its order. Each line, the total and the recipients have to match what was signed.</dd></div>
-        <div><dt>Links and IDs</dt><dd>A receipt link or ID is fetched from this site’s own API, in one request. The answer isn’t trusted: it goes through the same checks.</dd></div>
-        <div><dt>Edgenet, if you ask</dt><dd>A separate check fetches the transaction, hashes it again with BLAKE3 and verifies both ML-DSA-44 signatures. This one needs the network.</dd></div>
+        <div><dt>Signer</dt><dd>The key must be the one PQ402 publishes, which is built into this page. A receipt signed with any other key is marked.</dd></div>
+        <div><dt>Order</dt><dd>A checkout receipt comes with its order. Each line, the total and the recipients must match what was signed.</dd></div>
+        <div><dt>Links and IDs</dt><dd>A receipt link or ID is fetched from pq402.com, then goes through the same checks.</dd></div>
+        <div><dt>Edgenet</dt><dd>For an Edgenet payment, you can also fetch the transaction, compute its BLAKE3 ID again and verify both ML-DSA-44 signatures.</dd></div>
       </dl>
     </>
   );
 }
 
 const verdicts: Record<ReceiptStatus, { badge: string; title: string; body: string; mark: string }> = {
-  genuine: { badge: 'Valid', title: 'PQ402 signed this receipt', body: 'The signature matches these exact contents, and the key is the one PQ402 publishes.', mark: 'M1.5 6.5 4.5 9.5 10.5 2.5' },
-  foreign: { badge: 'Not PQ402’s key', title: 'Valid signature, but not PQ402’s key', body: 'Someone signed these contents with a different key. Don’t treat this as a receipt from PQ402.', mark: 'M6 1.5v6M6 9v1.5' },
-  invalid: { badge: 'Invalid', title: 'This receipt is not valid', body: 'It doesn’t pass the check, so don’t rely on anything it says.', mark: 'M2 2l8 8M10 2l-8 8' },
+  genuine: { badge: 'Valid', title: 'PQ402 signed this receipt', body: 'Its contents haven’t changed since they were signed, and the key is the one PQ402 publishes.', mark: 'M1.5 6.5 4.5 9.5 10.5 2.5' },
+  foreign: { badge: 'Not PQ402’s key', title: 'Not signed by PQ402', body: 'The signature is valid, but it was made with another key. Don’t accept this as a PQ402 receipt.', mark: 'M6 1.5v6M6 9v1.5' },
+  invalid: { badge: 'Invalid', title: 'This receipt is not valid', body: 'A check failed, so don’t rely on anything it says.', mark: 'M2 2l8 8M10 2l-8 8' },
 };
 
 function ReceiptVerdict({ proof }: { proof: ReceiptProof }) {
@@ -255,12 +255,12 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
         <Code label="Canonical payload" wrap>{proof.payload}</Code>
         <p className={css.note}>The signature and the hash both cover the text <code>pq402-delivery-receipt-v1</code>, a zero byte, then this JSON.</p>
       </div>
-      {network.id === 'bridge' && <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. This page doesn’t read Mainnet. Look the transaction up on Solana Explorer to see the transfer.</p>}
-      {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered, and checking it offline doesn’t look at the chain again. Receipts are public, so it also doesn’t show that whoever sent it to you is the payer. <a href="/docs#receipts">Ask for proof of that</a>.</p>}
+      {network.id === 'bridge' && <p className={css.note}>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. To see the transfer, look up the transaction on Solana Explorer.</p>}
+      {status === 'genuine' && <p className={css.note}>A valid receipt shows that PQ402 signed these contents. It doesn’t show that anything was delivered. Receipts are public, so to confirm that the person who sent it is the payer, <a href="/docs#receipts">ask for a signed proof</a>.</p>}
       {(proof.review || proof.verdict) && (
         <section className={own.group} aria-label="Qavvi Capsule Review">
           <h3 className="subtitle">Qavvi Capsule Review</h3>
-          {proof.verdict ? <Verdict verdict={proof.verdict} /> : <p className={css.note}>This receipt has no verdict, only the review’s digest. Receipts from before the verdict was added look like this.</p>}
+          {proof.verdict ? <Verdict verdict={proof.verdict} /> : <p className={css.note}>This receipt names the review’s digest and has no verdict.</p>}
           {proof.review && <ReviewCheck receipt={proof.receipt} digest={proof.review} />}
         </section>
       )}
@@ -291,7 +291,7 @@ function Verdict({ verdict: { status, checks, value } }: { verdict: VerdictProof
         <div><dt>Transaction digest</dt><dd data-mono>{value.txDigest}</dd></div>
         <div><dt>Reviewed</dt><dd>{value.reviewedAt}</dd></div>
       </dl>}
-      <p className={css.note}>The payer’s client reports the verdict. Neither PQ402’s facilitator nor this page checks Qavvi’s own signature, so this shows that the verdict fits the payment, not that Qavvi made it. With the evidence, @qavvi/capsules can check that.</p>
+      <p className={css.note}>The payer’s client reports the verdict. This page checks that it fits the payment. Neither the page nor PQ402’s facilitator checks Qavvi’s own signature. To check it, use @qavvi/capsules with the evidence.</p>
     </>
   );
 }
@@ -304,18 +304,18 @@ function ReviewCheck({ receipt, digest }: { receipt: SignedDeliveryReceipt; dige
   async function check() {
     setError(''); setChecks(null);
     try { setChecks((await loadVerifier()).checkReview(receipt, input)); }
-    catch (e) { setError(message(e, 'Could not check that evidence.')); }
+    catch (e) { setError(message(e, 'That evidence couldn’t be checked. Paste it exactly as it was saved.')); }
   }
   return (
     <form className={own.group} onSubmit={(e) => { e.preventDefault(); void check(); }}>
       <dl className={css.rows}><div><dt>Review digest</dt><dd data-mono>{digest}</dd></div></dl>
-      <p className={css.note}>The payer’s authorization names this review digest. The facilitator copied it and didn’t check the review. This is an optional integration with @qavvi/capsules, a separate project that reviews a payment’s terms through a stand-in transfer, not the exact transaction the wallet signed.{receipt.fields.transactionDigest && ' The receipt also names the digest of the exact transaction, which the facilitator compared with the finalized bytes.'}</p>
+      <p className={css.note}>The payer’s authorization names this review digest. The facilitator copies it and doesn’t check the review. This is an optional integration with @qavvi/capsules, a separate project. It reviews the payment’s terms through a stand-in transfer and doesn’t review the exact transaction that the wallet signed.{receipt.fields.transactionDigest && ' The receipt also names the digest of the exact transaction, which the facilitator compared with the finalized bytes.'}</p>
       <div className={css.field}>
         <label htmlFor={id}>Review evidence as JSON, if you have it</label>
         <textarea id={id} className={`${css.input} ${own.evidence}`} value={input} onChange={(e) => { setInput(e.target.value); setChecks(null); setError(''); }} aria-describedby={`${id}-note`} spellCheck={false} autoCapitalize="off" autoCorrect="off" data-lenis-prevent />
       </div>
       <div className={css.actions}><button className={css.button} data-quiet>Check the evidence</button></div>
-      <p id={`${id}-note`} className={css.note}>Compared in this browser and never sent. To check which payment the review was for as well, paste <code>{'{ "evidence": …, "authorization": … }'}</code>. Qavvi’s own signature isn’t checked here. Use @qavvi/capsules for that.</p>
+      <p id={`${id}-note`} className={css.note}>Compared in this browser and never sent. To also check which payment the review was for, paste <code>{'{ "evidence": …, "authorization": … }'}</code>. To check Qavvi’s own signature, use @qavvi/capsules.</p>
       {error && <p className={css.error} role="alert">{error}</p>}
       <div role="status">{checks && <Checks checks={checks} />}</div>
     </form>
@@ -329,13 +329,13 @@ function EdgenetCheck({ receipt }: { receipt: SignedDeliveryReceipt }) {
   async function check() {
     setBusy(true); setError(''); setProof(null);
     try { setProof(await (await loadVerifier()).checkOnEdgenet(receipt)); }
-    catch (e) { setError(message(e, 'Could not check Edgenet.')); }
+    catch (e) { setError(message(e, 'Edgenet couldn’t be checked. Try again in a moment.')); }
     finally { setBusy(false); }
   }
   return (
     <div className={own.online}>
-      <button type="button" className={css.button} data-quiet disabled={busy} onClick={() => void check()}>{busy ? 'Checking Edgenet' : 'Also check Edgenet'}</button>
-      <p className={css.note}>Optional, and it uses the network. Your browser asks Edgenet for the transaction by its ID. The receipt isn’t sent.</p>
+      <button type="button" className={css.button} data-quiet disabled={busy} onClick={() => void check()}>{busy ? 'Checking Edgenet' : 'Check Edgenet too'}</button>
+      <p className={css.note}>Looks up the transaction on Edgenet by its ID. The receipt isn’t sent.</p>
       {error && <p className={css.error} role="alert">{error}</p>}
       <div role="status" className={own.verdict}>{proof && <h3 className="subtitle">{proof.title}</h3>}</div>
       {proof && <Checks checks={proof.checks} />}

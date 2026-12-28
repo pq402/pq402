@@ -1,9 +1,9 @@
 const BASE = 'https://pq402.com/api/v1';
 export const endpoints = {
-  status: { method: 'GET', about: 'Edgenet health, the facilitator’s address and balance, and whether replay protection is answering.' },
-  supported: { method: 'GET', about: 'The schemes, networks and signer keys this facilitator accepts.' },
-  verify: { method: 'POST', about: 'Checks a signed payment without taking it. The payment stays unspent.' },
-  settle: { method: 'POST', about: 'Checks the payment, adds the second signature and settles it on Edgenet. Send the same one twice and the second is refused.' },
+  status: { method: 'GET', about: 'Returns Edgenet health, the facilitator’s address and balance, and the state of replay protection.' },
+  supported: { method: 'GET', about: 'Lists the schemes, networks and signer keys that PQ402 accepts.' },
+  verify: { method: 'POST', about: 'Verifies a signed payment without settling it. You can still spend it.' },
+  settle: { method: 'POST', about: 'Verifies the payment, co-signs it and settles it on Edgenet. Send the same payment again to see replay protection refuse it.' },
 } as const;
 export type EndpointName = keyof typeof endpoints;
 

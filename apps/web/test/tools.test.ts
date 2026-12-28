@@ -129,8 +129,8 @@ describe("links", () => {
     expect(groups.map((g) => g.links.length)).toEqual([3, 10, 7, 3]);
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));
     for (const page of Object.values(pages)) expect(linked.has(page.path)).toBe(true);
-    expect(home.cta.href).toBe("/check");
-    expect(home.closing.action.href).toBe("/playground");
+    expect(home.cta.href).toBe("/pay");
+    expect(home.closing.action.href).toBe("/pay");
     const official = ["https://x.com/pq402dev", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"];
     expect(home.socials.map((l) => l.href)).toEqual(official);
     expect(read("app/layout.tsx")).toContain("sameAs: [X, GITHUB, NPM, CRATE]");

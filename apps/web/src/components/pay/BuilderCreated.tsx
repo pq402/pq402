@@ -15,31 +15,31 @@ export function Created({ made: { link, webhook, newToken }, token, again }: { m
   return (
     <div className={css.created}>
       <div>
-        <h2 className="title">Your link is live</h2>
+        <h2 className="title">Your checkout link is live</h2>
         <div className={css.url}>
           <code>{link.url}</code>
           <div className={page.actions}>
-            <a className={page.button} href={`/pay/${link.id}`} target="_blank" rel="noopener">Open the checkout</a>
+            <a className={page.button} href={`/pay/${link.id}`} target="_blank" rel="noopener">Open checkout</a>
             <Copy text={link.url} label="Copy link" />
           </div>
         </div>
         {newToken ? (
           <div className={css.secret}>
             <h3 className="subtitle">Save your merchant token</h3>
-            <p className={page.note}>It is shown once. PQ402 keeps only its hash, so nobody can recover it for you.</p>
+            <p className={page.note}>Save it now. PQ402 shows it once and can’t recover it.</p>
             <code data-token>{newToken}</code>
             <div className={page.actions}><Copy text={newToken} label="Copy token" /></div>
-            <p className={page.note}>With it you can read payments and customer details, pause links, and retry webhooks on the <a href="/pay/dashboard">dashboard</a>. It can’t move money or change where payments go. Keep it out of web pages and public code.</p>
+            <p className={page.note}>It opens your <a href="/pay/dashboard">dashboard</a>, where you track payments, pause links and retry webhooks. It can’t move money or change where payments go. Keep it out of web pages and public code.</p>
           </div>
-        ) : <p className={page.note}>Added to the merchant account of the token you gave. See it on the <a href="/pay/dashboard">dashboard</a>.</p>}
+        ) : <p className={page.note}>Added to your <a href="/pay/dashboard">dashboard</a>.</p>}
         <div className={page.actions}><button type="button" className={page.button} data-quiet onClick={again}>Create another link</button></div>
       </div>
       <div>
         <CodeTabs label="Ways to use the link" tabs={[
           { id: 'use-script', name: 'Any website', file: 'index.html', code: scriptSnippet(link), notes: <p className={page.note}>The button opens the checkout in a dialog on your page.</p> },
           { id: 'use-react', name: 'React', file: 'PayButton.tsx', code: reactSnippet(link), notes: <p className={page.note}>The same dialog, as a component. Install @pq402xyz/sdk.</p> },
-          { id: 'use-agent', name: 'AI agent', file: 'agent.ts', code: sdkSnippet(link), notes: <p className={page.note}>An agent pays the same link. It needs no page and no account.</p> },
-          { id: 'use-curl', name: 'curl', file: 'Terminal', code: curlSnippet(link), notes: <p className={page.note}>Answers with HTTP 402 and the payment terms.</p> },
+          { id: 'use-agent', name: 'AI agent', file: 'agent.ts', code: sdkSnippet(link), notes: <p className={page.note}>An agent pays the same link with one SDK call, without an account.</p> },
+          { id: 'use-curl', name: 'curl', file: 'Terminal', code: curlSnippet(link), notes: <p className={page.note}>Returns HTTP 402 with the price and payment terms.</p> },
         ]} />
         {webhook && <WebhookTest link={link} token={token} />}
       </div>
@@ -69,19 +69,19 @@ function WebhookTest({ link, token }: { link: Made['link']; token: string }) {
       ]);
       const names = [sdk.HEADER_PQ402_SIGNATURE, sdk.HEADER_WEBHOOK_SIGNATURE];
       setResult({ ...test, signatures: checks.map((checked, i) => ({ name: names[i]!, result: checked.valid ? 'Valid' : `Not valid: ${checked.reason}` })), published });
-    } catch (caught) { setError(caught instanceof CheckoutError ? caught.message : 'The test couldn’t be finished. Try again.'); } finally { setBusy(false); }
+    } catch (caught) { setError(caught instanceof CheckoutError ? caught.message : 'The test didn’t finish. Your server may still have received the event. Try again.'); } finally { setBusy(false); }
   }
   const arrived = result && result.problem === null;
   return (
     <section className={css.test} aria-label="Webhook test">
       <h3 className="subtitle">Test your webhook</h3>
-      <p className={page.note}>PQ402 sends a signed event of the type webhook.test to your server now.</p>
-      <div className={page.actions}><button type="button" className={page.button} aria-disabled={busy} onClick={() => void send()}>{busy ? 'Sending' : 'Send test ML-DSA-65 webhook'}</button></div>
+      <p className={page.note}>Send a signed webhook.test event to your server and see its answer here.</p>
+      <div className={page.actions}><button type="button" className={page.button} aria-disabled={busy} onClick={() => void send()}>{busy ? 'Sending' : 'Send test webhook'}</button></div>
       {error && <p className={page.error} role="alert">{error}</p>}
       {result && (
         <>
           <dl className={page.rows} role="status">
-            <div data-state={arrived ? 'pass' : 'fail'}><dt>Your server</dt><dd>{result.httpStatus === null ? 'No answer' : `HTTP ${result.httpStatus}`}{result.problem && `. ${WEBHOOK_PROBLEMS[result.problem] ?? 'The address was refused.'}`}</dd></div>
+            <div data-state={arrived ? 'pass' : 'fail'}><dt>Your server</dt><dd>{result.httpStatus === null ? 'No answer' : `HTTP ${result.httpStatus}`}{result.problem && `. ${WEBHOOK_PROBLEMS[result.problem] ?? 'PQ402 couldn’t send to this address. Check the URL.'}`}</dd></div>
             {result.latencyMs !== null && <div><dt>Time to answer</dt><dd>{result.latencyMs.toLocaleString('en-US')} ms, measured by PQ402</dd></div>}
             {result.signatures.map((signature) => <div key={signature.name} data-state={signature.result === 'Valid' ? 'pass' : 'fail'}><dt>{signature.name}</dt><dd>{signature.result}. Checked in this browser{result.published ? ' with PQ402’s published ML-DSA-65 key' : ' with the ML-DSA-65 key of this server'}.</dd></div>)}
           </dl>
@@ -89,7 +89,7 @@ function WebhookTest({ link, token }: { link: Made['link']; token: string }) {
           <Code label="Body that was sent" wrap>{result.request.body}</Code>
         </>
       )}
-      <h3 className="subtitle">Verify it on your server</h3>
+      <h3 className="subtitle">Verify webhooks on your server</h3>
       <p className={page.note}>verifyPQ402Webhook needs @pq402xyz/sdk 0.9.0. With an older version, verifySettlementWebhook checks the PQ402-WEBHOOK headers of the same delivery.</p>
       <div className={page.actions}><Copy text={webhookSnippet(link)} label="Copy verification snippet" /></div>
       <Code label="app/api/pq402/route.ts">{webhookSnippet(link)}</Code>

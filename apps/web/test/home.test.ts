@@ -24,7 +24,7 @@ it("the roadmap calls only the released version live", () => {
   const live = roadmap.stages[0]!.points.join(" ");
   expect(live).toContain("Transfers settle with Ed25519");
   expect(live).not.toMatch(/winternitz|WOTS|routing|native/i);
-  expect(roadmap.note).toContain("nothing in them works today");
+  expect(roadmap.note).toContain("are planned and not available yet");
   expect(JSON.stringify(roadmap)).not.toMatch(/audited|guarantee|unhackable/i);
 });
 

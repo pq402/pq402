@@ -18,9 +18,9 @@ const TIMELINE = 'https://solana.com/news/solana-accelerates-post-quantum-roadma
 const roadmap: Milestone[] = [
   { state: 'done', when: 'August 2024', title: 'NIST standardizes ML-DSA', body: 'Published as FIPS 204' },
   { state: 'done', when: '17 December 2026', title: 'TransactionV2 accepted', body: 'SIMD-0759, merged for implementation in Solana 3.0' },
-  { state: 'live', when: 'Since 17 December 2026', title: 'ML-DSA-44 signing on Edgenet', body: 'A temporary test network. PQ402 settles here' },
+  { state: 'live', when: 'Since 17 December 2026', title: 'ML-DSA-44 signing on Edgenet', body: 'Solana’s temporary test network, where PQ402 settles native payments' },
   { state: 'expected', when: 'January 2027', title: '8,192-byte transactions on Mainnet', body: 'SIMD-0742. Already running on Edgenet' },
-  { state: 'expected', when: 'February 2027', title: 'ML-DSA-44 signing on Mainnet', body: 'Solana 3.0. Its feature gate isn’t assigned yet' },
+  { state: 'expected', when: 'February 2027', title: 'ML-DSA-44 signing on Mainnet', body: 'Solana 3.0. The feature gate is still to be assigned' },
 ];
 
 const scope = [
@@ -35,88 +35,88 @@ const scope = [
 export default function Page() {
   return (
     <>
-      <PageIntro page="quantum" eyebrow="Security model">A large enough quantum computer could forge the signatures Solana uses today. Here is why, what changes, and what PQ402 does and doesn’t protect.</PageIntro>
+      <PageIntro page="quantum" eyebrow="Security">Solana is replacing the signatures that protect its wallets with post-quantum ones. PQ402 already signs with ML-DSA, and your private keys stay with you.</PageIntro>
       <Sections>
-        <Row title="The short version">
+        <Row title="How Solana’s signatures are changing">
           <Prose>
-            <p>Owning a Solana wallet means being able to sign for it. The network checks the signature and nothing else. Today’s signatures are safe because working backwards from a public address to its secret key would take an ordinary computer longer than anyone can wait.</p>
-            <p>A big enough quantum computer has a shortcut. No such machine is publicly known to exist. But changing the signatures under a live network takes years, so the work has to start before the machine does.</p>
+            <p>A signature is the only thing Solana asks for before it moves money from a wallet. Mainnet uses Ed25519 signatures, which today’s computers can’t forge. A large enough quantum computer could, by working out the secret key from the public one. No such machine is publicly known to exist.</p>
+            <p>Solana 3.0 adds ML-DSA, a signature standard designed to resist quantum attacks. Solana targets February 2027 for Mainnet, and a test network called Edgenet runs the new signatures today. PQ402 lets you build and test with the new signatures now.</p>
           </Prose>
         </Row>
 
-        <Row title="Why Ed25519 breaks" intro="The weakness is in the maths, not in Solana’s code.">
+        <Row title="Why Ed25519 needs replacing" intro="Quantum computers threaten the mathematics behind every elliptic-curve signature, on Solana and elsewhere.">
           <div className={css.pair} data-on>
             <figure><CurveDiagram /><figcaption>Ed25519. The public key is a point on a curve, and Shor’s algorithm works back to the secret.</figcaption></figure>
             <figure><LatticeDiagram /><figcaption>ML-DSA. Finding the nearest point in a lattice with hundreds of dimensions has no known quantum shortcut.</figcaption></figure>
           </div>
           <Prose>
             <p>Ed25519 rests on the elliptic-curve discrete logarithm problem. Shor’s algorithm solves it efficiently on a fault-tolerant quantum computer, turning a public key into its secret key.</p>
-            <p>An ordinary Solana wallet address <em>is</em> its Ed25519 public key, so there is nothing left to discover. Every wallet’s key is already public, used or not.</p>
-            <p>ML-DSA is built on lattice problems, with no efficient quantum attack known. NIST standardized it in 2024 as <a href="https://csrc.nist.gov/pubs/fips/204/final">FIPS 204</a>. “Quantum-safe” here means designed to resist known quantum attacks. Nobody can prove that a better one won’t be found.</p>
+            <p>An ordinary Solana address is its Ed25519 public key. The key becomes public on Mainnet the first time the address appears in a transaction, even if it only receives. An address that Mainnet has never seen hasn’t been revealed there, although sharing the address elsewhere also shares the key. <a href="/check">Wallet Check</a> shows which applies to yours.</p>
+            <p>ML-DSA is built on lattice problems, which have no known efficient quantum attack. NIST standardized it in 2024 as <a href="https://csrc.nist.gov/pubs/fips/204/final">FIPS 204</a>. On this page, “post-quantum” means designed to resist the quantum attacks known today.</p>
           </Prose>
         </Row>
 
-        <Row id="schemes" title="Signature schemes compared" intro="What each one protects, what it costs in bytes, and where PQ402 uses it.">
+        <Row id="schemes" title="Signature schemes compared" intro="How large each signature is, and where Solana and PQ402 use it.">
           <SchemeTable />
           <Prose>
             <p>{schemeTable.note}</p>
-            <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p>
           </Prose>
         </Row>
 
-        <Row id="txv2" title="How SIMD-0759 and TxV2 respond" intro="A new transaction format that can carry more than one kind of signature.">
+        <Row id="txv2" title="How TransactionV2 carries ML-DSA" intro="SIMD-0759 defines a transaction format that can carry more than one kind of signature.">
           <BudgetBar />
           <Prose>
             <ul>
               <li><strong>Typed signatures.</strong> Each one starts with a byte naming its scheme. ML-DSA-44 is <code>0x01</code>, the first post-quantum option.</li>
               <li><strong>Hashed addresses.</strong> An ML-DSA-44 key is 1,312 bytes, too long to be an address. The address is a 32-byte SHA-256 hash that commits to the scheme and the key.</li>
-              <li><strong>The key travels along.</strong> A 2,420-byte signature carries its 1,312-byte public key and two marker bytes. That makes 3,734 bytes for one signer, against 65 for Ed25519 in the same format.</li>
-              <li><strong>A post-quantum fee payer.</strong> Without one, a forged Ed25519 fee payer could still block or drain the account paying for a quantum-safe wallet’s transactions.</li>
+              <li><strong>Keys sent with signatures.</strong> A 2,420-byte signature travels with its 1,312-byte public key and two marker bytes. One signer takes 3,734 bytes, compared with 65 for Ed25519 in the same format.</li>
+              <li><strong>A post-quantum fee payer.</strong> The account that pays the network fee can sign with ML-DSA too. With an Ed25519 fee payer, an attacker who forged its signature could drain that account or block the transaction.</li>
             </ul>
-            <p>Two such signers need 7,468 bytes. That fits under Edgenet’s 8,192-byte limit but not under the 4,096 bytes it replaces. See it to scale in the <a href="/inspector">inspector</a>.</p>
+            <p>Two ML-DSA-44 signers need 7,468 bytes, which fits Edgenet’s 8,192-byte limit. Mainnet’s limit is 4,096 bytes today. Open a transaction in the <a href="/inspector">Transaction Inspector</a> to see each part to scale.</p>
           </Prose>
         </Row>
 
-        <Row id="roadmap" title="Solana 3.0 roadmap" intro="Solana’s targets, not promises. Checked on 25 December 2026.">
+        <Row id="roadmap" title="Solana 3.0 roadmap" intro="Solana’s published target dates, as of 25 December 2026.">
           <Timeline items={roadmap} />
           <Prose>
-            <p><a href={SIMD}>SIMD-0759</a> was merged on 17 December 2026, which means it is accepted for implementation. It ships in Solana 3.0, supported by Agave v5.0 and Firedancer v27.01. No release includes it yet, and its Mainnet feature gate is still to be assigned. Solana’s <a href={UPGRADE}>page on post-quantum signing</a> has the current status.</p>
-            <p>PQ402’s two-signer transaction also needs the <a href={SIZE}>8,192-byte limit</a> of SIMD-0742. Solana’s <a href={TIMELINE}>latest timeline</a> puts that in January 2027 and post-quantum signatures in February. Both depend on core developers activating them.</p>
-            <p>The upgrade won’t convert existing wallets. Owners will need to move their funds to a new post-quantum address once Mainnet supports one.</p>
+            <p><a href={SIMD}>SIMD-0759</a> was merged on 17 December 2026 and is accepted for implementation in Solana 3.0, with support planned in Agave v5.0 and Firedancer v27.01. It isn’t in a release yet, and its Mainnet feature gate is still to be assigned. Solana’s <a href={UPGRADE}>page on post-quantum signing</a> has the current status.</p>
+            <p>A PQ402 payment has two ML-DSA-44 signers, so it also needs the <a href={SIZE}>8,192-byte limit</a> of SIMD-0742. Solana’s <a href={TIMELINE}>latest timeline</a> puts that in January 2027 and post-quantum signatures in February. Both dates depend on Solana’s core developers activating the features.</p>
+            <p>Existing wallets keep their Ed25519 keys after the upgrade. To use post-quantum signatures, owners will move their funds to a new address once Mainnet supports one.</p>
           </Prose>
         </Row>
 
-        <Row title="What PQ402 covers" intro="Only Edgenet transactions use post-quantum signatures throughout.">
+        <Row title="What PQ402 signs today" intro="PQ402 signs with ML-DSA on both networks. On Edgenet, that includes the transfer itself.">
           <div className={css.tableWrap}>
             <table className={css.table}>
-              <thead><tr><th scope="col">Part</th><th scope="col">Protected by</th><th scope="col" data-num>Quantum-safe</th></tr></thead>
+              <thead><tr><th scope="col">Part</th><th scope="col">Algorithm</th><th scope="col" data-num>Post-quantum</th></tr></thead>
               <tbody>{scope.map(([part, by, safe]) => <tr key={part}><td>{part}</td><td>{by}</td><td data-num>{safe}</td></tr>)}</tbody>
             </table>
           </div>
           <Prose>
-            <p>Outside this list: a stolen seed can still be spent, whatever the signature scheme. The web connection to pq402.com and the validators running Edgenet use their own cryptography, which PQ402 doesn’t control.</p>
+            <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p>
+            <p>The web connection to pq402.com and Edgenet’s validators use their own cryptography. No signature scheme protects a stolen seed, so keep yours private.</p>
           </Prose>
         </Row>
 
-        <Row id="trust" title="Who holds keys, and who sees what" intro="Your private keys stay with you in every mode.">
+        <Row id="trust" title="Who holds the keys" intro="Your private keys stay with you in every mode. PQ402 signs only with its own.">
           <TrustTable />
-          <Prose><p>{trust.note} The <a href="/privacy">privacy page</a> covers what the website handles.</p></Prose>
+          <Prose><p>{trust.note} The <a href="/privacy">privacy page</a> lists what the website processes.</p></Prose>
         </Row>
 
-        <Row id="replay" title="One payment, used once" intro="Replay protection that refuses when it isn’t sure.">
+        <Row id="replay" title="How each payment is used once" intro="Replay protection reserves every payment before it settles.">
           <Prose>
-            <p>A strong signature doesn’t stop someone sending the same valid payment to several servers at once, hoping each one delivers. PQ402 closes that gap in three steps.</p>
+            <p>A buyer could send one valid payment to several servers at the same time and try to collect from each. PQ402 prevents this in three steps.</p>
             <ul>
-              <li><strong>Reserve.</strong> Before anything is broadcast, the transaction ID is claimed in a shared Redis database. The claim is a single step, so only one request can win it.</li>
+              <li><strong>Reserve.</strong> Before anything is broadcast, the transaction ID is claimed in a shared Redis database. The claim is atomic, so only one request can hold it.</li>
               <li><strong>Check the chain.</strong> If Edgenet already knows the transaction, the payment is refused.</li>
-              <li><strong>Settle, then deliver.</strong> The facilitator co-signs one exact transfer and nothing else. The receipt comes after confirmation.</li>
+              <li><strong>Settle, then deliver.</strong> The facilitator co-signs only the exact transfer that was agreed. It issues the receipt after confirmation.</li>
             </ul>
-            <p>If Redis can’t be reached, the facilitator settles nothing. This is called failing closed: a buyer may have to wait, but a payment is never accepted twice because a safeguard was down. You can see whether it’s answering on the <a href="/status">status page</a>.</p>
+            <p>If Redis can’t be reached, the facilitator refuses new payments until it is back. The <a href="/status">Status page</a> shows whether replay protection is running.</p>
             <h3>On Mainnet</h3>
-            <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. In Bridge Mode, the claim uses the signature of the finalized Mainnet transaction, and its memo has to name the buyer’s authorization. Someone who only saw the transfer can’t use it.</p>
-            <p>Before the wallet signs, you can also have the terms reviewed by <a href="/docs#qavvi">@qavvi/capsules</a>, a separate open-source package. That is optional, and doesn’t make the transfer quantum-safe.</p>
-            <h3>Known limit</h3>
-            <p>If confirmation takes too long, a payment can land after the server has given up. The buyer gets the transaction ID with the error, and should look it up before paying again.</p>
+            <p>In Mainnet Bridge Mode, PQ402 claims the signature of the finalized Mainnet transaction. The transaction’s memo must name the buyer’s authorization, so someone who copies the transfer from the chain can’t use it.</p>
+            <p>To have a payment’s terms reviewed before the wallet signs, use the <a href="/docs#qavvi">optional integration with @qavvi/capsules</a>.</p>
+            <h3>If confirmation times out</h3>
+            <p>A payment can still land after the server stops waiting. The error includes the transaction ID. Look it up before paying again.</p>
           </Prose>
         </Row>
       </Sections>

@@ -3,9 +3,9 @@ import { resolve } from "node:path";
 import { BRIDGE_NOTICE, splitAmounts, type CheckoutOrder, type PublicCheckout } from "@pq402xyz/sdk";
 import { describe, expect, it } from "vitest";
 import {
-  EDGENET, EMPTY_FORM, formatAmount, formatDecimal, isAddress, MAINNET, MAINNET_NOTICE, parseAmount, parseDecimal, parsePercent, PRESETS, previewOf, safeUrl, settle, shareAmounts, toLinkInput, type BuilderForm,
+  EDGENET, EMPTY_FORM, formatAmount, formatDecimal, isAddress, MAINNET, MAINNET_NOTICE, parseAmount, parseDecimal, parsePercent, PRESETS, previewOf, readItemHash, safeUrl, settle, shareAmounts, toLinkInput, type BuilderForm,
 } from "@/lib/pay-client";
-import { matchesShown, orderInput } from "@/lib/pay-client-flow";
+import { CheckoutError, explain, matchesShown, orderInput } from "@/lib/pay-client-flow";
 import { curlSnippet, reactSnippet, scriptSnippet, sdkSnippet } from "@/lib/pay-client-snippets";
 import { forget, readSaved, save, type SavedPayment } from "@/lib/pay-client-store";
 
@@ -103,6 +103,32 @@ describe("the form", () => {
     expect(preview).toMatchObject({ merchantName: "", title: "", payTo: "", subtotal: "0", receiptId: null, url: "", endpoint: "" });
     expect(previewOf(filled({ mode: "invoice", items: [{ description: "A", quantity: "3", price: "0.1" }] })).subtotal).toBe("300000");
   });
+});
+
+describe("an item and a price from the homepage", () => {
+  it("fill in the form", () => {
+    expect(readItemHash("#title=Pro%20plan%20%26%20more&price=29.5")).toEqual({ title: "Pro plan & more", price: "29.5" });
+    expect(readItemHash("#title=Pro%20plan&price=")).toEqual({ title: "Pro plan" });
+    expect(readItemHash(`#title=${"a".repeat(80)}&price=0.000001`)).toEqual({ title: "a".repeat(80), price: "0.000001" });
+  });
+  it("are left out if they aren't valid", () => {
+    for (const hash of ["", "#", "#drop-in", "#title=%20&price=0", `#title=${"a".repeat(81)}`, "#title=a%E2%80%AEb", "#title=a%0Ab"]) expect(readItemHash(hash), hash).toEqual({});
+    for (const price of ["-1", "+1", "1e3", "0.0000001", ".5", "5.", "1,5", "NaN", "0x10", "%201", "1000000001"]) expect(readItemHash(`#price=${price}`), price).toEqual({});
+  });
+  it("are all that a link can fill in", () => {
+    expect(readItemHash(`#payTo=${other}&merchantName=Shop&network=${EDGENET}&asset=SOL&webhookUrl=https://example.com&price=2&title=A`)).toEqual({ title: "A", price: "2" });
+  });
+});
+
+describe("an unexpected error", () => {
+  it("says that nothing was sent only before a payment is sent", () => {
+    expect(explain(new Error("Failed."))).toBe("Failed. Nothing was sent.");
+    for (const error of [new Error("Failed."), "odd", undefined]) {
+      expect(explain(error, true)).toMatch(/couldn’t read the answer.*may have gone through/);
+      expect(explain(error, true)).not.toMatch(/nothing was sent|haven’t paid/i);
+    }
+  });
+  it("keeps the words of a known one", () => expect(explain(new CheckoutError("x", "Known."), true)).toBe("Known."));
 });
 
 it("addresses", () => {

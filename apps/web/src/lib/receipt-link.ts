@@ -95,7 +95,7 @@ export const receiptApiPath = (id: string): string => `/api/v1/pay/receipts/${id
 export async function fetchReceipt(id: string): Promise<string> {
   let response: Response;
   try { response = await fetch(receiptApiPath(id), { cache: 'no-store', credentials: 'omit', redirect: 'error' }); } catch { throw new Error('The receipt couldn’t be fetched. Check your connection, or paste the receipt itself.'); }
-  if (response.status === 404) throw new Error('PQ402 Pay has no receipt with this ID. A receipt from another endpoint isn’t stored here, so paste its JSON.');
+  if (response.status === 404) throw new Error('PQ402 has no receipt with this ID. A receipt from another endpoint isn’t stored here, so paste its JSON.');
   if (response.status === 429) throw new Error('Too many requests. Wait a minute, then try again.');
   if (!response.ok) throw new Error('The receipt couldn’t be fetched now. Try again later, or paste the receipt itself.');
   const text = await response.text();

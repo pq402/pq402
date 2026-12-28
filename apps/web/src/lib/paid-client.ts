@@ -14,15 +14,15 @@ export class PaidError extends Error {
 }
 
 const words: Record<string, string> = {
-  invalid_address: 'That isn’t a Solana address. It should be 32 to 44 letters and numbers.',
+  invalid_address: 'That isn’t a Solana address. Paste all 32 to 44 characters.',
   address_required: 'Enter a Solana address first.',
-  invalid_transaction: 'That isn’t a complete TransactionV2 in base64 or hex.',
+  invalid_transaction: 'That isn’t a complete TransactionV2. Paste all of it, in base64 or hex.',
   body_too_large: 'That is too long to be a TransactionV2.',
   mainnet_unavailable: 'Solana Mainnet couldn’t be read just now. Try again in a moment.',
   lookup_busy: 'There are too many Mainnet lookups right now. Try again in a minute.',
   edgenet_unavailable: 'Solana Edgenet couldn’t be read just now. Try again in a moment.',
-  feed_unavailable: 'The list of recent settlements can’t be read right now. You can use a sample transaction instead.',
-  no_settlement: 'No recent settlement is on record. You can use a sample transaction instead.',
+  feed_unavailable: 'Recent payments couldn’t be loaded. Use an example transaction instead.',
+  no_settlement: 'There are no recent payments. Use an example transaction instead.',
 };
 /** The two cases that a sample transaction solves. */
 export const needsSample = (code: string) => code === 'feed_unavailable' || code === 'no_settlement';
@@ -95,23 +95,23 @@ export async function payAndRun(endpoint: PaidEndpoint, input: object, encrypt: 
   onStage('settle', { payer: address });
   let response: Response;
   try { response = await post(endpoint.path, { paymentPayload, ...input }, { 'PAYMENT-SIGNATURE': 'body', ...(kem && { [sdk.HEADER_PQ402_KEM_PUBLIC_KEY]: sdk.bytesToBase64(kem.publicKey) }) }); } catch {
-    throw new PaidError('The connection dropped after the payment was sent, so it may have settled.', 'no_answer', transaction);
+    throw new PaidError('The connection dropped after the payment was sent, so it may have settled. Open the transaction to find out.', 'no_answer', transaction);
   }
   if (response.status === 429) throw await limited(response);
   const body = (await response.json().catch(() => null)) as { error?: string; charged?: boolean; transaction?: string; receipt?: SignedDeliveryReceipt; encrypted?: EncryptedResponse } | null;
   if (response.status === 402) {
     const sent = response.headers.get('X-PQ402-TRANSACTION') ?? undefined;
-    throw new PaidError(`The payment didn’t settle: ${body?.error ?? 'no reason given'}.${sent ? '' : ' You weren’t charged.'}`, 'not_settled', sent);
+    throw new PaidError(`The payment didn’t settle${body?.error ? ` (${body.error})` : ''}.${sent ? '' : ' You weren’t charged. Try again.'}`, 'not_settled', sent);
   }
   if (body?.charged === false) throw new PaidError(`${words[body.error ?? ''] ?? `The API couldn’t answer (HTTP ${response.status}).`} You weren’t charged.`, body.error ?? 'failed');
-  if (!response.ok || !body?.receipt) throw new PaidError(`The API answered with HTTP ${response.status}. The payment may have settled.`, 'failed', transaction);
+  if (!response.ok || !body?.receipt) throw new PaidError(`The API answered with HTTP ${response.status}, and the payment may have settled. Open the transaction to find out.`, 'failed', transaction);
   onStage('response', { transaction });
   const checked = sdk.verifyDeliveryReceipt(body.receipt);
   const key = sdk.decodeReceiptKey(body.receipt.publicKey);
   // A server run locally makes its own key. pq402.com has one published key.
   const known = window.location.hostname !== 'pq402.com' || (key !== null && sdk.receiptKeyFingerprint(key) === sdk.HOSTED_RECEIPT_KEY);
   if (!checked.valid || !known || body.transaction !== transaction || body.receipt.fields.transaction !== transaction) {
-    throw new PaidError('The answer came back, but its receipt doesn’t match this payment.', 'bad_receipt', transaction);
+    throw new PaidError('The answer came back, but its receipt doesn’t match this payment. Don’t rely on this answer.', 'bad_receipt', transaction);
   }
   if (!kem) return { transaction, receipt: body.receipt, body };
 

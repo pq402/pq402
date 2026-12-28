@@ -15,7 +15,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-594ce9" alt="MIT license"></a>
 </p>
 
-Quantum-safe Solana transactions. PQ402 is an SDK and a hosted facilitator that settle Solana transactions with two ML-DSA-44 signatures and no Ed25519 signer.
+Accept post-quantum payments on Solana. PQ402 gives people and AI agents checkout links and API paywalls, and every payment comes with an ML-DSA-65 signed receipt. On Edgenet, payments settle with two ML-DSA-44 signatures and no Ed25519 signer.
 
 > **Beta, with no independent security audit.** Quantum-safe settlement runs on Solana Edgenet, which is temporary and whose SOL has no value. Bridge Mode takes real payments on Mainnet, but isn't quantum-safe end to end: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
@@ -49,7 +49,7 @@ export const POST = handler;
 
 ## Accept payments
 
-[PQ402 Pay](https://pq402.com/pay) makes payment links and checkouts for people and AI agents. The money goes straight to your wallet, and PQ402 never holds it. There is no sign-up, and no protocol fee in beta.
+[Checkout Links](https://pq402.com/pay) are payment pages for people and AI agents. The money goes straight to your wallet, and PQ402 never holds it. There is no sign-up, and no protocol fee in beta.
 
 ```ts
 import { createPaymentLink } from "@pq402xyz/sdk";
@@ -71,13 +71,13 @@ It also has single-use checkouts for an order, splits between up to three wallet
 
 | Page | What it does |
 |---|---|
-| [PQ402 Pay](https://pq402.com/pay) | Create a payment link, pay it on Edgenet with test SOL, and see its receipt. The [dashboard](https://pq402.com/pay/dashboard) lists payments and webhook deliveries |
-| [Agent spending limits](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. Or open a prepaid session and pay for each call with a signed voucher. PQ402's facilitator enforces both limits; they aren't on-chain. Uses Edgenet test SOL |
-| [Agent-to-agent sandbox](https://pq402.com/sandbox) | One program buys a tool call from another over MCP: x402 terms, a prepaid session, an ML-DSA-65 voucher and an ML-KEM-768 encrypted result. Shows every request with its measured time. Uses Edgenet test SOL |
-| [Paid API directory](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
-| [Quantum risk score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
-| [Solana 3.0 Readiness Index](https://pq402.com/readiness) | Scans a public GitHub repository for code that Solana's larger transactions or TransactionV2 will break, and lists scores of known ones by commit. A static heuristic check, not an audit |
-| [Receipt verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser, from JSON, a file or a pq402.com receipt link. Once the page has loaded, JSON and files work offline |
+| [Checkout Links](https://pq402.com/pay) | Create a payment link, pay it on Edgenet with test SOL, and see its receipt. The [dashboard](https://pq402.com/pay/dashboard) lists payments and webhook deliveries |
+| [Agent Sessions](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. Or open a prepaid session and pay for each call with a signed voucher. PQ402's facilitator enforces both limits; they aren't on-chain. Uses Edgenet test SOL |
+| [Agent Sandbox](https://pq402.com/sandbox) | One program buys a tool call from another over MCP: x402 terms, a prepaid session, an ML-DSA-65 voucher and an ML-KEM-768 encrypted result. Shows every request with its measured time. Uses Edgenet test SOL |
+| [Paid APIs](https://pq402.com/directory) | Three APIs that charge Edgenet test SOL over HTTP 402, with code to copy. All three are listed on [402 Index](https://402index.io), where pq402.com is a verified domain |
+| [Quantum Risk Score](https://pq402.com/check) | Grades a Mainnet address from A to F by whether its Ed25519 public key is exposed and how much SOL it holds. Read-only, and the page shows the whole rubric |
+| [Solana 3.0 Readiness](https://pq402.com/readiness) | Scans a public GitHub repository for code that Solana's larger transactions or TransactionV2 will break, and lists scores of known ones by commit. A static heuristic check, not an audit |
+| [Receipt Verifier](https://pq402.com/verify) | Checks a receipt's ML-DSA-65 signature in your browser, from JSON, a file or a pq402.com receipt link. Once the page has loaded, JSON and files work offline |
 
 ## Command line
 
@@ -199,7 +199,7 @@ HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functio
 | [Encrypted answers](docs/PROTOCOL.md#encrypted-responses), with ML-KEM-768 | Encrypted requests or payments |
 | [Agent sessions](docs/PROTOCOL.md#sessions) on Edgenet: off-chain vouchers settled against a deposit | An on-chain program that holds the deposit |
 | Paywalls for Next.js, Hono, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
-| [PQ402 Pay](docs/PROTOCOL.md#pq402-pay): links, checkouts and receipts on both networks | Agent credits on Mainnet |
+| [Checkout Links](docs/PROTOCOL.md#pq402-pay): links, checkouts and receipts on both networks | Agent credits on Mainnet |
 | [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |
 
 ## Mainnet Bridge Mode

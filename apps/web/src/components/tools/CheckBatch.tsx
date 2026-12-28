@@ -17,7 +17,7 @@ async function request(addresses: string[]): Promise<BatchResult> {
   const body = await response.json();
   if (response.status === 429) throw new Refused(`Too many checks right now. Try again in ${body.retryAfterSeconds} seconds.`);
   if (body.error === 'invalid_addresses') throw new Refused(notAddresses(body.positions));
-  if (!response.ok) throw new Refused('The batch audit failed. Try again in a moment.');
+  if (!response.ok) throw new Refused('The check didn’t finish. Try again in a moment.');
   return body as BatchResult;
 }
 
@@ -74,19 +74,19 @@ export function CheckBatch({ examples, price }: { examples: string[]; price: Sol
         <div className={css.field}>
           <label htmlFor={id}>Solana Mainnet addresses, up to {BATCH_LIMIT}</label>
           <textarea id={id} className={`${css.input} ${card.list}`} rows={8} value={input} onChange={(e) => { clear(); setInput(e.target.value); }}
-            aria-invalid={Boolean(invalid)} aria-describedby={`${invalid ? `${id}-error ` : ''}${id}-count ${id}-warn`} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" placeholder="Separate addresses with lines, commas or spaces" />
+            aria-invalid={Boolean(invalid)} aria-describedby={`${invalid ? `${id}-error ` : ''}${id}-count ${id}-warn`} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" placeholder="One address per line" />
           <p id={`${id}-count`} className={css.note}>{entries} of {BATCH_LIMIT} entered</p>
           {invalid && <p id={`${id}-error`} className={css.error} role="alert">{invalid}</p>}
         </div>
         <div className={css.actions}>
-          <button className={`${css.button} ${card.submit}`} aria-disabled={busy || undefined}>{busy ? 'Checking' : 'Run the batch audit'}</button>
-          <button type="button" className={css.button} data-quiet onClick={() => { clear(); setInput(examples.join('\n')); }}>Use public examples</button>
+          <button className={`${css.button} ${card.submit}`} aria-disabled={busy || undefined}>{busy ? 'Checking' : 'Get the scores'}</button>
+          <button type="button" className={css.button} data-quiet onClick={() => { clear(); setInput(examples.join('\n')); }}>Use example addresses</button>
         </div>
         <p className={card.readOnly}>{READ_ONLY}</p>
-        <p id={`${id}-warn`} className={css.note}><b>Never paste a seed phrase or secret key.</b> PQ402 sends the addresses together to a Solana Mainnet server to read their public records, and doesn’t store them. The USD estimate uses a SOL price that PQ402 asks Coinbase for, without the addresses.</p>
+        <p id={`${id}-warn`} className={css.note}><b>Never paste a seed phrase or secret key.</b> PQ402 looks the addresses up on Mainnet and doesn’t store them. <a href="/privacy">Privacy</a></p>
       </form>
       <div ref={main} className={`${css.main} ${card.main}`} aria-busy={busy}>
-        <p className="sr-only" role="status">{busy ? 'Checking the addresses.' : result ? `The batch audit is ready. ${plural(result.totals.addresses, 'address', 'addresses')} checked.` : ''}</p>
+        <p className="sr-only" role="status">{busy ? 'Checking the addresses.' : result ? `The report is ready. ${plural(result.totals.addresses, 'address', 'addresses')} checked.` : ''}</p>
         {error ? (
           <div className={card.failed}>
             <p className={css.error} role="alert">{error}</p>
@@ -94,11 +94,11 @@ export function CheckBatch({ examples, price }: { examples: string[]; price: Sol
           </div>
         ) : result ? <Report result={result} price={price} /> : (
           <>
-            <h2 className="title">{busy ? 'Reading Mainnet' : 'What the batch audit shows'}</h2>
+            <h2 className="title">{busy ? 'Reading Mainnet' : 'What the report shows'}</h2>
             <dl className={css.rows}>
-              <div><dt>Each address</dt><dd>Its {SCORE}, A to F, the reasons, the SOL it holds and a migration plan</dd></div>
-              <div><dt>Together</dt><dd>How many keys are exposed, and how much SOL they hold</dd></div>
-              <div><dt>To keep</dt><dd>A JSON or CSV file, made in your browser</dd></div>
+              <div><dt>Each address</dt><dd>Its {SCORE}, A to F, with the reasons, the SOL it holds and a migration plan</dd></div>
+              <div><dt>Together</dt><dd>How many keys are exposed, and the total SOL they hold</dd></div>
+              <div><dt>Export</dt><dd>A CSV or JSON file for your records, made in your browser</dd></div>
             </dl>
           </>
         )}
@@ -114,12 +114,12 @@ function Report({ result, price }: { result: BatchResult; price: SolPrice | null
   const time = `${checkedAt.slice(0, 16).replace('T', ' ')} UTC`;
   return (
     <>
-      <section className={card.summary} aria-label="Batch audit totals">
+      <section className={card.summary} aria-label="Totals">
         <p>{totals.complete ? 'SOL on exposed keys' : 'SOL on exposed keys, at least'}</p>
         <p className={card.amount}>{formatSol(totals.exposedLamports)} SOL</p>
         <p className={card.usd}>{usd && <><b>{usd.value}</b> {usd.source}</>}</p>
       </section>
-      {!totals.complete && <p className={css.error}>{plural(totals.unread, 'address', 'addresses')} couldn’t be read, so these totals are incomplete. Run the audit again in a minute.</p>}
+      {!totals.complete && <p className={css.error}>{plural(totals.unread, 'address', 'addresses')} couldn’t be read, so these totals are incomplete. Check again in a minute.</p>}
       <dl className={css.rows}>
         <div><dt>Exposed keys</dt><dd>{totals.exposed} of {plural(totals.addresses, 'address', 'addresses')}</dd></div>
         <div><dt>Grades</dt><dd>{[...grades.map(([grade, count]) => `${grade}: ${count}`), ...(totals.ungraded ? [`Not graded: ${totals.ungraded}`] : [])].join(', ')}</dd></div>
@@ -135,7 +135,7 @@ function Report({ result, price }: { result: BatchResult; price: SolPrice | null
         <thead><tr><th scope="col">Grade</th><th scope="col">Address and verdict</th><th scope="col" data-num>SOL</th><th scope="col"><span className="sr-only">Details</span></th></tr></thead>
         <tbody>{results.map((row) => <Wallet key={row.address} row={row} />)}</tbody>
       </table>
-      <p className={css.note}>Program-controlled addresses have no key to expose, so their SOL isn’t in the total. Tokens and NFTs aren’t read. An A isn’t a safety rating.</p>
+      <p className={css.note}>Program-controlled addresses have no key to expose, so their SOL isn’t in the total. Tokens and NFTs aren’t read. An A means that Mainnet has no record of the address.</p>
     </>
   );
 }

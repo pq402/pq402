@@ -82,7 +82,7 @@ async function expectRefusal(body: unknown): Promise<Refused> {
   const from = performance.now();
   const response = await fetch(`${API}/sessions/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const answer = (await response.json()) as { error?: string; message?: string };
-  if (response.ok) throw new Error('The server accepted a voucher that it had to refuse.');
+  if (response.ok) throw new Error('PQ402 accepted an invalid voucher, so the run stopped. Close the session to refund the rest.');
   return { status: response.status, code: answer.error ?? '', message: answer.message ?? '', ms: performance.now() - from };
 }
 

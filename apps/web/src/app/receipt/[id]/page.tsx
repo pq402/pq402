@@ -25,7 +25,7 @@ export default async function Page({ params }: Props) {
 
 const Unavailable = () => (
   <div className={page.section} style={{ paddingTop: '10.6rem' }}>
-    <h1 className="title">The receipt can’t be read right now</h1>
-    <div className={page.prose} style={{ marginTop: '1.6rem' }}><p>Our store didn’t answer, so we don’t know whether this receipt exists. Receipts are kept permanently. Reload the page in a minute.</p></div>
+    <h1 className="title">This receipt didn’t load</h1>
+    <div className={page.prose} style={{ marginTop: '1.6rem' }}><p>PQ402 couldn’t look it up. Receipts are kept permanently, so reload the page in a minute.</p></div>
   </div>
 );

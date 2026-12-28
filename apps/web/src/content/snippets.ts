@@ -102,7 +102,7 @@ export const paidFetchTool = {
   },
 } as const;
 
-// Run this when the model calls the tool. The limits live here, not in the prompt.
+// Run this when the model calls the tool. The limits are enforced here, in your code.
 export async function paidFetch({ url }: { url: string }) {
   const target = new URL(url);
   if (target.protocol !== "https:" || !ALLOWED_HOSTS.has(target.hostname)) {
@@ -254,7 +254,7 @@ export const report = withPq402Paywall(
   {
     priceLamports: 1_000_000,
     payTo: "YOUR_PQ402_ADDRESS",
-    // Simulated money, so only for development.
+    // Simulated money. Use it only in development.
     networks: ["local-sim"],
     facilitatorUrl: "http://localhost:4020/api/v1",
   },
@@ -384,7 +384,7 @@ export const tabWebhooks = `import { verifySettlementWebhook } from "@pq402xyz/s
 const received = new Set<string>(); // In production, use your database.
 
 export async function POST(request: Request) {
-  const body = await request.text(); // The exact text that was signed.
+  const body = await request.text(); // Read it as text: the signature covers the exact body.
   const result = await verifySettlementWebhook({
     body,
     headers: request.headers,
@@ -456,7 +456,7 @@ export async function startCheckout(order: { id: string; name: string; lamports:
 export const sellWebhook = `// app/api/pq402/route.ts
 import { verifySettlementWebhook, type CheckoutEvent } from "@pq402xyz/sdk";
 
-// In production, your database: the checkouts that you created, and whether they are paid.
+// The checkouts you created, and whether they are paid. In production, use your database.
 export const checkouts = new Map<string, { orderId: string; paid: boolean }>();
 
 export async function POST(request: Request) {
@@ -471,7 +471,7 @@ export async function POST(request: Request) {
 
   const event = JSON.parse(body) as CheckoutEvent;
   if (event.type === "payment.settled") {
-    // Anyone can create a checkout that names your URL. Only yours count.
+    // Anyone can create a checkout that names your URL. Accept only the ones you created.
     const checkout = checkouts.get(event.data.checkoutId);
     if (checkout && event.data.duplicate) {
       // The order was already paid, or this checkout was replaced by a newer one.

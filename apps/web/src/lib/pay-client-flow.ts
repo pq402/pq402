@@ -3,7 +3,7 @@ import { site } from '@/config/site';
 import { loadSdk, newAgent, requestFaucet } from './live-payment';
 import { EDGENET, MAINNET, shareAmounts } from './pay-client';
 import { keepUnlockKey, save, type CreditKey, type PrivateDetails, type SavedPayment, type SentPayment } from './pay-client-store';
-import type { ConnectedWallet } from './wallet-standard';
+import { WalletError, type ConnectedWallet } from './wallet-standard';
 
 /** The buyer's side of a checkout. Keys are made in the page. The SDK is loaded when a payment starts, not before. */
 type Sdk = Awaited<ReturnType<typeof loadSdk>>;
@@ -11,16 +11,25 @@ type Sdk = Awaited<ReturnType<typeof loadSdk>>;
 export class CheckoutError extends Error {
   constructor(readonly code: string, message: string, readonly charged: false | 'unknown' = false, readonly retryAfter = 0) { super(message); this.name = 'CheckoutError'; }
 }
-const OFFLINE = 'PQ402 could not be reached. Check your connection and try again.';
+const OFFLINE = 'Couldn’t reach PQ402. Check your connection and try again.';
+
+/** An error in words. Once a payment was `sent`, an unexpected error says nothing about whether it went through. */
+export function explain(error: unknown, sent = false): string {
+  if (error instanceof CheckoutError || error instanceof WalletError) return error.message;
+  if (sent) return 'PQ402 couldn’t read the answer. The payment may have gone through, so check it before you pay again.';
+  return error instanceof Error && error.message ? `${error.message.replace(/\.$/, '')}. Nothing was sent.` : 'Something went wrong, and you haven’t paid. Try again.';
+}
 
 async function refusal(response: Response, sent = false): Promise<CheckoutError> {
   const body = (await response.json().catch(() => null)) as { error?: unknown; message?: unknown; charged?: unknown } | null;
   const code = typeof body?.error === 'string' ? body.error : `http_${response.status}`;
   const wait = Number(response.headers.get('retry-after')) || 0;
-  const message = typeof body?.message === 'string' ? body.message
-    : response.status === 429 ? 'Too many requests. Wait a minute and try again.' : `PQ402 answered with an error (HTTP ${response.status}).`;
   // Once a payment was sent, only an explicit answer means that it wasn't taken.
-  return new CheckoutError(code, message, sent && body?.charged !== false ? 'unknown' : false, wait);
+  const charged = sent && body?.charged !== false ? 'unknown' : false;
+  const message = typeof body?.message === 'string' ? body.message
+    : charged ? `PQ402 answered with an error (HTTP ${response.status}). The payment may have gone through, so check it before you pay again.`
+      : response.status === 429 ? `Too many requests. Try again in ${wait || 60} seconds.` : `PQ402 couldn’t complete the request (HTTP ${response.status}). Try again.`;
+  return new CheckoutError(code, message, charged, wait);
 }
 
 /** Calls PQ402's own API from its own page. The token goes in a header, never in the address. */
@@ -78,7 +87,7 @@ async function getTerms(id: string, network: CheckoutNetwork, { unlocks, ...inpu
   const salt = terms.extra?.customerSalt;
   return { required, terms, order, details: input.customer && typeof salt === 'string' ? { details: input.customer, salt } : null, ...(unlockKey && { unlockKey }) };
 }
-const invalidTerms = () => new CheckoutError('invalid_terms', 'PQ402’s answer doesn’t match this checkout, so nothing was signed.');
+const invalidTerms = () => new CheckoutError('invalid_terms', 'PQ402’s answer doesn’t match this checkout, so nothing was signed. Reload the page and try again.');
 /** Asks for the price of exactly this order. Nothing is signed or reserved. */
 export async function getQuote(id: string, network: CheckoutNetwork, input: OrderInput): Promise<Quote> {
   const { order, ...rest } = await getTerms(id, network, input);
@@ -95,12 +104,12 @@ export function matchesShown(order: CheckoutOrder, shown: Shown): boolean {
   return amounts !== null && order.splits?.length === amounts.length && order.splits.every((share, i) => share.payTo === shown.splits![i]!.payTo && share.bps === shown.splits![i]!.bps && share.amount === amounts[i]);
 }
 function assertShown(order: CheckoutOrder, shown: Shown) {
-  if (!matchesShown(order, shown)) throw new CheckoutError('price_changed', 'The order differs from the one on this page, so nothing was signed. Reload the page and check it again.');
+  if (!matchesShown(order, shown)) throw new CheckoutError('price_changed', 'The price or the order has changed, so nothing was signed. Reload the page and review it.');
 }
 /** The order names what it unlocks only by a hash, so the kind and the name are compared with those in the terms. */
 function assertUnlocks(terms: PaymentRequirements, { unlocks }: Shown) {
   const offered = terms.extra?.fulfillment as PublicFulfillment | undefined;
-  if (offered?.kind !== unlocks?.kind || (offered?.label ?? null) !== (unlocks?.label ?? null)) throw new CheckoutError('price_changed', 'The seller changed what this checkout unlocks, so nothing was signed. Reload the page and check it again.');
+  if (offered?.kind !== unlocks?.kind || (offered?.label ?? null) !== (unlocks?.label ?? null)) throw new CheckoutError('price_changed', 'The seller changed what you get, so nothing was signed. Reload the page and review it.');
 }
 
 export type Step = 'wallet' | 'funds' | 'order' | 'review' | 'sign' | 'settle';
@@ -204,13 +213,13 @@ export async function prepareMainnet(id: string, input: OrderInput, shown: Shown
 }
 
 const SKIP = 'Try again, or turn the review off to pay without it.';
-const NEEDED = 'This seller requires it. Try again, or pay with the SDK: see “Pay as AI Agent”.';
-const reviewFailed = (required: boolean) => new CheckoutError('review_failed', `The Qavvi review didn’t pass or couldn’t be reached. Nothing was signed. ${required ? NEEDED : SKIP}`);
+const NEEDED = 'This seller requires it. Try again, or use the code under “Pay with an agent”.';
+const reviewFailed = (required: boolean) => new CheckoutError('review_failed', `The review didn’t pass or didn’t answer. Nothing was signed. ${required ? NEEDED : SKIP}`);
 /** Loaded only when a review is wanted. If it can't run here, the payment stops before anything is signed. */
 async function loadReview(required: boolean) {
   let review: ReturnType<typeof import('@pq402xyz/sdk/qavvi').createQavviBridgeReview>;
   try { review = (await import('@pq402xyz/sdk/qavvi')).createQavviBridgeReview(); } catch {
-    throw new CheckoutError('review_unavailable', `The Qavvi review can’t run in this browser. Nothing was signed. ${required ? 'This seller requires it. Pay with the SDK instead: see “Pay as AI Agent”.' : 'Turn the review off to pay without it.'}`);
+    throw new CheckoutError('review_unavailable', `The review can’t run in this browser. Nothing was signed. ${required ? 'This seller requires it, so use the code under “Pay with an agent”.' : 'Turn the review off to pay without it.'}`);
   }
   return async (request: BridgeReviewRequest) => { try { return await review(request); } catch { throw reviewFailed(required); } };
 }
@@ -223,14 +232,14 @@ export async function submit(id: string, sent: Sent): Promise<Paid> {
   if (sent.unlockKey) keepUnlockKey(sent.unlockKey);
   const sdk = await loadSdk();
   const key = sdk.decodeReceiptKey(sent.payment.receiptKey);
-  if (!key) throw new CheckoutError('invalid_saved_payment', 'The payment saved in this tab can’t be read.', 'unknown');
+  if (!key) throw new CheckoutError('invalid_saved_payment', 'The payment saved in this tab can’t be read. It may have gone through, so ask the seller before you pay again.', 'unknown');
   let answer;
   try {
     // The payment names its public address. The request goes to the same path on this host.
     answer = await sdk.sendPayment({ ...sent.payment, receiptKey: key }, { fetch: (_, init) => fetch(`/api/v1/pay/${id}`, { ...init, cache: 'no-store' }) });
-  } catch { throw new CheckoutError('no_answer', 'PQ402 didn’t answer, so it isn’t known whether the payment went through.', 'unknown'); }
+  } catch { throw new CheckoutError('no_answer', 'PQ402 didn’t answer. The payment may have gone through, so check it before you pay again.', 'unknown'); }
   if (!answer.receipt) throw await refusal(answer.response, true);
-  if (answer.receiptProblem) throw new CheckoutError('invalid_receipt', `The receipt doesn’t prove this payment: it is ${answer.receiptProblem}.`, 'unknown');
+  if (answer.receiptProblem) throw new CheckoutError('invalid_receipt', 'The receipt that came back doesn’t match this payment. Check the payment, or ask the seller before you pay again.', 'unknown');
   const body = (await answer.response.json().catch(() => null)) as { redirectUrl?: unknown; fulfillment?: EncryptedResponse } | null;
   return { receipt: { id: answer.receipt.hash, order: sent.order, receipt: answer.receipt }, redirectUrl: typeof body?.redirectUrl === 'string' ? body.redirectUrl : null, ...(body?.fulfillment && { envelope: body.fulfillment }) };
 }
@@ -243,7 +252,7 @@ export async function getReceipt(receiptId: string, expected: { order: CheckoutO
   const { key } = await receiptKey(sdk);
   const checked = sdk.verifyCheckoutReceipt({ order: found.order, receipt: found.receipt }, sdk.decodeReceiptKey(key)!);
   const same = !expected || sdk.orderDigest(expected.order) === found.receipt.fields.order;
-  if (!checked.valid || !same || found.receipt.hash !== receiptId) throw new CheckoutError('invalid_receipt', 'The receipt for this payment doesn’t check out.', 'unknown');
+  if (!checked.valid || !same || found.receipt.hash !== receiptId) throw new CheckoutError('invalid_receipt', 'The receipt that came back doesn’t match this payment. Ask the seller before you pay again.', 'unknown');
   return { id: receiptId, order: found.order, receipt: found.receipt };
 }
 
@@ -262,21 +271,21 @@ export async function requestQr(id: string, input: OrderInput, shown: Shown): Pr
     nonce: sdk.bytesToBase64(sdk.randomBytes(16)), expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
   }, sdk.generateMlDsa65Keypair());
   const qr = await api<QrAttempt>(`/pay/${id}/qr`, { body: { orderDigest: sdk.orderDigest(order), authorization } });
-  if (!/^qa_[1-9A-HJ-NP-Za-km-z]{16}$/.test(qr.attemptId) || !qr.url.startsWith(`solana:${encodeURIComponent(`${window.location.origin}/api/v1/pay/qr/`)}`)) throw new CheckoutError('invalid_answer', 'PQ402 didn’t return a payment code.');
+  if (!/^qa_[1-9A-HJ-NP-Za-km-z]{16}$/.test(qr.attemptId) || !qr.url.startsWith(`solana:${encodeURIComponent(`${window.location.origin}/api/v1/pay/qr/`)}`)) throw new CheckoutError('invalid_answer', 'PQ402 didn’t return a QR code. Nothing was charged. Try again.');
   return { saved: { v: 1, state: 'qr', at: Date.now(), attemptId: qr.attemptId, order, details: quote.details, ...(quote.unlockKey && { unlockKey: quote.unlockKey }) }, qr };
 }
 
 const UNLOCK_PROBLEMS: Record<string, string> = {
-  wrong_unlock_key: 'This unlock key belongs to another purchase.',
-  fulfillment_mismatch: 'What arrived isn’t what the order names, so it isn’t shown. Ask the seller, with your receipt.',
-  no_fulfillment: 'This purchase has nothing to unlock.',
+  wrong_unlock_key: 'This access key belongs to another purchase. Choose the file for this one.',
+  fulfillment_mismatch: 'What arrived doesn’t match your order, so it isn’t shown. Ask the seller, with your receipt.',
+  no_fulfillment: 'This purchase doesn’t include instant access.',
 };
 /** Opens a purchase in this page. The key isn't sent: PQ402 answers with an envelope that only this key opens. */
 export async function unlock({ id, order, receipt }: CheckoutReceipt, unlockKey: UnlockKey, given?: EncryptedResponse): Promise<Fulfillment> {
   const sdk = await loadSdk();
-  try { sdk.unlockKeyPair(unlockKey); } catch { throw new CheckoutError('invalid_unlock_key', 'That file isn’t a PQ402 unlock key.'); }
+  try { sdk.unlockKeyPair(unlockKey); } catch { throw new CheckoutError('invalid_unlock_key', 'That file isn’t a PQ402 access key. Choose the pq402-unlock file you downloaded.'); }
   const [{ key }, envelope] = await Promise.all([receiptKey(sdk), given ?? api<{ envelope: EncryptedResponse }>(`/pay/receipts/${id}/fulfillment`).then((body) => body.envelope)]);
   const result = await sdk.unlockFulfillment({ order, receipt, envelope, unlockKey }, key);
-  if (!result.unlocked) throw new CheckoutError(result.reason, UNLOCK_PROBLEMS[result.reason] ?? 'The purchase couldn’t be opened. Try again, or ask the seller with your receipt.');
+  if (!result.unlocked) throw new CheckoutError(result.reason, UNLOCK_PROBLEMS[result.reason] ?? 'Your purchase couldn’t be opened. Try again, or ask the seller with your receipt.');
   return result.fulfillment;
 }

@@ -57,11 +57,11 @@ export const CHECKS = {
   payment: 'Payment is signed and intact',
   agent: 'Paid by the certified agent',
   validity: 'Not expired',
-  scope: 'Endpoint is in scope',
+  scope: 'API is allowed',
   amount: 'Transfer matches the price',
-  per_request: 'Within max per request',
+  per_request: 'Within the limit per payment',
   replay: 'Payment is new',
-  session_cap: 'Within session cap',
+  session_cap: 'Within the total budget',
 } as const;
 export type CheckId = keyof typeof CHECKS;
 export type PolicyCheck = { id: CheckId; outcome: 'pass' | 'fail' | 'not_run'; detail?: string };

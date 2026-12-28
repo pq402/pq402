@@ -15,10 +15,11 @@ const WITHIN = 2_000_000;
 
 type Limits = { maxPerRequest: number; sessionCap: number; lifetimeMs: number; scope: Endpoint[] };
 type Agent = { agent: TxV2Signer; address: string };
-type Signed = { certificate: Certificate; limits: Limits };
+/** `ends` is on this computer’s clock. The certificate’s own times are on the server’s. */
+type Signed = { certificate: Certificate; limits: Limits; ends: number };
 const same = (a: Limits, b: Limits) => a.maxPerRequest === b.maxPerRequest && a.sessionCap === b.sessionCap && a.lifetimeMs === b.lifetimeMs && a.scope.join() === b.scope.join();
 const short = (text: string, n = 8) => `${text.slice(0, n)}…${text.slice(-n)}`;
-const explain = (caught: unknown) => (caught instanceof TypeError ? 'PQ402 could not be reached. Check your connection and try again.' : caught instanceof Error ? caught.message : 'Something went wrong. Try again.');
+const explain = (caught: unknown) => (caught instanceof TypeError ? 'PQ402 couldn’t be reached. Check your connection and try again.' : caught instanceof Error ? caught.message : 'Something went wrong. Try again.');
 
 export function AgentTool() {
   const id = useId();
@@ -36,7 +37,8 @@ export function AgentTool() {
   const dialog = useRef<HTMLDialogElement>(null);
 
   const stale = signed !== null && !same(signed.limits, limits);
-  const ready = signed !== null && !stale;
+  const expired = useExpired(signed?.ends ?? null);
+  const ready = signed !== null && !stale && !expired;
   const cap = signed?.limits.sessionCap ?? limits.sessionCap;
   const within = Math.min(WITHIN, limits.maxPerRequest);
   const over = limits.maxPerRequest * 2;
@@ -57,7 +59,7 @@ export function AgentTool() {
       const [sdk, { issueCertificate }, now] = await Promise.all([loadSdk(), import('@/lib/agent-policy'), serverNow()]);
       const holder = agent ?? newAgent(sdk);
       const certificate = issueCertificate(holder.agent, limits, now);
-      setAgent(holder); setSigned({ certificate, limits }); setSpent(0); setRun(IDLE_RUN);
+      setAgent(holder); setSigned({ certificate, limits, ends: Date.now() + limits.lifetimeMs }); setSpent(0); setRun(IDLE_RUN);
       setBusy('fund');
       await ensureFunds(holder.address);
     } catch (caught) { setError(explain(caught)); } finally { lock.current = false; setBusy(''); }
@@ -90,20 +92,20 @@ export function AgentTool() {
   }
 
   const left = Math.max(0, cap - spent);
-  const status = busy === 'sign' ? 'Making the owner’s key and signing.' : busy === 'fund' ? 'Signed. Getting 1 test SOL for the agent.'
-    : stale ? 'Changed since signing. Sign again to use these limits.'
-      : signed ? <>Signed. In force until <Clock at={signed.certificate.fields.expiresAt} />.</> : 'Nothing is signed yet.';
+  const status = busy === 'sign' ? 'Creating the owner’s key and signing.' : busy === 'fund' ? 'Signed. Getting 1 test SOL for the agent.'
+    : stale ? 'Limits changed. Sign again to use them.'
+      : signed ? <>{expired ? 'Expired at' : 'Signed. Expires at'} <Clock at={signed.certificate.fields.expiresAt} />.{expired && ' Sign again to keep paying.'}</> : 'Not signed yet.';
   const blockedRun = !ready || busy !== '';
 
   return (
     <div className={css.wrap}>
       <div ref={box} className={css.box}>
         <div className={css.controls}>
-          <div className={css.head}><h2 className="subtitle">Owner’s limits</h2><span>Solana Edgenet · Test SOL</span></div>
+          <div className={css.head}><h2 className="subtitle">Set the agent’s budget</h2><span>Solana Edgenet · Test SOL</span></div>
 
           <div className={css.two}>
-            <Slider id={`${id}max`} label="Max per request" value={limits.maxPerRequest} range={RANGES.maxPerRequest} step={STEP.maxPerRequest} onChange={setMax} locked={busy !== ''} />
-            <Slider id={`${id}cap`} label="Session cap" value={limits.sessionCap} range={RANGES.sessionCap} step={STEP.sessionCap} onChange={setCap} locked={busy !== ''} />
+            <Slider id={`${id}max`} label="Limit per payment" value={limits.maxPerRequest} range={RANGES.maxPerRequest} step={STEP.maxPerRequest} onChange={setMax} locked={busy !== ''} />
+            <Slider id={`${id}cap`} label="Total budget" value={limits.sessionCap} range={RANGES.sessionCap} step={STEP.sessionCap} onChange={setCap} locked={busy !== ''} />
           </div>
 
           <div className={css.choicesRow}>
@@ -114,18 +116,18 @@ export function AgentTool() {
               ))}
             </fieldset>
             <fieldset className={css.choices}>
-              <legend>Allowed endpoints</legend>
+              <legend>Allowed APIs</legend>
               {NAMES.map((name) => (
                 <label key={name} title={ENDPOINTS[name].about}><input type="checkbox" checked={limits.scope.includes(name)} aria-disabled={busy !== ''} onChange={() => busy === '' && toggle(name)} /><span><Tick />{ENDPOINTS[name].label}</span></label>
               ))}
             </fieldset>
           </div>
 
-          <div className={css.sign} data-stale={stale || undefined}>
+          <div className={css.sign} data-stale={stale || expired || undefined}>
             <button type="button" className={css.button} data-quiet={ready || undefined} aria-disabled={busy !== ''} onClick={() => void sign()} onPointerEnter={warm} onFocus={warm}>
-              {stale ? 'Sign new limits' : signed ? 'Sign again' : 'Create keys and sign'}
+              {stale ? 'Sign new limits' : signed ? 'Sign again' : 'Sign the budget'}
             </button>
-            <p id={`${id}status`} role="status" data-state={stale ? 'stale' : signed ? 'signed' : 'none'}>{status}</p>
+            <p id={`${id}status`} role="status" data-state={stale || expired ? 'stale' : signed ? 'signed' : 'none'}>{status}</p>
           </div>
 
           <dl className={css.keys} data-stale={stale || undefined}>
@@ -138,37 +140,37 @@ export function AgentTool() {
           </dl>
 
           <div className={css.budget}>
-            <p><span>Session budget</span><b>{signed ? `${formatSol(left)} of ${testSol(cap)} left` : 'Starts when you sign'}</b></p>
-            <div className={css.bar} role="meter" aria-label="Session budget left" aria-valuemin={0} aria-valuemax={cap / 1e9} aria-valuenow={signed ? left / 1e9 : 0} aria-valuetext={signed ? `${formatSol(left)} of ${testSol(cap)} left` : 'Not signed yet'}>
+            <p><span>Budget left</span><b>{signed ? `${formatSol(left)} of ${testSol(cap)}` : 'Starts when you sign'}</b></p>
+            <div className={css.bar} role="meter" aria-label="Budget left" aria-valuemin={0} aria-valuemax={cap / 1e9} aria-valuenow={signed ? left / 1e9 : 0} aria-valuetext={signed ? `${formatSol(left)} of ${testSol(cap)} left` : 'Not signed yet'}>
               <span style={{ transform: `scaleX(${signed ? left / cap : 0})` }} />
             </div>
           </div>
 
           <div className={css.act}>
             <fieldset className={css.choices}>
-              <legend>The agent calls</legend>
+              <legend>API to call</legend>
               {NAMES.map((name) => (
                 <label key={name} title={ENDPOINTS[name].about}><input type="radio" name={`${id}target`} checked={target === name} aria-disabled={busy !== ''} onChange={() => busy === '' && setTarget(name)} /><span>{ENDPOINTS[name].label}{!limits.scope.includes(name) && <em>not allowed</em>}</span></label>
               ))}
             </fieldset>
             <div className={css.runs}>
-              <button type="button" className={css.button} aria-disabled={blockedRun} aria-describedby={`${id}status`} onClick={() => void pay('within')}><span>Run within limit</span><b>{formatSol(within)}</b></button>
-              <button type="button" className={css.button} data-over aria-disabled={blockedRun} aria-describedby={`${id}status`} onClick={() => void pay('over')}><span>Attempt overspend</span><b>{formatSol(over)}</b></button>
+              <button type="button" className={css.button} aria-disabled={blockedRun} aria-describedby={`${id}status`} onClick={() => void pay('within')}><span>Pay within the limit</span><b>{formatSol(within)}</b></button>
+              <button type="button" className={css.button} data-over aria-disabled={blockedRun} aria-describedby={`${id}status`} onClick={() => void pay('over')}><span>Pay over the limit</span><b>{formatSol(over)}</b></button>
             </div>
           </div>
           {error && <p className={css.error} role="alert">{error}</p>}
         </div>
-        <div ref={trace} className={css.trace}><AgentTrace run={run} /></div>
+        <div ref={trace} className={css.trace}><AgentTrace run={run} ready={ready} /></div>
       </div>
 
       <p className={css.note}>
-        PQ402’s facilitator enforces this limit: it checks the owner-signed certificate before it co-signs. A payment it refuses can’t be settled through any other PQ402 endpoint. The agent’s key is not limited on-chain: if it signs a new payment and sends it without the certificate, this limit doesn’t apply.
-        {' '}The keys are made in this tab. The owner’s secret key signs one certificate and is then erased. Closing the tab forgets the agent’s key.
+        PQ402’s facilitator enforces the budget. It checks the certificate signed by the owner before it co-signs, and a payment it refuses can’t settle through any other PQ402 endpoint. The limit isn’t enforced on-chain, so it doesn’t cover a new payment that the agent’s key signs and sends without the certificate.
+        {' '}Both keys are created in this tab. The owner’s secret key signs one certificate and is then erased. Closing the tab erases the agent’s key.
       </p>
 
       <dialog ref={dialog} className={css.dialog} aria-labelledby={`${id}title`} data-lenis-prevent onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
         <div>
-          <div className={css.dialogHead}><h2 id={`${id}title`} className="subtitle">PQ402 Delegation Certificate</h2><button type="button" className={css.button} data-quiet onClick={() => dialog.current?.close()}>Close</button></div>
+          <div className={css.dialogHead}><h2 id={`${id}title`} className="subtitle">Signed spending limit</h2><button type="button" className={css.button} data-quiet onClick={() => dialog.current?.close()}>Close</button></div>
           <p>The owner’s ML-DSA-65 signature covers every value in <code>fields</code>, as canonical JSON. Amounts are in lamports. The <code>id</code> is the BLAKE3 hash of the signed bytes.</p>
           {signed && <Code label="certificate.json" wrap>{JSON.stringify(signed.certificate, null, 2)}</Code>}
         </div>
@@ -195,6 +197,20 @@ function Slider({ id, label, value, range, step, onChange, locked }: { id: strin
         style={{ '--at': `${((value - range.min) / (range.max - range.min)) * 100}%` } as React.CSSProperties} onChange={(e) => { if (!locked) onChange(Number(e.target.value)); }} />
     </div>
   );
+}
+
+/** True once the time has passed. Checked again when the tab comes back, because a sleeping computer stops timers. */
+function useExpired(ends: number | null): boolean {
+  const [expired, setExpired] = useState(false);
+  useEffect(() => {
+    const check = () => setExpired(ends !== null && Date.now() >= ends);
+    check();
+    if (ends === null) return;
+    const timer = setTimeout(check, Math.max(0, ends - Date.now()) + 50);
+    document.addEventListener('visibilitychange', check);
+    return () => { clearTimeout(timer); document.removeEventListener('visibilitychange', check); };
+  }, [ends]);
+  return expired;
 }
 
 function Clock({ at }: { at: string }) {

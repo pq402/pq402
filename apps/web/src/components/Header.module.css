@@ -6,6 +6,7 @@
 .markBox > span { position: relative; display: block; transform-origin: 0 0; }
 .nav { position: absolute; left: 70rem; top: 3.24rem; }
 .nav > ul { display: flex; gap: 4rem; }
+@media (min-width: 800px) and (max-width: 1100px) { .nav { left: 65rem; } .nav > ul { gap: 2.4rem; } }
 .group { position: relative; }
 .group button, .plain a { position: relative; display: block; font-size: max(var(--type-body-size), 12px); }
 .group button span, .plain a span { position: relative; display: block; transition: transform .4s ease; }

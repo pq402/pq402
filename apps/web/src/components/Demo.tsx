@@ -11,11 +11,11 @@ type Made = PaymentProgress & { receiptHash?: string };
 
 /** `makes` describes the step until it has a real value to show in the same place. */
 const STEPS: { id: PaymentStep; label: string; makes: string; value: (r: Made) => string | undefined }[] = [
-  { id: "key", label: "Generate an ML-DSA-44 wallet", makes: "The key stays in this browser", value: (r) => r.address && short(r.address) },
+  { id: "key", label: "Create an ML-DSA-44 wallet", makes: "The key stays in this browser", value: (r) => r.address && short(r.address) },
   { id: "faucet", label: "Fund it with Edgenet test SOL", makes: "From the Edgenet faucet", value: (r) => r.faucetSignature && short(r.faucetSignature) },
-  { id: "challenge", label: "Get the recipient and amount", makes: "HTTP 402, payment required", value: (r) => r.amount && r.payTo && `${Number(r.amount).toLocaleString("en-US")} lamports to ${short(r.payTo, 4)}` },
-  { id: "settle", label: "Settle a TransactionV2, zero Ed25519", makes: "Two ML-DSA-44 signers", value: (r) => r.transaction && short(r.transaction) },
-  { id: "proof", label: "Check the BLAKE3 ID and ML-DSA-65 receipt", makes: "Signature and hash, checked here", value: (r) => r.receiptHash && short(r.receiptHash) },
+  { id: "challenge", label: "Get the price", makes: "HTTP 402, payment required", value: (r) => r.amount && r.payTo && `${Number(r.amount).toLocaleString("en-US")} lamports to ${short(r.payTo, 4)}` },
+  { id: "settle", label: "Settle the payment", makes: "Two ML-DSA-44 signers", value: (r) => r.transaction && short(r.transaction) },
+  { id: "proof", label: "Verify the receipt", makes: "Signature and hash, checked here", value: (r) => r.receiptHash && short(r.receiptHash) },
 ];
 
 const short = (text: string, n = 8) => `${text.slice(0, n)}…${text.slice(-n)}`;
@@ -171,7 +171,7 @@ function Receipt({ result, openVerifier }: { result: PaymentResult; openVerifier
     ["Faucet", <code key="faucet">{result.faucetSignature}</code>],
     ["Network", result.network],
     ["Signers", `${result.scheme.toUpperCase()}, no Ed25519`],
-    ["ML-DSA-65 receipt", <span key="valid" className={css.valid}>Valid, <a href="/verify" onClick={openVerifier}>check it yourself</a></span>],
+    ["ML-DSA-65 receipt", <span key="valid" className={css.valid}>Valid, <a href="/verify" onClick={openVerifier}>open in the Receipt Verifier</a></span>],
   ];
   return (
     <dl className={css.rows}>

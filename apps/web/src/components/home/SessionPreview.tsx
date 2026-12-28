@@ -15,8 +15,8 @@ export function SessionPreview() {
   return (
     <div className={css.window}>
       <dl className={css.rows}>
-        <div><dt>Session cap</dt><dd>{sol(CAP)} test SOL</dd></div>
-        <div><dt>Signed by the owner</dt><dd>ML-DSA-65</dd></div>
+        <div><dt>Example session cap</dt><dd>{sol(CAP)} test SOL</dd></div>
+        <div><dt>Vouchers signed with</dt><dd>ML-DSA-65</dd></div>
       </dl>
       <div className={css.meter} role="meter" aria-label="Spent in this simulation" aria-valuemin={0} aria-valuemax={CAP} aria-valuenow={spent} aria-valuetext={`${sol(spent)} of ${sol(CAP)} test SOL`} data-full={blocked || undefined}>
         {Array.from({ length: CAP / PRICE }, (_, i) => <i key={i} data-on={i < paid || undefined} />)}
@@ -27,7 +27,7 @@ export function SessionPreview() {
       </p>
       <div className={css.act}>
         <button type="button" className={`${css.button} ${css.live}`} onClick={() => setCalls(blocked ? 0 : calls + 1)}>{blocked ? 'Start again' : 'Simulate call'}</button>
-        <span className={css.quiet}>~9 ms on the server, measured on pq402.com</span>
+        <span className={css.quiet}>About 9 ms of server time a call</span>
       </div>
     </div>
   );

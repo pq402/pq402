@@ -1,1 +1,4 @@
 .note.note { margin-top: 1.2rem; font-size: max(var(--type-caption-size), 12px); color: var(--color-text-quiet); }
+/* The two lines of the headline stay whole on a phone. */
+.title > span { white-space: nowrap; }
+@media (max-width: 799px) { .title { font-size: min(9.4vw, 4.8rem); } }

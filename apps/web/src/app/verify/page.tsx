@@ -7,7 +7,7 @@ export const metadata = pageMetadata('verify');
 export default function Page() {
   return (
     <>
-      <PageIntro page="verify" render="receipt" eyebrow="Tool">Paste or upload a PQ402 receipt, or its link. Your browser checks the ML-DSA-65 signature by itself. Once this page has loaded, that works offline. Only fetching a link or an ID needs the network.</PageIntro>
+      <PageIntro page="verify" render="receipt" eyebrow="Tool">Verify any PQ402 receipt in your browser. Paste it, open its file or use its link, and this page checks who signed it and whether anything was changed. Once the page has loaded, pasted receipts and files verify offline.</PageIntro>
       <Sections><VerifyTool /></Sections>
     </>
   );

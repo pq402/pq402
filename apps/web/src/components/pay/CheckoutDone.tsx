@@ -31,37 +31,37 @@ export function Done({ record, ms, embed, back, merchantName, again }: { record:
     <div className={css.state}>
       <svg className={css.tick} viewBox="0 0 48 48" aria-hidden><circle cx="24" cy="24" r="23" /><path d="m15 25 6 6 13-14" /></svg>
       <h2 className="title" role="status">Paid {formatAmount(receipt.fields.amount, order.asset, order.network)}</h2>
-      <p>to {merchantName}. This browser checked the receipt’s ML-DSA-65 signature.{ms !== null && ` ${(ms / 1000).toFixed(1)} s from your click to the receipt, measured in this tab.`}</p>
+      <p>to {merchantName}. Your browser verified the receipt’s ML-DSA-65 signature.{ms !== null && ` ${(ms / 1000).toFixed(1)} s from your click to the receipt, measured in this tab.`}</p>
       {unlocks && <Unlock purchase={record.receipt} unlockKey={record.unlockKey} envelope={record.envelope} fresh />}
       {record.credit && (
         <div className={css.credit}>
           <h3>Save your credit key now</h3>
-          <p>This is the only copy. It signs the vouchers that spend your credit. PQ402 and the seller don’t have it and can’t replace it. Closing this tab deletes it.</p>
+          <p>This is the only copy, and you need it to spend your credit. Closing this tab deletes it, and no one can replace it.</p>
           <button type="button" className={page.button} onClick={() => {
             const { seed, open } = record.credit!;
             download(`pq402-credit-${order.creditSessionId!.slice(0, 8)}.json`, { type: 'pq402-credit-key', sessionId: order.creditSessionId, seller: open.fields.facilitator, network: open.fields.network, cap: open.fields.cap, expiresAt: open.fields.expiresAt, seed, open, receiptId: id });
             setKept(true);
-          }}>{kept ? 'Download it again' : 'Download the credit key'}</button>
+          }}>{kept ? 'Download again' : 'Download credit key'}</button>
         </div>
       )}
       {receipt.fields.qavviVerdict && (
         <div className={css.reviewed}>
-          <h3>Qavvi Capsule review, named in the receipt</h3>
+          <h3>Review named in the receipt</h3>
           <ReviewSummary verdict={receipt.fields.qavviVerdict} transactionDigest={receipt.fields.transactionDigest} />
-          {record.review && <p className={css.small}>Only this tab has the review’s evidence. <button type="button" className={css.textButton} onClick={() => download(`pq402-qavvi-review-${id.slice(0, 8)}.json`, record.review)}>Download it</button> to check it later on /verify.</p>}
+          {record.review && <p className={css.small}>Only this tab has the review file. <button type="button" className={css.textButton} onClick={() => download(`pq402-qavvi-review-${id.slice(0, 8)}.json`, record.review)}>Download it</button> to verify it later in the Receipt Verifier.</p>}
         </div>
       )}
       <div className={page.actions}>
-        <a className={page.button} data-quiet={record.credit || unlocks ? '' : undefined} href={`/receipt/${id}`} target={embed ? '_blank' : undefined} rel={embed ? 'noopener' : undefined}>View the receipt</a>
-        <button type="button" className={page.button} data-quiet onClick={() => download(`pq402-receipt-${id.slice(0, 8)}.json`, { ...record.receipt, ...(record.details && { customer: { ...record.details.details, salt: record.details.salt } }) })}>Download JSON</button>
+        <a className={page.button} data-quiet={record.credit || unlocks ? '' : undefined} href={`/receipt/${id}`} target={embed ? '_blank' : undefined} rel={embed ? 'noopener' : undefined}>View receipt</a>
+        <button type="button" className={page.button} data-quiet onClick={() => download(`pq402-receipt-${id.slice(0, 8)}.json`, { ...record.receipt, ...(record.details && { customer: { ...record.details.details, salt: record.details.salt } }) })}>Download receipt</button>
       </div>
-      {record.details && <p className={css.small}>The download also has your own details and the salt of their hash. The public receipt page has neither.</p>}
-      {back && <p className={css.small}>You can close this window and go back to the one that you came from.</p>}
+      {record.details && <p className={css.small}>The file also has the details you entered and the salt of their hash, so keep it private. The public receipt page has neither.</p>}
+      {back && <p className={css.small}>You can close this window and go back to the seller’s site.</p>}
       {target && !back && (embed
         // The site around this window decides where it goes. This only offers the way.
         ? <p className={css.small}><a href={target.href} target="_top" rel="noreferrer">Continue to {target.host}</a></p>
         : <Redirect url={target} hold={waiting} stay={unlocks} />)}
-      {again && <button type="button" className={css.textButton} onClick={() => { if (!wouldLose() || window.confirm('The key of this purchase isn’t saved. Delete it and start over?')) again(); }}>Make another payment</button>}
+      {again && <button type="button" className={css.textButton} onClick={() => { if (!wouldLose() || window.confirm('You haven’t saved the key for this purchase. Start over and lose it?')) again(); }}>Make another payment</button>}
     </div>
   );
 }
@@ -80,7 +80,7 @@ function Redirect({ url, hold, stay }: { url: URL; hold: boolean; stay: boolean 
   const running = !stopped && !hold;
   return (
     <div className={css.redirect}>
-      <p role={running ? 'timer' : undefined}>{hold ? <>Save the key first. Then you can go on to <b>{url.host}</b>.</> : running ? <>Going to <b>{url.host}</b> in {left} s</> : <>You can go on to <b>{url.host}</b>.</>}</p>
+      <p role={running ? 'timer' : undefined}>{hold ? <>Save the key first, then continue to <b>{url.host}</b>.</> : running ? <>Going to <b>{url.host}</b> in {left} s</> : <>Continue to <b>{url.host}</b> when you’re ready.</>}</p>
       <div className={page.actions}>
         <a className={page.button} data-quiet href={url.href} rel="noreferrer">Go now</a>
         {running && <button type="button" className={page.button} data-quiet onClick={() => setStopped(true)}>Stay here</button>}

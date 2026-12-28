@@ -40,9 +40,9 @@ function curve() {
 
 const cards = {
   // The moment in the site's own film when light passes through the lattice.
-  home: { title: ['Quantum-safe', 'Solana', 'transactions'], sub: 'Beta on Solana Edgenet.<br>Zero Ed25519 signatures.', panel: 'plain', art: () => picture({ time: 2.55 }).replace('<svg ', '<svg class="vault" ') },
-  check: { title: ['Is your Solana', 'wallet', 'exposed?'], sub: 'Check its public key.<br>No wallet connection.', panel: 'violet', art: keyGrid },
-  docs: { title: ['Build', 'quantum-safe', 'payments'], sub: 'Docs for @pq402xyz/sdk.<br>Beta, on Solana Edgenet.', panel: 'dark', art: flow },
+  home: { title: ['Accept', 'post-quantum', 'payments'], sub: 'Checkout links and API paywalls<br>for humans and AI agents, on Solana.', panel: 'plain', art: () => picture({ time: 2.55 }).replace('<svg ', '<svg class="vault" ') },
+  check: { title: ['Your wallet’s', 'quantum', 'risk score'], sub: 'Graded A to F.<br>No wallet connection.', panel: 'violet', art: keyGrid },
+  docs: { title: ['Build', 'post-quantum', 'payments'], sub: 'Docs for @pq402xyz/sdk.<br>Checkout, paywalls and agents.', panel: 'dark', art: flow },
   quantum: { title: ['Why Solana', 'needs new', 'signatures'], sub: 'What a quantum computer could<br>do to Ed25519, and what resists it.', panel: 'light', art: curve },
 };
 

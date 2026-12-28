@@ -77,7 +77,7 @@ async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown
 }
 export const basePrice = (record: CheckoutRecord): PricedOrder => ({ checkoutId: record.id, order: buildOrder(record), customer: null, credit: null, pricedAt: new Date().toISOString() });
 
-export const keyRequired = () => new PayRefusal(400, 'fulfillment_key_required', 'This checkout unlocks something for the buyer. Make an ML-KEM-768 key, send its public key as kemPublicKey without a payment, and pay the order in that answer. payCheckout in @pq402xyz/sdk 0.8.0 or later does this.');
+export const keyRequired = () => new PayRefusal(400, 'fulfillment_key_required', 'This checkout includes instant access. Make an ML-KEM-768 key, send its public key as kemPublicKey without a payment, and pay the order in that answer. payCheckout in @pq402xyz/sdk 0.8.0 or later does this.');
 
 const CLOCK_TOLERANCE_MS = 15 * 60_000;
 /** The buyer's session key signs who honors the credit, how much it is and which payment bought it. */

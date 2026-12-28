@@ -9,7 +9,7 @@ export const metadata: Metadata = { ...pageMetadata('payDashboard'), referrer: '
 export default function Page() {
   return (
     <>
-      <PageIntro page="payDashboard" eyebrow="PQ402 Pay">Links, settled payments and webhook deliveries, with no account to create. Your merchant token opens the private view.</PageIntro>
+      <PageIntro page="payDashboard" eyebrow="Checkout Links">See your checkout links, settled payments and webhook deliveries. Your merchant token opens the dashboard, and your wallet address opens its public view.</PageIntro>
       <Sections><Dashboard /></Sections>
     </>
   );

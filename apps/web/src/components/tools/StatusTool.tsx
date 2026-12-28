@@ -9,11 +9,11 @@ type Timing = { ok: boolean; ms: number };
 type Snapshot = { at: Date; status: Status | null; timings: { label: string; what: string; result: Timing }[] };
 const EVERY_MS = 20_000;
 const REQUESTS = [
-  { label: 'GET /api/v1/status', what: 'Facilitator and its last reading of Edgenet, at most 10 seconds old' },
-  { label: 'GET /api/v1/supported', what: 'Facilitator alone' },
-  { label: 'edgenet.solana.com', what: 'Solana’s Edgenet RPC, called directly' },
+  { label: 'GET /api/v1/status', what: 'PQ402 and its reading of Edgenet, up to 10 seconds old' },
+  { label: 'GET /api/v1/supported', what: 'PQ402 only' },
+  { label: 'edgenet.solana.com', what: 'Solana’s Edgenet RPC, called from your browser' },
 ];
-const BRIDGE = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.';
+const BRIDGE = 'SOL and USDC, with an ML-DSA-65 authorization and receipt';
 const WAITING = 'Checking';
 
 async function timed<T>(request: () => Promise<Response>): Promise<{ timing: Timing; body: T | null }> {
@@ -54,22 +54,31 @@ export function StatusTool() {
   const replay = s?.replayProtection;
   // Without a shared store the site still runs, but separate servers would not see each other's payments.
   const guarded = replay?.store === 'redis' && replay.ready;
-  const healthy = Boolean(s?.ok && guarded && snap?.timings.every((t) => t.result.ok));
-  const title = !snap ? 'Checking' : healthy ? 'Everything is answering' : 'Something needs attention';
+  const bridge = Boolean(s?.modes?.includes('solana-mainnet-bridge'));
+  // Without an answer from /status nothing is known about these, so none of them is called down.
+  const problems = s ? [
+    s.health !== 'ok' && 'Edgenet isn’t answering',
+    !s.ok && 'Edgenet settlement isn’t ready',
+    !bridge && 'Mainnet Bridge Mode is off',
+    !guarded && (replay?.store === 'memory' ? 'Replay protection covers one server' : 'Replay protection isn’t answering'),
+  ].filter(Boolean) : [];
+  const title = !snap ? 'Checking' : !s ? 'Status couldn’t be loaded' : problems.length > 1 ? 'Several services need attention'
+    : problems[0] || (snap.timings.every((t) => t.result.ok) ? 'All systems operational' : 'A request from your browser failed');
+  const known = (value: boolean) => (!snap ? undefined : s ? value : null);
 
   return (
     <div className={css.row}>
       <div className={css.side}>
         <h2 className="title"><span role="status">{title}</span></h2>
-        <p>{snap ? `Checked at ${snap.at.toLocaleTimeString('en-GB')}, your time. Refreshes every 20 seconds while this tab is open.` : 'Asking the facilitator and Edgenet.'}</p>
+        <p>{snap ? `Checked at ${snap.at.toLocaleTimeString('en-GB')}, your time. Refreshes every 20 seconds while this tab is visible.` : 'Checking PQ402 and Edgenet.'}</p>
         <button type="button" className={css.button} disabled={busy} onClick={() => void refresh()}>{busy ? 'Checking' : 'Check again'}</button>
       </div>
       <div className={css.main}>
         <dl className={css.rows}>
-          <Item label="Edgenet" state={!snap ? undefined : s?.health === 'ok'} good="Healthy" bad="Not answering" detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
-          <Item label="Facilitator" state={!snap ? undefined : Boolean(s?.ok)} good="Ready to settle" bad="Not ready" detail="" />
-          <Item label="Mainnet Bridge Mode" state={!snap ? undefined : Boolean(s?.modes?.includes('solana-mainnet-bridge'))} good="Checking payments" bad="Not taking payments" detail={BRIDGE} waiting={BRIDGE} />
-          <Item label="Replay protection" state={!snap ? undefined : guarded} good="Redis is answering" bad={replay?.store === 'memory' ? 'No shared store' : 'Redis is not answering'} detail={guarded ? 'A test reservation was just written.' : replay?.store === 'memory' ? 'Payments are tracked on one server only.' : 'Settlement is refused until it returns.'} />
+          <Item label="Edgenet" state={known(s?.health === 'ok')} good="Operational" bad="Not answering" detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
+          <Item label="Edgenet settlement" state={known(Boolean(s?.ok))} good="Ready to settle" bad="Not ready" detail="" />
+          <Item label="Mainnet Bridge Mode" state={known(bridge)} good="Accepting payments" bad="Off" detail={bridge ? `${BRIDGE}.` : ''} waiting={BRIDGE} />
+          <Item label="Replay protection" state={known(guarded)} good="Operational" bad={replay?.store === 'memory' ? 'One server' : 'Not answering'} detail={guarded ? 'Each payment can settle only once.' : replay?.store === 'memory' ? 'Payments are tracked on this server only.' : 'Payments are paused until it recovers.'} />
         </dl>
         {/* Laid out before the first answer, so nothing below moves and /status#feed stays on the feed. */}
         {(s || !snap) && (
@@ -78,7 +87,7 @@ export function StatusTool() {
               <div><dt>Edgenet version</dt><dd>{s ? s.solanaCore ?? 'Unknown' : WAITING}</dd></div>
               <div><dt>Facilitator address</dt><dd data-mono>{s ? s.facilitator.address : WAITING}</dd></div>
               <div><dt>Address type</dt><dd>ML-DSA-44, pays the network fee</dd></div>
-              <div><dt>Balance</dt><dd>{!s ? WAITING : s.facilitator.balanceLamports === null ? 'Unknown' : `${(Number(s.facilitator.balanceLamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} Edgenet SOL (test money, no value)`}</dd></div>
+              <div><dt>Balance</dt><dd>{!s ? WAITING : s.facilitator.balanceLamports === null ? 'Unknown' : `${(Number(s.facilitator.balanceLamports) / 1e9).toLocaleString('en-US', { maximumFractionDigits: 9 })} test SOL`}</dd></div>
             </dl>
             <div className={css.actions} style={s ? undefined : { visibility: 'hidden' }}><Copy text={s?.facilitator.address ?? ''} label="Copy address" /></div>
           </>
@@ -92,12 +101,13 @@ export function StatusTool() {
             })}</tbody>
           </table>
         </div>
-        <p className={css.note}>These are live readings, not history. To test <code>/verify</code> and <code>/settle</code>, use the <a href="/playground">API playground</a>.</p>
+        <p className={css.note}>This page shows current readings. To call <code>/verify</code> and <code>/settle</code>, open the <a href="/playground">API Playground</a>.</p>
       </div>
     </div>
   );
 }
 
-function Item({ label, state, good, bad, detail, waiting = '' }: { label: string; state?: boolean; good: string; bad: string; detail: string; waiting?: string }) {
-  return <div data-state={state === undefined ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state === undefined ? <>{WAITING}{waiting && `. ${waiting}`}</> : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
+/** `state` is undefined while the first answer is on its way, and null when it couldn't be loaded. */
+function Item({ label, state, good, bad, detail, waiting = '' }: { label: string; state: boolean | null | undefined; good: string; bad: string; detail: string; waiting?: string }) {
+  return <div data-state={state == null ? 'warn' : state ? 'pass' : 'fail'}><dt>{label}</dt><dd>{state == null ? <>{state === null ? 'Couldn’t be loaded' : WAITING}{waiting && `. ${waiting}.`}</> : <><span className={css.state}>{state ? good : bad}.</span> {detail}</>}</dd></div>;
 }

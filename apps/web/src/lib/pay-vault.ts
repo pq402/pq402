@@ -23,7 +23,7 @@ export interface OrderedFulfillment { sealed: SealedFulfillment; kemPublicKey: s
 /** What a settled payment keeps. `held` waits until this server can open it. */
 export type Delivery = { v: 1; envelope: EncryptedResponse } | { v: 1; held: OrderedFulfillment };
 
-export const vaultDown = (charged: false | 'unknown' = false) => new PayRefusal(503, 'fulfillment_unavailable', 'What this checkout unlocks can’t be opened by this server now. Try again later.', charged);
+export const vaultDown = (charged: false | 'unknown' = false) => new PayRefusal(503, 'fulfillment_unavailable', 'Instant access isn’t available right now. Try again later.', charged);
 
 type VaultKey = { id: string; key: Buffer };
 const shared = globalThis as typeof globalThis & { __pq402Vault?: Buffer };

@@ -34,7 +34,7 @@ type Deps = { issuerKey?: string; lookup?: Lookup };
 
 /** A receipt is checked without any request. Only a transaction ID uses the network. */
 export async function verifyInput(input: string, { issuerKey, lookup }: Deps = {}): Promise<Proof> {
-  if (!input.trim()) throw new Error('Paste a receipt or a transaction ID first.');
+  if (!input.trim()) throw new Error('Paste a receipt, its link or its ID first.');
   if (isTransactionId(input)) return verifyTransaction(input, lookup);
   const { receipt, order } = parseReceiptInput(input);
   return verifyReceipt(receipt, issuerKey, order, jsonOf(input));
@@ -52,7 +52,7 @@ const isDigest = (value: unknown): value is string => typeof value === 'string' 
 /** Review evidence holds hardware proofs, so it can be longer than a receipt. */
 const MAX_EVIDENCE_CHARS = 1_000_000;
 const reviewProblems: Record<QavviReviewProblem, string> = {
-  invalid_evidence: 'That is not review evidence. It has to be a JSON object.',
+  invalid_evidence: 'That is not review evidence. Paste the JSON object that was saved.',
   invalid_authorization: 'The authorization’s ML-DSA-65 signature is not valid.',
   invalid_receipt: 'The receipt is not valid.',
   authorization_mismatch: 'The authorization is not the one this receipt names.',
@@ -118,11 +118,11 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
       detail: signed ? 'Valid for these exact contents.' : reason === 'invalid_receipt' ? 'It can’t be checked. The signature or key is damaged, or a name comes twice in the JSON.' : 'Not valid for these contents. The receipt was changed or damaged.',
     },
     !signed ? skipped('Receipt hash') : { label: 'Receipt hash', state: hashed ? 'pass' : 'fail', detail: hashed ? 'Computed again here, and it matches.' : 'The hash in the receipt isn’t the hash of its contents.' },
-    !hashed ? skipped('Signer') : { label: 'Signer', state: ours ? 'pass' : 'fail', detail: ours ? 'Pinned. It is PQ402’s published key, which is built into this page.' : 'Unknown. It isn’t the key PQ402 publishes, and anyone can sign a receipt with a key of their own.' },
+    !hashed ? skipped('Signer') : { label: 'Signer', state: ours ? 'pass' : 'fail', detail: ours ? 'Pinned. It is PQ402’s published key, which is built into this page.' : 'Unknown. It isn’t the key PQ402 publishes.' },
   ];
   if (order) checks.push(!hashed ? skipped('Order') : {
     label: 'Order', state: reason ? 'fail' : 'pass',
-    detail: !reason ? 'Every line matches the signed SHA-256 digest, and the amount and recipients are those that were paid. Whoever paid supplied this order, so it doesn’t show that the checkout exists on PQ402 Pay.' : reason === 'payment_mismatch' ? 'The order was signed for, but the payment has another amount or recipient.' : 'The order shown isn’t the one that was signed for. Don’t rely on its lines.',
+    detail: !reason ? 'Every line matches the signed SHA-256 digest, and the amount and recipients are those that were paid. Whoever paid supplied this order, so it doesn’t show that the checkout exists on PQ402.' : reason === 'payment_mismatch' ? 'The order was signed for, but the payment has another amount or recipient.' : 'The order shown isn’t the one that was signed for. Don’t rely on its lines.',
   });
 
   const verdict = hashed && receipt.fields.qavviVerdict !== undefined ? checkVerdict(receipt.fields, result.valid && ours) : undefined;
@@ -137,9 +137,10 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
 
 const when = (seconds: number | null) => (seconds ? `, ${new Date(seconds * 1000).toISOString().replace('.000Z', 'Z')}` : '');
 
-async function chainChecks(id: string, lookup: Lookup): Promise<{ checks: Check[]; inspection?: Inspection }> {
+/** `missing` means that Edgenet returned nothing, so nothing was compared. */
+async function chainChecks(id: string, lookup: Lookup): Promise<{ checks: Check[]; inspection?: Inspection; missing?: boolean }> {
   const found = await lookup(id);
-  if (!found) return { checks: [{ label: 'Edgenet', state: 'fail', detail: 'No confirmed transaction with this ID. Edgenet is a test network and may drop old history.' }] };
+  if (!found) return { missing: true, checks: [{ label: 'Edgenet', state: 'fail', detail: 'No confirmed transaction has this ID. Edgenet is a test network and may drop old history.' }] };
   const checks: Check[] = [found.failed
     ? { label: 'Edgenet', state: 'fail', detail: `Included in slot ${found.slot}, but the transaction failed.` }
     : { label: 'Edgenet', state: 'pass', detail: `Confirmed in slot ${found.slot}${when(found.blockTime)}` }];
@@ -157,21 +158,21 @@ async function chainChecks(id: string, lookup: Lookup): Promise<{ checks: Check[
 export async function verifyTransaction(input: string, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
   const id = input.trim().toLowerCase();
   if (!isTransactionId(id)) throw new Error('That is not a transaction ID. It should be 64 hex characters.');
-  const { checks, inspection } = await chainChecks(id, lookup);
+  const { checks, inspection, missing } = await chainChecks(id, lookup);
   const ok = checks.every((c) => c.state === 'pass');
-  return { kind: 'transaction', ok, title: ok ? 'This transaction is confirmed and its signatures are valid' : 'This transaction did not pass every check', checks, inspection };
+  return { kind: 'transaction', ok, title: ok ? 'This transaction is confirmed and its signatures are valid' : missing ? 'Edgenet has no record of this transaction' : 'This transaction did not pass every check', checks, inspection };
 }
 
 /** Uses the network, and only when asked: compares an Edgenet receipt with the transaction it names. */
 export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
   const id = fields.transaction.toLowerCase();
   if (!isTransactionId(id)) return { kind: 'transaction', ok: false, title: 'Edgenet does not match this receipt', checks: [{ label: 'Edgenet', state: 'fail', detail: 'The receipt does not name a valid transaction ID.' }] };
-  const { checks, inspection } = await chainChecks(id, lookup);
+  const { checks, inspection, missing } = await chainChecks(id, lookup);
   if (inspection) {
     const paid = inspection.transfer;
     const match = paid?.from === fields.payer && paid.to === fields.payTo && /^\d+$/.test(fields.amount) && BigInt(paid.lamports) >= BigInt(fields.amount);
     checks.push({ label: 'Payment details', state: match ? 'pass' : 'fail', detail: match ? 'Payer, recipient and amount match the transaction.' : 'The transaction does not match the receipt.' });
   }
   const ok = checks.every((c) => c.state === 'pass');
-  return { kind: 'transaction', ok, title: ok ? 'Edgenet matches this receipt' : 'Edgenet does not match this receipt', checks, inspection };
+  return { kind: 'transaction', ok, title: ok ? 'Edgenet matches this receipt' : missing ? 'Edgenet has no record of this payment' : 'Edgenet does not match this receipt', checks, inspection };
 }

@@ -1,5 +1,6 @@
 import type { BridgeInstruction, QavviVerdict } from '@pq402xyz/sdk';
 import { formatAmount, MAINNET } from '@/lib/pay-client';
+import page from '../page.module.css';
 import css from './Checkout.module.css';
 
 /** What a passed Qavvi review says. The digest next to it was computed from the transaction, or is the one in the signed receipt. */
@@ -13,6 +14,7 @@ export function ReviewSummary({ verdict, transactionDigest, instructions }: { ve
         <div><dt>Reviewed</dt><dd><time dateTime={verdict.reviewedAt}>{verdict.reviewedAt.replace('T', ' ').replace(/\.\d+Z$/, ' UTC')}</time></dd></div>
         <div><dt>Transaction digest{same ? ', matches the transaction' : ', doesn’t match the transaction'}</dt><dd><code>{verdict.txDigest}</code></dd></div>
       </dl>
+      {transactionDigest && !same && <p className={page.error} role="alert">This review is for another transaction. Don’t rely on it.</p>}
       {instructions && (
         <details>
           <summary>All {instructions.length} instructions of the transaction</summary>

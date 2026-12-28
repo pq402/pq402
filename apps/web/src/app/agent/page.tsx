@@ -7,7 +7,7 @@ export const metadata = pageMetadata('agent');
 export default function Page() {
   return (
     <>
-      <PageIntro page="agent" eyebrow="Tool">Sign a spending limit for an AI agent with ML-DSA-65. Then let the agent pay for an API over HTTP 402, once inside the limit and once above it. Or open a session: one deposit, then fast calls that each carry a signed voucher. The <a href="/sandbox">sandbox</a> shows two agents doing this over MCP.</PageIntro>
+      <PageIntro page="agent" eyebrow="Solana Edgenet · Test SOL">Give an AI agent a budget it can’t exceed through PQ402. Sign a spending limit and PQ402 refuses any payment above it, or fund a session once and pay for each call with a signed voucher. The <a href="/sandbox">Agent Sandbox</a> runs a full purchase over MCP.</PageIntro>
       <Sections><AgentTabs /></Sections>
     </>
   );

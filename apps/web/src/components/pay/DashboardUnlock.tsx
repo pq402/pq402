@@ -24,11 +24,11 @@ export function DashboardUnlock({ item, replace }: { item: Pick<PublicCheckout, 
   async function send(next: FulfillmentInput | null) {
     if (busy) return;
     setBusy(true); setProblem('');
-    try { await replace(item.id, next); setValue(''); setOpen(false); } catch (error) { setProblem(error instanceof Error ? error.message : 'That didn’t work. Try again.'); } finally { setBusy(false); }
+    try { await replace(item.id, next); setValue(''); setOpen(false); } catch (error) { setProblem(error instanceof Error ? error.message : 'Instant access wasn’t changed. Try again.'); } finally { setBusy(false); }
   }
   return (
     <div className={own.unlock}>
-      <small>Unlocks: {UNLOCK_KINDS[current]}{name && `, ${name}`} · <button type="button" className={own.plain} aria-expanded={open} aria-label={`${open ? 'Close' : 'Change'} what ${item.title} unlocks`} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Change'}</button></small>
+      <small>Instant access: {UNLOCK_KINDS[current]}{name && `, ${name}`} · <button type="button" className={own.plain} aria-expanded={open} aria-label={`${open ? 'Close' : 'Change'} instant access for ${item.title}`} onClick={() => setOpen(!open)}>{open ? 'Close' : 'Change'}</button></small>
       {open && (
         <form noValidate onSubmit={(event) => {
           event.preventDefault();
@@ -37,13 +37,13 @@ export function DashboardUnlock({ item, replace }: { item: Pick<PublicCheckout, 
           if (input) void send(input);
         }}>
           <Select id={`${id}kind`} label="The buyer gets" value={kind} options={KINDS} onChange={(next) => { setKind(next); setErrors({}); }} />
-          <Field id={`${id}label`} label="Name of it" optional value={label} error={errors.unlockLabel} maxLength={PAY_LIMITS.fulfillmentLabel} onChange={setLabel} />
+          <Field id={`${id}label`} label="Name shown to buyers" optional value={label} error={errors.unlockLabel} maxLength={PAY_LIMITS.fulfillmentLabel} onChange={setLabel} />
           <Field id={`${id}value`} label={`New ${UNLOCK_KINDS[kind].toLowerCase()}`} lines={kind === 'text'} mono={kind === 'license'} value={value} error={errors.unlockValue} onChange={(next) => { setValue(next); setErrors({}); }} />
           <div className={css.actions}>
             <button className={css.button} aria-disabled={busy}>{busy ? 'Saving' : 'Replace'}</button>
-            <button type="button" className={css.button} data-quiet aria-disabled={busy} onClick={() => { if (window.confirm('Remove what this checkout unlocks? You can’t add it again later. Buyers who already paid keep theirs.')) void send(null); }}>Remove</button>
+            <button type="button" className={css.button} data-quiet aria-disabled={busy} onClick={() => { if (window.confirm('Remove instant access? You can’t add it back to this checkout. Buyers who already paid keep theirs.')) void send(null); }}>Remove</button>
           </div>
-          <small>Buyers who already paid keep what they bought. An order priced in the last 15 minutes still gets the old one.</small>
+          <small>Buyers who already paid keep theirs. Anyone who started to pay in the last 15 minutes still gets the old one.</small>
           {problem && <small role="alert">{problem}</small>}
         </form>
       )}

@@ -13,21 +13,21 @@ import { Reveal } from "@/components/Reveal";
 import { Roadmap } from "@/components/Roadmap";
 import { Services } from "@/components/Services";
 
-/** The order is the story: the problem, the four products, why it is hard, how it works, what works today, the detail, then what comes next. */
+/** The order: what you can sell with it, a payment you can run, how to add it, how it works, the proof, then what comes next. */
 export default function Home() {
   return (
     <>
       <Hero />
       <Showcase />
-      <Budget />
-      <Flow />
-      <Networks />
       <Demo />
       <div className="section"><LiveFeed rows={6} more /></div>
       <Services />
+      <Flow />
+      <Budget />
+      <Networks />
       <Benchmarks />
-      <Compare />
       <Features />
+      <Compare />
       <Roadmap />
       <Questions />
       <Closing />

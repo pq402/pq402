@@ -108,7 +108,7 @@ describe("the sandbox's run", () => {
   it("says that the faucet failed, and pays nothing", async () => {
     faucet = () => Response.json({ ok: false }, { status: 503 });
     const { state } = await run();
-    expect([state.failedAt, state.error]).toEqual(["fund", "Edgenet’s faucet didn’t send test SOL. The test network may be down."]);
+    expect([state.failedAt, state.error]).toEqual(["fund", "Edgenet’s faucet didn’t send test SOL. Try again in a few minutes."]);
     expect(chain.sent).toEqual([]);
   });
   it("refuses a price that differs from the listed one", async () => {

@@ -4,22 +4,22 @@ import { site } from '@/config/site';
 /** Public addresses, the same ones that /check offers. The first is the sample wallet in Solana's own docs. */
 export const EXAMPLE_ADDRESS = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
 
-export const intro = 'Three working APIs that charge for each call. No account and no API key: each call costs a little test SOL, and a failed lookup isn’t charged.';
+export const intro = 'Call three APIs that charge by the request, with no account or API key. Pay with test SOL over HTTP 402 and get each answer with a signed receipt. Failed lookups aren’t charged.';
 
 export const notes: { title: string; body: string }[] = [
-  { title: 'Paying', body: 'The first request gets HTTP 402 and a price. This page makes a wallet, funds it with test SOL, signs a TransactionV2 with ML-DSA-44 and sends your request again with the payment inside. The key never leaves this tab, and the wallet is gone when you close it.' },
-  { title: 'When you’re charged', body: 'Your input and your payment are checked first. Then the API does the work, and only then does the payment settle. If Mainnet can’t be read or the input is wrong, nothing settles.' },
-  { title: 'What’s real', body: 'Payments settle on Solana Edgenet, a test network whose SOL has no value. Mainnet is only ever read. Each answer has a receipt signed with ML-DSA-65, which you can check for yourself.' },
+  { title: 'How a call is paid', body: 'The first request returns HTTP 402 with the price. This page creates a wallet, funds it with test SOL, signs a TransactionV2 with ML-DSA-44 and sends the request again with the payment attached. The key stays in this tab and is erased when you close it.' },
+  { title: 'When a call is charged', body: 'The API validates your input and payment, does the work and then settles. If the input is wrong or Mainnet can’t be read, the payment isn’t settled.' },
+  { title: 'Networks and receipts', body: 'Payments settle on Solana Edgenet with test SOL, which has no value. Mainnet data is read-only. Every paid answer includes a receipt signed with ML-DSA-65 that anyone can verify offline.' },
 ];
 
 export const encryption = {
-  label: 'Encrypt response with ML-KEM-768 (FIPS 203)',
-  about: 'This page makes a new key pair for each call and sends the public key with the payment. The answer comes back encrypted, and is decrypted in this tab.',
+  label: 'Encrypt the answer with ML-KEM-768 (FIPS 203)',
+  about: 'Each call uses a new key pair and sends the public key with the payment. The answer arrives encrypted and is decrypted in this tab.',
   limits: [
-    'It protects the answer from anyone who records the traffic, including someone who has a quantum computer in the future.',
-    'Your request and its input don’t get this protection. Only TLS covers them.',
-    'pq402.com makes the answer, so it sees it.',
-    'The envelope alone doesn’t prove who encrypted it.',
+    'Protects the answer from anyone who records the traffic today to decrypt it later with a quantum computer.',
+    'Covers the answer. Your request and its input are protected by TLS.',
+    'PQ402 produces the answer and can read it.',
+    'The envelope doesn’t identify who encrypted it.',
   ],
 };
 
@@ -36,8 +36,8 @@ export const sampleInput = ({ input }: PaidEndpoint, value?: string): Record<str
 const hint = ({ input }: PaidEndpoint) => (input && !input.required ? `\n// To inspect your own: { ${input.field}: "base64 or hex" }` : '');
 const literal = (input: Record<string, string>) => `{${Object.entries(input).map(([key, value]) => ` ${key}: ${JSON.stringify(value)} `).join(',')}}`;
 
-export const curlFor = (endpoint: PaidEndpoint, input: Record<string, string>) => `# Shows the price: HTTP 402 and the payment terms.
-# curl can't sign a payment, so use the SDK code to get the answer.
+export const curlFor = (endpoint: PaidEndpoint, input: Record<string, string>) => `# Returns the price: HTTP 402 and the payment terms.
+# To pay and get the answer, use the SDK snippet.
 curl -i -X ${endpoint.method} ${site.url}${endpoint.path} \\
   -H 'content-type: application/json' \\
   -d '${JSON.stringify(input)}'`;

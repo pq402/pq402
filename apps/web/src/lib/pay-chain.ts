@@ -19,7 +19,7 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export const isMainnet = (network: CheckoutNetwork) => network === NETWORK_MAINNET_BRIDGE;
 export const chainDown = (network: CheckoutNetwork, charged: false | 'unknown' = false) =>
-  new PayRefusal(503, isMainnet(network) ? 'mainnet_unavailable' : 'edgenet_unavailable', `${isMainnet(network) ? 'Mainnet' : 'Edgenet'} can’t be asked now. ${charged ? 'Send the identical request again. It can’t be paid twice.' : 'Try again later.'}`, charged);
+  new PayRefusal(503, isMainnet(network) ? 'mainnet_unavailable' : 'edgenet_unavailable', `${isMainnet(network) ? 'Mainnet' : 'Edgenet'} isn’t answering. ${charged ? 'Send the identical request again. It can’t be paid twice.' : 'Try again later.'}`, charged);
 
 /** The RPC server for a network. Throws a refusal when Mainnet isn't set up here, or is another network. */
 export async function rpcFor(network: CheckoutNetwork, charged: false | 'unknown' = false): Promise<EdgenetRpc> {
@@ -130,7 +130,7 @@ export async function checkSigned(order: CheckoutOrder, digest: string, isBase: 
     if (moved !== BigInt(order.total)) throw mismatch('amount_mismatch');
     // The transaction doesn't name the order. So the wallet that pays also has to sign which order it pays, and with it whose key gets the value.
     if (order.fulfillmentKey !== undefined && !verifyFulfillmentClaim(claim, { orderDigest: digest, transaction }, parsed.signatures[1]!.publicKey!)) {
-      throw new PayRefusal(403, 'invalid_fulfillment_claim', 'This checkout unlocks something, so the paying wallet has to sign which order the payment is for. Nothing was paid.');
+      throw new PayRefusal(403, 'invalid_fulfillment_claim', 'This checkout includes instant access, so the paying wallet has to sign which order the payment is for. Nothing was paid.');
     }
     return { payer: verified.payer!, amount: order.total, blockhash: base58Encode(parsed.lifetimeSpecifier), authorizationHash: null, review: null };
   }

@@ -8,7 +8,7 @@ export const metadata = pageMetadata('status');
 export default function Page() {
   return (
     <>
-      <PageIntro page="status" eyebrow="Network">Live readings from the PQ402 facilitator and Solana Edgenet, taken from your browser.</PageIntro>
+      <PageIntro page="status" eyebrow="Network">Current status of PQ402 settlement, Mainnet Bridge Mode and Solana Edgenet, with response times from your browser.</PageIntro>
       <Sections><StatusTool /></Sections>
       <div className="section"><LiveFeed rows={25} /></div>
     </>

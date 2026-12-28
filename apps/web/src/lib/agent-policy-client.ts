@@ -92,13 +92,13 @@ async function problem(response: Response): Promise<RunError> {
   const body = (await response.json().catch(() => ({}))) as { error?: string; retryAfterSeconds?: number; reservationHeld?: boolean; checks?: PolicyCheck[]; session?: Session };
   const text = {
     rate_limited: `Too many requests. Try again in ${body.retryAfterSeconds ?? 60} seconds.`,
-    resource_unavailable: 'Edgenet did not answer the lookup, so no payment was taken. Try again.',
-    policy_store_unavailable: 'The session budget could not be read, so nothing was co-signed. Try again.',
+    resource_unavailable: 'Edgenet didn’t answer, so nothing was paid. Try again.',
+    policy_store_unavailable: 'The budget couldn’t be read, so nothing was paid. Try again.',
   }[body.error ?? ''];
   if (text) return new RunError(text, body.checks, body.session);
-  if (response.status === 402 && body.reservationHeld) return new RunError('Edgenet did not confirm the payment. It may still land, so its amount stays reserved.', body.checks, body.session);
-  if (response.status === 402) return new RunError('The payment was not sent to Edgenet. Its amount is back in the budget. Try again.', body.checks, body.session);
-  return new RunError(`PQ402 could not handle the request (HTTP ${response.status}). Try again.`);
+  if (response.status === 402 && body.reservationHeld) return new RunError('Edgenet hasn’t confirmed the payment. It may still settle, so its amount stays reserved in the budget.', body.checks, body.session);
+  if (response.status === 402) return new RunError('The payment wasn’t sent, and its amount is back in the budget. Try again.', body.checks, body.session);
+  return new RunError(`PQ402 couldn’t complete the request (HTTP ${response.status}). Try again.`);
 }
 
 /** One line about what the agent bought. */

@@ -15,10 +15,10 @@ const HEALTH: Record<Health, string> = { checking: 'Checking', live: 'Live', una
 const RECHECK_MS = 60_000;
 
 const STAGES: { id: Stage; label: string; makes: string; value: (made: Made) => string | undefined }[] = [
-  { id: 'challenge', label: 'Challenge', makes: 'HTTP 402 and the price', value: (m) => m.price && `HTTP ${m.status}, ${m.price}` },
-  { id: 'sign', label: 'Fund and sign', makes: 'One ML-DSA-44 wallet for this visit', value: (m) => m.payer && `Wallet ${short(m.payer, 4)}` },
-  { id: 'settle', label: 'Run and settle', makes: 'The API works first, then settles', value: (m) => m.transaction && `ID ${short(m.transaction, 6)}` },
-  { id: 'response', label: 'Response', makes: 'JSON, with its receipt checked here', value: (m) => m.receiptHash && 'Receipt signature valid' },
+  { id: 'challenge', label: 'Get the price', makes: 'HTTP 402 with payment terms', value: (m) => m.price && `HTTP ${m.status}, ${m.price}` },
+  { id: 'sign', label: 'Sign the payment', makes: 'One ML-DSA-44 wallet for this visit', value: (m) => m.payer && `Wallet ${short(m.payer, 4)}` },
+  { id: 'settle', label: 'Run and settle', makes: 'Settles when the answer is ready', value: (m) => m.transaction && `ID ${short(m.transaction, 6)}` },
+  { id: 'response', label: 'Verify the receipt', makes: 'ML-DSA-65, verified in this tab', value: (m) => m.receiptHash && 'Receipt signature valid' },
 ];
 const DECRYPT: (typeof STAGES)[number] = { id: 'decrypt', label: 'Decrypt', makes: 'ML-KEM-768 and AES-256-GCM, in this tab', value: (m) => (m.decrypted ? `Bound to receipt ${short(m.receiptHash!, 6)}` : undefined) };
 const short = (text: string, n: number) => `${text.slice(0, n)}…${text.slice(-n)}`;
@@ -82,7 +82,7 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
     if (busy.current) return;
     const text = value.trim();
     if (field?.required && !text) { setInvalid('Enter a Solana address first.'); box.current?.focus(); return; }
-    if (field && text.length > field.maxChars) { setInvalid('That is too long.'); box.current?.focus(); return; }
+    if (field && text.length > field.maxChars) { setInvalid(`That is too long. Paste one ${field.required ? 'address' : 'transaction'}.`); box.current?.focus(); return; }
     busy.current = true;
     setInvalid(''); setView('run');
     setRun({ ...IDLE, phase: 'running', encrypt });
@@ -128,23 +128,23 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
         {field ? (
           <div className={css.field}>
             <div className={css.labels}>
-              <label htmlFor={`${id}-input`}>{field.required ? 'Mainnet address' : 'Transaction, optional'}</label>
-              <button type="button" className={css.link} onClick={() => void sample()} aria-disabled={sampling}>{sampling ? 'Fetching' : field.required ? 'Use an example' : 'Use a sample'}</button>
+              <label htmlFor={`${id}-input`}>{field.required ? 'Mainnet address' : 'Transaction (optional)'}</label>
+              <button type="button" className={css.link} onClick={() => void sample()} aria-disabled={sampling}>{sampling ? 'Loading' : 'Use an example'}</button>
             </div>
             <textarea
               ref={box} id={`${id}-input`} className={`${page.input} ${css.input}`} rows={2} value={value} onChange={(e) => edit(e.target.value)}
               onKeyDown={(e) => { if (field.required && e.key === 'Enter') { e.preventDefault(); void start(); } }}
-              placeholder={field.required ? 'Paste any Solana address' : 'Base64 or hex. Leave empty for the latest settlement'}
+              placeholder={field.required ? 'Paste any Solana address' : 'Base64 or hex. Leave empty for the latest payment'}
               aria-invalid={Boolean(invalid)} aria-describedby={invalid ? `${id}-invalid` : undefined} spellCheck={false} autoCapitalize="off" autoCorrect="off" autoComplete="off" data-lenis-prevent
             />
             <div className={css.slot}>{invalid && <p id={`${id}-invalid`} className={css.invalid} role="alert">{invalid}</p>}</div>
           </div>
-        ) : <p className={css.none}>No input needed.<br />Buyers within a few seconds share one reading.</p>}
+        ) : <p className={css.none}>No input needed.<br />Returns a reading from the last few seconds.</p>}
         <div className={css.actions}>
           {/* aria-disabled rather than disabled, so a keyboard keeps its place while it runs. */}
-          <button className={`${page.button} ${css.pay}`} aria-disabled={running} onPointerEnter={warm} onFocus={warm}>{running ? 'Paying and running' : 'Pay & Run (HTTP 402)'}</button>
+          <button className={`${page.button} ${css.pay}`} aria-disabled={running} onPointerEnter={warm} onFocus={warm}>{running ? 'Paying' : `Pay ${price} test SOL and run`}</button>
           <button type="button" className={page.button} data-quiet aria-expanded={view === 'code'} aria-controls={`${id}-panel`} onClick={() => setView((v) => (v === 'code' ? 'run' : 'code'))}>
-            {view === 'code' ? 'Close snippets' : 'Copy curl / SDK snippet'}
+            {view === 'code' ? 'Hide code' : 'Show SDK and curl code'}
           </button>
         </div>
       </form>
@@ -169,11 +169,11 @@ function Card({ endpoint, encrypt }: { endpoint: PaidEndpoint; encrypt: boolean 
             {error && (
               <div className={css.error} role="alert">
                 <p>{error.message}</p>
-                {error.transaction && <p><a href={`/inspector?tx=${error.transaction}`} target="_blank" rel="noopener">Look up the transaction</a></p>}
-                {needsSample(error.code) && <button type="button" className={page.button} data-quiet onClick={() => void sample()} aria-disabled={sampling}>{sampling ? 'Fetching' : 'Load a sample transaction'}</button>}
+                {error.transaction && <p><a href={`/inspector?tx=${error.transaction}`} target="_blank" rel="noopener">Open the transaction</a></p>}
+                {needsSample(error.code) && <button type="button" className={page.button} data-quiet onClick={() => void sample()} aria-disabled={sampling}>{sampling ? 'Loading' : 'Use an example transaction'}</button>}
               </div>
             )}
-            {paid ? <Answer paid={paid} name={name} /> : !error && <p className={css.empty}>The JSON answer appears here.</p>}
+            {paid ? <Answer paid={paid} name={name} /> : !error && <p className={css.empty}>{running ? 'Waiting for the answer.' : 'The answer appears here as JSON.'}</p>}
           </>
         )}
       </div>
@@ -187,8 +187,8 @@ const warm = () => { loadSdk().catch(() => {}); };
 
 function asPaidError(caught: unknown): PaidError {
   if (caught instanceof PaidError) return caught;
-  if (caught instanceof TypeError) return new PaidError('PQ402 could not be reached. Check your connection and try again.', 'offline');
-  return new PaidError(caught instanceof Error ? caught.message : 'Something went wrong.', 'failed');
+  if (caught instanceof TypeError) return new PaidError('PQ402 couldn’t be reached. Check your connection and try again.', 'offline');
+  return new PaidError(caught instanceof Error ? caught.message : 'The call stopped. Try again.', 'failed');
 }
 
 function Answer({ paid, name }: { paid: Paid; name: string }) {
@@ -217,8 +217,8 @@ function Snippets({ endpoint, value, encrypt }: { endpoint: PaidEndpoint; value:
     <div className={css.answer}>
       <div className={css.answerHead}>
         <div className={css.kinds} role="group" aria-label="Snippet">
-          <button type="button" aria-pressed={kind === 'sdk'} onClick={() => setKind('sdk')}>SDK, pays</button>
-          <button type="button" aria-pressed={kind === 'curl'} onClick={() => setKind('curl')}>curl, price only</button>
+          <button type="button" aria-pressed={kind === 'sdk'} onClick={() => setKind('sdk')}>SDK: pay and run</button>
+          <button type="button" aria-pressed={kind === 'curl'} onClick={() => setKind('curl')}>curl: get the price</button>
         </div>
         <Copy text={text} what={kind === 'sdk' ? 'the SDK snippet' : 'the curl command'} />
       </div>

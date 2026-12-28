@@ -12,14 +12,14 @@ const tabs: CodeTab[] = [
 /** The three-line server examples under the link builder. */
 export function DropIn() {
   return (
-    <Row id="drop-in" title="Charge for your own API" intro="Three lines on your server. An unpaid request gets a 402 with your price. A paid one reaches your code once the payment has settled and its receipt is verified.">
+    <Row id="drop-in" title="Charge for your API" intro="Put a price on any route with three lines of code. An unpaid request gets an HTTP 402 with your terms. Your code runs once the payment has settled and its receipt is verified.">
       <CodeTabs label="Server examples" tabs={tabs} />
       <Prose>
         <ul>
-          <li><strong>From SDK 0.9.0.</strong> Run <code>npm install @pq402xyz/sdk@latest</code> first. For more control over the terms, use the <a href="/docs#snippets">longer examples</a>.</li>
-          <li><strong>Test SOL by default.</strong> These lines run on Edgenet, where SOL has no value. For real SOL or USDC, set <code>network: &quot;solana-mainnet-bridge&quot;</code>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</li>
-          <li><strong>Exact prices.</strong> <code>&quot;0.001&quot;</code> is in whole SOL or USDC, and <code>1_000_000n</code> is in the smallest unit. JavaScript numbers are refused, because floats round.</li>
-          <li><strong>Require a review.</strong> On Mainnet, <code>requireQavvi: true</code> takes only payments that name a review by the optional integration with @qavvi/capsules. PQ402 doesn’t check Qavvi’s signature. PQ402’s client signs nothing without the review. Another client could ignore that and pay first: its request is refused after the money has reached you.</li>
+          <li><strong>From SDK 0.9.0.</strong> Run <code>npm install @pq402xyz/sdk@latest</code> first. The <a href="/docs#snippets">longer examples</a> show every option.</li>
+          <li><strong>Test SOL by default.</strong> These lines run on Edgenet, where SOL has no value. To accept real SOL or USDC, set <code>network: &quot;solana-mainnet-bridge&quot;</code>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</li>
+          <li><strong>Exact prices.</strong> <code>&quot;0.001&quot;</code> is in whole SOL or USDC, and <code>1_000_000n</code> is in the smallest unit. The SDK refuses JavaScript numbers, because floats round.</li>
+          <li><strong>Require a review.</strong> On Mainnet, <code>requireQavvi: true</code> takes only payments that name a review by the optional integration with @qavvi/capsules. PQ402 doesn’t check Qavvi’s signature. PQ402’s client signs only after the review. If another client pays without one, its request is refused after the money has reached you, so you would have to refund it.</li>
         </ul>
       </Prose>
     </Row>

@@ -1,1 +1,1 @@
-Quantum-safe Solana transactions. Beta on Solana Edgenet, with zero Ed25519 signatures. A vault mounted in a lattice.
+Accept post-quantum payments. Checkout links and API paywalls for humans and AI agents, on Solana. A vault mounted in a lattice.

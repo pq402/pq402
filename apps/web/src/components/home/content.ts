@@ -7,36 +7,25 @@ export const MAINNET_NOTE = 'Mainnet transfers settle with Ed25519 today; ML-DSA
 
 export const hero = {
   ...base,
-  intro: 'Post-quantum HTTP 402 payment rails and non-custodial Solana checkout, for people and AI agents. ML-DSA signatures, ML-KEM-768 response encryption and permanent receipts anyone can verify.',
+  intro: 'Send and receive payments for humans and AI agents with checkout links and API paywalls. Every payment comes with a signed post-quantum receipt.',
   note: MAINNET_NOTE,
   /** The first is also the button on a phone. */
   links: [
-    { ...link('Create payment link', '/pay'), copy: 'Share a checkout page. Payments go straight to your wallet.' },
-    { ...link('Check wallet', '/check'), copy: 'Paste a Mainnet address and get its quantum risk score.' },
-    { ...link('Run the live demo', '/#demo'), copy: 'Settle a real transaction on Edgenet, in about 3 seconds.' },
+    { ...link('Create checkout link', '/pay'), copy: 'Set a price in SOL or USDC and share the page. Payments go straight to your wallet.' },
+    { ...link('Charge for an API', '/docs#charge'), copy: 'Put a price on any route and let AI agents pay by the request.' },
+    { ...link('Run a live payment', '/#demo'), copy: 'Settle a real post-quantum transaction on Edgenet, from this page.' },
   ],
 };
 
-export const help = {
-  ...pillars,
-  title: 'For teams whose payments have to last',
-  items: [
-    ...pillars.items,
-    {
-      title: 'Businesses and SaaS apps', action: link('Create a payment link', '/pay'),
-      lead: 'Get paid on Solana, straight to your wallet.',
-      body: `Share a checkout link, or open the same checkout as a modal on your own site. It is non-custodial: buyers pay you, not PQ402. ML-DSA-65 signs each webhook and each invoice receipt, so your records can be verified offline. ${MAINNET_NOTE}`,
-    },
-  ],
-};
+export const help = pillars;
 
 export const showcase = {
   eyebrow: 'Products',
-  title: 'One payment stack, for people and agents',
-  pay: { ...link('PQ402 Pay', '/pay'), tag: 'Non-custodial · Solana Mainnet', body: `One checkout link that a person or an AI agent can pay. ${MAINNET_NOTE}` },
-  agent: { ...link('Prepaid agent sessions', '/agent'), tag: 'Solana Edgenet · Test SOL', body: 'Pay one deposit, which PQ402 holds. Off-chain ML-DSA-65 vouchers then pay for each call, up to the cap.', more: link('Agent-to-agent sandbox', '/sandbox') },
-  encrypted: { ...link('Encrypted API responses', '/directory'), tag: 'Solana Edgenet · Test SOL', body: 'Pay for a call and send an ML-KEM-768 key with it. The answer comes back encrypted, and only that key opens it.' },
-  proof: { ...link('Wallet risk score', '/check'), tag: 'Read-only · No signature', body: 'See if a Mainnet wallet’s key is exposed. Then open a post-quantum transaction and read it byte by byte.', more: link('TxV2 inspector', '/inspector') },
+  title: 'One payment stack for humans and AI agents',
+  pay: { ...link('Checkout Links', '/pay'), tag: 'SOL and USDC · Solana Mainnet', body: `Set a price and share the link. Customers and their AI agents pay on the same page, straight to your wallet. Split a sale between up to three wallets, or deliver a license key when it settles.` },
+  agent: { ...link('Agent Sessions', '/agent'), tag: 'Solana Edgenet · Test SOL', body: 'Fund an agent once and set its cap. Off-chain ML-DSA-65 vouchers pay for each call from the deposit, which PQ402 holds.', more: link('Open the agent sandbox', '/sandbox') },
+  encrypted: { ...link('API Paywalls', '/directory'), tag: 'Solana Edgenet · Test SOL', body: 'Charge for a request over HTTP 402. The answer can come back encrypted to the buyer’s ML-KEM-768 key.' },
+  proof: { ...link('Readiness and Verification', '/check'), tag: 'Read-only · No signature', body: 'Grade a wallet from A to F, scan a repository for Solana 3.0 and read any post-quantum transaction byte by byte.', more: link('Scan a repository', '/readiness') },
 };
 
 /**

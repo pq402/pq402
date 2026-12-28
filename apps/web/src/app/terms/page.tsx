@@ -21,9 +21,9 @@ export default function Page() {
             <p>Payments go straight from the buyer to the seller. PQ402 never holds them, can’t reverse them and gives no refunds. The seller alone is responsible for what was paid for. A receipt says that a payment was finalized, not that anything was delivered.</p>
           </Prose>
         </Row>
-        <Row id="pay" title="PQ402 Pay">
+        <Row id="pay" title="Checkout Links">
           <Prose>
-            <p>PQ402 Pay is software for creating checkouts and checking payments. PQ402 is not a party to a sale. It holds no money, takes no protocol fee in beta and can’t reverse or refund a payment. Ask the seller for a refund.</p>
+            <p>Checkout Links (PQ402 Pay) is software for creating checkouts and checking payments. PQ402 is not a party to a sale. It holds no money, takes no protocol fee in beta and can’t reverse or refund a payment. Ask the seller for a refund.</p>
             <ul>
               <li><strong>Sellers</strong> are responsible for what they sell, how they describe it, refunds, taxes, customer data and following the law. They also honor any agent credit they sell.</li>
               <li><strong>Buyers</strong> should check who they are paying. Anyone can create a checkout, and PQ402 doesn’t verify sellers. A page on pq402.com is not a recommendation.</li>

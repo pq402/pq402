@@ -8,7 +8,7 @@ export class PayRefusal extends Error {
 export const invalid = (code: string, message: string) => new PayRefusal(400, code, message);
 
 /** Before a payment is written down. Nothing was sent. */
-export const storeDown = () => new PayRefusal(503, 'pay_store_unavailable', 'The store did not answer, so nothing was done. Try again.');
+export const storeDown = () => new PayRefusal(503, 'pay_store_unavailable', 'PQ402’s store didn’t answer, so nothing was done. Try again.');
 /** Once a payment may have been written down, or sent. */
 export const outcomeUnknown = (code = 'pay_store_unavailable', message = 'The payment’s outcome isn’t known yet. Send the identical request again. It can’t be paid twice.', more: object = {}) =>
   new PayRefusal(503, code, message, 'unknown', more);

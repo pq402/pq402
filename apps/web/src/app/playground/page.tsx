@@ -7,7 +7,7 @@ export const metadata = pageMetadata('playground');
 export default function Page() {
   return (
     <>
-      <PageIntro page="playground" eyebrow="Tool">Call the live facilitator. Sign a quantum-safe Solana transaction, verify it, settle it, then try to spend it twice.</PageIntro>
+      <PageIntro page="playground" eyebrow="Developers">Call the PQ402 API from your browser. Build a post-quantum payment, verify it and settle it on Solana Edgenet, then copy the request as curl.</PageIntro>
       <Sections><PlaygroundTool /></Sections>
     </>
   );

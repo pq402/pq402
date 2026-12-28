@@ -28,14 +28,14 @@ async function call<T>(path: string, token: string | null, body?: unknown): Prom
       headers: { ...(token && { Authorization: `Bearer ${token}` }), ...(body !== undefined && { 'Content-Type': 'application/json' }) },
       ...(body !== undefined && { body: JSON.stringify(body) }),
     });
-  } catch { throw new DashboardError('PQ402 didn’t answer. Check your connection and try again.', 0); }
+  } catch { throw new DashboardError('Couldn’t reach PQ402. Check your connection and try again.', 0); }
   try { answer = await response.json(); } catch { answer = null; }
   const { ok, message } = (answer ?? {}) as { ok?: boolean; message?: unknown };
   if (response.ok && ok) return answer as T;
   const wait = Number(response.headers.get('Retry-After')) || 0;
   if (response.status === 429) throw new DashboardError(`Too many requests. Try again in ${wait || 60} seconds.`, 429, wait || 60);
   if (response.status === 401) throw new DashboardError('PQ402 doesn’t know this merchant token. Check that you copied all of it.', 401);
-  throw new DashboardError(typeof message === 'string' ? message : 'PQ402 couldn’t answer that. Try again.', response.status);
+  throw new DashboardError(typeof message === 'string' ? message : 'PQ402 couldn’t complete the request. Try again.', response.status);
 }
 
 export function loadPage(access: Access, cursor: string | null = null): Promise<DashboardPage> {
@@ -82,7 +82,7 @@ export async function collectPayments(token: string, progress: (done: number, to
     progress(page.payments.length, null);
     const { nextCursor } = page;
     page = mergePages(page, (await patiently(() => loadPage({ kind: 'token', token }, nextCursor))) as MerchantPage);
-    if (page.nextCursor === nextCursor) throw new DashboardError('PQ402 couldn’t list every payment, so no file was made. Try again.', 500);
+    if (page.nextCursor === nextCursor) throw new DashboardError('The export didn’t finish, so no file was saved. Try again.', 500);
   }
   const { payments } = page;
   const [checker, localKey] = await Promise.all([loadChecker(), localReceiptKey()]);

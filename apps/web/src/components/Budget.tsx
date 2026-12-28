@@ -65,7 +65,7 @@ export function BudgetBar() {
         {segments.map((s) => (
           <i key={s.key} className={css.segment} data-kind={s.key} style={{ left: pct(s.from), width: pct(s.bytes) }}>
             {/* No label where the limit would cut through it. */}
-            {s.bytes > 1000 && <span data-cut={b.limit - s.from < 1400 || undefined}><b>{s.key === 'sender' ? 'Agent' : 'Facilitator'}</b>{n(s.bytes)}</span>}
+            {s.bytes > 1000 && <span data-cut={b.limit - s.from < 1400 || undefined}><b>{s.key === 'sender' ? 'Buyer' : 'Facilitator'}</b>{n(s.bytes)}</span>}
           </i>
         ))}
         {[envelopes.legacy, envelopes.v1].map((e) => <i key={e.label} className={css.tick} data-inside={e.bytes < b.total || undefined} style={{ left: pct(e.bytes) }} />)}
@@ -85,8 +85,8 @@ export function BudgetBar() {
 
       <dl className={css.legend}>
         <div data-kind="message"><dt>Message</dt><dd>{n(MESSAGE_BYTES)}<small>who pays whom, how much, until when</small></dd></div>
-        <div data-kind="sender"><dt>Agent</dt><dd>{n(b.perSigner)}<small>{parts}</small></dd></div>
-        <div data-kind="payer"><dt>Facilitator</dt><dd>{signers === 2 ? n(b.perSigner) : 0}<small>{signers === 2 ? parts : 'the agent pays its own fee'}</small></dd></div>
+        <div data-kind="sender"><dt>Buyer</dt><dd>{n(b.perSigner)}<small>{parts}</small></dd></div>
+        <div data-kind="payer"><dt>Facilitator</dt><dd>{signers === 2 ? n(b.perSigner) : 0}<small>{signers === 2 ? parts : 'the buyer pays its own fee'}</small></dd></div>
         <div data-kind="total"><dt>Total</dt><dd>{n(b.total)}<small>of {n(b.limit)} bytes allowed</small></dd></div>
       </dl>
       <p className={css.point}>{signers === 2

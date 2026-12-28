@@ -28,20 +28,20 @@ type Art = 'open' | 'closed' | 'outline' | 'none' | 'empty' | 'reading';
 type View = { title: string; body: string; badge: string; art: Art };
 const verdicts: Record<Verdict, View> = {
   exposed: { title: verdictTitles.exposed, badge: 'Exposed', art: 'open',
-    body: 'This address is an Ed25519 public key, and Mainnet already shows it, even if the wallet has only received. That’s a risk for the long term, not a sign of compromise.' },
+    body: 'This wallet’s Ed25519 public key is on Mainnet, as almost every wallet’s is. That’s a long-term quantum risk. It doesn’t mean that the wallet has been compromised.' },
   unused: { title: verdictTitles.unused, badge: 'Not exposed yet', art: 'closed',
-    body: 'Mainnet has no record of this address. It’s still an Ed25519 public key, so its first transaction, sent or received, will publish the key. ' + NOT_SAFETY },
+    body: 'Mainnet has no record of this address. Its first transaction, sent or received, will publish the Ed25519 key and change the grade.' },
   no_key: { title: verdictTitles.no_key, badge: 'No key to expose', art: 'none',
-    body: 'This address isn’t an Ed25519 public key, so there’s no secret key to work out. Only a program can control it. The wallets behind that program may still be exposed.' },
+    body: 'Only a program can control this address, so it has no secret key to recover. The wallets behind that program may still be exposed.' },
   not_wallet: { title: verdictTitles.not_wallet, badge: 'Not assessed', art: 'empty',
-    body: 'This address isn’t an ordinary wallet, so a wallet report doesn’t apply. If a wallet controls it, check that wallet instead.' },
+    body: 'The score covers ordinary wallets, and this is another kind of account. If a wallet controls it, check that wallet instead.' },
   unconfirmed: { title: verdictTitles.unconfirmed, badge: 'Not confirmed', art: 'outline',
-    body: 'This address is an Ed25519 public key, but Mainnet’s record of it couldn’t be read just now. The key is exposed if the address has ever been used. Try again in a minute.' },
+    body: 'Mainnet didn’t answer, so there’s no grade yet. If this address has ever been used, its key is public. Check again in a minute.' },
 };
-const reading: View = { title: 'Reading Mainnet', badge: 'Checking', art: 'reading', body: 'Looking up the public record of this address. This usually takes a few seconds.' };
+const reading: View = { title: 'Reading Mainnet', badge: 'Checking', art: 'reading', body: 'Looking up this address. It usually takes a few seconds.' };
 
 type Fact = { value: string; detail: string };
-const unread: Fact = { value: 'Couldn’t be read', detail: 'Try again soon' };
+const unread: Fact = { value: 'Couldn’t be read', detail: 'Check again' };
 const waiting: Fact = { value: 'Reading', detail: 'From Mainnet' };
 
 function transactions(h: NonNullable<Chain['history']>): Fact {
@@ -87,12 +87,12 @@ async function request(address: string, history: boolean): Promise<Exposure> {
   const body = await response.json();
   if (response.status === 429) throw new Refused(`Too many checks right now. Try again in ${body.retryAfterSeconds} seconds.`);
   if (body.error === 'invalid_address') throw new Refused(INVALID);
-  if (!response.ok) throw new Refused('The check failed. Try again in a moment.');
+  if (!response.ok) throw new Refused('The check didn’t finish. Try again in a moment.');
   return body as Exposure;
 }
-const INVALID = 'That isn’t a Solana address. It should be 32 to 44 letters and numbers.';
+const INVALID = 'That isn’t a Solana address. Paste all 32 to 44 characters.';
 
-const MODES = { single: 'One address', batch: 'Batch audit' };
+const MODES = { single: 'One wallet', batch: 'Up to 25 wallets' };
 type Mode = keyof typeof MODES;
 
 /** `wallet` comes from a shared link and is checked at once. `badLink` means the link's address isn't valid. */
@@ -188,14 +188,14 @@ function SingleCheck({ wallet, badLink, price }: { wallet?: string; badLink?: bo
         <button className={`${css.button} ${card.submit}`} aria-disabled={busy || undefined}>{busy ? 'Checking' : 'Get the score'}</button>
         <p className={card.readOnly}>{READ_ONLY}</p>
         <div className={card.examples} role="group" aria-labelledby={`${id}-examples`}>
-          <p id={`${id}-examples`}>Or try a public address</p>
+          <p id={`${id}-examples`}>Try an example</p>
           {EXAMPLES.map(({ name, address }) => (
             <button key={address} type="button" aria-pressed={checked === address} onClick={() => { setInput(address); void check(address); }}>
               <span>{name}</span><code>{shortAddress(address)}</code>
             </button>
           ))}
         </div>
-        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 sends the address to a Solana Mainnet server to read its public record. The result is cached for up to five minutes under a scrambled key, without the address. The address is also added to this page’s link. The USD estimate uses a SOL price that PQ402 asks Coinbase for, without the address.</p>
+        <p id={`${id}-note`} className={css.note}>Only paste a public address, never a seed phrase or secret key. PQ402 looks the address up on Mainnet and caches the result for up to five minutes. The address is added to this page’s link. <a href="/privacy">Privacy</a></p>
       </form>
       <div ref={main} className={`${css.main} ${card.main}`}>
         <p className="sr-only" role="status">{status}</p>
@@ -238,7 +238,7 @@ function Report({ address, result, busy, price, retry }: ReportProps) {
         <dl>{facts(result, busy).map(([name, fact]) => <div key={name}><dt>{name}</dt><dd>{fact.value}<small>{fact.detail}</small></dd></div>)}</dl>
         <footer>
           <span>{site.domain}/check</span>
-          {result ? <time dateTime={result.checkedAt}><span>Checked </span>{result.checkedAt.slice(0, 16).replace('T', ' ')} UTC</time> : <span>Not checked yet</span>}
+          {result ? <time dateTime={result.checkedAt}><span>Checked </span>{result.checkedAt.slice(0, 16).replace('T', ' ')} UTC</time> : <span>Checking</span>}
         </footer>
       </article>
       <div className={card.after} data-hidden={!result || undefined}>
@@ -246,7 +246,7 @@ function Report({ address, result, busy, price, retry }: ReportProps) {
           <ShareReport address={address} verdict={result?.verdict ?? 'unconfirmed'} />
           {partial && <button type="button" className={css.button} data-quiet onClick={retry}>Check again</button>}
         </div>
-        <p className={css.note}>Sharing opens a draft on X, and you choose whether to post it. The link contains the full address, so anyone who sees it can look the wallet up. The post’s picture shows the grade and the SOL balance.</p>
+        <p className={css.note}>Sharing opens a draft on X for you to edit or post. The link contains the full address, and its picture shows the grade and the SOL balance.</p>
       </div>
       {result && (
         <section className={card.part}>
@@ -286,29 +286,29 @@ function Rubric({ grade }: { grade?: Grade | null }) {
         </tbody>
       </table>
       <ul className={card.limits}>
-        <li><b>{NOT_SAFETY}</b> It means only that Mainnet has no record of the address. The first transaction publishes the key.</li>
-        <li><b>Signing history and activity don’t change the grade.</b> A Solana address is its public key, so a wallet that has only received is exposed too.</li>
-        <li><b>Only SOL counts.</b> Tokens and NFTs aren’t read, so a wallet can hold more than its grade suggests.</li>
-        <li><b>Only ordinary wallets are graded.</b> Programs, token accounts, stake accounts and program-controlled addresses aren’t.</li>
+        <li><b>{NOT_SAFETY}</b> It means that Mainnet has no record of the address, so the key isn’t public there yet.</li>
+        <li><b>Receiving funds is enough to expose a key.</b> A Solana address is its public key, so signing history and activity don’t change the grade.</li>
+        <li><b>The grade counts SOL.</b> Tokens and NFTs aren’t read, so a wallet can hold more than its grade suggests.</li>
+        <li><b>Ordinary wallets get a grade.</b> Programs, token accounts, stake accounts and program-controlled addresses get a report without one.</li>
       </ul>
     </section>
   );
 }
 
 const STEPS = [
-  { href: '/agent', name: 'Set a spending limit for an AI agent', detail: 'Sign the limit with ML-DSA-65. See a payment inside it settle, and one above it refused.' },
-  { href: '/directory', name: 'Browse the paid API directory', detail: 'Pay for a single call over HTTP 402 and get a signed receipt.' },
-  { href: '/#demo', name: 'Try a zero-Ed25519 transaction', detail: 'Send one with a new ML-DSA-44 wallet.' },
-  { href: '/wallet', name: 'Generate a quantum-safe wallet', detail: 'Make an ML-DSA-44 key in your browser.' },
+  { href: '/agent', name: 'Set a spending limit for an AI agent', detail: 'Sign the limit with ML-DSA-65, then watch a payment inside it settle and one above it get refused.' },
+  { href: '/directory', name: 'Buy an API call', detail: 'Pay for one request over HTTP 402 and get a signed receipt.' },
+  { href: '/#demo', name: 'Run a live payment', detail: 'Settle a post-quantum transaction from a new ML-DSA-44 wallet.' },
+  { href: '/wallet', name: 'Generate a Test Wallet', detail: 'Create an ML-DSA-44 key and its Solana address in your browser.' },
 ];
 function NextSteps() {
   return (
     <section className={card.part}>
-      <h3>Next steps</h3>
+      <h3>Try post-quantum payments</h3>
       <ul className={card.steps}>
         {STEPS.map(({ href, name, detail }) => <li key={href}><a href={href}><span><b>{name}</b>{detail}</span><Chevron /></a></li>)}
       </ul>
-      <p className={css.note}>Solana Edgenet · Test SOL. None of these touch or protect a Mainnet wallet.</p>
+      <p className={css.note}>Solana Edgenet · Test SOL. These don’t touch or protect a Mainnet wallet.</p>
     </section>
   );
 }
@@ -324,8 +324,9 @@ function Guide() {
         <figure><div className={card.key} data-art="closed"><KeyArt bits={bits} art="closed" /></div><figcaption><b>Not exposed yet</b>The address has never been used on Mainnet.</figcaption></figure>
       </div>
       <dl className={css.rows}>
-        <div><dt>Score</dt><dd>One letter, from whether the key is public and how much SOL it holds</dd></div>
-        <div><dt>Context</dt><dd>Number of transactions, signing history, and first and latest activity, read from Mainnet</dd></div>
+        <div><dt>Score</dt><dd>A to F, from whether the key is public and how much SOL it holds</dd></div>
+        <div><dt>Context</dt><dd>The wallet’s transactions, signing history, and first and latest activity on Mainnet</dd></div>
+        <div><dt>Plan</dt><dd>What to do now, and what to do when Mainnet activates post-quantum signatures</dd></div>
       </dl>
       <Rubric />
     </>

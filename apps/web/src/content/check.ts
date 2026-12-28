@@ -5,23 +5,24 @@ import { site } from '@/config/site';
 
 export const READ_ONLY = 'Read-only · No signature';
 export const SCORE = 'Quantum Risk Score';
-export const NOT_SAFETY = 'An A isn’t a safety rating.';
+/** The limit of an A: it describes an address that Mainnet hasn’t seen, and never a safe one. */
+export const NOT_SAFETY = 'An A lasts until the first transaction.';
 
 /** Words for one wallet's report. The page, the social card and the post use the same titles, so they can't disagree. */
 export const verdictTitles: Record<Verdict, string> = {
   exposed: 'Public key exposed',
   unused: 'Not on-chain yet',
-  no_key: 'No private key',
+  no_key: 'No secret key',
   not_wallet: 'Not a wallet',
   unconfirmed: 'Not confirmed',
 };
 
 /** Each line on the card has to be true of every address that gets that verdict. */
 export const cardLines: Record<Verdict, [string, string]> = {
-  exposed: ['Mainnet shows this wallet’s Ed25519 key.', 'A long-term risk, not a compromise.'],
+  exposed: ['Mainnet shows this wallet’s Ed25519 key.', 'This is a long-term quantum risk.'],
   unused: ['Mainnet has no record of this address.', 'Its first use will make the key public.'],
   no_key: ['Not an Ed25519 public key.', 'Only a program can control it.'],
-  not_wallet: ['Not an ordinary wallet, so a', 'wallet report doesn’t apply.'],
+  not_wallet: ['The score covers ordinary wallets.', 'Open the link to see what this address is.'],
   unconfirmed: ['Mainnet couldn’t be read just now.', 'Open the link to check again.'],
 };
 
@@ -30,9 +31,9 @@ export const cardLines: Record<Verdict, [string, string]> = {
  * Addresses that can't be graded don't mention a score at all.
  */
 const posts: Record<Verdict, string> = {
-  exposed: 'This Solana wallet’s Ed25519 public key is visible on Mainnet, as it is for almost every Solana wallet. That’s a long-term quantum risk, not a sign of compromise. Get a Quantum Risk Score, A to F, for any wallet with @pq402dev:',
+  exposed: 'This Solana wallet’s Ed25519 public key is visible on Mainnet, like almost every other wallet’s. It’s a long-term quantum risk and doesn’t mean the wallet is compromised. Get a Quantum Risk Score, A to F, for any wallet with @pq402dev:',
   unused: 'Mainnet has no record of this Solana address yet. Its first transaction will show its Ed25519 public key. Get a Quantum Risk Score, A to F, for any wallet with @pq402dev:',
-  no_key: 'This Solana address isn’t an Ed25519 public key, so it has no private key to work out. Only a program can control it. Check any address with @pq402dev:',
+  no_key: 'This Solana address isn’t an Ed25519 public key, so it has no secret key to recover. Only a program can control it. Check any address with @pq402dev:',
   not_wallet: 'This Solana address isn’t an ordinary wallet. See what Mainnet shows about any address with @pq402dev:',
   unconfirmed: 'Is a Solana wallet’s Ed25519 public key visible on Mainnet? Check any address with @pq402dev:',
 };
@@ -89,9 +90,9 @@ export function notGraded(result: Exposure): string | null {
   if (gradeOf(result)) return null;
   switch (result.verdict) {
     case 'no_key': return 'Only a program can control this address, so there is no wallet key to grade.';
-    case 'not_wallet': return `This address is a ${result.chain?.kind ?? 'different kind of account'}. The score is only for ordinary wallets.`;
+    case 'not_wallet': return `This address is a ${result.chain?.kind ?? 'different kind of account'}. The score covers ordinary wallets.`;
     case 'exposed': return 'The key is public, but the SOL balance couldn’t be read, and the grade depends on it.';
-    default: return 'Mainnet’s record of this address couldn’t be read, so any letter would be a guess.';
+    default: return 'Mainnet’s record of this address couldn’t be read. Check again in a minute to get a grade.';
   }
 }
 

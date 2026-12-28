@@ -31,7 +31,7 @@ describe("the breakdown", () => {
     expect(words(result("unused", 0, { kind: "none" }))).toContain("Grade A.");
   });
   it("gives a reason instead of a letter", () => {
-    const cases: [Exposure, RegExp][] = [[result("no_key", 5), /Only a program/], [result("not_wallet", 5, { kind: "token mint" }), /a token mint/], [result("exposed", null), /balance couldn’t be read/], [result("unconfirmed", null), /a guess/]];
+    const cases: [Exposure, RegExp][] = [[result("no_key", 5), /Only a program/], [result("not_wallet", 5, { kind: "token mint" }), /a token mint/], [result("exposed", null), /balance couldn’t be read/], [result("unconfirmed", null), /couldn’t be read\. Check again/]];
     for (const [r, reason] of cases) {
       expect(notGraded(r)).toMatch(reason);
       expect(words(r)).toMatch(/Not graded\./);

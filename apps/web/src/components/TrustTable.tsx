@@ -7,7 +7,7 @@ export function TrustTable() {
   const [, ...labels] = trust.columns;
   return (
     <table className={css.table} data-even>
-      <caption className="sr-only">Who holds keys and who sees what</caption>
+      <caption className="sr-only">Who holds the keys, and what PQ402 sees</caption>
       <thead><tr>{trust.columns.map((c) => <th key={c} scope="col">{c}</th>)}</tr></thead>
       <tbody>
         {trust.rows.map((r) => (

@@ -26,7 +26,7 @@ const load = cache(async (id: string) => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const checkout = await load((await params).id);
   const title = checkout ? `Pay ${formatAmount(checkout.subtotal, checkout.asset, checkout.network)} to ${checkout.merchantName}` : 'Checkout not found';
-  return { ...privatePageMetadata(title, 'A PQ402 checkout. The money goes straight to the seller’s wallet, and the receipt is signed with ML-DSA-65.'), referrer: 'no-referrer' };
+  return { ...privatePageMetadata(title, 'A PQ402 checkout. Pay straight to the seller’s wallet and get a receipt signed with ML-DSA-65.'), referrer: 'no-referrer' };
 }
 
 export default async function CheckoutPage({ params, searchParams }: Props) {
