@@ -9,7 +9,18 @@
 .root .logo { display: inline-flex; align-items: center; gap: 10px; color: var(--pq-white); font-size: 20px; font-weight: 600; letter-spacing: -.03em; }
 .logo span { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--pq-paper); color: var(--pq-dark); }
 .logo svg { width: 24px; height: 24px; }
+/* The token's address in full, with its two buttons. */
+.root .strip { display: flex; align-items: stretch; gap: 8px; margin-top: 56px; }
+.contract { flex: 1; display: flex; align-items: center; gap: 24px; min-width: 0; min-height: 64px; padding: 8px 12px 8px 24px; border-radius: 10px; background: color-mix(in srgb, var(--pq-white) 8%, var(--pq-dark)); }
+.root .contract a { color: var(--pq-pink); font-size: 16px; font-weight: 500; }
+.contract code { flex: 1; min-width: 0; color: var(--pq-white); font-family: var(--font-mono); font-size: 15px; letter-spacing: 0; overflow-wrap: anywhere; user-select: all; }
+.root .contract button { min-height: 40px; border-radius: 8px; background: var(--pq-pink); color: var(--pq-dark); }
+.root .contract button:hover { background: var(--pq-white); color: var(--pq-dark); }
+.root .market { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 24px; border-radius: 10px; background: color-mix(in srgb, var(--pq-white) 8%, var(--pq-dark)); color: var(--pq-white); font-size: 16px; font-weight: 500; white-space: nowrap; }
+.root .market:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--pq-white) 18%, var(--pq-dark)); }
+.market svg { width: 24px; height: 24px; }
 .columns { display: grid; grid-template-columns: 136px 136px 172px; gap: 24px; }
+.columns[data-four] { grid-template-columns: 116px 96px 172px 124px; }
 .columns h2 { margin: 5px 0 14px; font-family: var(--font-pixel); font-size: 14px; font-weight: 400; line-height: 1.5; letter-spacing: -.01em; }
 .columns ul { display: grid; justify-items: start; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .columns a { display: block; }
@@ -20,6 +31,7 @@
 .bottom small { margin-right: auto; font-size: inherit; }
 .contact, .legal { display: flex; align-items: center; gap: 20px; white-space: nowrap; }
 .contact svg { width: 14px; height: 14px; fill: currentColor; }
+.contact .color { width: 18px; height: 18px; margin: -2px; }
 
 /* The icons are small, so they answer a little outside themselves. */
 @media (min-width: 1024px) { .contact a:has(svg) { display: block; padding: 10px; margin: -10px; } .contact svg { display: block; } }
@@ -31,18 +43,26 @@
   .bottom :is(a, button) { justify-content: flex-start; display: inline-flex; align-items: center; min-width: 44px; min-height: 44px; }
   .contact a:has(svg) + a:has(svg) { margin-left: -20px; }
   .columns { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .columns[data-four] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 }
 @media (max-width: 767px) {
   .root.root { padding: 56px 0 24px; }
   .brand p { margin-top: 6px; }
-  .columns { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
+  .root .strip { flex-direction: column; margin-top: 32px; }
+  .contract { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; padding: 12px 12px 16px 16px; }
+  .contract a { display: inline-flex; align-items: center; min-height: 44px; }
+  .contract code { grid-area: 2 / 1 / auto / -1; font-size: 14px; line-height: 1.5; }
+  .root .market { min-height: 52px; }
+  .columns, .columns[data-four] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 28px 20px; }
   .columns h2 { margin: 0 0 4px; }
   .columns ul { justify-items: stretch; }
-  .columns > :last-child { grid-column: 1 / -1; }
-  .columns > :last-child ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
+  .columns > :nth-child(n + 3) { grid-column: 1 / -1; }
+  .columns > :nth-child(n + 3) ul { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 20px; }
   .wordmark { margin: 40px 0 28px; padding: 0 20px; }
   .bottom { flex-direction: column; align-items: flex-start; gap: 0; }
   .bottom small { order: 1; margin-top: 12px; }
   .contact, .legal { flex-wrap: wrap; gap: 0 20px; }
 }
+/* At launch a third icon joins the row. */
+@media (max-width: 767px) { .contact:has(> :nth-child(5)) { gap: 0 8px; } }
 @media (max-width: 359px) { .contact.contact, .legal.legal { gap: 0 10px; } .contact.contact a:has(svg) { min-width: 28px; } }

@@ -6,6 +6,7 @@ import {
   encodeHeaderJson, signDeliveryReceipt, signTransactionV2Message, serializeTransactionV2, unsignedTypedSignatures,
 } from "@pq402xyz/sdk";
 import { toCurl } from "@/lib/playground";
+import { tokenConfig } from "@/config/token";
 import { docContent } from "@/content/docs/pages";
 import { GITHUB, groups, legal, MCP_NPM, pages } from "@/content/site-map";
 import { markdown } from "@/lib/docs";
@@ -96,6 +97,21 @@ describe("verify page", () => {
   });
   it("explains input that is not a receipt", () => {
     for (const bad of ["hello", "{}", "null", "[]", '{"receipt":{}}', "1"]) expect(() => parseReceipt(bad)).toThrow(/receipt|transaction ID/i);
+  });
+});
+
+describe("token slot", () => {
+  const ca = base58Encode(seed(5));
+  it("stays empty until a valid address is set", () => {
+    expect(tokenConfig({})).toEqual({ address: null, pumpUrl: null });
+    for (const bad of ["", " ", "soon", "0OIl", ca.slice(0, 20)]) expect(tokenConfig({ PQ402_TOKEN_CA: bad }).address).toBeNull();
+    expect(tokenConfig({ PQ402_TOKEN_CA: ` ${ca} ` }).address).toBe(ca);
+  });
+  it("links only to this token on pump.fun", () => {
+    const link = (PQ402_PUMPFUN_URL: string) => tokenConfig({ PQ402_TOKEN_CA: ca, PQ402_PUMPFUN_URL }).pumpUrl;
+    expect(link(`https://pump.fun/coin/${ca}`)).toBe(`https://pump.fun/coin/${ca}`);
+    for (const bad of [`http://pump.fun/coin/${ca}`, `https://pump.fun.evil.com/coin/${ca}`, "https://pump.fun/coin/other", "javascript:alert(1)"]) expect(link(bad)).toBeNull();
+    expect(tokenConfig({ PQ402_PUMPFUN_URL: `https://pump.fun/coin/${ca}` }).pumpUrl).toBeNull();
   });
 });
 

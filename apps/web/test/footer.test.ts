@@ -2,8 +2,9 @@ import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createElement, type ComponentType } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createViteServer } from "vitest/node";
+import { base58Encode } from "@pq402xyz/sdk";
 import tokens from "@/styles/tokens.json";
 
 const web = resolve(import.meta.dirname, "..");
@@ -77,5 +78,32 @@ describe("footer", () => {
     expect(tokens.primitive.pq).toMatchObject({ dark: "#1b181e", orange: "#ff4b1f", pink: "#ffb2e7", white: "#ffffff" });
     expect(read("src/components/site/SiteFooter.module.css")).not.toMatch(/#[0-9a-f]{3,8}\b|rgba?\(/i);
     expect(html).toMatch(/<footer class="[^"]*\bdark\b|<footer class="[^"]*_dark_/);
+  });
+});
+
+describe("footer at launch", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  const address = base58Encode(new Uint8Array(32).fill(5));
+  const pump = `https://pump.fun/coin/${address}`;
+  const about = /\$PQPAY|\$PQ402|pump\.fun|treasury|buyback|reserve|href="\/(?:token|network)/i;
+  it("shows nothing about the token until a valid address is set", () => {
+    expect(html).not.toMatch(about);
+    vi.stubEnv("NEXT_PUBLIC_PQ402_PUMP_URL", pump);
+    vi.stubEnv("NEXT_PUBLIC_PQ402_CA", "soon");
+    expect(renderToStaticMarkup(createElement(Footer))).toBe(html);
+  });
+  it("adds a column for the token, its address in full and both links to pump.fun", () => {
+    vi.stubEnv("NEXT_PUBLIC_PQ402_PUMP_URL", pump);
+    vi.stubEnv("NEXT_PUBLIC_PQ402_CA", address);
+    const shown = renderToStaticMarkup(createElement(Footer));
+    expect(shown.replace("<wbr/>", "")).toContain(`<a href="/token">$PQPAY</a><code translate="no">${address}</code>`);
+    expect(shown).toContain(`<a href="${pump}" aria-label="$PQPAY on pump.fun">`);
+    expect(shown.split(`href="${pump}"`)).toHaveLength(3);
+    const column = shown.match(/<h2>\$PQPAY<\/h2><ul>(.*?)<\/ul>/)![1]!;
+    expect([...column.matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map(([, href, label]) => [label, href])).toEqual([["Contract Address", "/token"], ["Holder Tiers", "/network#tiers"], ["Creator Fees", "/network#fees"], ["Treasury", "/network#treasury"], ["Buybacks", "/buybacks"], ["Reserve Wallet", "/buybacks#reserve"]]);
+    expect(shown.match(/<h2>Network<\/h2><ul>(.*?)<\/ul>/)![1]).toBe(html.match(/<h2>Network<\/h2><ul>(.*?)<\/ul>/)![1]);
+    for (const page of ["token", "network", "buybacks"]) expect(source(`/${page}`)).toBeDefined();
+    for (const id of ["tiers", "fees", "treasury"]) expect(read("src/app/network/page.tsx")).toContain(`id="${id}"`);
+    expect(read("src/components/tools/BuybackTool.tsx")).toContain('id="reserve"');
   });
 });

@@ -7,11 +7,12 @@ import css from './SiteNav.module.css';
 
 const links: NavLink[] = [{ label: 'Product', href: '/#product' }, { label: 'Docs', href: '/docs' }, { label: 'Pay', href: '/pay' }];
 const MENU = 'site-menu';
+type Groups = typeof groups;
 
 const Logo = () => <a href="/" className={css.logo} aria-label="PQ402 home"><span className={css.tile}><Mark /></span><span className={css.name}>PQ402</span></a>;
 
-/** The floating bar on every page. `slot` sits beside the button. */
-export function SiteNav({ slot }: { slot?: ReactNode }) {
+/** The floating bar on every page. `slot` sits beside the button. `menu` replaces the phone menu's groups. */
+export function SiteNav({ slot, menu = groups }: { slot?: ReactNode; menu?: Groups }) {
   const toggle = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(false);
@@ -46,13 +47,13 @@ export function SiteNav({ slot }: { slot?: ReactNode }) {
           </div>
         </div>
       </header>
-      <Menu open={open} close={() => setOpen(false)} opener={toggle} />
+      <Menu groups={menu} open={open} close={() => setOpen(false)} opener={toggle} />
     </>
   );
 }
 
 /** The phone menu: the bar's three links, then every page. */
-function Menu({ open, close, opener }: { open: boolean; close: () => void; opener: RefObject<HTMLButtonElement | null> }) {
+function Menu({ groups, open, close, opener }: { groups: Groups; open: boolean; close: () => void; opener: RefObject<HTMLButtonElement | null> }) {
   const root = useRef<HTMLDivElement>(null);
   const latest = useRef(close);
   useEffect(() => { latest.current = close; });

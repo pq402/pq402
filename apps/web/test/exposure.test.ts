@@ -3,6 +3,7 @@ import { base58Encode, isOnCurve } from "@pq402xyz/sdk";
 import { ed25519 } from "../../../packages/sdk/node_modules/@noble/curves/ed25519.js";
 import { checkExposure, mainnetRpc, parseAddress, signedBy, type Rpc, type Verdict } from "@/lib/exposure";
 import { resetRateLimiters } from "@/lib/rate-limit";
+import { tokenConfig } from "@/config/token";
 import { sharePost, verdictTitles } from "@/content/check";
 import { reportMetadata } from "@/lib/metadata";
 import { keyArt } from "@/lib/check-card";
@@ -94,6 +95,12 @@ it("falls back to the public server when the dedicated one is busy", async () =>
   vi.stubGlobal("fetch", vi.fn(async () => new Response("", { status: 403 })));
   await expect(mainnetRpc("getAccountInfo", [])).rejects.not.toThrow(/secret/);
   vi.unstubAllEnvs(); vi.unstubAllGlobals();
+});
+
+it("the NEXT_PUBLIC token names work and win over the older ones", () => {
+  expect(tokenConfig({ NEXT_PUBLIC_PQ402_TOKEN_CA: wallet, PQ402_TOKEN_CA: other, NEXT_PUBLIC_PQ402_PUMP_URL: `https://pump.fun/coin/${wallet}` }))
+    .toEqual({ address: wallet, pumpUrl: `https://pump.fun/coin/${wallet}` });
+  expect(tokenConfig({ NEXT_PUBLIC_PQ402_TOKEN_CA: "", PQ402_TOKEN_CA: other }).address).toBe(other);
 });
 
 it("a shared check carries the address in its link only, and says nothing about money", () => {

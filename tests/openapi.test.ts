@@ -49,6 +49,8 @@ import {
 } from "@pq402xyz/sdk";
 import { issueCertificate } from "../apps/web/src/lib/agent-policy.js";
 import { FakeMainnet } from "../packages/sdk/test/fake-mainnet.js";
+// @ts-expect-error A plain script, with no types.
+import { publicSpec } from "./openapi-json.mjs";
 import { fakeEdgenet, fakeRedis, fill, readVectors, wallet } from "./support.js";
 
 /** The seller's server, for webhooks. They leave through node:https, not through fetch. */
@@ -137,7 +139,8 @@ const base64Seed = (n: number) => bytesToBase64(fill(n));
 async function load(env: Record<string, string> = {}) {
   vi.resetModules();
   vi.unstubAllEnvs();
-  const names = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN"];
+  const names = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PQ402_TOKEN_CA"];
+  names.push("NEXT_PUBLIC_PQ402_CA", "NEXT_PUBLIC_PQ402_TREASURY", "NEXT_PUBLIC_PQ402_RESERVE", "NEXT_PUBLIC_PQ402_TOKEN_CA", "NEXT_PUBLIC_PQ402_TREASURY_ADDRESS", "NEXT_PUBLIC_PQ402_RESERVE_ADDRESS");
   names.push("PQ402_PAY_TO", "PQ402_EDGENET_RPC_URL", "PQ402_MAINNET_RPC_URL", "PQ402_DEMO_PRICE_LAMPORTS", "VERCEL");
   names.push("ANTHROPIC_API_KEY", "PQ402_AGENT_MODEL", "PQ402_AGENT_DAILY_USD", "PQ402_AGENT_PAY_TO");
   for (const name of names) vi.stubEnv(name, "");
@@ -248,7 +251,8 @@ describe("the document", () => {
 
   it("is what pq402.com serves at /openapi.json", () => {
     // Run `pnpm openapi` after editing the YAML.
-    expect(JSON.parse(readFileSync(resolve(root, "apps/web/public/openapi.json"), "utf8"))).toEqual(parse(text));
+    expect(JSON.parse(readFileSync(resolve(root, "apps/web/public/openapi.json"), "utf8"))).toEqual(publicSpec(text));
+    expect(JSON.stringify(publicSpec(text))).not.toMatch(/treasury|buyback|reserve\b/i);
   });
 
   it("lists every route and method, and no others", () => {
@@ -738,6 +742,36 @@ describe("answers from the real handlers match the document", () => {
     expect(await scan({ repo: "example/missing" })).toMatchObject({ status: 404, body: { error: "repo_not_found" } });
     github = () => { throw new Error("GitHub is down"); };
     expect(await scan({ repo: "example/down" })).toMatchObject({ status: 502, body: { error: "github_unavailable" } });
+  });
+
+  it("GET /treasury and /buybacks, before and after wallets are published", async () => {
+    for (const path of ["/treasury", "/buybacks"]) expect((await call("GET", path)).body).toEqual({ status: "not_set" });
+
+    const reserve = base58Encode(fill(21));
+    const mint = base58Encode(fill(22));
+    const env = { NEXT_PUBLIC_PQ402_TREASURY: reserve, NEXT_PUBLIC_PQ402_RESERVE: reserve, NEXT_PUBLIC_PQ402_CA: mint };
+    await load(env);
+    for (const path of ["/treasury", "/buybacks"]) expect((await call("GET", path)).status).toBe(503);
+
+    await load(env);
+    const balance = (amount: string) => [{ mint, owner: reserve, uiTokenAmount: { amount } }];
+    const answers: Record<string, unknown> = {
+      getBalance: { value: 7 },
+      getTokenSupply: { value: { decimals: 6 } },
+      getSignaturesForAddress: [{ signature: "5".repeat(88), slot: 1, err: null }],
+      // Buys 500 tokens for 1 SOL and burns 200 of them.
+      getTransaction: {
+        meta: { fee: 5000, preBalances: [3e9], postBalances: [2e9 - 5000], preTokenBalances: balance("0"), postTokenBalances: balance("300") },
+        transaction: {
+          message: { accountKeys: [{ pubkey: reserve }], instructions: [{ parsed: { type: "burn", info: { mint, authority: reserve, amount: "200" } } }] },
+        },
+      },
+    };
+    mainnet = (method) => answers[method];
+    expect((await call("GET", "/treasury")).body).toMatchObject({ status: "ok", wallets: [{ name: "treasury", lamports: 7 }, { name: "reserve", lamports: 7 }] });
+    const { body } = await call("GET", "/buybacks");
+    expect(body).toMatchObject({ complete: true, bought: "500", burned: "200" });
+    expect((body.events as Json[]).map((event) => event.kind)).toEqual(["burned", "bought"]);
   });
 
   it("GET /feed, with a payment on each network and without a store", async () => {

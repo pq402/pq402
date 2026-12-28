@@ -81,4 +81,6 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 
 ## Only you can confirm
 
+- The holder tiers and the 40/40/20 creator fee split on `/network` (from the project owner, 24 December 2026). The tiers are not built, so the page calls them planned. No program enforces the split. Update the page before turning tiers on.
+- Nothing on the site mentions the token until `NEXT_PUBLIC_PQ402_CA` is set. That brings back `/token`, `/network`, `/buybacks` and their links. The two API routes stay out of `openapi.json` and `llms.txt` until their `x-unlisted` lines are removed from `spec/openapi.yaml`.
 - The contents and order of v0.10 and v1.0 on the homepage roadmap (from the project owner, 25 and 27 December 2026). The v0.10 items were planned as v0.7, v0.8 and then v0.9, until those versions shipped with other changes. None of them is built. Move an item to Live only after it ships.

@@ -1,7 +1,9 @@
 import type { Metadata } from 'next';
 import { site } from '@/config/site';
+import { tokenShown } from '@/config/token';
 import { cardPath, reportPath, shortAddress } from '@/content/check';
-import { pages, type PageKey } from '@/content/site-map';
+import { pages } from '@/content/site-map';
+import { allPages, isTokenPage, type AnyPageKey } from '@/content/token-pages';
 
 /** Each card as a short MP4 that loops, for apps that play one in a link preview, such as Messages. The rest show the still card. `pnpm og video` draws them. */
 const videos = {
@@ -32,22 +34,31 @@ export const cards = {
   quantum: { url: '/og/quantum.png?v=b3fadaa0', alt: 'Why Solana needs new signatures. What a quantum computer could do to Ed25519, and what resists it. A six-sided padlock, drawn in dots.' },
 } as const;
 
-/** Every page not named here shows the home card. */
-const cardFor: Partial<Record<PageKey, keyof typeof cards>> = { agent: 'agent', check: 'check', docs: 'docs', quantum: 'quantum' };
+/** For the pages that are hidden until launch. */
+export const tokenCards = {
+  token: { url: '/og/token.png?v=588e64cb', alt: 'One page for the $PQPAY address. If it isn’t on pq402.com/token, it isn’t ours. A padlock, drawn in dots.' },
+  network: { url: '/og/network.png?v=7bafeb46', alt: '$PQPAY utility and treasury. Planned holder tiers, drawn in dots as open stacks of 1, 5 and 10 million, and where creator fees are meant to go.' },
+} as const;
+const allCards = { ...cards, ...tokenCards };
+
+/** Buybacks come out of the fee allocation, so they share the network card. Every page not named here shows the home card. */
+const cardFor: Partial<Record<AnyPageKey, keyof typeof allCards>> = { token: 'token', network: 'network', buybacks: 'network', agent: 'agent', check: 'check', docs: 'docs', quantum: 'quantum' };
 /** Named here because a page's own openGraph block replaces the root one, image included. */
-const image = (key: PageKey) => [{ ...cards[cardFor[key] ?? 'home'], width: 2400, height: 1260, type: 'image/png' }];
+const image = (key: AnyPageKey) => [{ ...allCards[cardFor[key] ?? 'home'], width: 2400, height: 1260, type: 'image/png' }];
 
 /** No canonical: the one from the root layout would point every missing page at the home page. */
 export const notFoundMetadata: Metadata = { title: `Page not found | ${site.name}`, alternates: { canonical: null } };
 
-export function pageMetadata(key: PageKey): Metadata {
-  const page = pages[key];
+export function pageMetadata(key: AnyPageKey): Metadata {
+  // A hidden page answers 404, so its tags must not describe it either.
+  if (isTokenPage(key) && !tokenShown()) return notFoundMetadata;
+  const page = allPages[key], card = cardFor[key] ?? 'home';
   const title = `${page.title} | ${site.name}`;
   return {
     title,
     description: page.description,
     alternates: { canonical: page.path },
-    openGraph: { type: 'website', url: page.path, siteName: site.name, title, description: page.description, images: image(key), videos: video(cardFor[key] ?? 'home') },
+    openGraph: { type: 'website', url: page.path, siteName: site.name, title, description: page.description, images: image(key), ...(card in videos && { videos: video(card as keyof typeof videos) }) },
     twitter: { card: 'summary_large_image', site: '@usepqpay', title, description: page.description, images: image(key) },
   };
 }

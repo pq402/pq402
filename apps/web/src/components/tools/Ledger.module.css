@@ -1,0 +1,80 @@
+.tracker { margin-bottom: 16rem; }
+.head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-gap); margin-bottom: 6.4rem; }
+.head h2 { grid-column: 1 / span 6; text-wrap: balance; }
+/* Room for the longest message, so nothing below moves when the figures arrive. */
+.head p { grid-column: 8 / -1; min-height: calc(2.8em + .6rem); padding-top: .6rem; font-size: max(var(--type-body-size), 14px); line-height: 1.4; text-wrap: pretty; }
+.partial { margin: -3.2rem 0 3.2rem; }
+
+.panel { border: var(--card-border); border-radius: var(--card-radius); overflow: hidden; }
+.totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.totals > li { display: grid; grid-template-rows: auto 1fr; min-width: 0; }
+.totals > li + li { border-left: 1px solid var(--color-line); }
+.art { display: grid; place-items: center; min-height: 26rem; padding: 3.2rem; background: var(--pq-dark); }
+.art svg { width: auto; height: 17rem; }
+
+
+.total { container-type: inline-size; min-width: 0; padding: 2.4rem; }
+.total h3, .wallet h3 { font-family: var(--font-text); font-weight: 400; font-size: max(var(--type-body-size), 14px); line-height: 1.35; letter-spacing: -.02em; color: var(--color-text-quiet); }
+.figure { display: flex; align-items: flex-end; min-height: 4.8rem; margin-top: 1.2rem; font-family: var(--font-display); font-weight: var(--weight-figure); font-size: var(--type-title-size); line-height: 1; letter-spacing: -.03em; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--color-text-quiet); }
+.figure[data-ok] { font-size: var(--type-headline-size); color: var(--color-accent-text); }
+.figure[data-ok][data-long] { font-size: min(var(--type-headline-size), 10cqi); }
+.figure small { margin-left: .3em; font-size: max(.5em, 12px); line-height: 1.3; letter-spacing: -.02em; }
+
+.wallet { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 1.6rem 3.2rem; min-height: 8.8rem; padding: 2.4rem; border-top: 1px solid var(--color-line); font-size: max(var(--type-body-size), 14px); line-height: 1.4; }
+.wallet code { font-family: var(--font-mono); font-size: max(calc(16 * var(--t)), 12px); letter-spacing: 0; overflow-wrap: anywhere; }
+
+/* Room for the longest label, so a refused copy doesn’t resize the button. */
+.wallet button { min-width: 9.2em; }
+
+.activity { display: grid; justify-items: start; gap: 2.4rem; margin-top: 9.6rem; }
+.none { width: 100%; padding-block: 2.4rem; border-block: 1px solid var(--color-line); font-size: max(var(--type-body-size), 14px); line-height: 1.4; color: var(--color-text-quiet); }
+.table { width: 100%; border-collapse: collapse; font-size: max(var(--type-body-size), 14px); line-height: 1.35; font-variant-numeric: tabular-nums; }
+.table th, .table td { padding: 1.5rem 1.6rem 1.5rem 0; border-bottom: 1px solid var(--color-line); text-align: left; vertical-align: baseline; }
+.table th { border-top: 1px solid var(--color-line); font-weight: 400; font-size: max(var(--type-caption-size), 12px); color: var(--color-text-quiet); }
+.table :is(th, td):first-child { width: 25%; }
+.table :is(th, td):last-child { padding-right: 0; text-align: right; }
+.table small { font-size: inherit; color: var(--color-text-quiet); }
+.table td:nth-child(3) { color: var(--color-text-quiet); white-space: nowrap; }
+/* Solid for bought, dashed for burned. */
+.table td[data-kind]::before { content: ''; display: inline-block; width: .9rem; height: .9rem; margin-right: 1rem; border: 1px solid var(--color-text); }
+.table td[data-kind='bought']::before { border-color: var(--color-accent); background: var(--color-accent); }
+.table td[data-kind='burned']::before { border: 1px dashed var(--color-accent); }
+.table a { color: var(--color-accent-text); font-family: var(--font-mono); font-size: max(calc(14 * var(--t)), 12px); letter-spacing: 0; text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+
+@media (max-width: 799px) {
+  .tracker { margin-bottom: 9.2rem; }
+  .head { display: block; margin-bottom: 3.2rem; }
+  .head p { min-height: 2.8em; margin-top: 1.6rem; padding-top: 0; font-size: max(calc(15 * var(--t)), 13px); }
+  .partial { margin: 0 0 2.4rem; }
+  .totals { grid-template-columns: minmax(0, 1fr); }
+  .totals > li { grid-template: auto / minmax(0, 1fr) 12.8rem; }
+  .totals > li + li { border-left: 0; border-top: 1px solid var(--color-line); }
+  .art { grid-area: 1 / 2; min-height: 0; padding: 1.6rem; }
+  .art svg { height: 8rem; }
+  .total { align-self: end; padding: 1.6rem; }
+  .total h3, .wallet h3 { font-size: max(calc(15 * var(--t)), 13px); }
+  .figure { min-height: 3.2rem; margin-top: .8rem; font-size: calc(24 * var(--t)); }
+  .figure[data-ok][data-long] { font-size: min(var(--type-headline-size), 9.5cqi); }
+  .wallet { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.2rem; min-height: 0; padding: 1.6rem; font-size: max(calc(15 * var(--t)), 13px); }
+  .wallet code { font-size: max(calc(13 * var(--t)), 12px); line-height: 1.5; }
+  .wallet > div { margin-top: .4rem; }
+  .wallet > div > * { width: 100%; }
+
+  .activity { gap: 1.6rem; margin-top: 7.2rem; }
+  .none { font-size: max(calc(15 * var(--t)), 13px); }
+  /* Two lines a row: what and when, then how much and where to check it. */
+  .table { display: block; border-top: 1px solid var(--color-line); font-size: max(calc(15 * var(--t)), 13px); }
+  .table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .table tbody { display: block; }
+  .table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem 1.2rem; align-items: baseline; padding-block: 1.4rem; border-bottom: 1px solid var(--color-line); }
+  .table td { padding: 0; border: 0; }
+  .table td:first-child { width: auto; }
+  .table td:nth-child(2) { grid-area: 2 / 1; font-size: max(calc(17 * var(--t)), 14px); }
+  .table td:nth-child(3) { grid-area: 1 / 2; font-size: max(var(--type-caption-size), 12px); }
+  .table td:nth-child(4) { grid-area: 2 / 2; }
+  .table small { display: block; margin-top: .2rem; font-size: max(calc(14 * var(--t)), 12px); }
+  /* A 44px target that doesn’t push the lines apart. */
+  .table a { display: inline-block; margin-block: -15px; padding-block: 15px; }
+  .more { width: 100%; }
+}
+@media (max-width: 359px) { .head p { min-height: 4.2em; } .figure small { margin-left: .2em; } }

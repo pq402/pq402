@@ -2,17 +2,22 @@ import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import type { Metadata } from "next";
-import { expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import manifest from "@/app/manifest";
 import sitemap from "@/app/sitemap";
 import { docPages } from "@/content/docs/nav";
 import { site } from "@/config/site";
-import { CRATE, EMAIL, GITHUB, NPM, pages, X, type PageKey } from "@/content/site-map";
-import { cards, pageMetadata, privatePageMetadata, reportMetadata, rootMetadata as home } from "@/lib/metadata";
+import { CRATE, EMAIL, GITHUB, NPM, X } from "@/content/site-map";
+import { allPages as pages, isTokenPage, tokenPages, type AnyPageKey as PageKey } from "@/content/token-pages";
+import { cards as siteCards, pageMetadata, privatePageMetadata, reportMetadata, tokenCards, rootMetadata as home } from "@/lib/metadata";
 
 const web = resolve(import.meta.dirname, "..");
 const read = (file: string) => readFileSync(resolve(web, file));
 const pngSize = (file: string) => { const b = read(file); expect(b.toString("latin1", 1, 4), file).toBe("PNG"); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
+const setAddress = (value: string) => vi.stubEnv("NEXT_PUBLIC_PQ402_CA", value);
+beforeEach(() => setAddress("So11111111111111111111111111111111111111112"));
+afterEach(() => vi.unstubAllEnvs());
+const cards = { ...siteCards, ...tokenCards };
 const keys = Object.keys(pages) as PageKey[];
 
 /** X keeps an image for as long as its URL is the same, so a changed card needs a new hash. `pnpm og` writes it. */
@@ -58,6 +63,17 @@ it("the sitemap lists every page once, and no wallet reports", () => {
   expect(sitemap().map((entry) => entry.url).sort()).toEqual(routes.sort());
 });
 
+it("without a token address, its pages leave the sitemap and give no tags away", () => {
+  setAddress("");
+  const urls = sitemap().map((entry) => entry.url);
+  expect(urls.length).toBe(1 + keys.length - Object.keys(tokenPages).length + docPages.length);
+  for (const key of keys.filter(isTokenPage)) {
+    expect(urls).not.toContain(`${site.url}${pages[key].path}`);
+    expect(pageMetadata(key)).toEqual({ title: "Page not found | PQ402", alternates: { canonical: null } });
+    expect(read(`src/app${pages[key].path}/page.tsx`).toString()).toContain("if (!tokenShown()) notFound();");
+  }
+});
+
 it("the manifest icons exist at the sizes they state", () => {
   for (const icon of manifest().icons!) expect(pngSize(`public${icon.src}`).join("x")).toBe(icon.sizes);
   expect(pngSize("src/app/apple-icon.png")).toEqual([180, 180]);
@@ -82,12 +98,15 @@ it("gives apps that play video the moving version of each page's card, and none 
   expect(nameOf(videoOf(home)[0]!.url)).toBe("home");
   const seen = new Set<string>();
   for (const key of keys) {
-    const meta = pageMetadata(key), videos = videoOf(meta), [image] = meta.openGraph!.images as { url: string }[];
+    const meta = pageMetadata(key), [image] = meta.openGraph!.images as { url: string }[];
+    // The token pages show their still card.
+    if (isTokenPage(key)) { expect(meta.openGraph, key).not.toHaveProperty("videos"); continue; }
+    const videos = videoOf(meta);
     expect(videos, key).toMatchObject([{ width: 1200, height: 630, type: "video/mp4" }]);
     expect(nameOf(videos[0]!.url), key).toBe(nameOf(image!.url));
     seen.add(videos[0]!.url);
   }
-  expect([...seen].map(nameOf).sort()).toEqual(Object.keys(cards).sort());
+  expect([...seen].map(nameOf).sort()).toEqual(Object.keys(siteCards).sort());
   for (const url of seen) {
     const [path, hash] = url.split("?v=") as [string, string], file = read(`public${path}`);
     expect(createHash("sha256").update(file).digest("hex").slice(0, 8), path).toBe(hash);

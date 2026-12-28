@@ -2003,6 +2003,32 @@ paths:
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
 
+  /treasury:
+    get:
+      operationId: getTreasury
+      x-unlisted: true
+      tags: [Mainnet reads]
+      summary: Balances of the project's public treasury and reserve wallets
+      description: No rate limit is set. Answers are cached for about a minute.
+      responses:
+        "200":
+          description: The SOL balances, or `not_set` while no wallet is published.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/SharedCache" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Treasury" }
+              examples:
+                hosted:
+                  summary: Recorded from pq402.com on 2026-12-25
+                  value:
+                    status: "not_set"
+        "503": { $ref: "#/components/responses/MainnetUnavailable" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
   /paid/solana-snapshot:
     get:
       operationId: priceSolanaSnapshot
@@ -2242,6 +2268,32 @@ paths:
       responses:
         "204": { $ref: "#/components/responses/Preflight" }
 
+  /buybacks:
+    get:
+      operationId: getBuybacks
+      x-unlisted: true
+      tags: [Mainnet reads]
+      summary: What the public buyback reserve received, bought and burned
+      description: Read from finalized Mainnet transactions. No rate limit is set. Answers are cached for about a minute.
+      responses:
+        "200":
+          description: The totals, or `not_set` while no reserve or token is published.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/SharedCache" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Buybacks" }
+              examples:
+                hosted:
+                  summary: Recorded from pq402.com on 2026-12-25
+                  value:
+                    status: "not_set"
+        "503": { $ref: "#/components/responses/MainnetUnavailable" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
 components:
   parameters:
     PaymentSignature:
@@ -2269,6 +2321,11 @@ components:
       required: true
       description: Seconds to wait.
       schema: { type: integer, minimum: 1 }
+    SharedCache:
+      required: true
+      description: The host keeps the answer for 60 seconds and removes its own cache settings from this header.
+      schema: { type: string, pattern: "^public, max-age=0(,|$)" }
+
   securitySchemes:
     MerchantToken: { type: http, scheme: bearer, description: "`pqm_` and 43 characters. A secret of the seller, for PQ402 Pay only. It can't move money or change where it goes." }
   requestBodies:
@@ -2441,6 +2498,19 @@ components:
               message: { type: string, description: Only from sessions. }
           examples:
             limited: { value: { ok: false, error: rate_limited, retryAfterSeconds: 60 } }
+    MainnetUnavailable:
+      description: Mainnet can't be read right now.
+      headers:
+        Cache-Control: { required: true, schema: { const: no-store } }
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error]
+            properties:
+              error: { const: mainnet_unavailable }
+          examples:
+            unavailable: { value: { error: mainnet_unavailable } }
     PaymentRequired:
       description: Payment is needed, or the payment was refused. `error` says which.
       headers:
@@ -4067,3 +4137,58 @@ components:
             health: { type: string, description: "`ok`, or `behind` when the node has fallen behind." }
             slot: { type: integer }
             solanaCore: { type: string }
+
+    NotSet:
+      type: object
+      required: [status]
+      properties:
+        status: { const: not_set }
+
+    Treasury:
+      oneOf:
+        - $ref: "#/components/schemas/NotSet"
+        - type: object
+          required: [status, wallets, updatedAt]
+          properties:
+            status: { const: ok }
+            wallets:
+              type: array
+              minItems: 1
+              description: Only the wallets that are published.
+              items:
+                type: object
+                required: [name, address, lamports]
+                properties:
+                  name: { enum: [treasury, reserve] }
+                  address: { $ref: "#/components/schemas/Address" }
+                  lamports: { type: integer, minimum: 0 }
+            updatedAt: { type: string, format: date-time }
+
+    Buybacks:
+      oneOf:
+        - $ref: "#/components/schemas/NotSet"
+        - type: object
+          required: [status, reserve, mint, decimals, complete, updatedAt, received, bought, burned, events]
+          properties:
+            status: { const: ok }
+            reserve: { $ref: "#/components/schemas/Address" }
+            mint: { $ref: "#/components/schemas/Address" }
+            decimals: { type: integer, minimum: 0 }
+            complete: { type: boolean, description: "False while older transactions are still being read." }
+            updatedAt: { type: string, format: date-time }
+            received: { $ref: "#/components/schemas/BaseUnits", description: "Lamports received." }
+            bought: { $ref: "#/components/schemas/BaseUnits", description: "Tokens bought." }
+            burned: { $ref: "#/components/schemas/BaseUnits", description: "Tokens burned." }
+            events: { type: array, maxItems: 25, description: "Newest first.", items: { $ref: "#/components/schemas/ReserveEvent" } }
+
+    BaseUnits: { type: string, pattern: "^[0-9]+$" }
+
+    ReserveEvent:
+      type: object
+      required: [kind, signature, time]
+      properties:
+        kind: { enum: [sol_received, bought, burned, sol_sent, tokens_received, tokens_sent] }
+        signature: { type: string, description: "The Mainnet transaction in base58." }
+        time: { type: [integer, "null"], description: "Unix time in seconds." }
+        lamports: { $ref: "#/components/schemas/BaseUnits" }
+        tokens: { $ref: "#/components/schemas/BaseUnits" }

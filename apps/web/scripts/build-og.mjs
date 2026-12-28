@@ -100,6 +100,18 @@ const cards = {
   quantum: { title: ['Why Solana', 'needs new', 'signatures'], sub: 'What a quantum computer could<br>do to Ed25519, and what resists it.', panel: 'orange', art: (move) => dots(flatten(padlock), { pitch: 9, x: 2, y: 2, field: 'var(--pq-deep)', max: 0.8, swap: { D: '.' }, ...move }) },
 };
 
+/** /network: the three planned holder tiers, one open bar for each million. Open, because none is active. */
+const tiers = Array.from({ length: 39 }, (_, y) => Array.from({ length: 48 }, (_, x) => {
+  const stack = Math.floor(x / 17), u = x % 17, up = 38 - y, bar = Math.floor(up / 4), millions = [1, 5, 10][stack];
+  if (u > 13 || bar >= millions || up % 4 === 3 || (up % 4 === 1 && u > 0 && u < 13)) return '.';
+  return bar === millions - 1 ? 'P' : 'K';
+}).join(''));
+// Launch day. The pages that show these answer 404 until the token's address is set.
+Object.assign(cards, {
+  token: { title: ['One page for', 'the $PQPAY', 'address'], sub: 'If it isn’t on pq402.com/token,<br>it isn’t ours.', panel: 'pale', art: () => dots(hare, { pitch: 8, x: 3, y: 35, field: 'var(--pq-orange)', max: 0.6 }) },
+  network: { title: ['$PQPAY', 'utility and', 'treasury'], sub: 'Planned holder tiers, and where<br>creator fees are meant to go.', panel: 'paper', art: () => dots(tiers, { pitch: 10, x: 4, y: 12, field: 'var(--pq-orange)', max: 0.4, gap: true }) },
+});
+
 const font = (family, weight, pkg) => `@font-face{font-family:"${family}";font-weight:${weight};src:url("${pathToFileURL(path.join(WEB, `node_modules/@fontsource/${pkg}/files/${pkg}-latin-${weight}-normal.woff2`))}")}`;
 const styles = ['src/styles/tokens.css', 'src/components/site/site.module.css'].map((file) => fs.readFileSync(path.join(WEB, file), 'utf8')).join('');
 const css = `@font-face{font-family:"Geist Pixel Square";src:url("${pathToFileURL(path.join(WEB, 'src/styles/fonts/geist-pixel-square.woff2'))}")}${font('Geist', 400, 'geist')}${font('Geist', 600, 'geist')}@font-face{font-family:"Geist Serif";src:url("${pathToFileURL(path.join(WEB, 'src/styles/fonts/geist-serif.woff2'))}")}${styles}

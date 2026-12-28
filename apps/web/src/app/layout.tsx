@@ -9,8 +9,11 @@ import "./globals.css";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteNav } from "@/components/site/SiteNav";
 import { ScrollRoot } from "@/components/ScrollRoot";
+import { TokenPill } from "@/components/TokenPill";
 import { site } from "@/config/site";
+import { tokenConfig } from "@/config/token";
 import { CRATE, EMAIL, GITHUB, NPM, X } from "@/content/site-map";
+import { launchMenu, pillText } from "@/content/token-pages";
 import { rootMetadata } from "@/lib/metadata";
 
 export const metadata = rootMetadata;
@@ -35,6 +38,8 @@ const structuredData = {
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // Launch slot: nothing about the token until NEXT_PUBLIC_PQ402_CA is set. See config/token.ts.
+  const { address, pumpUrl } = tokenConfig();
   return (
     <html lang="en">
       <body id="top">
@@ -43,7 +48,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           Skip to content
         </a>
         <ScrollRoot />
-        <SiteNav />
+        {address ? <SiteNav slot={<TokenPill address={address} pumpUrl={pumpUrl} text={pillText(address)} />} menu={launchMenu()} /> : <SiteNav />}
         <div className="page">
           <main id="content" tabIndex={-1} style={{ outline: "none" }}>
             {children}

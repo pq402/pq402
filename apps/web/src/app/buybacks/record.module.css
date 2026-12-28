@@ -1,0 +1,4 @@
+.rows dd { text-wrap: pretty; }
+.link { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+/* The padding makes the link a 44px target without moving the text around it. */
+@media (max-width: 799px) { .link { padding-block: max(1.4rem, 15px); } }

@@ -1,5 +1,6 @@
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import { Unbroken } from '@/components/ui';
+import { tokenShown } from '@/config/token';
 import { EMAIL, GITHUB } from '@/content/site-map';
 import { pageMetadata } from '@/lib/metadata';
 
@@ -59,7 +60,7 @@ export default function Page() {
         </Row>
         <Row title="No financial advice">
           <Prose>
-            <p>Nothing here is financial, investment, legal or tax advice, or an offer to buy or sell anything.</p>
+            <p>Nothing here is financial, investment, legal or tax advice, or an offer to buy or sell anything.{tokenShown() && <> Crypto tokens can lose all their value. The only official $PQPAY address is the one on the <a href="/token">token page</a>.</>}</p>
           </Prose>
         </Row>
         <Row title="Fair use and contact">

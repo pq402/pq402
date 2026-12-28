@@ -1,5 +1,5 @@
 import { Children, type ReactNode } from 'react';
-import { pages, type PageKey } from '@/content/site-map';
+import { allPages, type AnyPageKey } from '@/content/token-pages';
 import { DotArt, type Matrix } from './dot-matrix';
 import type { Sheet } from './dot-matrix/art/shade';
 import { Render, type RenderName } from './Render';
@@ -9,13 +9,14 @@ import css from './page.module.css';
 /** Keeps names such as ML-DSA-65 on one line in the text around links and code. */
 const whole = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' ? <Unbroken>{child}</Unbroken> : child));
 
-/** The pink band at the top of a page, behind the floating navigation. `render` puts one 3D object at the right of the header and `art` one dot drawing, on wide screens only. */
-export function PageIntro({ page, eyebrow, title, render, art, children }: { page: PageKey; eyebrow: string; title?: string; render?: RenderName; art?: Matrix | Sheet[]; children: ReactNode }) {
+/** The pink band at the top of a page, behind the floating navigation. `render` puts one 3D object at the right of the header and `art` one dot drawing, on wide screens only. `stage` is one large drawing that every screen gets. */
+export function PageIntro({ page, eyebrow, title, render, art, stage, children }: { page: AnyPageKey; eyebrow: string; title?: string; render?: RenderName; art?: Matrix | Sheet[]; stage?: Matrix; children: ReactNode }) {
   return (
     <header className={css.intro}>
-      <div className="grid" data-render={render || art ? '' : undefined}>
-        <div className={css.title}><p>{eyebrow}</p><h1>{title ?? pages[page].title}</h1></div>
+      <div className="grid" data-render={render || art ? '' : undefined} data-stage={stage ? '' : undefined}>
+        <div className={css.title}><p>{eyebrow}</p><h1>{title ?? allPages[page].title}</h1></div>
         <p className={css.lead}>{whole(children)}</p>
+        {stage && <div className={css.stage}><DotArt rows={stage} pitch={8} pulse /></div>}
         {render && <div className={css.object}><Render name={render} size="header" /></div>}
         {art && <div className={css.drawing}>{typeof art[0] === 'string' ? <DotArt rows={art as Matrix} pitch={8} pulse /> : (art as Sheet[]).map(({ rows, dark }, i) => <DotArt key={i} rows={rows} pitch={4} className={dark ? css.darkSheet : ''} />)}</div>}
       </div>

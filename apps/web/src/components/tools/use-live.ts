@@ -32,3 +32,14 @@ export function useLive<T>(path: string, active: boolean, everyMs = 60_000): { d
   useEffect(() => () => { latest.current++; }, []);
   return { data, failed, refresh };
 }
+
+/** Exact: works on whole base units, never floating point, and rounds down. */
+export function units(value: string, decimals: number, places: number): string {
+  const base = 10n ** BigInt(decimals), n = BigInt(value);
+  const fraction = String(n % base).padStart(decimals, '0').slice(0, places).replace(/0+$/, '');
+  const whole = (n / base).toLocaleString('en-US');
+  return n > 0n && n / base === 0n && !fraction ? `<0.${'0'.repeat(places - 1)}1` : fraction ? `${whole}.${fraction}` : whole;
+}
+export const sol = (lamports: string | number) => `${units(String(lamports), 9, 4)} SOL`;
+export const utc = (iso: string) => `${iso.slice(0, 16).replace('T', ' ')} UTC`;
+export const explorer = (kind: 'tx' | 'address', id: string) => `https://explorer.solana.com/${kind}/${id}`;

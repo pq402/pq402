@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { deriveMlDsa44Keypair, deriveMlDsa65Keypair, signMlDsa44, signMlDsa65 } from "@pq402xyz/sdk";
+import { base58Encode, deriveMlDsa44Keypair, deriveMlDsa65Keypair, signMlDsa44, signMlDsa65 } from "@pq402xyz/sdk";
+import { explorerLinks, tokenConfig, walletConfig } from "@/config/token";
 import { benchmarks, roadmap } from "@/content/home";
 import { schemeTable } from "@/content/schemes";
 
@@ -26,6 +27,21 @@ it("the roadmap calls only the released version live", () => {
   expect(live).not.toMatch(/winternitz|WOTS|routing|native/i);
   expect(roadmap.note).toContain("are planned and not available yet");
   expect(JSON.stringify(roadmap)).not.toMatch(/audited|guarantee|unhackable/i);
+});
+
+it("the launch slot takes the launch-day names first and stays empty without a contract address", () => {
+  const [a, b] = [5, 6].map((n) => base58Encode(new Uint8Array(32).fill(n))) as [string, string];
+  const pump = `https://pump.fun/coin/${a}`;
+  expect(tokenConfig({ NEXT_PUBLIC_PQ402_CA: a, NEXT_PUBLIC_PQ402_TOKEN_CA: b, NEXT_PUBLIC_PQ402_PUMP_URL: pump })).toEqual({ address: a, pumpUrl: pump });
+  expect(tokenConfig({ NEXT_PUBLIC_PQ402_PUMP_URL: pump, NEXT_PUBLIC_PQ402_TREASURY: a })).toEqual({ address: null, pumpUrl: null });
+  // A mistyped address shows nothing. It doesn't fall back to an older one.
+  expect(tokenConfig({ NEXT_PUBLIC_PQ402_CA: `${a}x!`, NEXT_PUBLIC_PQ402_TOKEN_CA: b }).address).toBeNull();
+  expect(walletConfig({ NEXT_PUBLIC_PQ402_TREASURY: a, NEXT_PUBLIC_PQ402_RESERVE: b })).toEqual({ treasury: a, reserve: b });
+});
+
+it("the token's explorer links carry its exact address", () => {
+  const address = base58Encode(new Uint8Array(32).fill(5));
+  expect(explorerLinks(address).map((l) => l.href)).toEqual([`https://dexscreener.com/solana/${address}`, `https://solscan.io/token/${address}`]);
 });
 
 it("the scheme table gives real sizes and never calls Ed25519 or an unbuilt vault safe", () => {

@@ -1007,6 +1007,8 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /mcp` | The session endpoints as [paid MCP tools](#paid-mcp-tools) | 300. Asking for terms: 20, shared with `/sessions/open` |
 | `POST /check/batch` | Exposure and grades for up to 25 Mainnet addresses: `{ "addresses": […] }` | 5 full batches, shared with `/check` |
 | `POST /check` | Whether a Mainnet address exposes its Ed25519 key: `{ "address": "…", "history": true }` | 20, and 120 for all visitors together |
+| `GET /treasury` | The SOL balances of PQ402's public treasury and reserve wallets, or `not_set` | No set limit |
+| `GET /buybacks` | What PQ402's public buyback reserve received, bought and burned, or `not_set` | No set limit |
 | `POST /readiness/scan` | A [readiness scan](READINESS-SCAN.md#on-pq402com) of a public GitHub repository: `{ "repo": "owner/name" }` | 30. New scans: 10 in 10 minutes, and 120 an hour for all visitors together |
 | `GET /readiness/badge?repo=owner/name` | An SVG badge with the latest score. It never starts a scan | 60 |
 

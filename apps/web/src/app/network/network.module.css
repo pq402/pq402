@@ -1,0 +1,86 @@
+.section { margin: 6.4rem var(--space-margin) 0; scroll-margin-top: 10rem; }
+.published { margin: 4.8rem var(--space-margin) 0; }
+.section + .section { margin-top: 16rem; }
+.head { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); column-gap: var(--space-gap); margin-bottom: 6.4rem; }
+.head h2 { grid-column: 1 / span 6; }
+.lead { grid-column: 8 / -1; display: grid; gap: 1.6rem; padding-top: .6rem; }
+.lead, .after, .notes { font-size: max(var(--type-body-size), 14px); line-height: 1.4; text-wrap: pretty; }
+.link { color: var(--color-accent-text); text-decoration: underline; text-underline-offset: .15em; text-decoration-thickness: 1px; }
+
+/* Tiers. The number follows the choice above it, with no script: every tier is in the page. */
+.board { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 0 6.4rem; padding: 4rem; border-radius: var(--card-radius); background: var(--pq-dark); color: var(--pq-white); }
+.picker { grid-column: 1 / -1; justify-self: start; display: flex; gap: .4rem; margin: 0; padding: .6rem; border: 0; border-radius: var(--radius-m); background: color-mix(in srgb, var(--pq-white) 9%, var(--pq-dark)); }
+.picker label { position: relative; display: flex; align-items: baseline; gap: .8rem; padding: 1.2rem 2.4rem; border-radius: var(--radius-s); font-size: max(calc(17 * var(--t)), 15px); line-height: 1.2; cursor: pointer; transition: background .2s, color .2s; }
+.picker b { font-weight: 500; }
+.picker span { font-family: var(--font-mono); font-size: .85em; letter-spacing: 0; }
+.picker input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.picker label:has(:checked) { background: var(--pq-pink); color: var(--pq-dark); }
+.picker label:has(:focus-visible) { outline: 2px solid var(--pq-white); outline-offset: 2px; }
+@media (hover: hover) { .picker label:not(:has(:checked)):hover { background: color-mix(in srgb, var(--pq-white) 9%, var(--pq-dark)); } }
+.tiers { display: grid; margin-top: 4rem; }
+.tiers > li { grid-area: 1 / 1; visibility: hidden; display: grid; align-content: center; gap: 3.2rem; min-width: 0; font-size: max(var(--type-body-size), 15px); }
+.board:has(label:nth-of-type(1) :checked) .tiers > :nth-child(1), .board:has(label:nth-of-type(2) :checked) .tiers > :nth-child(2), .board:has(label:nth-of-type(3) :checked) .tiers > :nth-child(3) { visibility: visible; animation: arrive .45s var(--ease-out-expo); }
+@keyframes arrive { from { opacity: 0; transform: translateY(1.2rem); } }
+@media (prefers-reduced-motion: reduce) { .board .tiers > :nth-child(n) { animation: none !important; } }
+.number { width: auto; height: 22rem; }
+
+.table { width: 100%; margin-top: 4rem; border-collapse: collapse; font-size: max(var(--type-body-size), 15px); line-height: 1.35; }
+.table caption { padding-bottom: 1.6rem; text-align: left; }
+.badge { display: inline-flex; align-items: center; gap: .8rem; padding: .6rem 1rem; border: 1px dashed var(--pq-pink); border-radius: .4rem; color: var(--pq-pink); font-size: max(var(--type-caption-size), 13px); }
+.table th, .table td { padding: 1.7rem 1.6rem 1.7rem 0; border-top: 1px solid color-mix(in srgb, var(--pq-white) 18%, var(--pq-dark)); font-weight: 400; text-align: left; vertical-align: baseline; }
+.table thead th { border: 0; padding-block: 0 1.2rem; font-size: max(var(--type-caption-size), 13px); color: color-mix(in srgb, var(--pq-white) 72%, var(--pq-dark)); }
+.table td { color: color-mix(in srgb, var(--pq-white) 72%, var(--pq-dark)); }
+.table tr > :last-child { padding-right: 0; text-align: right; }
+.table tbody td:last-child { color: var(--pq-pink); }
+
+.notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); column-gap: var(--space-gap); margin-top: 4.8rem; }
+.notes > div { padding-right: 4rem; }
+.notes h3 { font-family: var(--font-text); font-weight: 400; font-size: inherit; letter-spacing: -.02em; }
+.notes p { margin-top: .8rem; color: var(--color-text-quiet); }
+
+/* Fees. The bar has no gaps and no padding of its own, so each width is the exact share. */
+.disclosure { padding-left: 1.6rem; border-left: 2px solid var(--color-accent); }
+.disclosure strong { font-weight: 400; color: var(--color-accent-text); }
+/* Every dot is part of one share, so the ring is to scale. */
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); align-items: center; gap: 6.4rem; padding: 6.4rem 4.8rem; border-radius: var(--card-radius); background: var(--color-surface-quiet); }
+.ring { display: grid; place-items: center; }
+.ring svg { width: 100%; max-width: 42rem; }
+.uses { display: grid; gap: 3.2rem; font-size: max(var(--type-body-size), 15px); line-height: 1.4; text-wrap: pretty; }
+.uses dt { display: grid; grid-template-columns: 13rem minmax(0, 1fr); align-items: baseline; font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--type-subtitle-size); line-height: 1.15; letter-spacing: -.03em; }
+.uses b { font-weight: var(--weight-figure); font-size: calc(56 * var(--t)); line-height: .9; letter-spacing: -.05em; }
+.uses b::before { content: ''; display: inline-block; width: .22em; height: .22em; margin-right: .2em; border-radius: 50%; background: var(--pq-orange); vertical-align: .22em; }
+.uses [data-ink='L'] b::before { background: var(--pq-pink); }
+.uses [data-ink='K'] b::before { background: var(--pq-dark); }
+.uses i { font-style: normal; font-size: .5em; }
+.uses dd { margin: .8rem 0 0 13rem; color: var(--color-text-quiet); }
+.after { max-width: 68rem; margin-top: 4rem; color: var(--color-text-quiet); }
+
+@media (max-width: 799px) {
+  .section { margin-top: 4.8rem; }
+  .section + .section { margin-top: 9.2rem; }
+  .head { display: block; margin-bottom: 3.2rem; }
+  .lead { margin-top: 1.6rem; padding-top: 0; }
+  .lead, .after, .notes, .uses { font-size: max(calc(15 * var(--t)), 13px); }
+  /* The padding makes each link a 44px target without moving the text around it. */
+  .link { padding-block: max(1.4rem, 15px); }
+
+  .board { display: block; padding: 1.6rem; }
+  .picker { width: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .picker label { flex-direction: column; align-items: center; gap: .2rem; padding: 1rem .4rem; min-height: 44px; }
+  .tiers { margin-top: 3.2rem; }
+  .tiers > li { justify-items: center; gap: 2rem; text-align: center; }
+  .number { height: 13rem; }
+  .table { font-size: max(calc(14 * var(--t)), 13px); }
+  .table th, .table td { padding: 1.3rem 1rem 1.3rem 0; }
+
+  .notes { grid-template-columns: minmax(0, 1fr); row-gap: 2.4rem; margin-top: 3.2rem; }
+  .notes > div { padding-right: 0; }
+
+  .split { display: block; padding: 2.4rem 1.6rem; }
+  .ring svg { max-width: 24rem; }
+  .uses { margin-top: 3.2rem; gap: 2.4rem; }
+  .uses dt { grid-template-columns: 9rem minmax(0, 1fr); }
+  .uses b { font-size: calc(36 * var(--t)); }
+  .uses dd { margin-left: 9rem; }
+  .after { margin-top: 2.4rem; }
+}
