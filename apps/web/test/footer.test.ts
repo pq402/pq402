@@ -25,8 +25,8 @@ describe("footer", () => {
   it("has the three columns, in order", () => {
     const columns = [...html.matchAll(/<h2>(.*?)<\/h2><ul>(.*?)<\/ul>/g)].map(([, title, list]) => [title, [...list!.matchAll(/>([^<]+)<\/a>/g)].map(([, label]) => label!.replace("&amp;", "&"))]);
     expect(columns).toEqual([
-      ["Product", ["Run an Agent", "Spending Limits", "Live Demo", "Checkout Links", "Wallet Check", "Pricing"]],
-      ["Developers", ["Docs", "GitHub", "npm SDK", "crates.io"]],
+      ["Product", ["Run an Agent", "Spending Limits", "Live Demo", "Checkout Links", "Dashboard", "Paid APIs", "Agent Sandbox", "Wallet Check", "Pricing"]],
+      ["Developers", ["Docs", "API Playground", "Transaction Inspector", "Receipt Verifier", "Test Wallet", "Readiness", "GitHub", "npm SDK", "crates.io"]],
       ["Network", ["Live Feed", "Status", "Payment Proof", "Networks", "Agent Payments", "Discovery Files", "Security Model", "Quantum Challenges", "Optional @qavvi/capsules"]],
     ]);
   });
@@ -37,6 +37,11 @@ describe("footer", () => {
     // The live feed is a component that the status page shows, and the homepage is made of bands.
     const bands = [...read(file!).matchAll(/from "@\/(components\/site\/\w+)"/g)].map(([, band]) => read(`src/${band}.tsx`)).join("");
     if (hash) expect(read(file!) + bands + (read(file!).includes("<LiveFeed") ? read("src/components/LiveFeed.tsx") : "")).toContain(`id="${hash}"`);
+  });
+  it("links every page of the site, so a new one can't be forgotten", async () => {
+    const { pages } = await import("@/content/site-map");
+    const linked = new Set(links.map(({ href }) => href.split("#")[0]));
+    expect(Object.values(pages).map(({ path }) => path).filter((path) => !linked.has(path))).toEqual([]);
   });
   it("sends people to pages, never to raw API answers", () => {
     expect(links.filter(({ href }) => href.startsWith("/api/"))).toEqual([]);
