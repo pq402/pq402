@@ -6,7 +6,7 @@ import { base58Decode, deriveMlDsa65Keypair, hexToBytes, MainnetRpc, mainnetWall
 import { createPq402Tool, type Pq402ToolOptions } from "@pq402xyz/sdk/agents";
 import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 import { samplePayment } from "./check.js";
-import { savePayment } from "./save.js";
+import { savePayment, warnIfSent } from "./save.js";
 
 /** What differs between your payment and the sample. The review is the same. */
 export interface Settings extends Pick<Pq402ToolOptions, "fetch"> {
@@ -69,6 +69,7 @@ const tool = createPq402Tool({
 const result = await tool.execute({ url, method: "GET" });
 if (!sample) {
   console.log(JSON.stringify(result, null, 2));
+  warnIfSent(result.payment);
   if (!result.ok) process.exitCode = 1;
 } else if (reviewed && sample.walletAsked()) {
   console.log("stopped     before the wallet signed. Nothing was sent");

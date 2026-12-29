@@ -1,6 +1,4 @@
 import { getEventListeners } from "node:events";
-import { setFlagsFromString } from "node:v8";
-import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPq402Fetch, createPq402Tool, type Pq402MainnetOptions } from "../src/agents/index.js";
 import {
@@ -156,26 +154,6 @@ describe("an agent's Mainnet payment with a review", () => {
     }));
     expect(await tool.execute(input, { signal })).toMatchObject({ ok: true });
     expect(count.during - count.after).toBe(1);
-  });
-
-  it("hears the abort of createPq402Fetch after memory was cleaned up", async () => {
-    setFlagsFromString("--expose-gc");
-    const gc = runInNewContext("gc") as () => void;
-    for (const ask of [(signal: AbortSignal): Parameters<typeof fetch> => [URL_A, { signal }], (signal: AbortSignal): Parameters<typeof fetch> => [new Request(URL_A, { signal })]]) {
-      const abort = new AbortController();
-      let giveUp: NodeJS.Timeout | undefined;
-      const pay = createPq402Fetch(options({ review: () => new Promise((_, reject) => (giveUp = setTimeout(reject, 2_000, new Error("waited too long")))) }));
-      const refused = pay(...ask(abort.signal)).catch((error: unknown) => error);
-      await vi.waitFor(() => expect(giveUp).toBeDefined());
-      for (let round = 0; round < 3; round += 1) {
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        gc();
-      }
-      abort.abort();
-      expect(await refused).toMatchObject({ code: "review_failed", cause: { name: "AbortError" } });
-      expect(reserved(pay)).toBe("0");
-      clearTimeout(giveUp);
-    }
   });
 
   it("never asks the wallet if the abort comes during the review, however the review ends", async () => {

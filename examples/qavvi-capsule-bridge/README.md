@@ -69,9 +69,9 @@ npm run agent -- https://example.com/report
 
 With each of these codes, nothing was paid, and the amount goes back to the budget. Qavvi never gets a payment that a limit refuses. In SDK 0.10.0 and earlier, a failed review is `payment_not_made`, and step 2 comes after the review.
 
-**Two codes mean that you must not pay again.** With `payment_outcome_unknown`, the transfer may have gone through, so look up the transaction first. With `paid_without_answer`, it went through, but the seller didn't answer. Both still count against the budget.
+**If `payment` isn't null, never pay again, whatever the error code or status.** A payment was sent. If its `paid` is `unknown`, look up the transaction: it may have gone through. This is so with the codes `payment_outcome_unknown` and `paid_without_answer`, but there can also be no code at all, for example with a 404, a redirect, a 500 or a 200 without a receipt. The amount still counts against the budget. The program prints this too.
 
-Once a payment was sent, the program saves it with its receipt in `payment-<transaction>.json`. Keep that file: the tool's result, which the model sees, doesn't hold the receipt. After SDK 0.10.0 it also has `delivered`, which says whether the seller answered with a 2xx status. That is separate from `paid`.
+Once a payment was sent, the program saves it with its receipt in `payment-<transaction>.json`. Keep that file: the tool's result, which the model sees, doesn't hold the receipt. It also holds the full URL, with any token in its query, so keep it private. It never overwrites a file: if one exists, the program prints the payment instead. After SDK 0.10.0 the file also has `delivered`, which says whether the seller answered with a 2xx status. That is separate from `paid`.
 
 Put a time limit on `onReview` if it waits for a person. Until it ends, the payment holds its part of the budget, and other calls can get `over_budget`. After SDK 0.10.0, aborting the `signal` given to `tool.execute` during the review also ends it with `review_failed` and frees the money. Don't use a short timeout as that signal: if it fires after the payment was sent, you can lose the answer.
 

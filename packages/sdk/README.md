@@ -379,7 +379,7 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 - **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, so it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the real transaction itself: it compares every instruction with the terms, before the review and again before signing.
 - **It fits one payment only.** The review names the authorization's fields, which from 0.8.0 include the digest of the exact transaction, and the authorization and receipt name the review. PQ402 refuses any other bytes.
 - **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
-- **The receipt holds the result.** From 0.9.0, `qavviVerdict` in the signed receipt has the review's ID, policy hash, transaction digest and time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline. Only the evidence proves it.
+- **The receipt holds the result.** From 0.9.0, `qavviVerdict` in the signed receipt has the review's ID, policy hash, transaction digest and time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline. It is what the payer's client reported, and only the evidence proves it.
 - **Split payments** get one review for each recipient.
 - **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed. The agent tools then answer `review_failed`.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.
@@ -388,7 +388,7 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 
 `createQavviEdgenetGuard({ maxLamports })` does it for Edgenet, as `beforeEdgenetSign`. Above `maxLamports` it throws a `QavviPolicyError`, and nothing is signed.
 
-`beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which gets each review that passed. Keep its `evidence` out of logs: it holds the payment in clear text. The transfer still settles with Ed25519.
+`review` needs version 0.7.0. `beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which gets each review that passed. Keep its `evidence` out of logs: it holds the payment in clear text. The transfer still settles with Ed25519.
 
 To check Mainnet payments with your own facilitator, give it an RPC server you trust and a store that survives a restart: `createFacilitator({ mainnetRpc: new MainnetRpc({ url }), store })`.
 
