@@ -189,7 +189,7 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
     const input = inputFor(endpoint, sdk.bytesToBase64(wallet.agent.publicKey));
     const asked = await rpc(send, step, 'tools/call', 'tools/call, unpaid', { name, arguments: input });
     const { isError, structuredContent } = resultOf(asked), required = structuredContent as unknown as PaymentRequired | undefined;
-    const offer = required?.accepts?.find((item) => item.network === sdk.NETWORK_EDGENET_PQ), extra = offer?.extra as { feePayer?: string; mcp?: { price?: string } } | undefined;
+    const offer = sdk.usableOffers(required?.accepts ?? []).find((item) => item.network === sdk.NETWORK_EDGENET_PQ), extra = offer?.extra as { feePayer?: string; mcp?: { price?: string } } | undefined;
     must(isError && offer, 'The server didn’t answer with payment terms.');
     must(extra?.mcp?.price === price.lamports, 'The price in the terms isn’t the listed one.');
     must(offer.payTo === extra.feePayer && Number(offer.amount) === SANDBOX_CAP, 'The terms ask for another deposit.');

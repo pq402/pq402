@@ -13,6 +13,7 @@ import {
   preparePayment,
   readTerms,
   sendPayment,
+  usableOffers,
   type BridgePaymentOptions,
   type EdgenetSignRequest,
   type PaymentResponse,
@@ -332,12 +333,9 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       const asked = { ...(await ask(request)), request };
       if (asked.answer.status !== 402) return { response: asked.answer, payment: null };
       if (request.body) throw new Pq402AgentError("body_not_supported");
-      const networks = await readTerms(asked.answer.clone()).then(
-        ({ accepts }) => accepts.map((item) => item?.network),
-        (cause: unknown) => {
-          throw new Pq402AgentError("unsupported_terms", { cause });
-        },
-      );
+      const networks = await readTerms(asked.answer.clone()).then(({ accepts }) => usableOffers(accepts).map((item) => item?.network)).catch((cause: unknown) => {
+        throw new Pq402AgentError("unsupported_terms", { cause });
+      });
       if (networks.includes(NETWORK_EDGENET_PQ) || (networks.includes(NETWORK_LOCAL_SIM) && isLoopback(asked.url))) return payTest(asked);
       if (!networks.includes(NETWORK_MAINNET_BRIDGE)) throw new Pq402AgentError("unsupported_terms");
       if (!mainnet) throw new Pq402AgentError("mainnet_not_enabled");

@@ -13,6 +13,7 @@ import {
   generateKemKeypair,
   newSessionLedger,
   PaymentLimitError,
+  SessionError,
   sessionIdOf,
   sessionRequestHash,
   sessionVoucherHash,
@@ -185,7 +186,7 @@ describe("applySessionVoucher", () => {
 });
 
 /** A small honest server. `lose` drops that many answers after the work is done. */
-function server(change: { terms?: object; statement?: Partial<SessionStatementFields>; receipt?: object; seal?: (voucherHash: string, kemPublicKey: string) => { receiptId: string; publicKey: Uint8Array } } = {}) {
+function server(change: { terms?: object; extra?: object; accepts?: (offer: object) => unknown[]; statement?: Partial<SessionStatementFields>; receipt?: object; seal?: (voucherHash: string, kemPublicKey: string) => { receiptId: string; publicKey: Uint8Array } } = {}) {
   const seen: { path: string; body: Record<string, unknown> }[] = [];
   let ledger: SessionLedger | null = null, id = "", deposit = "";
   const self = {
@@ -208,10 +209,12 @@ function server(change: { terms?: object; statement?: Partial<SessionStatementFi
           extra: {
             feePayer: facilitator, feePayerPublicKey: bytesToBase64(holder.publicKey), feePayerBump: holder.bump, recentBlockhash: base58Encode(seed(9)), receiptPublicKey: bytesToBase64(receiptKey.publicKey),
             session: { minCap: "1", maxCap: "99999999", maxLifetimeSeconds: 3600, refundWindowSeconds: 60, minRefund: "5000", serverTime: new Date().toISOString(), endpoints: { "txv2/size": "10000" } },
+            ...change.extra,
           },
         }],
       };
-      return Response.json(required, { status: 402, headers: { "PAYMENT-REQUIRED": encodeHeaderJson(required) } });
+      const terms = { ...required, accepts: change.accepts?.(required.accepts[0]!) ?? required.accepts };
+      return Response.json(terms, { status: 402, headers: { "PAYMENT-REQUIRED": encodeHeaderJson(terms) } });
     }
     if (path === "open") {
       const { fields } = body.open as SignedSessionOpen;
@@ -251,6 +254,24 @@ describe("createSessionClient", () => {
     expect(await session.close()).toMatchObject({ refunded: "970000" });
     await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "not_open" });
     expect(await session.close()).toMatchObject({ refunded: "970000" });
+  });
+
+  it("signs no deposit for a payment flow or transfer method that it doesn't know", async () => {
+    for (const extra of [{ paymentFlow: "escrow" }, { assetTransferMethod: "permit2" }]) {
+      const to = server({ extra }), session = client(to);
+      const error = await session.open({ cap: 1_000_000 }).catch((caught: unknown) => caught);
+      expect(error).toBeInstanceOf(SessionError);
+      expect(error).toMatchObject({ code: "invalid_answer" });
+      // Null means that no deposit was paid.
+      expect(session.state).toBeNull();
+      expect(to.seen).toHaveLength(1);
+    }
+  });
+
+  it("finds the offer next to an empty one", async () => {
+    for (const accepts of [(offer: object) => [offer, null], (offer: object) => [null, offer]]) {
+      expect((await client(server({ accepts })).open({ cap: 1_000_000 })).depositBytes).toBe(7632);
+    }
   });
 
   it("asks for an encrypted answer and opens it, with a new key for each call", async () => {

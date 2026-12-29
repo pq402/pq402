@@ -84,6 +84,9 @@ async function getTerms(id: string, network: CheckoutNetwork, { unlocks, ...inpu
   const terms = required?.accepts?.find((item) => item.network === network);
   const order = (terms?.extra?.order as CheckoutOrder | undefined) ?? null;
   if (!required || !terms || (order && (order.checkoutId !== id || order.network !== network || order.total !== terms.amount))) throw invalidTerms();
+  // The QR code's authorization is signed from the order alone, so the SDK wouldn't see these terms there.
+  const { usableOffers } = await loadSdk();
+  try { usableOffers([terms]); } catch { throw invalidTerms(); }
   // What is bought is released to the key in the order, so an order with any other key isn't this buyer's.
   if (order && order.fulfillmentKey !== unlockKey?.fulfillmentKey) throw invalidTerms();
   const salt = terms.extra?.customerSalt;
@@ -196,7 +199,8 @@ export async function prepareMainnet(id: string, input: OrderInput, shown: Shown
   const reviewer = review ? await loadReview(review.required) : null;
   let passed: { evidence: unknown; verdict: QavviVerdict } | undefined;
   const limit = BigInt(shown.total);
-  const payment = await sdk.prepareBridgePayment(quote.required.resource.url, new Response(JSON.stringify(quote.required), { status: 402 }), {
+  // Only the offer that was checked above, so the SDK can't pick another one.
+  const payment = await sdk.prepareBridgePayment(quote.required.resource.url, new Response(JSON.stringify({ ...quote.required, accepts: [quote.terms] }), { status: 402 }), {
     wallet, authorizationKey: sdk.generateMlDsa65Keypair(), api: `${window.location.origin}/api/v1`,
     ...(quote.order.asset === 'USDC' ? { maxUsdc: limit } : { maxLamports: limit }),
     ...(reviewer && { review: async (request: BridgeReviewRequest) => { onStep('review'); return (passed = await reviewer(request)); } }),

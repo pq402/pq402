@@ -24,7 +24,7 @@ import { checkQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
 import { RpcError } from "../solana/rpc.js";
 import { X402_VERSION, type PaymentRequirements } from "../x402/types.js";
 import { callJson, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
-import { PaymentLimitError, readTerms } from "./payment.js";
+import { PaymentLimitError, readTerms, usableOffers } from "./payment.js";
 import { isUnclear } from "./unclear.js";
 import { isSecureUrl } from "./url.js";
 
@@ -156,7 +156,7 @@ function chooseTerms(accepts: PaymentRequirements[], { maxLamports = 0n, maxUsdc
     [ASSET_SOL]: [maxLamports, "lamports"],
     [ASSET_USDC]: [maxUsdc, "millionths of a USDC"],
   };
-  const offers = accepts.filter((item) => item.network === NETWORK_MAINNET_BRIDGE && Object.hasOwn(limits, item.asset));
+  const offers = usableOffers(accepts.filter((item) => item.network === NETWORK_MAINNET_BRIDGE && Object.hasOwn(limits, item.asset)));
   if (offers.length === 0) throw new Error("The server doesn't accept Bridge Mode payments in SOL or USDC");
   if (offers.some((item) => !/^[1-9][0-9]{0,19}$/.test(item.amount) || BigInt(item.amount) > U64_MAX)) {
     throw new Error("The server's price is not a positive whole number");

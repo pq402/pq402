@@ -77,6 +77,8 @@ export async function payAndRun(endpoint: PaidEndpoint, input: object, encrypt: 
   let terms = await challenge(endpoint, input);
   onStage('sign', { status: 402, price: `${formatSol(terms.requirements.amount)} SOL` });
   const sdk = await loadSdk();
+  // Throws for a kind of payment that the SDK can't make, before a wallet is funded.
+  sdk.usableOffers([terms.requirements]);
   const { agent, address } = await getWallet();
   const claim = () => {
     const key = `${terms.requirements.amount}:${String(terms.requirements.extra?.recentBlockhash)}`;

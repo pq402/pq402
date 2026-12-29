@@ -70,6 +70,23 @@ async function pay(id: string, review: ReviewOption | null, shown = shownOf()) {
   return { sent, steps, paid: await submit(id, sent) };
 }
 
+describe("the offer that the wallet pays", () => {
+  it("is the one that the page checked, whatever else the answer offers", async () => {
+    const { id } = await newLink(MAINNET);
+    const real = globalThis.fetch;
+    vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
+      const response = await real(url, init);
+      if (response.status !== 402) return response;
+      const body = (await response.json()) as { accepts: object[] };
+      // The SDK refuses a list with such a price, so this payment works only if it never gets the second offer.
+      return Response.json({ ...body, accepts: [...body.accepts, { ...body.accepts[0]!, payTo: third, amount: "1.5" }] }, { status: 402 });
+    });
+    const { sent } = await pay(id, null);
+    expect(sent.payment.terms).toMatchObject({ payTo: shop, amount: "2000000" });
+    expect(signTransaction).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the buyer's review toggle", () => {
   it("is off by default, and nothing is asked of Qavvi then", async () => {
     const { id } = await newLink(MAINNET);

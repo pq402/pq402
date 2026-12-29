@@ -111,6 +111,14 @@ describe("the sandbox's run", () => {
     expect([state.failedAt, state.error]).toEqual(["fund", "The test network’s faucet didn’t send test SOL. Try again in a few minutes."]);
     expect(chain.sent).toEqual([]);
   });
+  it("asks for no test SOL if the terms name a payment flow that the SDK doesn't know", async () => {
+    const asked = vi.fn(faucet);
+    faucet = asked;
+    intercept = async (_, pass) => { const answer = await pass(); return new Response((await answer.text()).replaceAll('"feePayer":', '"paymentFlow":"escrow","feePayer":'), answer); };
+    const { state } = await run();
+    expect([state.failedAt, chain.sent.length]).toEqual(["ask", 0]);
+    expect(asked).not.toHaveBeenCalled();
+  });
   it("refuses a price that differs from the listed one", async () => {
     intercept = async ({ body }, pass) => { const answer = await pass(); return body.method === "tools/list" ? new Response((await answer.text()).replaceAll('"lamports":"10000"', '"lamports":"9999"')) : answer; };
     const { state } = await run();

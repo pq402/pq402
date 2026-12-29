@@ -175,6 +175,17 @@ describe("a payment that goes wrong", () => {
     expect(paymentsOf(await audited())[0]).toMatchObject({ state: "refused" });
     expect(paid).toHaveLength(0);
   });
+  it("signs nothing for a payment flow that the SDK doesn't know", async () => {
+    policy = async (body, pass) => {
+      const response = await pass();
+      if (isPayment(body)) return response;
+      const terms = (await response.json()) as { accepts: { extra: object }[] };
+      Object.assign(terms.accepts[0]!.extra, { paymentFlow: "escrow" });
+      return Response.json(terms, { status: 402 });
+    };
+    expect(paymentsOf(await audited())[0]).toMatchObject({ state: "failed" });
+    expect(paid).toHaveLength(0);
+  });
   it("never repeats a payment with an unknown outcome, and keeps it counted", async () => {
     policy = async (body, pass) => { if (!isPayment(body)) return pass(); await pass(); throw new TypeError("fetch failed"); };
     const engine = await audited();
