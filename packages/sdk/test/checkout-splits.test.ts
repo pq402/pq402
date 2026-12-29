@@ -42,6 +42,7 @@ import { createPayer } from "../src/agents/payer.js";
 import { parseLegacyTransaction } from "../src/bridge/mainnet.js";
 import { FakeRpc } from "./fake-rpc.js";
 import { FakeMainnet } from "./fake-mainnet.js";
+import { stuckBodies } from "./stuck-body.js";
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const facilitatorKeypair = deriveMlDsa44Keypair(fill(1));
@@ -483,6 +484,20 @@ describe("a seller that sends the transfer itself", () => {
     expect(new Set(bodies.map((item) => JSON.stringify(item))).size).toBe(1);
     expect(chain.landed.size).toBe(1);
   });
+
+  it.each(stuckBodies)("is asked again if cancelling an unclear answer's body %s, and the error keeps the payment", async (_, answer) => {
+    const terms = termsFor({ extra: submit });
+    const once = shop(terms, (_payment, call) => (call === 1 ? answer({ status: 502 }) : undefined));
+    expect((await bridgeFetch(URL_A, undefined, bridge(once.fetch))).receiptProblem).toBeNull();
+    expect(once.bodies).toHaveLength(2);
+    expect(chain.landed.size).toBe(1);
+
+    const always = shop(terms, () => answer({ status: 502 }));
+    const error = await bridgeFetch(URL_A, undefined, bridge(always.fetch)).catch((cause: unknown) => cause as BridgePaymentError);
+    expect(error).toMatchObject({ name: "BridgePaymentError", paid: "unknown", payment: { transaction: expect.any(String) } });
+    expect(always.bodies).toHaveLength(60);
+    expect(new Set(always.bodies.map((item) => JSON.stringify(item))).size).toBe(1);
+  }, 5_000);
 
   it("returns a clear refusal at once, without calling it paid", async () => {
     const terms = termsFor({ extra: submit });

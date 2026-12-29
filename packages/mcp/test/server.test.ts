@@ -70,6 +70,14 @@ async function call(client: Client, name: string, args: Record<string, unknown> 
   };
 }
 
+/** A long body whose cancel never settles, or rejects. */
+const stuckCancels: Array<[string, () => Promise<void>]> = [
+  ["never settles", () => new Promise(() => undefined)],
+  ["rejects", () => Promise.reject(new Error("cancel failed"))],
+];
+const endless = (cancel: () => Promise<void>) =>
+  new ReadableStream<Uint8Array>({ pull: (controller) => controller.enqueue(new TextEncoder().encode("a".repeat(8_000))), cancel });
+
 const answer = (body: unknown, status = 200): typeof fetch => async () => Response.json(body, { status });
 const paying = () => backend.requests.filter((request) => request.startsWith("POST https://shop.test"));
 
@@ -407,6 +415,13 @@ describe("pq402_pay_edgenet", () => {
     expect(backend.requests.map((request) => request.split("/").pop())).toEqual(["secret", "missing", "moved"]);
   });
 
+  it.each(stuckCancels)("returns that status even if cancelling the body %s", async (_, cancel) => {
+    const client = await connect({}, async () => new Response(endless(cancel)));
+    const { isError, data } = await call(client, "pq402_pay_edgenet", { url: SHOP });
+    expect(isError).toBe(false);
+    expect(data).toMatchObject({ outcome: "no_payment", httpStatus: 200 });
+  }, 5_000);
+
   it("doesn't pay a seller that uses another facilitator", async () => {
     backend.status = (status) => ({ ...status, facilitator: { address: ADDRESS } });
     const { isError, text } = await pay({ url: SHOP });
@@ -516,6 +531,15 @@ describe("pq402_pay_edgenet", () => {
     expect(data.untrustedBody).toMatch(/^line one\n\?\[2J\?😀/u);
     expect(text).not.toMatch(HIDDEN);
   });
+
+  it.each(stuckCancels)("still says Paid, with the content, if cancelling the rest of the body %s", async (_, cancel) => {
+    backend.tamper = ({ status, headers }) => new Response(endless(cancel), { status, headers });
+    const { isError, data, text } = await pay({ url: SHOP });
+    expect(text).toMatch(/^Paid\. HTTP 200\./);
+    expect(isError).toBe(false);
+    expect(data).toMatchObject({ outcome: "paid", receiptValid: true, untrustedBody: expect.stringMatching(/^a{4000}/), bodyTruncated: true });
+    expect(paying()).toHaveLength(1);
+  }, 5_000);
 
   it("doesn't pay once the client has given up", async () => {
     const client = await connect();

@@ -449,7 +449,8 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
         payment,
       );
     }
-    await result?.response.body?.cancel();
+    // Not awaited: the payment is sent, so a body that won't close must not stop this.
+    void result?.response.body?.cancel().catch(() => undefined);
     await sleep(pollMs);
   }
 }
