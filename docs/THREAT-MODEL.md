@@ -30,7 +30,7 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Add an instruction that drains the facilitator | `unexpected_transaction_contents` | `security.test.ts` |
 | Pay once, use it twice at the same time | One request wins, also across servers that share a store | `security.test.ts` |
 | Reuse a payment later or on another server | Refused, because the chain is checked too | `security.test.ts` |
-| Take the replay store down | Payments stop. Nothing is sent | `security.test.ts` |
+| Take the replay store down, or make it hang | Payments stop. Nothing is sent, and a claim that may have been made isn't freed | `security.test.ts`, `server-timeouts.test.ts` |
 | Use receipt recovery to get a second delivery | `/settle` still answers `transaction_replayed`, and a recovered receipt isn't an answer that a paywall accepts | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
 | Ask for someone's receipt with only the public transaction ID, or with other terms | Refused, without a word about what was bought | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
 | Give up a payment, use its transaction for something else, and recover a receipt for the first terms | Refused, also after the first claim has expired. A record counts only while the claim it was written under stands, checked after the chain has confirmed the payment, and only if the payment's block isn't more than an hour older than the record | `settlement-recovery.test.ts`, `settlement-interleaving.test.ts`, `settle-recover.test.ts` |
@@ -41,6 +41,7 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Ask for a price that overflows 64 bits | Refused | `limits.test.ts` |
 | Pay for one resource and claim a receipt for another | The paywall writes the resource itself | `limits.test.ts` |
 | Answer `/settle` with an old, genuine receipt for the same price and URL | `receipt_not_verified`. The paywall works out the transaction ID from the payment that the buyer sent | `drop-in.test.ts` |
+| Take a payment at `/settle` and never answer, never end the answer, or answer with something unclear | The paywall waits at most 90 seconds and calls the result unknown. It names the transaction, says not to pay again, and serves nothing | `server-timeouts.test.ts` |
 | Pass off simulated money as a real payment | A paywall takes `local-sim` only if it says so, and only from a simulator on localhost. The hosted facilitator refuses it | `dev.test.ts` |
 | Get an AI model to raise its own spending limit | Refused. The MCP server takes the limit from its settings, which a model can't reach | `packages/mcp/test/server.test.ts` |
 | Use the MCP server to read private pages on your network | It returns only the status of a page that asks for no payment | `packages/mcp/test/server.test.ts` |

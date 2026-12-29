@@ -1,4 +1,3 @@
-import { hkdf } from "@noble/hashes/hkdf.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { ml_kem768 } from "@noble/post-quantum/ml-kem.js";
 import { base64ToBytes, bytesToBase64, concatBytes, randomBytes, utf8ToBytes } from "../bytes.js";
@@ -153,15 +152,16 @@ const gcm = (iv: Uint8Array, receiptId: string) => ({
   tagLength: TAG_LEN * 8,
 });
 
-/** Wipes the shared secret and its own copy of the AES key. */
+/** Wipes the shared secret. The AES key never leaves Web Crypto. */
 async function aesKey(sharedSecret: Uint8Array, kemCiphertext: Uint8Array, publicKey: Uint8Array, use: "encrypt" | "decrypt") {
   const info = concatBytes(utf8ToBytes("aes-256-gcm"), sha256(concatBytes(kemCiphertext, publicKey)));
-  const raw = hkdf(sha256, sharedSecret, utf8ToBytes(KEM_ENVELOPE_VERSION), info, 32);
+  const salt = utf8ToBytes(KEM_ENVELOPE_VERSION);
+  const { subtle } = webCrypto();
   try {
-    return await webCrypto().subtle.importKey("raw", raw as BufferSource, "AES-GCM", false, [use]);
+    const secret = await subtle.importKey("raw", sharedSecret as BufferSource, "HKDF", false, ["deriveKey"]);
+    return await subtle.deriveKey({ name: "HKDF", hash: "SHA-256", salt: salt as BufferSource, info: info as BufferSource }, secret, { name: "AES-GCM", length: 256 }, false, [use]);
   } finally {
     sharedSecret.fill(0);
-    raw.fill(0);
   }
 }
 

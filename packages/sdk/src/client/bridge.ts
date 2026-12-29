@@ -156,7 +156,7 @@ function chooseTerms(accepts: PaymentRequirements[], { maxLamports = 0n, maxUsdc
     [ASSET_SOL]: [maxLamports, "lamports"],
     [ASSET_USDC]: [maxUsdc, "millionths of a USDC"],
   };
-  const offers = usableOffers(accepts.filter((item) => item.network === NETWORK_MAINNET_BRIDGE && Object.hasOwn(limits, item.asset)));
+  const offers = usableOffers(accepts.filter((item) => item?.network === NETWORK_MAINNET_BRIDGE && [ASSET_SOL, ASSET_USDC].includes(item.asset)));
   if (offers.length === 0) throw new Error("The server doesn't accept Bridge Mode payments in SOL or USDC");
   if (offers.some((item) => !/^[1-9][0-9]{0,19}$/.test(item.amount) || BigInt(item.amount) > U64_MAX)) {
     throw new Error("The server's price is not a positive whole number");
@@ -165,6 +165,15 @@ function chooseTerms(accepts: PaymentRequirements[], { maxLamports = 0n, maxUsdc
   if (affordable) return affordable;
   const [{ amount, asset }] = offers as [PaymentRequirements];
   throw new PaymentLimitError(BigInt(amount), ...limits[asset]!);
+}
+
+/** Terms can be nested so deeply that copying them fails. */
+function copyTerms(terms: PaymentRequirements): PaymentRequirements {
+  try {
+    return structuredClone(terms);
+  } catch (cause) {
+    throw new Error("The server's terms can't be copied, so nothing was sent", { cause });
+  }
 }
 
 /**
@@ -252,7 +261,7 @@ export async function prepareBridgePayment(
     const challenge = qavviReviewChallenge(fields);
     const review = await options.review({
       url: target.href,
-      terms: structuredClone(terms),
+      terms: copyTerms(terms),
       payer: wallet.address,
       fields: structuredClone(fields),
       challenge,
@@ -280,7 +289,7 @@ export async function prepareBridgePayment(
   if (options.review) inspect(unsigned, authorization.hash);
   await options.beforeSign?.({
     url: target.href,
-    terms: structuredClone(terms),
+    terms: copyTerms(terms),
     payer: wallet.address,
     authorization: structuredClone(authorization),
     transaction: unsigned.slice(),
@@ -439,8 +448,11 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
       if (!byServer) throw new BridgePaymentError(`Paid, but the server didn't answer: ${problem}`, "yes", payment);
     }
     if (result && (result.receipt || !(await isUnclear(result.response, byServer)))) return { ...result, payment };
-    if (attempt === attempts || Date.now() > deadline || init?.signal?.aborted) {
-      if (!byServer) return { ...result!, payment };
+    const last = attempt === attempts || Date.now() > deadline || init?.signal?.aborted;
+    if (last && !byServer) return { ...result!, payment };
+    // Not awaited: the payment is sent, so a body that won't close must not stop this.
+    void result?.response.body?.cancel().catch(() => undefined);
+    if (last) {
       const status = await options.rpc?.getSignatureStatus(payment.transaction).catch(() => null);
       const paid = status?.confirmationStatus === "finalized" ? (status.err ? "no" : "yes") : "unknown";
       throw new BridgePaymentError(
@@ -449,8 +461,6 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
         payment,
       );
     }
-    // Not awaited: the payment is sent, so a body that won't close must not stop this.
-    void result?.response.body?.cancel().catch(() => undefined);
     await sleep(pollMs);
   }
 }

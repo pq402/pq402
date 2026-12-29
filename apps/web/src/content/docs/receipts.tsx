@@ -6,7 +6,7 @@ import * as code from '@/content/snippets';
 export default <>
   <p>Every settled payment gets a receipt signed with ML-DSA-65. Anyone can check one offline, in your code, in a terminal or in the <a href="/verify">Receipt Verifier</a>. A valid receipt shows that the facilitator saw this payment confirmed.</p>
   <Tabs label="Language" sync="lang">
-    <Tab name="TypeScript" title="receipt.ts" code={sample.receiptCheck}><p><code>verifyReceipt</code> has PQ402’s published key built in and needs SDK 0.8.0 or later. It takes untrusted input and throws only if your options are wrong.</p></Tab>
+    <Tab name="TypeScript" title="receipt.ts" code={sample.receiptCheck}><p>This accepts a receipt from the <a href="/docs/quickstart">demo payment</a>. For your own sales, use the <a href="#requirements">seller’s version</a>. <code>verifyReceipt</code> has PQ402’s published key built in and needs SDK 0.8.0 or later. It takes untrusted input and throws only if your options are wrong.</p></Tab>
     <Tab name="Rust" title="src/lib.rs" code={sample.receiptRust}>
       <Block title="Cargo.toml" lang="text" code={sample.receiptCargo} />
       <p><a href={CRATE}>pq402-wire</a> checks the bytes, the hash and the signature. You build the signed bytes from the receipt’s fields and pass the key yourself. It needs Rust 1.88 or later. Leave serde_json’s <code>preserve_order</code> feature off, because the keys have to be sorted. The crate also verifies PQ402 transactions. Use the TypeScript SDK to sign and pay.</p>
@@ -27,6 +27,8 @@ export default <>
 
   <H2 id="requirements">Require what was paid</H2>
   <p>A genuine receipt can be for another seller, another amount or test SOL. Tell the verifier what you expect. The <code>pq402 verify</code> command has an option for each.</p>
+  <p>If you sell, always require your own address with <code>payTo</code>. The URL doesn’t show that you were paid, because the buyer chooses it. Somebody can pay their own address, name your URL and get a genuine receipt.</p>
+  <Block title="sale.ts" code={sample.receiptSale} />
   <Fields>
     <Field name="payTo" type="string">This address was paid. With a split payment, the amounts below count only its share. <code>--pay-to</code></Field>
     <Field name="minAmount, amount" type="bigint | number | string">At least, or exactly, this much in the asset’s smallest unit. <code>--min-amount</code>, <code>--amount</code></Field>

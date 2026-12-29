@@ -111,7 +111,7 @@ The ID is 32 bytes, written as 64 hex characters. It covers the message and not 
 - It is known before the facilitator signs.
 - Signing again gives the same ID, so a second signature can't turn one payment into two.
 
-The prefix isn't in SIMD-0759. It comes from [discussion 763](https://github.com/solana-foundation/solana-improvement-documents/discussions/763) and was confirmed against live Edgenet transactions, one of which is a [test fixture](../packages/sdk/test/crypto.test.ts).
+The prefix isn't in SIMD-0759. It is in the [draft sRFC on transaction IDs](https://github.com/solana-foundation/SRFCs/discussions/19), which proposes this formula for every transaction version and could still change. It was confirmed against live Edgenet transactions, one of which is a [test fixture](../packages/sdk/test/crypto.test.ts).
 
 Edgenet also lists transactions in blocks under an index key:
 

@@ -5,9 +5,10 @@ import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { version } from "../package.json";
 import type { Io } from "../src/cli/io.js";
+import { commonCauses } from "../src/cli/io.js";
 import { run } from "../src/cli/run.js";
 import {
   agentFromKeypair,
@@ -18,8 +19,10 @@ import {
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   encodeHeaderJson,
+  HEADER_PAYMENT_REQUIRED,
   HEADER_PQ402_RECEIPT,
   qavviPolicyHash,
+  RpcError,
   signDeliveryReceipt,
   verifyDeliveryReceipt,
   withPq402Paywall,
@@ -27,6 +30,7 @@ import {
   type SignedDeliveryReceipt,
 } from "../src/index.js";
 import { FakeRpc } from "./fake-rpc.js";
+import { stallingServer } from "./stuck-body.js";
 
 const ADDRESS = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
 const seed = (n: number) => new Uint8Array(32).fill(n);
@@ -487,6 +491,20 @@ describe("pq402 pay", () => {
     expect(requests).toEqual(["GET /report", "GET /api/status", "POST /report"]);
   });
 
+  it("skips a null in the seller's list, and refuses if nothing else is in it", async () => {
+    const listing = (change: (accepts: unknown[]) => unknown[]): Io["fetch"] => async (input, init) => {
+      const response = await backend(new Request(input, init));
+      if (response.status !== 402) return response;
+      const body = (await response.json()) as { accepts: unknown[] };
+      return Response.json({ ...body, accepts: change(body.accepts) }, { status: 402 });
+    };
+    expect((await cli(["pay", url, ...api], { fetch: listing((accepts) => [null, ...accepts]) })).code).toBe(0);
+    const none = await cli(["pay", url, ...api], { fetch: listing(() => [null]) });
+    expect([none.code, none.stdout]).toEqual([4, ""]);
+    expect(none.stderr).toContain("Not paid. Malformed offer");
+    expect(rpc.landed.size).toBe(1);
+  });
+
   it("sends nothing to the seller when it refuses the terms", async () => {
     const otherFacilitator: Io["fetch"] = async (input, init) => {
       const response = await backend(new Request(input, init));
@@ -525,6 +543,47 @@ describe("pq402 pay", () => {
     };
     expect((await cli(["pay", url, ...api])).code).toBe(5);
     expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+  });
+
+  it("doesn't suggest a simulator when pq402.com itself has a problem", async () => {
+    const demo = "https://pq402.com/api/v1/demo/protected";
+    const terms = await backend(new Request(url));
+    const broken: Io["fetch"] = async (input) => (String(input) === demo ? terms.clone() : new Response("down", { status: 503 }));
+    const { stderr } = await cli(["pay", demo], { fetch: broken });
+    expect(stderr).toMatch(/Not paid\. https:\/\/pq402\.com\/api\/v1\/status did not answer with JSON \(HTTP 503\)\n$/);
+  });
+
+  it("names the common causes of settlement_failed, and still warns that the payment may land", async () => {
+    // Nothing was sent, but the 402 doesn't say so, and the seller could still settle the same payment.
+    rpc.sendError = new RpcError("Transaction simulation failed: insufficient funds for rent", -32002);
+    const late = "Common causes: no confirmation in time (it may still land),", wallet = "too little test SOL in the paying wallet";
+    const cheap = await cli(["pay", url, ...api]);
+    expect(cheap.code).toBe(5);
+    expect(cheap.stderr).toContain(`settlement_failed. ${late} ${wallet}, or a price under 890,880 lamports for an address that has never held SOL. You may have paid. Look up transaction `);
+    // The price of this one is high enough for a new address.
+    const dear = await cli(["pay", url.replace("/report", "/expensive"), ...api, "--max-lamports", "10000001"]);
+    expect(dear.stderr).toContain(`settlement_failed. ${late} or ${wallet}. You may have paid. Look up transaction `);
+    expect(rpc.sent).toEqual([]);
+
+    rpc.sendError = null;
+    recovers = true;
+    tamper = () => new Response(null, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ error: "settlement_failed" }) } });
+    const settled = await cli(["pay", url, ...api]);
+    expect(settled.stderr).toContain("settlement_failed. The payment went through, so don't pay again.");
+  });
+
+  it("names the rent minimum only if a recipient gets less, and no causes for other refusals", () => {
+    const edgenet = "solana-edgenet-pq";
+    expect(commonCauses("settlement_failed", edgenet, ["890880", "2000000"])).not.toContain("890,880");
+    expect(commonCauses("settlement_failed", edgenet, ["2000000", "890879"])).toContain("890,880");
+    expect(commonCauses("transaction_replayed", edgenet, ["1"])).toBe("");
+  });
+
+  it("says that the payment may land even if the seller's reason can't be printed", async () => {
+    tamper = () => new Response(null, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ error: { toString: 1, valueOf: 1 } }) } });
+    const { code, stderr } = await cli(["pay", url, ...api]);
+    expect(code).toBe(5);
+    expect(stderr).toContain(`no reason given. You may have paid. Look up transaction ${[...rpc.landed][0]} before paying again.`);
   });
 
   it("gets a lost receipt from the facilitator, and pays once", async () => {
@@ -584,6 +643,41 @@ describe("pq402 pay", () => {
     tamper = (response) => response;
     const good = await cli(["pay", url, ...api, "--json"]);
     expect([good.code, JSON.parse(good.stdout)]).toEqual([0, expect.objectContaining({ status: 200, receiptValid: true, recovered: false })]);
+  });
+
+  describe("when the server's answer starts and never ends", () => {
+    let stall: Awaited<ReturnType<typeof stallingServer>>;
+    beforeEach(async () => {
+      stall = await stallingServer();
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      return () => {
+        vi.useRealTimers();
+        stall.close();
+      };
+    });
+
+    it.each([402, 500])("gives up on HTTP %i, names the transaction, and lets the program end", async (status) => {
+      tamper = () => stall.answer({ status });
+      for (const json of [[], ["--json"]]) {
+        const { code, stdout, stderr } = await stall.wait(cli(["pay", url, ...api, ...json]));
+        const transaction = [...rpc.landed].at(-1);
+        expect(code).toBe(5);
+        expect(stderr).toContain(`You may have paid. Look up transaction ${transaction}`);
+        if (json.length) expect(JSON.parse(stdout)).toMatchObject({ status, body: null, receiptValid: false, payment: { transaction } });
+        else expect(stdout).toBe(status === 402 ? "" : '{"error":');
+        if (json.length || status !== 402) expect(stderr).toContain("The server didn't finish its answer in time.");
+        // An open connection would keep the program running.
+        await vi.waitFor(() => expect(stall.open.size).toBe(0), { timeout: 2_000 });
+      }
+      expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+    }, 10_000);
+
+    it.each([[500, 100_000], [200, 200_000]])("still prints a slow HTTP %i that ends", async (status, afterMs) => {
+      tamper = (response) => stall.answer({ status, headers: { [HEADER_PQ402_RECEIPT]: response.headers.get(HEADER_PQ402_RECEIPT)! } });
+      const { code, stdout } = await stall.wait(cli(["pay", url, ...api, "--json"]), { afterMs, body: '"none"}' });
+      expect(code).toBe(status === 200 ? 0 : 5);
+      expect(JSON.parse(stdout)).toMatchObject({ status, body: '{"error":"none"}', receiptValid: true });
+    }, 10_000);
   });
 
   it("rejects a receipt that isn't from the facilitator, or isn't for this payment", async () => {

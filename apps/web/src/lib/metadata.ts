@@ -14,7 +14,8 @@ const videos = {
   quantum: '/og/quantum.mp4?v=298f1cbd',
   challenges: '/og/challenges.mp4?v=72209c50',
 } as const;
-const video = (card: keyof typeof videos) => [{ url: videos[card], width: 1200, height: 630, type: 'video/mp4' }];
+/** Full addresses: Next adds the site's to a relative image, but not to a video. */
+const video = (card: keyof typeof videos) => [{ url: new URL(videos[card], site.url).href, width: 1200, height: 630, type: 'video/mp4' }];
 
 /** The home page's tags, and the defaults for the rest. Its card comes from app/opengraph-image.png and twitter-image.png. */
 export const rootMetadata: Metadata = {
@@ -28,7 +29,7 @@ export const rootMetadata: Metadata = {
 
 /** Social cards, drawn by scripts/build-og.mjs. It also writes the hashes, so a changed card gets a new URL. */
 export const cards = {
-  home: { url: '/og/home.png?v=baace2dd', alt: 'Post-quantum payments for AI agents. A wallet, a spending limit and a way to pay on Solana. A running hare carrying a coin, drawn in dots.' },
+  home: { url: '/og/home.png?v=50d3d28a', alt: 'Post-quantum payments for AI agents. A wallet, a spending limit and a way to pay on Solana. A running hare carrying a coin, drawn in dots.' },
   agent: { url: '/og/agent.png?v=470f5df1', alt: 'Watch an agent pay. Each square is one byte of a post-quantum signature. A real ML-DSA-65 signature drawn as rows of colored squares.' },
   check: { url: '/og/check.png?v=dff49eab', alt: 'Your wallet’s quantum risk score. Graded A to F, with no wallet connection. An open eye, drawn in dots.' },
   docs: { url: '/og/docs.png?v=1dc5ba2c', alt: 'Build post-quantum payments. Docs for @pq402xyz/sdk: checkout, paywalls and agents. A plug about to meet its socket, drawn in dots.' },

@@ -242,7 +242,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     const required = await readTerms(response);
     const requirements = required.accepts.find((item) => item?.network === NETWORK_EDGENET_PQ && isUsable(item));
     const terms = requirements?.extra?.session as SessionTerms | undefined;
-    if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => LAMPORTS.test(String(price)))) {
+    if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => typeof price !== "object" && LAMPORTS.test(String(price)))) {
       throw new SessionError("invalid_answer", "The server's terms don't describe a session that this client can pay for");
     }
     assertWithinLimit(requirements, options.maxLamports);

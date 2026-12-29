@@ -188,8 +188,6 @@ describe("payment flows and asset transfer methods", () => {
     const send = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (init ? Response.json({ ok: true }) : Response.json(upfront, { status: 402 })));
     expect((await createPq402Client({ keys: { agent }, fetch: send }).fetch("https://x.test/")).status).toBe(200);
     expect(send).toHaveBeenCalledTimes(2);
-    const bare = { network: "a" } as PaymentRequirements;
-    expect(usableOffers([bare])).toEqual([bare]);
     expect(usableOffers([])).toEqual([]);
   });
 
@@ -222,16 +220,16 @@ describe("payment flows and asset transfer methods", () => {
     expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts: [upfront!, bare!] })).toBe(upfront);
   });
 
-  it("isn't stopped by an empty item next to an offer that it can pay", async () => {
+  it("skips an empty item, whatever is next to it", async () => {
     const empty = null as unknown as PaymentRequirements;
     const [upfront, bare, escrow] = await Promise.all([{ paymentFlow: "upfront" }, {}, { paymentFlow: "escrow" }].map(async (extra) => (await terms(extra)).accepts[0]!));
     for (const offer of [upfront!, bare!]) {
-      expect(usableOffers([offer, empty])).toEqual([offer, empty]);
-      expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts: [offer, empty] })).toBe(offer);
+      for (const accepts of [[offer, empty], [empty, offer]]) {
+        expect(usableOffers(accepts)).toEqual([offer]);
+        expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts })).toBe(offer);
+      }
     }
-    // Without the fields, the list is left as it is, also when nothing in it is an offer.
-    expect(usableOffers([empty])).toEqual([empty]);
-    for (const accepts of [[escrow!, empty], [empty, escrow!]]) expect(() => usableOffers(accepts)).toThrow(message);
+    for (const accepts of [[empty], [escrow!, empty], [empty, escrow!]]) expect(() => usableOffers(accepts)).toThrow(message);
   });
 });
 

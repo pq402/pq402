@@ -22,6 +22,8 @@
 @media (hover: hover) { .schemes label:hover span { color: var(--color-accent-text); } }
 .schemes input:checked + span { color: var(--color-accent-text); }
 .schemes input:focus-visible + span, .envelopes input:focus-visible + span { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+/* On the switch's track, orange is too faint. */
+.schemes input:focus-visible + span { outline-color: var(--pq-dark); }
 
 /* The bar. Every left and width is a share of 8,192 bytes. */
 .track { position: relative; height: 13.6rem; margin-top: 3.2rem; background: linear-gradient(90deg, var(--color-line) 1px, transparent 1px) 0 0 / calc(100% / 32) 100%; }

@@ -179,7 +179,8 @@ describe("pq402 dev", () => {
     const { address } = JSON.parse((await cli("keygen", "--out", key, "--json")).stdout) as { address: string };
     const poor = await cli("pay", `${origin}/protected`, "--key", key);
     expect(poor.code).toBe(5);
-    expect(poor.stderr).toContain("The payment was simulated, so no real money moved.");
+    expect(poor.stderr).toContain("The output of pq402 dev says why. The payment was simulated, so no real money moved.");
+    expect(poor.stderr).not.toContain("890,880");
     await post(`${api}/demo/faucet`, { address, lamports: 5_000 });
     const paid = await cli("pay", `${origin}/protected`, "--key", key, "--json");
     expect(JSON.parse(paid.stdout)).toMatchObject({ status: 200, receiptValid: true, payment: { payer: address, network: NETWORK_LOCAL_SIM } });
@@ -492,6 +493,35 @@ describe("a seller's own server", () => {
     const paid = await cli("pay", seller, "--api", api);
     expect([paid.code, paid.stdout]).toEqual([0, "the report"]);
     expect(await rpc.getBalance(shop)).toBe(2500n);
+  });
+
+  it("says to name the simulator when the seller's own server isn't one", async () => {
+    const { api } = await dev();
+    const site = "http://localhost:9";
+    const paywall = withPq402Paywall(() => new Response(), options(api));
+    let terms = async () => paywall(new Request(seller));
+    let status = () => new Response("<h1>Not found</h1>", { status: 404 });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (input, init) => {
+      const url = String(input);
+      if (url === seller) return terms();
+      return url.startsWith(site) || url.startsWith("https://pq402.com/") ? status() : inner(input, init);
+    }) satisfies typeof fetch);
+    const hint = ". No simulator is there. Add --api with the one that pq402 dev prints, such as http://localhost:4020/api/v1";
+
+    const page = await cli("pay", seller);
+    expect(page.code).toBe(4);
+    expect(page.stderr).toContain(`Not paid. ${site}/api/v1/status did not answer with JSON (HTTP 404)${hint}\n`);
+    // An address that was given is only reported, even if it is the same one.
+    expect((await cli("pay", seller, "--api", `${site}/api/v1`)).stderr).toMatch(/did not answer with JSON \(HTTP 404\)\n$/);
+    // The seller's server can also answer with JSON.
+    status = () => Response.json({ error: "not_found" }, { status: 404 });
+    expect((await cli("pay", seller)).stderr).toContain(`${site}/api/v1/status has no receipt key${hint}\n`);
+
+    // Terms for the test network never get the hint, on localhost either.
+    const required = (await (await terms()).json()) as PaymentRequired;
+    terms = async () => Response.json({ ...required, accepts: required.accepts.map((item) => ({ ...item, network: NETWORK_EDGENET_PQ })) }, { status: 402 });
+    expect((await cli("pay", seller)).stderr).toMatch(/Not paid\. https:\/\/pq402\.com\/api\/v1\/status has no receipt key\n$/);
   });
 
   it("asks for nothing it can't take when the simulator is down or isn't one", async () => {

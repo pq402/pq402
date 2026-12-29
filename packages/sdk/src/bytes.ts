@@ -35,6 +35,7 @@ export function bytesToHex(bytes: Uint8Array): string {
 }
 
 export function hexToBytes(hex: string): Uint8Array {
+  if (typeof hex !== "string") throw new Error(`Invalid hex string: ${typeof hex}`);
   const normalized = hex.startsWith("0x") ? hex.slice(2) : hex;
   if (normalized.length % 2 !== 0 || /[^0-9a-fA-F]/.test(normalized)) {
     throw new Error("Invalid hex string");
@@ -63,6 +64,8 @@ export function bytesToBase64(bytes: Uint8Array): string {
 }
 
 export function base64ToBytes(value: string): Uint8Array {
+  // It may come from parsed JSON, and Buffer.from also takes objects.
+  if (typeof value !== "string") throw new TypeError("Expected a base64 string");
   if (typeof Buffer !== "undefined") {
     return new Uint8Array(Buffer.from(value, "base64"));
   }

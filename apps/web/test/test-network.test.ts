@@ -234,7 +234,7 @@ describe("a payment the network never confirmed", () => {
     const real = await vi.importActual<object>("@pq402xyz/sdk");
     const lost = () => Response.json({ error: "settlement_failed" }, { status: 402, headers: { "X-PQ402-TRANSACTION": "tx123" } });
     vi.doMock("@pq402xyz/sdk", () => ({ ...real, createPq402Client: () => ({ fetch: async () => lost() }) }));
-    vi.stubGlobal("fetch", async (url: string) => (url.endsWith("faucet") ? Response.json({ signature: "s" }) : Response.json({ accepts: [{ network: "solana-edgenet-pq", amount: "1", payTo: "p" }] }, { status: 402 })));
+    vi.stubGlobal("fetch", async (url: string) => (url.endsWith("faucet") ? Response.json({ signature: "s" }) : Response.json({ accepts: [{ scheme: "exact", network: "solana-edgenet-pq", amount: "1", asset: "SOL", payTo: "p" }] }, { status: 402 })));
     const { runLivePayment } = await import("@/lib/live-payment");
     const message = await runLivePayment().then(() => "", (error: Error) => error.message);
     expect(message).toMatch(/may still settle.*tx123/);

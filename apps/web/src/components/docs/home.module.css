@@ -28,6 +28,8 @@
 .paths > li[data-ground=pink] { background: var(--pq-pink); }
 .paths > li[data-ground=dark] { background: var(--pq-dark); color: var(--pq-white); }
 .paths h3 { font-family: var(--font-serif); font-weight: 400; font-size: 27px; line-height: 1.15; letter-spacing: -.028em; }
+/* The orange outline is too faint on pink. */
+.paths > li[data-ground=pink] :focus-visible { outline-color: var(--pq-dark); }
 .paths h3 a::after { content: ''; position: absolute; inset: 0; border-radius: inherit; }
 .paths h3 + p { margin-top: 8px; line-height: 1.55; }
 .more { position: relative; display: flex; flex-wrap: wrap; gap: 0 18px; margin-top: 14px; font-size: 14px; }

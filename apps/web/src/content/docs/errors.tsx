@@ -21,7 +21,7 @@ export default <>
     [<code key="s">POST /verify</code>, '400', <><code>invalidReason</code>, sometimes with <code>invalidMessage</code></>],
     [<code key="s">POST /settle</code>, '400', <><code>errorReason</code>, sometimes with <code>errorMessage</code>. <code>transaction</code> has the ID, or is empty</>],
     [<code key="s">POST /settle/recover</code>, '400, 404, 410, 413 or 503', <><code>errorReason</code>, next to <code>recovered: false</code></>],
-    ['A paywall that refuses a payment', '402', <><code>error</code>, in the body and in the <code>PAYMENT-REQUIRED</code> header. If settling failed, <code>X-PQ402-TRANSACTION</code> has the ID</>],
+    ['A paywall that refuses a payment', '402', <><code>error</code>, in the body and in the <code>PAYMENT-REQUIRED</code> header. If settling failed, or if it was a Mainnet payment, <code>X-PQ402-TRANSACTION</code> has the ID</>],
     ['A paywall that can’t go on', '400 to 503', <><code>error</code>, usually with <code>message</code></>],
     ['PQ402 Pay and sessions', '400 to 503', <><code>error</code>, <code>message</code> and <code>charged</code></>],
     [<code key="s">requireReceipt</code>, '400, 401, 403 or 503', <><code>error</code> and <code>message</code>, sometimes with <code>reason</code></>],
@@ -63,7 +63,7 @@ export default <>
   <Fields>
     <Field name="transaction_replayed">This payment was already used. Sign a new one, unless you never got the answer to your first request. Then look up the transaction, because it probably paid.</Field>
     <Field name="payment_store_unavailable">Replay protection failed, so the facilitator didn’t send the payment. Send the same one again later. If you then get <code>transaction_replayed</code>, sign a new one.</Field>
-    <Field name="settlement_failed">The payment wasn’t confirmed in time. If the error includes a transaction ID, look it up before paying again, because it may still land.</Field>
+    <Field name="settlement_failed">The test network refused the payment, or didn’t confirm it in time. Often the paying wallet has too little test SOL, or a <a href="/docs/paywalls#limits">new recipient address</a>, one that has never held SOL, would get less than 890,880 lamports. The code doesn’t say whether anything was sent, so look up the transaction ID before paying again. Sellers can <a href="/docs/paywalls#refusals">see the exact reason</a>.</Field>
     <Field name="unexpected_transaction_contents">The transaction does more than the agreed transfer. On the test network, the facilitator won’t co-sign it. Build it again with only that transfer.</Field>
     <Field name="insufficient_amount">The transfer is smaller than the price. On the test network, sign a new payment for the full amount. On Mainnet, contact the seller if you have sent the transfer.</Field>
     <Field name="ed25519_signer_not_allowed">The transaction has an Ed25519 signer. Sign it with an ML-DSA-44 wallet.</Field>
@@ -79,7 +79,7 @@ export default <>
   {list('Errors from settle', [
     ['transaction_replayed', 'The payment was already used', 'Sign a new payment. If an earlier answer was lost, look up the transaction first.'],
     ['payment_store_unavailable', 'The replay store failed. The facilitator sent nothing', <>Send the same payment again later. It can still be marked as used. On the test network, sign a new one if you then get <code>transaction_replayed</code>.</>],
-    ['settlement_failed', <>The test network didn’t confirm the payment. <code>errorMessage</code> says why</>, <>{stop} It may still land, so look up <code>transaction</code> first.</>],
+    ['settlement_failed', <>The test network refused the payment, or didn’t confirm it in time. <code>errorMessage</code> says why. A paywall’s buyer doesn’t get it, but <a href="/docs/paywalls#refusals">the seller can</a></>, <>{stop} It may still land, so look up <code>transaction</code> first. Then check the wallet’s test SOL, and the price if the recipient’s address is new.</>],
   ])}
 
   <H2 id="recover">Receipt recovery</H2>
@@ -406,7 +406,7 @@ export default <>
   <p>A refused payment answers 402 with a code from <a href="#settle">Settle</a> or <a href="#verify">Verify</a>. A <a href="/docs/paywalls">paywall</a> can also answer with these.</p>
   <H3 id="paywall-answers">All drop-in paywalls</H3>
   {answers('Answers of all drop-in paywalls', [
-    ['502', 'facilitator_unreachable', 'No answer from the facilitator', <>Buyers: {stop} The payment may have settled, so look it up.</>],
+    ['502', 'facilitator_unreachable', 'No clear answer from the facilitator, or none in time', <>Buyers: {stop} The payment may have settled, so look it up. If it was being settled, or was on Mainnet, <code>X-PQ402-TRANSACTION</code> has its ID.</>],
     ['500', 'handler_failed', 'Next.js: your handler threw after the payment settled. The answer has the receipt', <>Buyers: {stop} Keep the receipt. Sellers: check your logs.</>],
     ['500', 'payment_body_unreadable', 'Hono and Express: something read the body before the paywall. Nothing was charged', 'Sellers: put the paywall before whatever reads the body.'],
     ['413', 'payment_too_large', 'Express: the body is over 102,400 bytes. Nothing was charged', 'Send only the payment.'],
@@ -462,7 +462,7 @@ export default <>
     ['method_not_allowed', 'The method isn’t allowed', <>Add it to <code>allowedMethods</code>.</>],
     ['body_not_supported', 'A paid request can’t have a body of its own', 'Send the input in the URL.'],
     ['redirect_refused', 'The server redirects somewhere that isn’t allowed', 'Request the final address.'],
-    ['unsupported_terms', 'The server asks for a kind of payment that isn’t supported', 'Use another service.'],
+    ['unsupported_terms', 'The server asks for a kind of payment that isn’t supported, or its offer for the test network can’t be used', 'Use another service.'],
     ['mainnet_not_enabled', 'The server asks for real money', <>Set <code>mainnet</code> with limits if you want that.</>],
     ['over_call_limit', <>The price is above <code>maxPerCall</code></>, 'Raise the limit only if the price is right.'],
     ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget.'],

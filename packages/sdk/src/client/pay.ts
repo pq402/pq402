@@ -22,11 +22,9 @@ import {
   type PaymentRequired,
   type PaymentRequirements,
 } from "../x402/types.js";
+import { PAYMENT_TIMEOUT_MS } from "./in-time.js";
 import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, usableOffers, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
-
-/** Longer than a facilitator may take to settle, so a slow payment isn't given up on early. */
-const PAYMENT_TIMEOUT_MS = 120_000;
 
 export interface PreparePaymentOptions {
   /** The wallet that pays. Without it, a temporary wallet is funded with test SOL and forgotten. */
@@ -172,7 +170,7 @@ export async function sendPayment(
 export function refusalReason(response: Response): string {
   try {
     const { error } = decodeHeaderJson<PaymentRequired>(response.headers.get(HEADER_PAYMENT_REQUIRED) ?? "");
-    return error ?? "no reason given";
+    return typeof error === "string" ? error : "no reason given";
   } catch {
     return "no reason given";
   }

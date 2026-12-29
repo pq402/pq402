@@ -34,6 +34,12 @@ export default defineConfig((): Options[] => {
         format: [format],
         dts: true,
         sourcemap: format === "esm",
+        // No source map to keep in step, and names stay readable in a stack trace.
+        minifyWhitespace: format === "cjs",
+        // Node prints the whole source line when an error isn't caught.
+        esbuildOptions: (options) => {
+          if (format === "cjs") options.lineLimit = 160;
+        },
         splitting: false,
         treeshake: true,
         target: "es2022",

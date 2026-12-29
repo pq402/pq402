@@ -31,7 +31,7 @@ import {
 } from "../src/index.js";
 import { FakeRpc } from "./fake-rpc.js";
 import { FakeMainnet } from "./fake-mainnet.js";
-import { stuckBodies } from "./stuck-body.js";
+import { stallingServer, stuckBodies } from "./stuck-body.js";
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const facilitatorKeypair = deriveMlDsa44Keypair(fill(1));
@@ -168,18 +168,78 @@ describe("payCheckout", () => {
     expect(edgenet.sent).toHaveLength(1);
 
     const onSigned = vi.fn();
+    let last: Response | undefined;
     const always = world({
       onPaid: (call) => {
         // Past the time in which it sends again.
         if (call === 2) vi.setSystemTime(Date.now() + 200_000);
-        return answer({ status: 504 });
+        return (last = answer({ status: 504 }));
       },
     });
+    const cancelled = vi.spyOn(ReadableStream.prototype, "cancel");
     const error = await failure(payCheckout(ID, { api: API, fetch: always.fetch, signer, onSigned }));
+    expect(cancelled.mock.contexts).toContain(last!.body);
+    cancelled.mockRestore();
     expect(error).toMatchObject({ code: "outcome_unknown", paid: "unknown" });
     expect(error.payment).toBe(onSigned.mock.calls[0]![0]);
     expect(always.bodies.filter((body) => body.paymentPayload)).toHaveLength(2);
   }, 10_000);
+
+  describe("when the answer to the payment starts and never ends", () => {
+    let stall: Awaited<ReturnType<typeof stallingServer>>;
+    beforeEach(async () => {
+      stall = await stallingServer();
+      vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+      return () => stall.close();
+    });
+    /** The checkout gets the payment and settles it, but `stalls` decides how its answer goes out. */
+    function stalling(stalls: (call: number) => { status?: number } | null, headers: (answer: Response) => Record<string, string> = () => ({})) {
+      const shop = world();
+      const sent: string[] = [];
+      const fetchImpl = (async (input, init) => {
+        const answer = await shop.fetch(input, init);
+        if (!String(init?.body).includes("paymentPayload")) return answer;
+        const how = stalls(sent.push(String(init!.body)));
+        return how ? stall.answer({ ...how, headers: headers(answer) }) : answer;
+      }) as typeof fetch;
+      return { fetch: fetchImpl, sent };
+    }
+
+    it("sends the identical payment again after a refusal", async () => {
+      const { fetch, sent } = stalling((call) => (call === 1 ? { status: 409 } : null));
+      expect((await stall.wait(payCheckout(ID, { api: API, fetch, signer }))).receipt.fields.amount).toBe(TOTAL);
+      expect(sent).toHaveLength(2);
+      expect(new Set(sent).size).toBe(1);
+      expect(edgenet.sent).toHaveLength(1);
+    }, 10_000);
+
+    it.each([[402, "outcome_unknown", 2], [409, "outcome_unknown", 2], [302, "invalid_answer", 1]])("never calls it unpaid after HTTP %i, and keeps the payment", async (status, code, times) => {
+      const { fetch, sent } = stalling(() => ({ status }));
+      const onSigned = vi.fn();
+      const error = await stall.wait(failure(payCheckout(ID, { api: API, fetch, signer, onSigned })));
+      expect(error).toMatchObject({ name: "CheckoutError", code, paid: "unknown" });
+      expect(error.payment).toBe(onSigned.mock.calls[0]![0]);
+      expect(sent).toHaveLength(times);
+      expect(new Set(sent).size).toBe(1);
+      expect(onSigned).toHaveBeenCalledTimes(1);
+      expect(edgenet.sent).toHaveLength(1);
+    }, 10_000);
+
+    it("returns a purchase that the receipt proves", async () => {
+      const { fetch, sent } = stalling(() => ({}), (answer) => ({ "x-pq402-receipt": answer.headers.get("x-pq402-receipt")! }));
+      const paid = await stall.wait(payCheckout(ID, { api: API, fetch, signer }));
+      expect(verifyCheckoutReceipt(paid, keys.mldsa65.publicKey)).toEqual({ valid: true });
+      expect(paid.redirectUrl).toBeUndefined();
+      expect(sent).toHaveLength(1);
+    }, 10_000);
+
+    it("waits for a slow refusal that does end", async () => {
+      const { fetch, sent } = stalling(() => ({ status: 410 }));
+      const error = await stall.wait(failure(payCheckout(ID, { api: API, fetch, signer })), { afterMs: 100_000, body: '"checkout_expired","charged":false}' });
+      expect(error).toMatchObject({ code: "checkout_expired", status: 410, paid: "no" });
+      expect(sent).toHaveLength(1);
+    }, 10_000);
+  });
 
   it("buys agent credits: the seller is the session's facilitator and this payment is its deposit", async () => {
     const { fetch, bodies } = world({ mode: "agent-credits" });
@@ -216,6 +276,13 @@ describe("payCheckout", () => {
     const { fetch, bodies } = world({ mode: "agent-credits", change: (terms, body) => { if (body.credit) terms.extra!.paymentFlow = paymentFlow; } });
     refused(await failure(payCheckout(ID, { api: API, fetch, signer })));
     expect(bodies.every((body) => !body.paymentPayload)).toBe(true);
+    expect(edgenet.sent).toHaveLength(0);
+  });
+
+  it("sends nothing if the terms that follow the signature have no extra", async () => {
+    const { fetch, bodies } = world({ mode: "agent-credits", change: (terms, body) => { if (body.credit) delete terms.extra; } });
+    expect(await failure(payCheckout(ID, { api: API, fetch, signer }))).toMatchObject({ name: "CheckoutError", code: "invalid_answer", paid: "no", message: expect.stringContaining("nothing was sent") });
+    expect(bodies.map((body) => Boolean(body.paymentPayload))).toEqual([false, false]);
     expect(edgenet.sent).toHaveLength(0);
   });
 

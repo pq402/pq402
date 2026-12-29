@@ -14,6 +14,8 @@ it("its code is the code on /docs, which is type-checked", () => {
   for (const name of ["pay", "charge", "verifyReceipt", "bridge", "mcpConfig"] as const) {
     expect(text, name).toContain(snippets[name]);
   }
+  expect(readFileSync(resolve(root, "packages/sdk/README.md"), "utf8")).toContain(snippets.pay);
+  expect(readFileSync(resolve(root, "packages/sdk/README.md"), "utf8")).toContain(snippets.devDropIn);
   expect(readFileSync(resolve(root, "crates/pq402-wire/README.md"), "utf8")).toContain(text.match(/```rust\n([\s\S]*?)```/)![1]);
 });
 

@@ -6,7 +6,7 @@ const json = (code: string) => <Block title="JSON output" lang="json" code={code
 const exits = (command: string, rows: [string, string][]) => <Table label={`Exit codes of pq402 ${command}`} head={['Exit code', 'When']} rows={rows.map(([code, when]) => [<code key="c">{code}</code>, when])} />;
 
 export default <>
-  <p>The <code>pq402</code> command makes payments, checks receipts, runs a local simulator and scans code. It comes with <code>@pq402xyz/sdk</code> and needs Node.js 20.19 or later. This page describes version 0.10.0.</p>
+  <p>The <code>pq402</code> command makes payments, checks receipts, runs a local simulator and scans code. It comes with <code>@pq402xyz/sdk</code> and needs Node.js 20.19 or later. This page describes version 0.10.1.</p>
   {run(`# Run it without installing anything
 npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 
@@ -30,7 +30,7 @@ npx pq402 --help`)}
   <H2 id="global-options">Global options</H2>
   <Fields>
     <Field name="--help, -h">Shows the list of commands. After a command, as in <code>pq402 pay --help</code>, it shows the help of that command.</Field>
-    <Field name="--version">Prints the version, such as <code>0.10.0</code>.</Field>
+    <Field name="--version">Prints the version, such as <code>0.10.1</code>.</Field>
     <Field name="--json">Prints one JSON object to standard output. <code>keygen</code>, <code>pay</code>, <code>verify</code>, <code>status</code>, <code>check</code> and <code>audit</code> have it. <code>scan</code> uses <code>--format json</code>, and <code>dev</code> has no JSON output.</Field>
     <Field name="--api <url>">The API to call. <code>pay</code>, <code>status</code>, <code>check</code> and <code>audit</code> have it. It must use HTTPS, except on localhost.</Field>
   </Fields>
@@ -111,7 +111,7 @@ note      simulated: no real network, SOL or value`, 'Standard error')}
   },
   "body": "{\\"ok\\":true,…}"
 }`)}
-  <p>A split payment also has <code>payment.splits</code>. If the server asked for no payment, <code>payment</code> is <code>null</code>, and there is no <code>receiptValid</code>, <code>recovered</code> or <code>receipt</code>. <code>recovered</code> is <code>true</code> if the receipt came from the facilitator because the server’s answer didn’t have it. If the server didn’t answer the payment, <code>status</code> and <code>body</code> are <code>null</code>.</p>
+  <p>A split payment also has <code>payment.splits</code>. If the server asked for no payment, <code>payment</code> is <code>null</code>, and there is no <code>receiptValid</code>, <code>recovered</code> or <code>receipt</code>. <code>recovered</code> is <code>true</code> if the receipt came from the facilitator because the server’s answer didn’t have it. If the server didn’t answer the payment, <code>status</code> and <code>body</code> are <code>null</code>. If a refusal or another answer without a 2xx status doesn’t end within two minutes, only <code>body</code> is <code>null</code>. An answer with a 2xx status has no time limit.</p>
   {exits('pay', [
     ['0', 'The URL needed no payment and answered with a status under 400, or it was paid, the receipt is valid and the answer is good'],
     ['1', 'The first request got no answer, or an error other than 402. No payment was asked for'],
@@ -119,7 +119,7 @@ note      simulated: no real network, SOL or value`, 'Standard error')}
     ['4', 'Not paid. The price is over the limit, the terms aren’t supported, or something failed before the payment was sent'],
     ['5', 'The payment was sent, but the receipt doesn’t prove it, the server refused it, or the request failed afterwards'],
   ])}
-  <Note kind="warning" title="Don’t pay again after exit code 5"><p>A payment is never retried. With exit code 5, it was sent and may have gone through. If the receipt is missing, the command asks the facilitator for it once. It saves the receipt to your <code>--receipt</code> file, or prints it to standard error, or with <code>--json</code> in the output. The message names the transaction: look it up before you pay again.</p></Note>
+  <Note kind="warning" title="Don’t pay again after exit code 5"><p>A payment is never retried. With exit code 5, it was sent and may have gone through. If the receipt is missing, the command asks the facilitator for it once. It saves the receipt to your <code>--receipt</code> file, or prints it to standard error, or with <code>--json</code> in the output. The message names the transaction: look it up before you pay again. After <code>settlement_failed</code> it also names common causes, because the seller’s answer doesn’t have the exact one.</p></Note>
 
   <H2 id="verify">verify</H2>
   <p>Checks a receipt’s ML-DSA-65 signature, who signed it, and what you require of the payment. It works offline.</p>

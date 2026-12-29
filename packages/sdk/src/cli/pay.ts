@@ -1,8 +1,9 @@
 import { access, constants, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
+import { inTime } from "../client/in-time.js";
 import { DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, paymentRecipients, preparePayment, recoverReceipt, refusalReason, sendPayment } from "../index.js";
-import { apiBase, CliError, errorText, EXIT, parseUrl, printJson, rows, say, solName, type Command, type Io } from "./io.js";
+import { apiBase, CliError, commonCauses, errorText, EXIT, parseUrl, printJson, rows, say, simulatorHint, solName, type Command, type Io } from "./io.js";
 import { jsonText } from "./text.js";
 import { readWalletFile } from "./wallet.js";
 
@@ -105,7 +106,8 @@ before paying again.`,
       onTemporaryWallet: (address, network) =>
         say(io.stderr, `No --key given. Funding a temporary wallet with ${solName(network)}: ${address}`),
     }).catch((error: unknown) => {
-      throw new CliError(EXIT.notPaid, `Not paid. ${errorText(error)}`);
+      const problem = errorText(error);
+      throw new CliError(EXIT.notPaid, `Not paid. ${problem}${simulatorHint(problem, url, api)}`);
     });
     const { terms, transaction, payer } = payment;
     const { payTo, splits } = paymentRecipients(terms);
@@ -138,6 +140,8 @@ before paying again.`,
     else if (recovered && !values.json) io.stderr(`${jsonText(recovered)}\n`);
 
     const refused = response?.status === 402;
+    // What was paid for may be long, or a stream. Any other answer must not keep the result from the user.
+    const shown = response && (response.ok ? response : inTime(response));
     if (values.json) {
       printJson(io, {
         url: url.href,
@@ -146,12 +150,16 @@ before paying again.`,
         receiptValid: valid,
         recovered: recovered !== null,
         receipt,
-        body: (await response?.text().catch(failed)) ?? null,
+        body: (await shown?.text().catch(failed)) ?? null,
       });
-    } else if (response && !refused) await printBody(response, io).catch(failed);
+    } else if (shown && !refused) await printBody(shown, io).catch(failed);
+    // Left open, it would keep the program running.
+    else void shown?.body?.cancel().catch(() => undefined);
 
-    if (response && refused) problems.push(`The server refused the payment: ${refusalReason(response)}.`);
-    else if (sent?.receiptProblem) problems.push(recovered ? "The server's answer had no receipt that proves this payment." : "The receipt doesn't prove this payment.");
+    if (response && refused) {
+      const reason = refusalReason(response);
+      problems.push(`The server refused the payment: ${reason}.${recovered ? "" : commonCauses(reason, terms.network, (splits ?? [terms]).map((item) => item.amount))}`);
+    } else if (sent?.receiptProblem) problems.push(recovered ? "The server's answer had no receipt that proves this payment." : "The receipt doesn't prove this payment.");
     else if (response && response.status >= 400) problems.push("The payment settled, but the request failed.");
     if (problems.length === 0) return EXIT.ok;
     const problem = problems.join(" ");

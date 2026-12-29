@@ -57,7 +57,7 @@ describe("the terms of a checkout", () => {
   it("refuses a payment flow or transfer method that the SDK doesn't know", async () => {
     const quote = (extra: object) => {
       const order = { checkoutId: "pl_abc", network: MAINNET, total: "5" };
-      vi.stubGlobal("fetch", async () => Response.json({ x402Version: 2, resource: { url: "https://pq402.com/pay" }, accepts: [{ network: MAINNET, amount: "5", extra: { order, ...extra } }] }, { status: 402 }));
+      vi.stubGlobal("fetch", async () => Response.json({ x402Version: 2, resource: { url: "https://pq402.com/pay" }, accepts: [{ scheme: "exact", network: MAINNET, amount: "5", asset: "USDC", payTo: seller, extra: { order, ...extra } }] }, { status: 402 }));
       return getQuote("pl_abc", MAINNET, {});
     };
     expect((await quote({})).terms.amount).toBe("5");

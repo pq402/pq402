@@ -3,6 +3,8 @@ div.intro { margin-bottom: 40px; }
 .tabs button { min-height: 38px; padding: 0 18px; border-radius: 7px; color: rgb(27 24 30 / .7); font-size: 15px; letter-spacing: -.01em; line-height: 1; white-space: nowrap; transition: background-color .16s var(--ease-out), color .16s var(--ease-out); }
 .tabs button:hover { color: var(--pq-dark); }
 .tabs button[aria-selected='true'] { background: var(--pq-dark); color: var(--pq-white); }
+/* The orange outline is too faint on the track. */
+.tabs button:focus-visible { outline-color: var(--pq-dark); }
 
 /* The window stands on the lower edge of the mat, and the dots grow on both sides of it. */
 .mat { position: relative; padding: 48px 64px 0; border-radius: 18px; background: var(--pq-pink); overflow: hidden; }

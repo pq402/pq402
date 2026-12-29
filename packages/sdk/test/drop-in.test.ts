@@ -385,7 +385,8 @@ describe.each(Object.keys(frameworks))("three lines in %s", (name) => {
         return new Response(JSON.stringify(terms), { status: 402, headers: { "content-type": "application/json", "PAYMENT-REQUIRED": Buffer.from(JSON.stringify(terms)).toString("base64") } });
       };
       for (const over of [{}, { bindTransaction: true }]) {
-        const { response, receipt } = await buy(over);
+        const { response, receipt, payment } = await buy(over);
+        expect(response.headers.get(HEADER_PQ402_TRANSACTION)).toBe(payment!.transaction);
         expect(await outcome(response)).toEqual([403, "qavvi_review_required"]);
         expect(receipt).toBeNull();
       }

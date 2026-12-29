@@ -43,6 +43,21 @@ export function solName(network: unknown): string {
   return network === NETWORK_LOCAL_SIM ? "simulated SOL" : "test SOL";
 }
 
+/** The SDK looks for a simulator on the server that is paid only if its terms are local-sim and nobody named another. */
+export function simulatorHint(problem: string, { origin }: URL, api: string | undefined): string {
+  const guessed = api === undefined && `${origin}/api/v1` !== PQ402_API_BASE && problem.startsWith(`${origin}/api/v1/status `);
+  return guessed ? ". No simulator is there. Add --api with the one that pq402 dev prints, such as http://localhost:4020/api/v1" : "";
+}
+
+/** Only a hint: the 402 doesn't have the facilitator's own reason. */
+export function commonCauses(reason: string, network: string, amounts: string[]): string {
+  if (reason !== "settlement_failed") return "";
+  if (network === NETWORK_LOCAL_SIM) return " The output of pq402 dev says why.";
+  // Edgenet's rent minimum for an account without data: (128 + 0) bytes * 6,960 lamports.
+  const small = amounts.some((amount) => BigInt(amount) < 890_880n);
+  return ` Common causes: no confirmation in time (it may still land), ${small ? "" : "or "}too little test SOL in the paying wallet${small ? ", or a price under 890,880 lamports for an address that has never held SOL" : ""}.`;
+}
+
 export function say(write: (text: string) => void, ...lines: string[]): void {
   for (const line of lines) write(`${clean(line)}\n`);
 }

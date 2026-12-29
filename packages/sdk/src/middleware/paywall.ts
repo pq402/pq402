@@ -106,7 +106,7 @@ async function buildBridgeRequirements(request: Request, options: PaywallOptions
   let receiptPublicKey: string;
   if (options.facilitatorUrl) {
     // A 503 also has a body. It means that Edgenet is down, which doesn't matter here.
-    const status = (await (options.fetch ?? fetch)(`${options.facilitatorUrl.replace(/\/$/, "")}/status`)
+    const status = (await ask(options, "status")
       .then((response) => response.json())
       .catch(() => null)) as Partial<FacilitatorStatus> | null;
     if (!status?.modes?.includes(NETWORK_MAINNET_BRIDGE) || !status.receiptPublicKey) return null;
@@ -172,8 +172,7 @@ async function buildRequirements(
 
   if (!facilitator && options.facilitatorUrl) {
     try {
-      const fetchImpl = options.fetch ?? fetch;
-      const statusResponse = await fetchImpl(`${options.facilitatorUrl.replace(/\/$/, "")}/status`);
+      const statusResponse = await ask(options, "status");
       if (statusResponse.ok) {
         const status = (await statusResponse.json()) as {
           facilitator?: { address?: string; publicKey?: string; bump?: number };
@@ -246,19 +245,19 @@ function paymentRequiredResponse(required: PaymentRequired, transaction?: string
   });
 }
 
+/** Shorter than `sendPayment` waits. A settlement on a slow RPC server can take longer, and is then unknown. */
+function ask({ facilitatorUrl, fetch: fetchImpl = fetch }: PaywallOptions, path: string, init?: RequestInit): Promise<Response> {
+  return fetchImpl(`${facilitatorUrl!.replace(/\/$/, "")}/${path}`, { ...init, signal: AbortSignal.timeout(90_000) });
+}
+
 async function callFacilitator(
   path: "verify" | "settle",
   body: FacilitatorRequest,
   options: PaywallOptions,
   facilitator: Facilitator | null,
 ): Promise<unknown> {
-  if (facilitator && !options.facilitatorUrl) {
-    return path === "verify" ? facilitator.verify(body) : facilitator.settle(body);
-  }
-  const base = (options.facilitatorUrl ?? "").replace(/\/$/, "");
-  if (!base) throw new Error("facilitatorUrl is required when no local facilitator is provided");
-  const fetchImpl = options.fetch ?? fetch;
-  const response = await fetchImpl(`${base}/${path}`, {
+  if (!options.facilitatorUrl) return facilitator![path](body);
+  const response = await ask(options, path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -368,11 +367,21 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     const payload = await readPaymentPayload(request);
     if (!payload) return paymentRequiredResponse(required);
 
+    const submitted = submittedTransaction(payload, bridge);
+    // On Mainnet the buyer has usually paid by now. On Edgenet nothing is sent before `settle`.
+    const paid = bridge ? submitted : undefined;
+    // A custom facilitator may leave the ID out, or write it its own way. Only a real one can be compared.
+    const isId = (id: unknown): id is string => (bridge ? isMainnetSignature(id) : typeof id === "string" && /^[0-9a-f]{64}$/.test(id));
+    const unproven = (id: unknown, error = "facilitator_unreachable", message = "The facilitator gave no clear answer.") =>
+      Response.json({ error, message: `${message} Don't pay again. Look up the transaction, and contact the seller.` }, { status: 502, headers: isId(id) ? { [HEADER_PQ402_TRANSACTION]: id } : {} });
+    // Only a refusal with a reason is one. Anything else is unknown, never "not paid".
+    const reasonOf = (ok: unknown, reason: unknown) => ok === false && typeof reason === "string" && reason;
+
     const accepted = required.accepts.find(
       // Bridge Mode can have two prices, and the amount means nothing without its asset.
       (item) => item.network === payload.accepted?.network && (!bridge || item.asset === payload.accepted.asset),
     );
-    if (!accepted) return paymentRequiredResponse({ ...required, error: "unsupported_network" });
+    if (!accepted) return paymentRequiredResponse({ ...required, error: "unsupported_network" }, paid);
 
     const envelope: FacilitatorRequest = {
       x402Version: X402_VERSION,
@@ -381,42 +390,35 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       paymentRequirements: accepted,
     };
 
-    const verified = (await callFacilitator("verify", envelope, options, facilitator)) as {
-      isValid?: boolean;
-      invalidReason?: string;
-      payer?: string;
-    };
-    if (!verified?.isValid) {
-      const denied = {
-        ...required,
-        error: verified?.invalidReason ?? "payment verification failed",
-      };
-      return paymentRequiredResponse(denied);
+    const verified = (await callFacilitator("verify", envelope, options, facilitator).catch((error) => {
+      if (!bridge) throw error;
+    })) as { isValid?: boolean; invalidReason?: string; payer?: string } | undefined;
+    if (verified?.isValid !== true) {
+      const error = reasonOf(verified?.isValid, verified?.invalidReason);
+      if (bridge && !error) return unproven(paid);
+      return paymentRequiredResponse({ ...required, error: error || "payment verification failed" }, paid);
     }
 
     const refused = steps.beforeSettle?.(payload, verified.payer, accepted);
-    if (refused) return refused;
+    if (refused) {
+      if (paid) refused.headers.set(HEADER_PQ402_TRANSACTION, paid);
+      return refused;
+    }
 
-    const submitted = submittedTransaction(payload, bridge);
     // Nothing could prove it later. On Mainnet the buyer may have paid already.
     if (steps.proven && !bridge && !submitted) return paymentRequiredResponse({ ...required, error: "invalid_payload" });
 
-    const settled = (await callFacilitator("settle", envelope, options, facilitator)) as SettleResult;
-    if (!settled?.success) {
-      const denied = {
-        ...required,
-        error: settled?.errorReason ?? "payment settlement failed",
-      };
+    const settled = (await callFacilitator("settle", envelope, options, facilitator).catch(() => null)) as SettleResult | null;
+    const transaction = submitted ?? settled?.transaction;
+    if (settled?.success !== true) {
+      const error = reasonOf(settled?.success, settled?.errorReason);
+      if (!error) return unproven(transaction);
       // The payment may still land, so the payer needs the ID to look it up.
-      return paymentRequiredResponse(denied, settled?.transaction);
+      return paymentRequiredResponse({ ...required, error }, isId(transaction) ? transaction : undefined);
     }
 
-    // A custom facilitator may leave the ID out, or write it its own way. Only a real one can be compared.
-    const isId = (id: string) => (bridge ? isMainnetSignature(id) : /^[0-9a-f]{64}$/.test(id));
-    const transaction = submitted ?? settled.transaction;
     if ((settled.transaction !== transaction && isId(settled.transaction)) || steps.proven?.(settled, accepted, required.resource!.url, submitted) === false) {
-      const message = "The facilitator took the payment, but its answer doesn't prove it. Don't pay again. Look up the transaction, and contact the seller.";
-      return Response.json({ error: "receipt_not_verified", message }, { status: 502, headers: isId(transaction) ? { [HEADER_PQ402_TRANSACTION]: transaction } : {} });
+      return unproven(transaction, "receipt_not_verified", "The facilitator took the payment, but its answer doesn't prove it.");
     }
 
     const response = await handler(request, { settle: settled, requirements: accepted });
@@ -435,7 +437,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     };
     headers.set(HEADER_PAYMENT_RESPONSE, encodeHeaderJson(compactSettle));
     if (settled.receipt) headers.set(HEADER_PQ402_RECEIPT, encodeHeaderJson(settled.receipt));
-    if (settled.transaction) headers.set(HEADER_PQ402_TRANSACTION, settled.transaction);
+    if (isId(transaction)) headers.set(HEADER_PQ402_TRANSACTION, transaction);
     return new Response(response.body, {
       status: response.status,
       statusText: response.statusText,

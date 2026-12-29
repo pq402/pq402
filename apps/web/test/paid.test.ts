@@ -103,6 +103,15 @@ describe('every paid API', () => {
     expect([(await call(solanaSnapshot, { paymentPayload })).status, sent.length]).toEqual([200, 1]);
   });
 
+  it('refuses a very long resource URL without parsing it', async () => {
+    const { paymentPayload } = await payFor(solanaSnapshot), { url } = paymentPayload.resource!;
+    // Both name this API. Only their length differs.
+    const send = (length: number) => call(solanaSnapshot, { paymentPayload: { ...paymentPayload, resource: { ...paymentPayload.resource!, url: `${url}?${'a'.repeat(length - url.length - 1)}` } } });
+    const long = await send(2_049);
+    expect([long.status, (await long.json()).error, sent.length]).toEqual([402, 'resource_mismatch', 0]);
+    expect([(await send(2_048)).status, sent.length]).toEqual([200, 1]);
+  });
+
   it('refuses a payment made out to another API, or too small for this one', async () => {
     const { paymentPayload } = await payFor(solanaSnapshot);
     const address = newAddress();

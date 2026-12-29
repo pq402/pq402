@@ -37,6 +37,7 @@ export default <>
     <li><strong>The networks are PQ402’s own.</strong> They are <code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> and, for development, <code>local-sim</code>.</li>
     <li><strong>Payments travel in the body.</strong> A post-quantum payment is too large for a header, so the client sends <code>PAYMENT-SIGNATURE: body</code> and the payment as JSON.</li>
     <li><strong>The receipt is an addition.</strong> A paid answer has an <code>X-PQ402-RECEIPT</code> header, signed with ML-DSA-65.</li>
+    <li><strong>The price is a minimum.</strong> The facilitator and the paywalls accept a payment to one recipient that is larger than the price, and refund nothing. In x402’s <code>exact</code> scheme on Solana, a payment from a standard wallet has to equal the price. Payments to several recipients have to be exact here too. The <a href="https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#whether-a-payment-may-exceed-the-price">protocol document</a> lists every case.</li>
   </ul>
 
   <H2 id="compatibility">Use them together</H2>

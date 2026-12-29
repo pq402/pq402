@@ -34,8 +34,10 @@ it("every card is the right size, under 1 MB, and its URL matches its content", 
 it("the home page serves the home card", () => {
   for (const name of ["opengraph-image", "twitter-image"]) {
     expect(read(`src/app/${name}.png`).equals(read("public/og/home.png")), name).toBe(true);
-    expect(read(`src/app/${name}.alt.txt`).toString().trim()).toBe(cards.home.alt);
+    // Next copies the file into the tag as it is, so a line break at the end would split the tag over two lines.
+    expect(read(`src/app/${name}.alt.txt`).toString()).toBe(cards.home.alt);
   }
+  expect(read("public/og/home.png").length).toBeLessThan(300_000);
   // An image named in the root layout would sit beside the file and send two sets of tags.
   expect(home.openGraph).not.toHaveProperty("images");
   expect(home.twitter).not.toHaveProperty("images");
@@ -94,7 +96,7 @@ it("search engines get the organization, its logo and its official profiles", ()
 it("gives apps that play video the moving version of each page's card, and none to reports, checkouts and receipts", () => {
   type Video = { url: string; type: string };
   const videoOf = (meta: Metadata) => (meta.openGraph as { videos: Video[] }).videos;
-  const nameOf = (url: string) => /^\/og\/(\w+)\.(?:png|mp4)\?v=/.exec(url)![1];
+  const nameOf = (url: string) => /^(?:https:\/\/pq402\.com)?\/og\/(\w+)\.(?:png|mp4)\?v=/.exec(url)![1];
   expect(nameOf(videoOf(home)[0]!.url)).toBe("home");
   const seen = new Set<string>();
   for (const key of keys) {
@@ -103,12 +105,14 @@ it("gives apps that play video the moving version of each page's card, and none 
     if (isTokenPage(key)) { expect(meta.openGraph, key).not.toHaveProperty("videos"); continue; }
     const videos = videoOf(meta);
     expect(videos, key).toMatchObject([{ width: 1200, height: 630, type: "video/mp4" }]);
+    // Next leaves a video's address as it is, so it has to be a full one.
+    expect(videos[0]!.url, key).toMatch(/^https:\/\/pq402\.com\/og\//);
     expect(nameOf(videos[0]!.url), key).toBe(nameOf(image!.url));
     seen.add(videos[0]!.url);
   }
   expect([...seen].map(nameOf).sort()).toEqual(Object.keys(siteCards).sort());
   for (const url of seen) {
-    const [path, hash] = url.split("?v=") as [string, string], file = read(`public${path}`);
+    const [path, hash] = url.replace(site.url, "").split("?v=") as [string, string], file = read(`public${path}`);
     expect(createHash("sha256").update(file).digest("hex").slice(0, 8), path).toBe(hash);
     // Messages limits everything a preview loads to about 10 MB.
     expect(file.length, path).toBeLessThan(1_500_000);

@@ -9,7 +9,7 @@ const table = (label: string, head: string[], rows: [string, ReactNode][]) => <T
 const reasons = (label: string, list: string) => <p>{label} {names(list)}.</p>;
 
 export default <>
-  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.10.0 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
+  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.10.1 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
@@ -87,7 +87,7 @@ export default <>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
   <p><strong>Returns</strong> <code>response</code>, <code>receipt</code> and <code>receiptProblem</code>, which says why the receipt doesn’t prove this payment, or is <code>null</code> if it does.</p>
-  <p><strong>Throws</strong> if no answer starts within two minutes, or the request fails.</p>
+  <p><strong>Throws</strong> if no answer starts within two minutes, or the request fails. Reading the body of <code>response</code> has no time limit, so set one with <code>signal</code> if you need it.</p>
   <Note kind="warning" title="After an error, look first"><p>If <code>sendPayment</code> throws, or <code>receiptProblem</code> is set, the payment may still have gone through. Ask for its receipt with <a href="#recover-receipt"><code>recoverReceipt</code></a>, or look up its transaction, before you pay again.</p></Note>
 
   <H3 id="recover-receipt">recoverReceipt</H3>
@@ -153,7 +153,8 @@ export default <>
   <p>The options also have <code>idempotencyKey</code>. The same key and input give the same session again for 24 hours. It needs <code>merchantToken</code>.</p>
 
   <H3 id="pay-checkout">payCheckout</H3>
-  <p>Pays a payment link or checkout session once and checks the receipt. The price, the order and the recipients are checked before anything is sent. After a lost answer it sends the identical payment again, never a second one.</p>
+  <p>Pays a payment link or checkout session once and checks the receipt. The price, the order and the recipients are checked before anything is sent. After a lost answer, or a refusal that starts but doesn’t end within two minutes, it sends the identical payment again, never a second one.</p>
+  <p>If the receipt proves the purchase but the rest of the answer doesn’t arrive within two minutes, you get the purchase without extras such as <code>redirectUrl</code>. If the server stalls at every step, the call can take about seven minutes after signing, and a little more after a very long refusal or with agent credits. Opening an instant-access purchase can add one more.</p>
   {sig('function payCheckout(\n  checkout: string,\n  options?: PayCheckoutOptions,\n): Promise<PaidCheckout>')}
   <Block title="buy.mts" code={code.buyCheckout} />
   <p><code>checkout</code> is its ID, its page or its endpoint, on the same site as <code>api</code>. On the test network every option is optional. On Mainnet, <code>wallet</code>, <code>authorizationKey</code> and a limit for the asset are required.</p>
@@ -257,7 +258,7 @@ export default <>
   <H3 id="create-paywall">createPaywall</H3>
   <p>What the other paywalls are built on. Use it to write an adapter for another framework.</p>
   {sig('function createPaywall(options: PaywallOptions):\n  (request: Request, handler: (request: Request, context: PaywallContext) => Promise<Response> | Response) => Promise<Response>')}
-  <p>An unpaid request gets HTTP 402 with the terms in the body and in the <code>PAYMENT-REQUIRED</code> header. A paid one runs the handler, and its answer carries <code>PAYMENT-RESPONSE</code>, <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-TRANSACTION</code>. If Mainnet can’t be checked, the answer is HTTP 503 with <code>mainnet_unavailable</code>, and nobody is asked to pay.</p>
+  <p>An unpaid request gets HTTP 402 with the terms in the body and in the <code>PAYMENT-REQUIRED</code> header. A paid one runs the handler, and its answer carries <code>PAYMENT-RESPONSE</code>, <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-TRANSACTION</code>. If Mainnet can’t be checked, the answer is HTTP 503 with <code>mainnet_unavailable</code>, and nobody is asked to pay. If the facilitator gives no clear answer when it settles, or when it checks a Mainnet payment, it is HTTP 502 with <code>facilitator_unreachable</code> and the buyer’s transaction in <code>X-PQ402-TRANSACTION</code>. The handler doesn’t run, and the buyer shouldn’t pay again.</p>
 
   <H2 id="receipts">Receipts</H2>
   <p>A receipt is a JSON object that the facilitator signs with ML-DSA-65. The guides are <a href="/docs/receipts">Verify receipts</a> and <a href="/docs/receipt-access">Access by receipt</a>.</p>
@@ -505,7 +506,7 @@ export default <>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
   <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>receipt</code> and <code>receiptProblem</code>. <code>payment</code> is <code>null</code> if the server asked for none.</p>
-  <p><strong>Throws</strong> <code>PaymentLimitError</code> over the limit, an <code>Error</code> for anything that is wrong before the payment is signed, and <code>BridgePaymentError</code> afterwards. A paid request is a <code>POST</code> whose body is the payment, so <code>init</code> can’t have a body.</p>
+  <p><strong>Throws</strong> <code>PaymentLimitError</code> over the limit, an <code>Error</code> for anything that is wrong before the payment is signed, and <code>BridgePaymentError</code> afterwards. If the seller sends the transfer itself, a refusal that doesn’t end within two minutes counts as no clear answer: the same payment is sent again, or the error’s <code>paid</code> says what is known. A paid request is a <code>POST</code> whose body is the payment, so <code>init</code> can’t have a body.</p>
 
   <H3 id="prepare-bridge-payment">prepareBridgePayment and broadcastBridgePayment</H3>
   <p>The two halves of a Bridge payment, if you want to send the last request yourself with <a href="#send-payment"><code>sendPayment</code></a>. <code>prepareBridgePayment</code> checks the terms, signs the authorization and has the wallet sign. Nothing is sent. <code>broadcastBridgePayment</code> sends the transfer and waits up to three minutes until it is finalized. Sending it again is safe, because the same transaction can land only once.</p>
@@ -603,7 +604,7 @@ export default <>
   <p>If a key is missing, it makes a temporary one for this process, prints a warning and sets <code>ephemeral</code>. Receipts signed with a temporary key can’t be matched to a known key after a restart. <strong>Throws</strong> if a value has the wrong length.</p>
 
   <H3 id="stores">MemoryPaymentStore and RedisRestPaymentStore</H3>
-  <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement. Both also keep what <code>recoverReceipt</code> needs, for as long as the payment counts as used: a hash of the terms and the receipt’s signature, not the URL or the order. The <code>holder</code> ties a record to the claim it belongs to, so if you override <code>claim</code>, pass it on. Set Redis to <code>noeviction</code>: a claim that is evicted lets a payment be used again. A store of your own can leave recovery out. Then <code>recoverReceipt</code> answers <code>recovery_unavailable</code>.</p>
+  <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement. So does a command that gets no answer within 10 seconds. Both also keep what <code>recoverReceipt</code> needs, for as long as the payment counts as used: a hash of the terms and the receipt’s signature, not the URL or the order. The <code>holder</code> ties a record to the claim it belongs to, so if you override <code>claim</code>, pass it on. Set Redis to <code>noeviction</code>: a claim that is evicted lets a payment be used again. A store of your own can leave recovery out. Then <code>recoverReceipt</code> answers <code>recovery_unavailable</code>.</p>
   {sig('interface PaymentStore {\n  claim(id: string, ttlSeconds: number): Promise<boolean>;\n  release(id: string): Promise<void>;\n}\n\ninterface SettlementStore extends PaymentStore {\n  claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean>;\n  claimHolder(id: string): Promise<string | null>;\n  readRecord(id: string): Promise<string | null>;\n  replaceRecord(id: string, from: string | null, to: string | null, ttlSeconds: number): Promise<boolean>;\n}\n\nclass MemoryPaymentStore implements SettlementStore {\n  constructor(options?: { now?: () => number; maxRecords?: number });\n}\n\nclass RedisRestPaymentStore implements SettlementStore {\n  constructor(options: { url: string; token: string; prefix?: string; fetch?: typeof fetch });\n}')}
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
 
@@ -813,7 +814,7 @@ export default <>
     ['unlockFulfillment', 'Decrypts what a buyer paid for, on the buyer’s device, after checking the receipt and the order'],
     ['unlockKeyPair', 'The ML-KEM-768 key pair of an unlock key. Throws unless the key is whole'],
     ['unsignedTypedSignatures', 'Placeholder signatures of zeros, for a transaction that isn’t signed yet'],
-    ['usableOffers', 'Leaves out offers with an asset transfer method, or with a payment flow other than authorization and upfront. Keeps the order. Throws if that leaves none of them. PQ402’s paywalls settle before your handler runs, which is upfront, but don’t declare it yet'],
+    ['usableOffers', 'Leaves out malformed offers, and offers with an asset transfer method, or with a payment flow other than authorization and upfront. Keeps the order. Throws if that leaves none of them. PQ402’s paywalls settle before your handler runs, which is upfront, but don’t declare it yet'],
     ['USDC_DECIMALS', '6'],
     ['USDC_MINT', 'The address of USDC’s mint on Mainnet'],
     ['usdcAccount', 'The account that holds a wallet’s USDC'],
