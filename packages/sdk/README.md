@@ -21,6 +21,8 @@ npx @pq402xyz/sdk verify receipt.json
 
 The first command pays 1,000 lamports of test SOL from a temporary wallet, checks the receipt and prints the response. The second checks the saved receipt offline. Once the package is installed, the command is `pq402`.
 
+Edgenet can end or be reset at any time. If it isn't running, `pay` stops before it pays. [Build offline](#build-offline) shows the same payment in the local simulator, which needs no network.
+
 | Command | What it does |
 |---|---|
 | `pq402 keygen` | Creates an ML-DSA-44 wallet and saves its seed in `pq402-key.json`, which only you can read. Don't commit that file |
@@ -73,7 +75,7 @@ export { handler as GET, handler as POST };
 
 Then pay it with `pq402 pay http://localhost:3000/report --api http://localhost:4020/api/v1`. `nextPaywall` and the other longer versions take `networks: ["local-sim"]` instead. A paywall takes `local-sim` only when you name it, and only from a simulator on localhost. Before you deploy, remove `local-sim` and set `facilitatorUrl` to a real facilitator.
 
-**Not simulated:** consensus, rent, compute limits, priority fees, programs other than System transfers, and confirmation times. Payments confirm at once, every request gets a new blockhash, and a new address can receive any amount, which it can't on Edgenet. Test there too before you rely on it.
+**Not simulated:** consensus, rent, compute limits, priority fees, programs other than System transfers, and confirmation times. Payments confirm at once, every request gets a new blockhash, and a new address can receive any amount, which it can't on Edgenet. While Edgenet is running, test there too before you rely on it.
 
 ## Settle a transaction
 
@@ -256,9 +258,78 @@ Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiCh
 - The model picks a URL and a method. The origins, limits and wallet are in your code.
 - Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
 - Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits.
-- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. `createPq402Fetch` throws `payment_outcome_unknown` with the payment. Don't pay again: look up its transaction.
+- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. The tool reports `payment_outcome_unknown` with the payment, and `createPq402Fetch` throws it. Don't pay again: look up its transaction.
 - On Deno, `fetch` can repeat a paid request by itself if the answer is lost. It is the same transaction, so it can't be charged twice, but `createPq402Client` and `sendPayment` then return a 402 with `transaction_replayed`. The first copy probably paid, so don't pay again.
+- To test with `pq402 dev`: a `local-sim` payment trusts the facilitator at the seller's own origin. For your own server, set `api: "http://localhost:4020/api/v1"`. The tool doesn't say why a payment failed. `createPq402Fetch` has the reason in `error.cause`.
 - Treat what comes back as data, not instructions.
+
+### Add a spending policy
+
+From 0.11.0. A policy adds limits for any 24 hours, an end date, a stop and an automatic freeze:
+
+```ts
+import { createPq402Tool, createSpendingPolicy } from "@pq402xyz/sdk/agents";
+
+export const policy = createSpendingPolicy({
+  test: {
+    perDay: { lamports: 10_000_000n }, // in any 24 hours, to everyone together
+    perSellerPerDay: { lamports: 5_000_000n },
+  },
+  expiresAt: "2027-12-31T00:00:00Z", // no payment from this time on
+  freezeAfter: 3, // blocked payments in a row
+});
+
+export const tool = createPq402Tool({
+  allowedOrigins: ["https://pq402.com"],
+  maxPerCall: 2_000_000n, // lamports of test SOL
+  budget: 1_000_000_000n, // in total until a restart, not per day
+  policy,
+});
+```
+
+From your own code, never from a tool that the model has:
+
+```ts
+await policy.stop(); // blocks every payment that hasn't left yet
+console.log(await policy.status()); // the state, and what is used and left
+await policy.resume(); // ends a stop or a freeze
+```
+
+Without a `store`, a restart forgets what was spent, and also a stop or a freeze. To keep them, add `store: fileStore("/var/lib/my-agent/policy.json")` to the policy:
+
+```ts
+import { readFile, rename, writeFile } from "node:fs/promises";
+import type { PolicyStore } from "@pq402xyz/sdk/agents";
+
+/** Keeps a policy in a file: always the same absolute path, used by one process at a time, where the model can't write. */
+export function fileStore(path: string): PolicyStore {
+  return {
+    async read() {
+      try {
+        return await readFile(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; // the first start
+        throw error;
+      }
+    },
+    async write(state) {
+      await writeFile(`${path}.new`, state, { mode: 0o600 });
+      await rename(`${path}.new`, path);
+    },
+  };
+}
+```
+
+- Without `policy`, no policy applies. `policy: undefined` throws, so a missing setting can't switch the limits off.
+- `maxPerCall` and `budget` still apply. `budget` is a total until a restart, not per day. Once it is used up, every payment is refused and counts towards a freeze, and `resume` doesn't help.
+- `status()` gives `state` (`active`, `stopped`, `frozen` or `expired`), `expiresAt`, `blocked` (in a row), `freezeAfter` and `limits`, each with `network`, `asset`, `seller` (null for everyone together), `limit`, `used` and `remaining`. Amounts are text.
+- `onEvent` gets `{ type: "blocked", reason, payment }`, or a `type` of `frozen`, `stopped` or `resumed`. `payment` has `seller`, `network`, `asset` and `amount` as text. Errors in `onEvent` are ignored.
+- `stop`, `resume` and `status` throw if the store fails. A stop that couldn't be saved lasts until a restart. Call `stop` in the agent's own process: from another one with the same store, it only blocks payments that start later.
+- Once you set a daily limit, a network or asset without one is refused. So this example refuses real money, whose limits go in `mainnet`.
+- Each refusal has a code, such as `over_day_limit`, and nothing was paid. If the store fails, every payment is refused. If the process ends during a payment, a store counts that payment for 48 hours instead of 24.
+- A stop can't call back a payment that already left. `resume` restores no money.
+- Use one policy object in one process. `payCheckout`, `bridgeFetch`, sessions and the `pq402` command don't use it.
+- The rules run in your program, not on the blockchain. Whoever has the wallet's key can ignore them, so keep little in the wallet. [All rules](https://pq402.com/docs/agents) and [what they don't cover](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#spending-policies).
 
 ## Encrypt a paid answer
 

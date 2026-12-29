@@ -57,7 +57,7 @@ export default function Page() {
               <li><strong>The exact time.</strong> The date comes from the network’s answer and from PQ402’s receipt.</li>
               <li><strong>What the API returned.</strong> The receipt names the URL and the payment. It doesn’t cover the content of the answer.</li>
             </ul>
-            <p>The Solana test network is temporary, and this one is due to end around 6 January 2027. Until then, its server can still be asked for this transaction. Test SOL has no value.</p>
+            <p>The Solana test network is temporary. When it ends, this transaction can no longer be looked up there. The saved file can still be checked offline. Test SOL has no value.</p>
             <p><Unbroken>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</Unbroken></p>
           </Prose>
         </Row>

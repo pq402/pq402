@@ -53,7 +53,7 @@ export default <>
     <li>Rent. A new address can receive any amount here, but not on the test network.</li>
     <li>Compute limits, priority fees and programs other than System transfers.</li>
   </ul>
-  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development, and try the test network before you release.</p></Note>
+  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development. While the test network is running, try your code there too before you release.</p></Note>
 
   <H2 id="next">Next steps</H2>
   <Cards>

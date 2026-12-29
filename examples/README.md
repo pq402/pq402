@@ -24,4 +24,4 @@ pnpm --filter @pq402xyz/sdk build
 pnpm --filter @pq402/example-agent-client start
 ```
 
-They run on Solana Edgenet, a temporary test network whose SOL has no value. The exceptions are `npm run bridge` in agent-client and all of qavvi-capsule-bridge, which spend real money on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+The three paywalls and the agent run in the local simulator, which needs no network, or on Solana Edgenet, a temporary test network whose SOL has no value. Solana can end or reset Edgenet at any time, so start with the simulator. The exceptions are `npm run bridge` in agent-client and all of qavvi-capsule-bridge, which spend real money on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.

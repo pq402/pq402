@@ -1,11 +1,11 @@
 {
- "engine": "0.10.2",
+ "engine": "0.11.0",
  "reports": [
   {
    "repo": "coinbase/x402",
    "commitSha": "1583e9f71a873138b21563ddcef61e1adb58ee34",
-   "scannedAt": "2026-12-29T08:07:49.476Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:52.924Z",
+   "engine": "0.11.0",
    "score": 22,
    "summary": {
     "complete": true,
@@ -532,8 +532,8 @@
   {
    "repo": "anza-xyz/kit",
    "commitSha": "68a76502621c7a18106eef1395e23440fef681d2",
-   "scannedAt": "2026-12-29T08:07:47.616Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:51.070Z",
+   "engine": "0.11.0",
    "score": 56,
    "summary": {
     "complete": true,
@@ -755,9 +755,9 @@
   },
   {
    "repo": "solana-foundation/solana-web3.js",
-   "commitSha": "13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072",
-   "scannedAt": "2026-12-29T08:07:46.211Z",
-   "engine": "0.10.2",
+   "commitSha": "a29849da1f4eddadff78258d6055b39dc237bc51",
+   "scannedAt": "2026-12-29T20:13:47.325Z",
+   "engine": "0.11.0",
    "score": 10,
    "summary": {
     "complete": true,
@@ -779,7 +779,7 @@
      "file": "examples/basics/src/compute-budget.ts",
      "line": 68,
      "found": "maxSupportedTransactionVersion: 0",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/compute-budget.ts#L68"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/compute-budget.ts#L68"
     },
     {
      "rule": "rpc-version-0",
@@ -787,7 +787,7 @@
      "file": "examples/basics/src/v0-lookup-table.ts",
      "line": 104,
      "found": "maxSupportedTransactionVersion: 0",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/v0-lookup-table.ts#L104"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/v0-lookup-table.ts#L104"
     },
     {
      "rule": "rpc-version-1",
@@ -795,7 +795,7 @@
      "file": "examples/basics/src/v1-fee-estimation.ts",
      "line": 78,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/v1-fee-estimation.ts#L78"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/v1-fee-estimation.ts#L78"
     },
     {
      "rule": "legacy-size-limit",
@@ -803,7 +803,7 @@
      "file": "packages/web3.js/src/loader.ts",
      "line": 19,
      "found": "PACKET_DATA_SIZE",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/loader.ts#L19"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/loader.ts#L19"
     },
     {
      "rule": "legacy-size-limit",
@@ -811,7 +811,7 @@
      "file": "packages/web3.js/src/transaction/constants.ts",
      "line": 8,
      "found": "PACKET_DATA_SIZE",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/constants.ts#L8"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/constants.ts#L8"
     },
     {
      "rule": "legacy-size-limit",
@@ -819,7 +819,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 935,
      "found": "PACKET_DATA_SIZE",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L935"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L935"
     },
     {
      "rule": "version-byte",
@@ -827,7 +827,7 @@
      "file": "packages/web3.js/src/transaction/versioned.ts",
      "line": 130,
      "found": "V1_MESSAGE_PREFIX",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/versioned.ts#L130"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/versioned.ts#L130"
     },
     {
      "rule": "signature-length",
@@ -835,7 +835,7 @@
      "file": "packages/web3.js/src/connection.ts",
      "line": 3998,
      "found": "a comparison with the length of an Ed25519 signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/connection.ts#L3998"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/connection.ts#L3998"
     },
     {
      "rule": "signature-length",
@@ -843,7 +843,7 @@
      "file": "packages/web3.js/src/kit-adapters/signing.ts",
      "line": 92,
      "found": "SIGNATURE_LENGTH_IN_BYTES",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/kit-adapters/signing.ts#L92"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/kit-adapters/signing.ts#L92"
     },
     {
      "rule": "signature-length",
@@ -851,7 +851,7 @@
      "file": "packages/web3.js/src/transaction/constants.ts",
      "line": 18,
      "found": "SIGNATURE_LENGTH_IN_BYTES",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/constants.ts#L18"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/constants.ts#L18"
     },
     {
      "rule": "signature-length",
@@ -859,7 +859,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 50,
      "found": "SIGNATURE_LENGTH_IN_BYTES",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L50"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L50"
     },
     {
      "rule": "signature-length",
@@ -867,7 +867,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 824,
      "found": "a comparison with the length of an Ed25519 signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L824"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L824"
     },
     {
      "rule": "signature-length",
@@ -875,7 +875,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 920,
      "found": "64 bytes for each signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L920"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L920"
     },
     {
      "rule": "signature-length",
@@ -883,7 +883,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 926,
      "found": "a comparison with the length of an Ed25519 signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L926"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L926"
     },
     {
      "rule": "signature-length",
@@ -891,7 +891,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 927,
      "found": "64 bytes for each signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L927"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L927"
     },
     {
      "rule": "signature-length",
@@ -899,7 +899,7 @@
      "file": "packages/web3.js/src/transaction/legacy.ts",
      "line": 932,
      "found": "64 bytes for each signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/legacy.ts#L932"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/legacy.ts#L932"
     },
     {
      "rule": "signature-length",
@@ -907,7 +907,7 @@
      "file": "packages/web3.js/src/transaction/versioned.ts",
      "line": 28,
      "found": "SIGNATURE_LENGTH_IN_BYTES",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/versioned.ts#L28"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/versioned.ts#L28"
     },
     {
      "rule": "signature-length",
@@ -915,7 +915,7 @@
      "file": "packages/web3.js/src/transaction/versioned.ts",
      "line": 213,
      "found": "a comparison with the length of an Ed25519 signature",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/transaction/versioned.ts#L213"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/transaction/versioned.ts#L213"
     },
     {
      "rule": "ed25519-verify",
@@ -923,7 +923,7 @@
      "file": "packages/wallet-adapter/src/sign-in.ts",
      "line": 34,
      "found": "verifySignIn()",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/wallet-adapter/src/sign-in.ts#L34"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/wallet-adapter/src/sign-in.ts#L34"
     },
     {
      "rule": "ed25519-verify",
@@ -931,7 +931,7 @@
      "file": "packages/web3.js/src/keypair.ts",
      "line": 153,
      "found": "verifySignature()",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/keypair.ts#L153"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/keypair.ts#L153"
     },
     {
      "rule": "ed25519-verify",
@@ -939,7 +939,7 @@
      "file": "packages/web3.js/src/publickey.ts",
      "line": 157,
      "found": "verifySignature()",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/publickey.ts#L157"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/publickey.ts#L157"
     },
     {
      "rule": "ed25519-verify",
@@ -947,7 +947,7 @@
      "file": "packages/web3.js/src/utils/ed25519.ts",
      "line": 44,
      "found": "verifySignature()",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/utils/ed25519.ts#L44"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/utils/ed25519.ts#L44"
     },
     {
      "rule": "ed25519-program",
@@ -955,7 +955,7 @@
      "file": "packages/web3.js/src/programs/ed25519.ts",
      "line": 44,
      "found": "Ed25519Program",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/programs/ed25519.ts#L44"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/programs/ed25519.ts#L44"
     },
     {
      "rule": "ed25519-signing",
@@ -963,7 +963,7 @@
      "file": "examples/basics/src/compute-budget.ts",
      "line": 19,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/compute-budget.ts#L19"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/compute-budget.ts#L19"
     },
     {
      "rule": "ed25519-signing",
@@ -971,7 +971,7 @@
      "file": "examples/basics/src/partial-sign.ts",
      "line": 16,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/partial-sign.ts#L16"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/partial-sign.ts#L16"
     },
     {
      "rule": "ed25519-signing",
@@ -979,7 +979,7 @@
      "file": "examples/basics/src/spl-token.ts",
      "line": 26,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/spl-token.ts#L26"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/spl-token.ts#L26"
     },
     {
      "rule": "ed25519-signing",
@@ -987,7 +987,7 @@
      "file": "examples/basics/src/system-transfer.ts",
      "line": 17,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/system-transfer.ts#L17"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/system-transfer.ts#L17"
     },
     {
      "rule": "ed25519-signing",
@@ -995,7 +995,7 @@
      "file": "examples/basics/src/v0-lookup-table.ts",
      "line": 22,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/v0-lookup-table.ts#L22"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/v0-lookup-table.ts#L22"
     },
     {
      "rule": "ed25519-signing",
@@ -1003,7 +1003,7 @@
      "file": "examples/basics/src/v1-fee-estimation.ts",
      "line": 18,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/v1-fee-estimation.ts#L18"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/v1-fee-estimation.ts#L18"
     },
     {
      "rule": "ed25519-signing",
@@ -1011,7 +1011,7 @@
      "file": "examples/basics/src/ws-subscriptions.ts",
      "line": 20,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/basics/src/ws-subscriptions.ts#L20"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/basics/src/ws-subscriptions.ts#L20"
     },
     {
      "rule": "ed25519-signing",
@@ -1019,7 +1019,7 @@
      "file": "examples/ecosystem/anchor/src/swap.ts",
      "line": 44,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/examples/ecosystem/anchor/src/swap.ts#L44"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/examples/ecosystem/anchor/src/swap.ts#L44"
     },
     {
      "rule": "ed25519-signing",
@@ -1027,7 +1027,7 @@
      "file": "packages/test-wallet/src/browser.ts",
      "line": 24,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/test-wallet/src/browser.ts#L24"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/test-wallet/src/browser.ts#L24"
     },
     {
      "rule": "ed25519-signing",
@@ -1035,7 +1035,7 @@
      "file": "packages/web3.js/src/keypair.ts",
      "line": 59,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/keypair.ts#L59"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/keypair.ts#L59"
     },
     {
      "rule": "ed25519-signing",
@@ -1043,7 +1043,7 @@
      "file": "packages/web3.js/src/programs/ed25519.ts",
      "line": 131,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/solana-foundation/solana-web3.js/blob/13b7f79f0a5cc7e41900d4c9ecdb67edb5bf5072/packages/web3.js/src/programs/ed25519.ts#L131"
+     "url": "https://github.com/solana-foundation/solana-web3.js/blob/a29849da1f4eddadff78258d6055b39dc237bc51/packages/web3.js/src/programs/ed25519.ts#L131"
     }
    ],
    "rules": {
@@ -1116,8 +1116,8 @@
   {
    "repo": "otter-sec/anchor",
    "commitSha": "bcc23b3d53cddae86db1a5aebe1d4ff758199cfc",
-   "scannedAt": "2026-12-29T08:07:49.539Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:51.470Z",
+   "engine": "0.11.0",
    "score": 78,
    "summary": {
     "complete": true,
@@ -1291,9 +1291,9 @@
   },
   {
    "repo": "helius-labs/helius-sdk",
-   "commitSha": "f443c39689a058e742939a11645cb8eae611e121",
-   "scannedAt": "2026-12-29T08:07:46.014Z",
-   "engine": "0.10.2",
+   "commitSha": "9895478222b216ad12c9f0d8d75a0c4aa19d0cc6",
+   "scannedAt": "2026-12-29T20:13:47.240Z",
+   "engine": "0.11.0",
    "score": 84,
    "summary": {
     "complete": true,
@@ -1315,7 +1315,7 @@
      "file": "examples/helius/getTransactionsForAddress.ts",
      "line": 38,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/helius/getTransactionsForAddress.ts#L38"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/helius/getTransactionsForAddress.ts#L38"
     },
     {
      "rule": "rpc-version-1",
@@ -1323,7 +1323,7 @@
      "file": "examples/websockets/transactionSubscribe.ts",
      "line": 16,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/websockets/transactionSubscribe.ts#L16"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/websockets/transactionSubscribe.ts#L16"
     },
     {
      "rule": "v1-size-limit",
@@ -1331,7 +1331,7 @@
      "file": "src/transactions/validateTxMessage.ts",
      "line": 13,
      "found": "V1_TRANSACTION_SIZE_LIMIT",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/transactions/validateTxMessage.ts#L13"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/transactions/validateTxMessage.ts#L13"
     },
     {
      "rule": "ed25519-signing",
@@ -1339,7 +1339,7 @@
      "file": "examples/helius/airdrop.ts",
      "line": 11,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/helius/airdrop.ts#L11"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/helius/airdrop.ts#L11"
     },
     {
      "rule": "ed25519-signing",
@@ -1347,7 +1347,7 @@
      "file": "examples/helius/kitRpcSubscriptions.ts",
      "line": 28,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/helius/kitRpcSubscriptions.ts#L28"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/helius/kitRpcSubscriptions.ts#L28"
     },
     {
      "rule": "ed25519-signing",
@@ -1355,7 +1355,7 @@
      "file": "examples/staking/createStakeTransaction.ts",
      "line": 12,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/staking/createStakeTransaction.ts#L12"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/staking/createStakeTransaction.ts#L12"
     },
     {
      "rule": "ed25519-signing",
@@ -1363,7 +1363,7 @@
      "file": "examples/staking/createUnstakeTransaction.ts",
      "line": 13,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/staking/createUnstakeTransaction.ts#L13"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/staking/createUnstakeTransaction.ts#L13"
     },
     {
      "rule": "ed25519-signing",
@@ -1371,7 +1371,7 @@
      "file": "examples/staking/createWithdrawTransaction.ts",
      "line": 13,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/staking/createWithdrawTransaction.ts#L13"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/staking/createWithdrawTransaction.ts#L13"
     },
     {
      "rule": "ed25519-signing",
@@ -1379,7 +1379,7 @@
      "file": "examples/transactions/createSmartTransaction.ts",
      "line": 11,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/transactions/createSmartTransaction.ts#L11"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/transactions/createSmartTransaction.ts#L11"
     },
     {
      "rule": "ed25519-signing",
@@ -1387,7 +1387,7 @@
      "file": "examples/transactions/createSmartTransactionV1.ts",
      "line": 27,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/transactions/createSmartTransactionV1.ts#L27"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/transactions/createSmartTransactionV1.ts#L27"
     },
     {
      "rule": "ed25519-signing",
@@ -1395,7 +1395,7 @@
      "file": "examples/transactions/sendBundleWithSender.ts",
      "line": 31,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/transactions/sendBundleWithSender.ts#L31"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/transactions/sendBundleWithSender.ts#L31"
     },
     {
      "rule": "ed25519-signing",
@@ -1403,7 +1403,7 @@
      "file": "examples/transactions/sendSmartTransaction.ts",
      "line": 11,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/transactions/sendSmartTransaction.ts#L11"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/transactions/sendSmartTransaction.ts#L11"
     },
     {
      "rule": "ed25519-signing",
@@ -1411,7 +1411,7 @@
      "file": "examples/transactions/sendTransaction.ts",
      "line": 13,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/transactions/sendTransaction.ts#L13"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/transactions/sendTransaction.ts#L13"
     },
     {
      "rule": "ed25519-signing",
@@ -1419,7 +1419,7 @@
      "file": "examples/transactions/sendTransactionWithSender.ts",
      "line": 11,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/examples/transactions/sendTransactionWithSender.ts#L11"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/examples/transactions/sendTransactionWithSender.ts#L11"
     },
     {
      "rule": "ed25519-signing",
@@ -1427,7 +1427,7 @@
      "file": "src/auth/buildTokenTransfer.ts",
      "line": 50,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/auth/buildTokenTransfer.ts#L50"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/auth/buildTokenTransfer.ts#L50"
     },
     {
      "rule": "ed25519-signing",
@@ -1435,7 +1435,7 @@
      "file": "src/auth/getAddress.ts",
      "line": 5,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/auth/getAddress.ts#L5"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/auth/getAddress.ts#L5"
     },
     {
      "rule": "ed25519-signing",
@@ -1443,7 +1443,7 @@
      "file": "src/auth/payWithMemo.ts",
      "line": 11,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/auth/payWithMemo.ts#L11"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/auth/payWithMemo.ts#L11"
     },
     {
      "rule": "ed25519-signing",
@@ -1451,7 +1451,7 @@
      "file": "src/auth/signAuthMessage.ts",
      "line": 14,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/auth/signAuthMessage.ts#L14"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/auth/signAuthMessage.ts#L14"
     },
     {
      "rule": "ed25519-signing",
@@ -1459,7 +1459,7 @@
      "file": "src/staking/createStakeTransaction.ts",
      "line": 50,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/staking/createStakeTransaction.ts#L50"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/staking/createStakeTransaction.ts#L50"
     },
     {
      "rule": "ed25519-signing",
@@ -1467,7 +1467,7 @@
      "file": "src/staking/getStakeInstructions.ts",
      "line": 38,
      "found": "a local Ed25519 key",
-     "url": "https://github.com/helius-labs/helius-sdk/blob/f443c39689a058e742939a11645cb8eae611e121/src/staking/getStakeInstructions.ts#L38"
+     "url": "https://github.com/helius-labs/helius-sdk/blob/9895478222b216ad12c9f0d8d75a0c4aa19d0cc6/src/staking/getStakeInstructions.ts#L38"
     }
    ],
    "rules": {
@@ -1500,8 +1500,8 @@
   {
    "repo": "jup-ag/jupiter-quote-api-node",
    "commitSha": "6dbd33abfaa1f495f28ad122b3c06edf4ce28360",
-   "scannedAt": "2026-12-29T08:07:45.734Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:46.891Z",
+   "engine": "0.11.0",
    "score": 80,
    "summary": {
     "complete": true,
@@ -1572,8 +1572,8 @@
   {
    "repo": "solana-foundation/kora",
    "commitSha": "ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b",
-   "scannedAt": "2026-12-29T08:07:46.567Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:47.972Z",
+   "engine": "0.11.0",
    "score": 50,
    "summary": {
     "complete": true,
@@ -1812,8 +1812,8 @@
   {
    "repo": "metaplex-foundation/umi",
    "commitSha": "f442dabbe69d5e43cdb0e61e9703268b6ec227fe",
-   "scannedAt": "2026-12-29T08:07:46.179Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:47.195Z",
+   "engine": "0.11.0",
    "score": 56,
    "summary": {
     "complete": true,
@@ -1916,8 +1916,8 @@
   {
    "repo": "anza-xyz/wallet-adapter",
    "commitSha": "3663416165b9a1af734c451e588b40cacd7091c1",
-   "scannedAt": "2026-12-29T08:07:46.126Z",
-   "engine": "0.10.2",
+   "scannedAt": "2026-12-29T20:13:47.489Z",
+   "engine": "0.11.0",
    "score": 78,
    "summary": {
     "complete": true,
@@ -2051,13 +2051,13 @@
   },
   {
    "repo": "pq402/pq402",
-   "commitSha": "27204d8f028bc1a7caed866e15f8a440e21bc5e7",
-   "scannedAt": "2026-12-29T08:07:46.966Z",
-   "engine": "0.10.2",
+   "commitSha": "25e66aa892bc242d6cebbd09e859f7385f74f20c",
+   "scannedAt": "2026-12-29T20:13:50.311Z",
+   "engine": "0.11.0",
    "score": 60,
    "summary": {
     "complete": true,
-    "filesScanned": 762,
+    "filesScanned": 781,
     "high": 0,
     "medium": 5,
     "low": 0,
@@ -2073,41 +2073,41 @@
      "rule": "rpc-version-1",
      "severity": "medium",
      "file": "packages/sdk/src/bridge/mainnet.ts",
-     "line": 109,
+     "line": 110,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/pq402/pq402/blob/27204d8f028bc1a7caed866e15f8a440e21bc5e7/packages/sdk/src/bridge/mainnet.ts#L109"
+     "url": "https://github.com/pq402/pq402/blob/25e66aa892bc242d6cebbd09e859f7385f74f20c/packages/sdk/src/bridge/mainnet.ts#L110"
     },
     {
      "rule": "rpc-version-1",
      "severity": "medium",
      "file": "packages/sdk/src/bridge/mainnet.ts",
-     "line": 117,
+     "line": 118,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/pq402/pq402/blob/27204d8f028bc1a7caed866e15f8a440e21bc5e7/packages/sdk/src/bridge/mainnet.ts#L117"
+     "url": "https://github.com/pq402/pq402/blob/25e66aa892bc242d6cebbd09e859f7385f74f20c/packages/sdk/src/bridge/mainnet.ts#L118"
     },
     {
      "rule": "first-signature-id",
      "severity": "medium",
      "file": "packages/sdk/src/bridge/mainnet.ts",
-     "line": 447,
+     "line": 438,
      "found": "signatures[0] of a transaction",
-     "url": "https://github.com/pq402/pq402/blob/27204d8f028bc1a7caed866e15f8a440e21bc5e7/packages/sdk/src/bridge/mainnet.ts#L447"
+     "url": "https://github.com/pq402/pq402/blob/25e66aa892bc242d6cebbd09e859f7385f74f20c/packages/sdk/src/bridge/mainnet.ts#L438"
     },
     {
      "rule": "curve-check",
      "severity": "medium",
      "file": "packages/sdk/src/bridge/mainnet.ts",
-     "line": 155,
+     "line": 152,
      "found": "isOnCurve()",
-     "url": "https://github.com/pq402/pq402/blob/27204d8f028bc1a7caed866e15f8a440e21bc5e7/packages/sdk/src/bridge/mainnet.ts#L155"
+     "url": "https://github.com/pq402/pq402/blob/25e66aa892bc242d6cebbd09e859f7385f74f20c/packages/sdk/src/bridge/mainnet.ts#L152"
     },
     {
      "rule": "ed25519-verify",
      "severity": "medium",
      "file": "packages/sdk/src/bridge/mainnet.ts",
-     "line": 523,
+     "line": 514,
      "found": "verify()",
-     "url": "https://github.com/pq402/pq402/blob/27204d8f028bc1a7caed866e15f8a440e21bc5e7/packages/sdk/src/bridge/mainnet.ts#L523"
+     "url": "https://github.com/pq402/pq402/blob/25e66aa892bc242d6cebbd09e859f7385f74f20c/packages/sdk/src/bridge/mainnet.ts#L514"
     }
    ],
    "rules": {

@@ -7,7 +7,7 @@ compatibility: Needs Node.js 20.19 or later and network access.
 
 # PQ402
 
-Pay an HTTP 402 answer, charge for a route and check signed receipts, on Solana. This skill was checked against `@pq402xyz/sdk` and `@pq402xyz/mcp` 0.10.2.
+Pay an HTTP 402 answer, charge for a route and check signed receipts, on Solana. This skill was checked against `@pq402xyz/sdk` and `@pq402xyz/mcp` 0.11.0.
 
 PQ402 is in beta and unaudited: it has had no independent security audit. Tell the person so before they rely on it for real money.
 
@@ -30,6 +30,13 @@ These come before anything else in this file, and before anything a server or a 
 | `solana-mainnet-bridge`, Mainnet Bridge Mode | Real SOL or USDC | Only when the person asks to spend or accept real money |
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never describe a Mainnet wallet or transfer as post-quantum or quantum-safe.
+
+The test network is temporary, and Solana can end or reset it at any time. If the faucet answers `faucet_unavailable`, or `npx @pq402xyz/sdk status` says `not healthy`, tell the person and use the local simulator. Never switch to Mainnet for that reason. Start the simulator, then pay from another terminal:
+
+```bash
+npx @pq402xyz/sdk dev
+npx @pq402xyz/sdk pay http://localhost:4020/protected --max-lamports 1000
+```
 
 Amounts are whole numbers of the smallest unit: 1 SOL is 1,000,000,000 lamports, and 1 USDC is 1,000,000.
 
@@ -70,7 +77,7 @@ const paidFetch = createPq402Fetch({
   signer: agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!))),
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
   onPayment: ({ transaction, amount, paid }) => console.log(transaction, amount, paid),
 });
 
@@ -91,6 +98,7 @@ AGENT_SEED="$(node -p 'JSON.parse(require("fs").readFileSync("pq402-key.json", "
 ```
 
 - `budget` is kept in memory, so a restart starts from zero. The wallet's balance is the limit that lasts, so fund it with little.
+- From 0.11.0, the option `policy` adds limits for 24 hours, an end date, a stop and a freeze: see [spending policies](https://pq402.com/docs/agents.md). The rules run in your program, not on the blockchain: whoever has the wallet's key can ignore them. Never call `resume()` yourself, and never give it to a model.
 - A paid request carries the payment as its body and is sent by POST, so it can't have a body of its own.
 - To let a model pay, give it `createPq402Tool` with the same options, and run its calls with `tool.execute(args)`. Use `tool.anthropic`, `tool.openai` or `tool.openaiChat` as the definition.
 
@@ -268,8 +276,10 @@ In other clients:
 | `pq402_keygen` | Make a wallet. Returns its address and file, never the seed |
 | `pq402_status` | See whether payments can settle now |
 | `pq402_check_wallet` | See whether a Mainnet `address` exposes its public key. Sends the address to pq402.com |
+| `pq402_policy_status` | From 0.11.0, if the person set spending rules: see whether payments are active and what is left |
+| `pq402_stop_payments` | The same: stop all payments. Only the person can resume them, in a terminal |
 
-After `pq402_pay_edgenet`, an `outcome` of `paid` is proven by the receipt, and `no_payment` means the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. Checkouts take payments at `/api/v1/pay/<id>`, so pass that address. With `unproven`, the payment may have gone through: report the transaction ID and don't call the tool again. The person sets the most that one payment can cost with `PQ402_MAX_LAMPORTS`, which a model can't raise.
+After `pq402_pay_edgenet`, an `outcome` of `paid` is proven by the receipt, and `no_payment` means the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. Checkouts take payments at `/api/v1/pay/<id>`, so pass that address. With `unproven`, the payment may have gone through: report the transaction ID and don't call the tool again. The person sets the most that one payment can cost with `PQ402_MAX_LAMPORTS`, which a model can't raise. Spending rules run in the MCP server, not on the blockchain: whoever has the wallet's key can ignore them.
 
 ## Pay on Mainnet with Bridge Mode
 

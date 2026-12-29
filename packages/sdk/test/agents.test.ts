@@ -276,6 +276,16 @@ describe("createPq402Tool", () => {
     expect(await tool.execute(input)).toMatchObject({ ok: false, error: { code: "over_budget" }, payment: null });
   });
 
+  it("reports a payment whose outcome is unknown as an error, and hides a new offer", async () => {
+    const url = `${simulator.origin}/protected`;
+    for (const status of [500, 402, 200]) {
+      const tool = createPq402Tool({ ...base(), fetch: async (input, init) => (String(input) === url && init?.body ? new Response("pay me again", { status }) : fetch(input, init)) });
+      const result = await tool.execute({ url, method: "GET" });
+      expect(result).toMatchObject({ ok: status === 200, status, payment: { paid: "unknown", amount: "1000" }, body: status === 402 ? null : "pay me again" });
+      expect(result.error?.code).toBe(status === 200 ? undefined : "payment_outcome_unknown");
+    }
+  });
+
   it.each([
     ["a larger budget", { url: "https://a.test", method: "GET", budget: "999999999" }],
     ["headers", { url: "https://a.test", method: "GET", headers: { a: "b" } }],

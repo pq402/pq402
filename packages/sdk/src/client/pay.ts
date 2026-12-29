@@ -22,7 +22,7 @@ import {
   type PaymentRequired,
   type PaymentRequirements,
 } from "../x402/types.js";
-import { PAYMENT_TIMEOUT_MS } from "./in-time.js";
+import { follow, PAYMENT_TIMEOUT_MS } from "./in-time.js";
 import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readJson, readTerms, selectRequirement, usableOffers, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
@@ -167,7 +167,7 @@ export async function sendPayment(
     body: JSON.stringify({ ...(orderDigest !== undefined && { orderDigest }), fulfillmentClaim: payment.fulfillmentClaim, paymentPayload: payment.payload }),
     redirect: "manual",
     credentials: options.credentials,
-    signal: options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal,
+    signal: options.signal ? follow([options.signal, timeout.signal]) : timeout.signal,
   }).finally(() => clearTimeout(timer));
   const receipt = readReceipt(response);
   return { response, receipt, receiptProblem: receiptProblem(receipt, payment) };
@@ -212,7 +212,9 @@ async function temporaryWallet(
   onAddress(address);
   const { status, body } = await callJson(fetchImpl, `${api}/demo/faucet`, { address });
   if (status !== 200) {
-    throw new Error(`The faucet answered HTTP ${status}: ${String((body as { error?: unknown }).error)}`);
+    // The code alone doesn't say what to do, such as when the test network has ended. A terminal or a model may read this, so
+    // the answer is short, stays JSON, whose quotes a server can't end, and has no control or invisible characters.
+    throw new Error(`The faucet answered HTTP ${status}: ${JSON.stringify(body).slice(0, 260).replace(/[\p{C}\p{Zl}\p{Zp}]/gu, "?")}`);
   }
   return signer;
 }

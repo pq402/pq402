@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@pq402xyz/sdk": "^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0"
+    "@pq402xyz/sdk": "^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

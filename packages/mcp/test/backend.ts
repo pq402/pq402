@@ -69,7 +69,7 @@ export interface Backend {
   /** Lets a test change the facilitator's status. */
   status: (status: object) => object;
   /** Runs when a temporary wallet asks for test SOL. */
-  onFaucet: () => void | Promise<void>;
+  onFaucet: () => void | Response | Promise<void | Response>;
   /** False for a facilitator older than 0.10.0. */
   recovers: boolean;
   body: string;
@@ -102,7 +102,8 @@ export function makeBackend(network: typeof NETWORK_EDGENET_PQ | typeof NETWORK_
       backend.requests.push(`${request.method} ${origin}${pathname}`);
       if (pathname === "/api/v1/status") return Response.json(backend.status(await facilitator.getStatus()));
       if (pathname === "/api/v1/demo/faucet") {
-        await backend.onFaucet();
+        const refusal = await backend.onFaucet();
+        if (refusal) return refusal;
         const { address } = (await request.json()) as { address: string };
         return Response.json(await facilitator.faucet(address));
       }

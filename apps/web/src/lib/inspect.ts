@@ -88,17 +88,32 @@ export function inspectTransaction(wire: Uint8Array, { verify = true } = {}): In
 export type ChainTransaction = { slot: number; blockTime: number | null; failed: boolean; wire: Uint8Array };
 type RawTransaction = { slot: number; blockTime: number | null; meta: { err: unknown } | null; transaction: [string, string] };
 
+/** Edgenet's server didn't answer at all. `lookUp` says why: it can be the visitor's connection, an outage, or the end of the network. */
+export class NoAnswer extends Error {}
+
+/** An HTTP error from the server's address counts as no answer, except 429. JSON-RPC errors have negative codes, and they are answers. */
+const answered = (error: unknown): error is RpcError => error instanceof RpcError && (error.code! < 400 || error.code === 429);
+
+async function ask<T>(rpc: EdgenetRpc, method: string, params: unknown[]): Promise<T> {
+  let result: T | undefined;
+  try { result = await rpc.call<T | undefined>(method, params); } catch (error) {
+    throw answered(error) ? new Error(`The test network could not look that up: ${error.message}`) : new NoAnswer('The test network didn’t answer.', { cause: error });
+  }
+  // JSON without a result comes from whatever is at the address now. It doesn't say that a transaction is unknown.
+  if (result === undefined) throw new NoAnswer('The test network didn’t answer.');
+  return result;
+}
+
 /** The confirmed transaction from Edgenet, or null when the network does not know the ID. */
 export async function fetchTransaction(id: string, rpc = new EdgenetRpc()): Promise<ChainTransaction | null> {
-  const raw = await rpc.call<RawTransaction | null>('getTransaction', [id.trim().toLowerCase(), { encoding: 'base64', commitment: 'confirmed', maxSupportedTransactionVersion: 2 }])
-    .catch((error: unknown) => { if (error instanceof RpcError) throw new Error(`The test network could not look that up: ${error.message}`); throw new Error('Could not reach the test network. Check your connection and try again.'); });
+  const raw = await ask<RawTransaction | null>(rpc, 'getTransaction', [id.trim().toLowerCase(), { encoding: 'base64', commitment: 'confirmed', maxSupportedTransactionVersion: 2 }]);
   if (!raw) return null;
   return { slot: raw.slot, blockTime: raw.blockTime, failed: Boolean(raw.meta?.err), wire: base64ToBytes(raw.transaction[0]) };
 }
 
 /** The most recent two-signature v2 payment involving `address`. */
 export async function findLatestPayment(address: string, rpc = new EdgenetRpc()): Promise<Uint8Array | null> {
-  const list = await rpc.call<{ signature: string; err: unknown }[]>('getSignaturesForAddress', [address, { limit: 20, commitment: 'confirmed' }]);
+  const list = await ask<{ signature: string; err: unknown }[]>(rpc, 'getSignaturesForAddress', [address, { limit: 20, commitment: 'confirmed' }]);
   for (const item of list) {
     if (item.err || !isTransactionId(item.signature)) continue;
     const found = await fetchTransaction(item.signature, rpc);

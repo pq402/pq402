@@ -1,3 +1,5 @@
+import { hold } from "../client/hold.js";
+import { follow } from "../client/in-time.js";
 import {
   ASSET_SOL,
   ASSET_USDC,
@@ -15,6 +17,7 @@ import {
   sendPayment,
   usableOffers,
   type BridgePaymentOptions,
+  type BridgeSignRequest,
   type EdgenetSignRequest,
   type PaymentRequired,
   type PaymentResponse,
@@ -23,6 +26,7 @@ import {
   type SplitPayment,
   type TxV2Signer,
 } from "../index.js";
+import type { PolicyHold, PolicyStatus, SpendingPolicy } from "./policy.js";
 
 export interface MainnetSpending {
   lamports?: bigint;
@@ -49,7 +53,7 @@ export interface Pq402FetchOptions {
   budget: bigint;
   /** The ML-DSA-44 wallet that pays on Edgenet. Without it, each payment uses a temporary wallet with free test SOL. */
   signer?: TxV2Signer;
-  /** API base of the facilitator to trust. Defaults to PQ402's own. */
+  /** API base of the facilitator to trust. Defaults to PQ402's own, and for a `local-sim` payment to the seller's own origin. */
   api?: string;
   /** Methods that may be requested. */
   allowedMethods?: Array<"GET" | "HEAD" | "POST">;
@@ -59,6 +63,11 @@ export interface Pq402FetchOptions {
   onPayment?: (payment: AgentPayment) => void;
   /** Called with the exact Edgenet transaction before it is signed. If it throws, nothing is signed or sent. For Mainnet, use `mainnet.review`. */
   beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
+  /**
+   * Daily limits, an end date, a stop and a freeze, from `createSpendingPolicy`. They come on top of the limits here. This
+   * program applies them, not the blockchain: whoever has the wallet's key can ignore them.
+   */
+  policy?: SpendingPolicy;
   fetch?: typeof fetch;
 }
 
@@ -90,6 +99,10 @@ export interface BudgetLine {
   remaining: string;
 }
 
+/** A model may read it. */
+export const REFUSED = "Don't request it again, and tell the user. Nothing was paid.";
+
+// Not `as const`, which would put every text into the type declarations.
 const MESSAGES = {
   invalid_arguments: "The arguments are not valid. Nothing was requested.",
   invalid_url: "The URL is not valid. Nothing was requested.",
@@ -103,10 +116,16 @@ const MESSAGES = {
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
+  policy_stopped: `Payments were stopped, and only a person can allow them again. ${REFUSED}`,
+  policy_frozen: `Payments are frozen after too many blocked ones in a row, and only a person can allow them again. ${REFUSED}`,
+  policy_expired: `The spending policy has expired. ${REFUSED}`,
+  policy_unavailable: `The spending policy couldn't check this payment. ${REFUSED}`,
+  over_day_limit: `The price is more than what is left of the limit for 24 hours. ${REFUSED}`,
+  over_seller_limit: `The price is more than what is left of this seller's limit for 24 hours. ${REFUSED}`,
   payment_not_made: "The payment couldn't be made. Nothing was paid.",
   payment_outcome_unknown: "The payment was sent, but its outcome is unknown. It may have gone through. Don't pay again.",
   paid_without_answer: "The payment went through, but the server didn't answer. Don't pay again.",
-} as const;
+};
 
 export type AgentErrorCode = keyof typeof MESSAGES;
 
@@ -115,14 +134,17 @@ export class Pq402AgentError extends Error {
   readonly code: AgentErrorCode;
   readonly paid: "no" | "yes" | "unknown";
   readonly payment: AgentPayment | null;
-  constructor(code: AgentErrorCode, options: { cause?: unknown; payment?: AgentPayment; paid?: "yes" | "unknown" } = {}) {
-    super(MESSAGES[code], { cause: options.cause });
+  constructor(code: AgentErrorCode, options: { cause?: unknown; payment?: AgentPayment; paid?: "yes" | "unknown"; message?: string } = {}) {
+    super(options.message ?? MESSAGES[code], { cause: options.cause });
     this.code = code;
     this.paid = options.paid ?? "no";
     this.payment = options.payment ?? null;
     this.name = "Pq402AgentError";
   }
 }
+
+/** Whether an answer has to be reported as an error, because it would look like any failed request, and trying again would pay again. */
+export const isOutcomeUnknown = (response: Response, payment: AgentPayment | null): payment is AgentPayment => payment?.paid === "unknown" && !response.ok;
 
 /** Checked and changed without waiting in between, so requests that run in parallel can't share the same money. */
 class Budget {
@@ -149,6 +171,89 @@ class Budget {
   line(): BudgetLine {
     const { asset, network, limit, reserved } = this;
     return { asset, network, limit: String(limit), reserved: String(reserved), remaining: String(limit - reserved) };
+  }
+}
+
+/** How long a payment's result may wait for the policy to write down what happened. */
+const POLICY_WAIT_MS = 5_000;
+
+/** For what the policy is told afterwards. Neither an error nor a store that hangs may hide the payment's result. */
+async function settle(step: () => Promise<void> | undefined): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<void>((resolve) => (timer = setTimeout(resolve, POLICY_WAIT_MS)));
+  await Promise.race([(async () => step())().catch(() => undefined), late]);
+  clearTimeout(timer);
+}
+
+/** A policy that fails in any other way refuses too. */
+const policyError = (cause: unknown) => (cause instanceof Pq402AgentError ? cause : new Pq402AgentError("policy_unavailable", { cause }));
+
+/** The money that one payment holds, in the budget and in the policy. */
+class Hold {
+  private giveBack: (() => void) | undefined;
+  private held: PolicyHold | undefined;
+  private readonly policy: SpendingPolicy | undefined;
+  private readonly seller: string;
+  private readonly network: BudgetLine["network"];
+  private readonly signal: AbortSignal | undefined;
+  constructor(policy: SpendingPolicy | undefined, seller: string, network: BudgetLine["network"], signal: AbortSignal | undefined) {
+    this.signal = signal;
+    this.policy = policy;
+    this.seller = seller;
+    this.network = network;
+  }
+  /** Before anyone reviews or signs the payment. A second call does nothing. */
+  async reserve(budget: Budget, asset: string, amount: bigint): Promise<void> {
+    if (this.giveBack) return;
+    try {
+      this.giveBack = budget.reserve(amount);
+    } catch (error) {
+      await this.refused("over_budget", asset, amount);
+      throw error;
+    }
+    const { policy, seller, network, signal } = this;
+    if (!policy) return;
+    signal?.throwIfAborted();
+    const asked = (async () => policy.reserve({ seller, network, asset, amount }))().catch((cause: unknown) => {
+      throw policyError(cause);
+    });
+    let stop!: () => void;
+    const aborted = new Promise<never>((_, reject) => signal?.addEventListener("abort", (stop = () => reject(signal.reason))));
+    try {
+      // The policy's store may never answer.
+      this.held = await Promise.race([asked, aborted]);
+    } catch (error) {
+      // If it still answers after the caller gave up, nothing will be paid.
+      void asked.then((held) => held.release()).catch(() => undefined);
+      throw error;
+    } finally {
+      signal?.removeEventListener("abort", stop);
+    }
+  }
+  confirm(): void {
+    try {
+      this.held?.confirm();
+    } catch (cause) {
+      throw policyError(cause);
+    }
+  }
+  /** Only if nothing was paid. `cause` is why: the policy also counts a price above the limit for one request. */
+  async release(cause: unknown): Promise<void> {
+    if (this.giveBack) {
+      this.giveBack();
+      const { held } = this;
+      if (held) await settle(() => held.release());
+    } else if (cause instanceof PaymentLimitError) {
+      await this.refused("over_call_limit", cause.unit === "lamports" ? ASSET_SOL : ASSET_USDC, cause.amount);
+    }
+  }
+  async sent(): Promise<void> {
+    const { held } = this;
+    if (held) await settle(() => held.sent());
+  }
+  private async refused(reason: "over_call_limit" | "over_budget", asset: string, amount: bigint): Promise<void> {
+    const { policy, seller, network } = this;
+    if (policy) await settle(() => policy.refused({ seller, network, asset, amount }, reason));
   }
 }
 
@@ -183,6 +288,7 @@ interface AgentRequest {
 export interface Payer {
   request(request: AgentRequest): Promise<{ response: Response; payment: AgentPayment | null }>;
   budget(): BudgetLine[];
+  policy(): Promise<PolicyStatus | null>;
 }
 
 export function createPayer(options: Pq402FetchOptions): Payer {
@@ -194,7 +300,11 @@ export function createPayer(options: Pq402FetchOptions): Payer {
   }
   const methods = options.allowedMethods ?? ["GET"];
   if (methods.length === 0 || methods.some((method) => !METHODS.includes(method))) throw new Error("allowedMethods can be GET, HEAD and POST");
-  const { maxPerCall, mainnet } = options;
+  const { maxPerCall, mainnet, policy } = options;
+  // Plain rules would limit nothing.
+  if ("policy" in options && (["reserve", "refused", "status"] as const).some((name) => typeof policy?.[name] !== "function")) {
+    throw new Error("policy must come from createSpendingPolicy");
+  }
   if (typeof maxPerCall !== "bigint" || maxPerCall < 0n) throw new Error("maxPerCall must be a bigint of zero or more");
   const test = new Budget(ASSET_SOL, "test", options.budget);
   const real: Record<string, Budget> = {
@@ -230,7 +340,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
           headers,
           body: request.body,
           redirect: "manual",
-          signal: signals.length > 0 ? AbortSignal.any(signals) : undefined,
+          signal: signals.length > 0 ? follow(signals) : undefined,
         });
       } catch (cause) {
         throw new Pq402AgentError("request_failed", { cause });
@@ -280,28 +390,44 @@ export function createPayer(options: Pq402FetchOptions): Payer {
   type Asked = Awaited<ReturnType<typeof ask>> & { request: AgentRequest };
 
   async function payTest({ url, headers, answer, request }: Asked) {
+    const hold = new Hold(policy, url.origin, "test", request.signal);
     let payment: PreparedPayment;
     try {
       // Signs, but sends nothing to the seller.
-      payment = await preparePayment(url, answer, { signer: options.signer, maxLamports: maxPerCall, api: options.api, fetch: fetchImpl, beforeEdgenetSign: options.beforeEdgenetSign });
+      payment = await preparePayment(url, answer, {
+        signer: options.signer, maxLamports: maxPerCall, api: options.api, fetch: fetchImpl,
+        beforeEdgenetSign: async (asked) => {
+          if (policy) await hold.reserve(test, ASSET_SOL, BigInt(asked.amount));
+          await options.beforeEdgenetSign?.(asked);
+        },
+      });
       request.signal?.throwIfAborted();
+      // Sending comes next, without waiting for anything in between.
+      hold.confirm();
     } catch (cause) {
+      await hold.release(cause);
+      if (policy && cause instanceof Pq402AgentError) throw cause;
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
     }
     // From here on the seller has a payment it could still settle, so the money stays reserved whatever it says.
-    test.reserve(BigInt(payment.terms.amount));
+    if (!policy) test.reserve(BigInt(payment.terms.amount));
     let result: PaymentResponse;
     try {
       result = await sendPayment(payment, { method: request.method, headers, fetch: fetchImpl, signal: request.signal });
     } catch (cause) {
-      throw new Pq402AgentError("payment_outcome_unknown", { cause, paid: "unknown", payment: report(payment, null, "unknown") });
+      const unknown = report(payment, null, "unknown");
+      await hold.sent();
+      throw new Pq402AgentError("payment_outcome_unknown", { cause, paid: "unknown", payment: unknown });
     }
-    return { response: result.response, payment: report(payment, result, result.receiptProblem === null ? "yes" : "unknown") };
+    const paid = report(payment, result, result.receiptProblem === null ? "yes" : "unknown");
+    await hold.sent();
+    return { response: result.response, payment: paid };
   }
 
   async function payMainnet({ url, headers, answer, request }: Asked, { maxPerCall: most, budget: _, ...bridge }: Pq402MainnetOptions) {
     let first: Response | null = answer;
-    let release: (() => void) | undefined;
+    const hold = new Hold(policy, url.origin, "mainnet", request.signal);
+    const reserve = ({ terms }: Pick<BridgeSignRequest, "terms">) => hold.reserve(real[terms.asset]!, terms.asset, BigInt(terms.amount));
     let signed: PreparedPayment | undefined;
     const bridged: typeof fetch = async (input, init) => {
       // The price is already here.
@@ -315,29 +441,41 @@ export function createPayer(options: Pq402FetchOptions): Payer {
         maxLamports: most.lamports,
         maxUsdc: most.usdc,
         fetch: bridged,
+        // The review comes before `beforeSign`.
+        review: bridge.review && (async (asked) => {
+          if (policy) await reserve(asked);
+          return bridge.review!(asked);
+        }),
         beforeSign: async (asked) => {
-          release = real[asked.terms.asset]!.reserve(BigInt(asked.terms.amount));
+          await reserve(asked);
           await bridge.beforeSign?.(asked);
+          hold.confirm();
         },
         onSigned: async (payment) => {
           await bridge.onSigned?.(payment);
           request.signal?.throwIfAborted();
+          // Again, because the wallet may have taken its time.
+          hold.confirm();
           // Broadcast comes next, here or by the seller.
           signed = payment;
         },
       });
       // After its own broadcast the money has moved. If the seller sends the transfer, only the receipt shows that.
       const paid = result.payment!.terms.extra?.submit === "server" && result.receiptProblem !== null ? "unknown" : "yes";
-      return { response: result.response, payment: report(result.payment!, result, paid) };
+      const payment = report(result.payment!, result, paid);
+      await hold.sent();
+      return { response: result.response, payment };
     } catch (cause) {
       const paid = !signed ? "no" : cause instanceof BridgePaymentError ? cause.paid : "unknown";
       if (paid === "no") {
-        release?.();
+        await hold.release(cause);
         if (cause instanceof Pq402AgentError) throw cause;
         throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
       }
       const code = paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown";
-      throw new Pq402AgentError(code, { cause, paid, payment: report(signed!, null, paid) });
+      const payment = report(signed!, null, paid);
+      await hold.sent();
+      throw new Pq402AgentError(code, { cause, paid, payment });
     }
   }
 
@@ -349,7 +487,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       const asked = { ...(await ask(request)), request };
       if (asked.answer.status !== 402) return { response: asked.answer, payment: null };
       if (request.body) throw new Pq402AgentError("body_not_supported");
-      const [required, networks] = await readTerms(asked.answer.clone()).then((terms) => [terms, usableOffers(terms.accepts).map((item) => item.network)] as const).catch((cause: unknown) => {
+      const [required, networks] = await readTerms(hold(asked.answer, asked.answer.clone())).then((terms) => [terms, usableOffers(terms.accepts).map((item) => item.network)] as const).catch((cause: unknown) => {
         throw new Pq402AgentError("unsupported_terms", { cause });
       });
       const needs = checkoutNeeds(required, Boolean(mainnet?.review));
@@ -365,5 +503,6 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       return payMainnet(asked, mainnet);
     },
     budget: () => [test.line(), ...(mainnet ? [real[ASSET_SOL]!.line(), real[ASSET_USDC]!.line()] : [])],
+    policy: async () => (await policy?.status()) ?? null,
   };
 }

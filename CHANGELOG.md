@@ -4,9 +4,36 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-29
+
+Limits for what an agent spends in 24 hours, in the SDK and the MCP server. They are off until you set them. Update if you sell on Node.js 20: buyers could pay and get an error instead of the answer. Also update if you pay with `createPq402Fetch` or `createPq402Client` and give them a `signal`: a cancelled payment could still be sent, or a wait might never end. The Rust crate has no code changes.
+
+`^0.10.2` doesn't update to 0.11 by itself, so change it in your `package.json`.
+
+PQ402 is beta software without an independent security audit. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Check before you update
+
+- **TypeScript:** `AgentErrorCode` has six new codes: `over_day_limit`, `over_seller_limit`, `policy_stopped`, `policy_frozen`, `policy_expired` and `policy_unavailable`. Code that lists every code needs them. They occur only if you set a `policy`. `Pq402Tool` and `Pq402AgentFetch` have a new method, `policy()`, so objects that you type as one, such as in tests, need it too.
+- **`createPq402Tool` reports `payment_outcome_unknown` in `error`** if the seller answers a payment without a 2xx status and without a valid receipt. Before, `error` was null. The result still has the payment and the status. If the seller answers a payment with another 402, its body is left out, so the model doesn't see a second offer.
+
 ### Added
 
+- **Spending policies for agents:** `createSpendingPolicy` in `@pq402xyz/sdk/agents`, and the option `policy` on `createPq402Fetch` and `createPq402Tool`. It limits what an agent pays in any 24 hours, in total and to each seller, and can have an end date. `stop()` blocks every payment that hasn't left yet, and `freezeAfter` freezes the policy after that many blocked payments in a row. Both last until `resume()`, but after a restart only if a `store` saved them. The same goes for the amounts. Once a daily limit is set, a payment on a network or in an asset without one is refused. The rules run in the agent's own program and aren't enforced by the blockchain: whoever has the wallet's key can ignore them. Without the option, no policy applies. `policy: undefined` is an error, so a missing setting can't switch the limits off. [What a policy doesn't cover](docs/THREAT-MODEL.md#spending-policies)
+- **Spending rules in the MCP server:** `PQ402_MAX_LAMPORTS_PER_DAY`, `PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY`, `PQ402_EXPIRES_AT` and `PQ402_FREEZE_AFTER`. If one is set, the server keeps its state in `PQ402_POLICY_DIR` and has two more tools, `pq402_policy_status` and `pq402_stop_payments`. `pq402-mcp stop` and `pq402-mcp resume` do it from a terminal. No tool can resume. MCP server 0.10.2 and older ignore these settings without a warning, so check your version before you rely on them. The rules run in the server, not on the blockchain: whoever has the wallet's key can ignore them.
 - `backupKey` in the answer of `POST /check`: whether a wallet has recorded post-quantum backup keys in [Solana's key registry](https://github.com/solana-program/pq-key-registry). The registry isn't on Mainnet yet, so it is `not_open` for every wallet until it is. `pq402 check` and the MCP tool `pq402_check_wallet` show it.
+
+### Fixed
+
+- **A cancelled `createPq402Fetch` call no longer pays after a garbage collection.** In Node.js, the call could stop following your `signal` once garbage was collected while it ran. If you cancelled after that and before the payment was sent, it was still sent, within `maxPerCall` and `budget`. This affects 0.7.0 to 0.10.2, on Mainnet and on the test network. If a cancelled call matters to you, look at what `onPayment` reported, or at the wallet's transactions. `createPq402Tool`, `createPq402Client` and `bridgeFetch` did stop such a payment.
+- **A cancel or a timeout also ends the wait for the rest of an answer.** After a garbage collection, reading a body that never ended could go on without a limit, although the `signal` had fired. It affected `createPq402Fetch`, and `createPq402Client` with the `signal` in a `Request`. On Node.js 20 it also affected `sendPayment` and `bridgeFetch` with an `AbortSignal.timeout()`, and so the MCP server's `pq402_pay_edgenet`: if a seller stalled in the middle of its answer to a payment, the call might not end or name the transaction.
+- **A paid handler can still read the request's body on Node.js 20.** `createPaywall`, `withPaywall`, `withPQ402` and the Hono middleware read the payment from a copy of the request. If Node.js 20 collected that copy while the payment settled, it also closed the original. A handler that then read the body failed, and the buyer had paid and got a 500. Handlers that don't read the body, Express, and Node.js 22 and 24 weren't affected. If you sell on Node.js 20, look for `Body is unusable` in your logs. On Node.js 20, `payCheckout` could also lose the reason of a refusal in the same way.
+- **A paid handler can return the answer of a `fetch`,** as in `return fetch(url)`, on every Node.js version. `createPaywall`, `withPaywall` and `withPQ402` pass its body on, and a garbage collection before that body was read could close it. The buyer had then paid for an answer that couldn't be read.
+- **A payment from a temporary wallet says why it got no test SOL.** If the faucet refuses, the error shows the start of the server's answer, which can say, for example, that the Solana test network has ended. Before, `pq402 pay`, the MCP server and `preparePayment` showed only `faucet_unavailable`. Nothing is paid in either case.
+
+### Changed
+
+- The SDK's ES modules, except the React one, no longer contain indentation and comments, like the CommonJS files since 0.10.1. Names are unchanged, so stack traces stay readable, and the source maps still have the original code.
 
 ## [0.10.2] - 2026-12-29
 
@@ -430,6 +457,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.11.0]: https://github.com/pq402/pq402/releases/tag/v0.11.0
 [0.10.2]: https://github.com/pq402/pq402/releases/tag/v0.10.2
 [0.10.1]: https://github.com/pq402/pq402/releases/tag/v0.10.1
 [0.10.0]: https://github.com/pq402/pq402/releases/tag/v0.10.0

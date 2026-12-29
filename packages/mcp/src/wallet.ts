@@ -24,13 +24,18 @@ export function isAddress(value: string): boolean {
 
 export const walletPath = (keyDir: string, address: string) => join(keyDir, `${address}.json`);
 
+/** Makes a directory that only its owner can open, or refuses one that others can. */
+export async function privateDir(dir: string, setting: string): Promise<void> {
+  await mkdir(dir, { recursive: true, mode: 0o700 });
+  // mkdir leaves an existing directory as it is. Windows has no such modes.
+  if (process.platform !== "win32" && (await stat(dir)).mode & 0o077) {
+    throw new Error(`Other users can open ${dir}. Run chmod 700 on it, or set ${setting} to another directory.`);
+  }
+}
+
 /** Creates a wallet and saves its seed in the format of `pq402 keygen`. Returns only public parts. */
 export async function createWallet(keyDir: string): Promise<{ address: string; publicKey: string; file: string }> {
-  await mkdir(keyDir, { recursive: true, mode: 0o700 });
-  // mkdir leaves an existing directory as it is. Windows has no such modes.
-  if (process.platform !== "win32" && (await stat(keyDir)).mode & 0o077) {
-    throw new Error(`Other users can open ${keyDir}. Run chmod 700 on it, or set PQ402_KEY_DIR to another directory.`);
-  }
+  await privateDir(keyDir, "PQ402_KEY_DIR");
   const seed = randomWalletSeed();
   const signer = agentFromKeypair(deriveMlDsa44Keypair(seed));
   const address = base58Encode(signer.address);

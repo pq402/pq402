@@ -2,6 +2,7 @@ import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { bridgeFetch, BridgePaymentError, type BridgePaymentOptions, type PreparedBridgePayment } from "../client/bridge.js";
 import { claimed, prepareWithSigner, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
 import { isUsable, readJson, readTerms } from "../client/payment.js";
+import { hold } from "../client/hold.js";
 import { inTime } from "../client/in-time.js";
 import { isUnclear } from "../client/unclear.js";
 import { isSecureUrl } from "../client/url.js";
@@ -291,7 +292,7 @@ const invalidAnswer = (message: string) => new CheckoutError("invalid_answer", m
 
 async function readQuote(answer: Response, id: string): Promise<Quote> {
   if (answer.status !== 402) throw refusal(answer.status, await readJson(answer).catch(() => null));
-  const { accepts } = await readTerms(answer.clone());
+  const { accepts } = await readTerms(hold(answer, answer.clone()));
   const terms = accepts[0];
   if (accepts.length !== 1 || !terms || !isUsable(terms)) throw invalidAnswer("The checkout offers no terms that this client can pay, so nothing was paid");
   const order = orderFromTerms(terms) === undefined ? undefined : (terms.extra!.order as CheckoutOrder);

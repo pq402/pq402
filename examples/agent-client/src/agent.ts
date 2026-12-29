@@ -15,8 +15,9 @@ import {
   type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 
-const url = process.argv[2] ?? `${PQ402_API_BASE}/demo/protected`;
+// For the local simulator, set FACILITATOR_URL to http://localhost:4020/api/v1. It has the same demo.
 const facilitator = process.env.FACILITATOR_URL ?? PQ402_API_BASE;
+const url = process.argv[2] ?? `${facilitator}/demo/protected`;
 const maxLamports = BigInt(process.env.MAX_LAMPORTS ?? 2_000_000);
 
 // 1. The agent's own ML-DSA-44 wallet. Without AGENT_SEED, a new one is made and forgotten.
@@ -26,7 +27,7 @@ const address = base58Encode(agent.address);
 console.log("agent      ", address);
 
 if (!process.env.AGENT_SEED) {
-  // Edgenet test SOL. It has no value.
+  // Test SOL, or simulated SOL. Neither has any value.
   const funded = await fetch(`${facilitator}/demo/faucet`, {
     method: "POST",
     headers: { "content-type": "application/json" },

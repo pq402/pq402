@@ -2,15 +2,23 @@
 
 Charges for an Express route with a post-quantum Solana payment. The code is in [`src/server.ts`](src/server.ts).
 
-Runs on Solana Edgenet, a test network whose SOL has no value.
+Runs in the local simulator, or on Solana Edgenet, a temporary test network whose SOL has no value.
 
 ## Run it
 
-You need Node.js 20.19 or later, and a Solana address to be paid at. You can make one in the [wallet generator](https://pq402.com/wallet).
+You need Node.js 20.19 or later, and a Solana address to be paid at. `npx @pq402xyz/sdk keygen` makes one and saves its seed in `pq402-key.json`. Don't commit that file.
+
+Start the simulator, and leave it running. Its money isn't real, and it needs no network:
+
+```bash
+npx @pq402xyz/sdk dev
+```
+
+In a second terminal, start the example:
 
 ```bash
 npm install
-PQ402_PAY_TO=<your address> npm start
+PQ402_LOCAL_SIM=1 PQ402_PAY_TO=<your address> npm start
 ```
 
 Ask for the price:
@@ -19,11 +27,15 @@ Ask for the price:
 curl -i http://localhost:3001/report
 ```
 
-That returns `402 Payment Required` with the terms. To pay, run the [agent example](https://github.com/pq402/pq402/tree/main/examples/agent-client) in another terminal:
+That returns `402 Payment Required` with the terms. Pay it:
 
 ```bash
-npm start -- http://localhost:3001/report
+npx @pq402xyz/sdk pay http://localhost:3001/report --api http://localhost:4020/api/v1
 ```
+
+## Run it on Edgenet
+
+Leave out `PQ402_LOCAL_SIM=1` and `--api http://localhost:4020/api/v1`. The payment then settles on Edgenet with test SOL. Solana can end or reset that network at any time, and the [status page](https://pq402.com/status) shows whether it is running. The [agent example](https://github.com/pq402/pq402/tree/main/examples/agent-client) can pay too.
 
 ## Good to know
 
@@ -33,6 +45,7 @@ npm start -- http://localhost:3001/report
 - **Put CORS middleware before the paywall.** `OPTIONS` never reaches your code through it.
 - **Your code runs after the payment settles.** If it throws, the buyer has still paid. The error response keeps the receipt, so they can prove it. Be ready to deliver later.
 - **Behind a proxy, set `origin`** to the public address, such as `https://example.com`. The receipt names it.
-- **PQ402's hosted facilitator settles the payment.** It never holds your money. Set `FACILITATOR_URL` to use your own.
+- **PQ402's hosted facilitator settles the payment.** It never holds your money. Set `FACILITATOR_URL` to use your own. With `PQ402_LOCAL_SIM=1`, the simulator does it.
+- **Never set `PQ402_LOCAL_SIM` on a public server.** Simulated money would unlock the route. The example prints a warning when it is on, and stops if `NODE_ENV` is `production`.
 
 Uses `@pq402xyz/sdk` 0.7.0 or later. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)

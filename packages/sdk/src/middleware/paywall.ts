@@ -21,6 +21,7 @@ import { isDigest } from "../checks.js";
 import { isPaymentAmount } from "../checkout/splits.js";
 import { createFacilitator, type Facilitator, type FacilitatorStatus } from "../facilitator/core.js";
 import { isMainnetSignature, isMainnetWallet } from "../bridge/mainnet.js";
+import { hold } from "../client/hold.js";
 import { readShortBody } from "../client/payment.js";
 import { checkBasePath, requestUrl, withBasePath } from "./request-url.js";
 import { isLoopback, isSecureUrl } from "../client/url.js";
@@ -258,7 +259,7 @@ async function readPaymentPayload(request: Request): Promise<PaymentPayload | nu
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return null;
   try {
-    const body = JSON.parse(await readShortBody(request.clone())) as PaymentPayload | { paymentPayload?: PaymentPayload };
+    const body = JSON.parse(await readShortBody(hold(request, request.clone()))) as PaymentPayload | { paymentPayload?: PaymentPayload };
     if (body && typeof body === "object" && "paymentPayload" in body && body.paymentPayload) {
       return body.paymentPayload;
     }
@@ -438,7 +439,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     headers.set(HEADER_PAYMENT_RESPONSE, encodeHeaderJson(compactSettle));
     if (settled.receipt) headers.set(HEADER_PQ402_RECEIPT, encodeHeaderJson(settled.receipt));
     if (isId(transaction)) headers.set(HEADER_PQ402_TRANSACTION, transaction);
-    return new Response(response.body, {
+    return new Response(hold(response, response).body, {
       status: response.status,
       statusText: response.statusText,
       headers,

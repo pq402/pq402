@@ -15,3 +15,19 @@ export const TEST_NETWORK_WORDS = {
   down: { title: 'The Solana test network isn’t answering', text: 'Tools that use test SOL are paused. They start again by themselves when the network answers.' },
   ended: { title: 'The Solana test network has ended', text: 'It was a temporary network, so tools that use test SOL don’t run any more.' },
 } as const satisfies Record<Exclude<TestNetworkState, 'up'>, { title: string; text: string }>;
+
+/** Why a transaction ID couldn't be looked up. With `up`, the server hasn't noticed an outage, or not yet. With `offline`, it couldn't be asked either. */
+export const LOOKUP_WORDS = {
+  up: 'The Solana test network didn’t answer. Try again in a moment.',
+  down: 'The Solana test network isn’t answering, so transaction IDs can’t be looked up right now. Try again later.',
+  ended: 'The Solana test network has ended, so transaction IDs can’t be looked up. You can still check a receipt in the Receipt Verifier, or paste a transaction’s bytes in the Transaction Inspector.',
+  offline: 'The test network and PQ402 couldn’t be reached. Check your connection and try again.',
+} as const satisfies Record<TestNetworkState | 'offline', string>;
+
+/** Above the live feed, whose button is off. `listed` is whether test payments are in it. */
+export function feedNotice(state: TestNetworkState, listed: boolean): string {
+  if (state === 'up') return '';
+  return state === 'ended'
+    ? `The test network has ended, so no new test payments can be made.${listed ? ' Its payments below settled while it was running. They can’t be looked up any more.' : ''}`
+    : `The test network isn’t answering, so test payments are paused.${listed ? ' Its payments below can’t be looked up right now.' : ''}`;
+}

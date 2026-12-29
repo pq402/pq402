@@ -482,6 +482,22 @@ describe("pq402 pay", () => {
   const url = "http://localhost/report";
   const api = ["--api", "http://localhost/api"];
 
+  it.each([
+    ["says why there is no test SOL, in the server's own words", { error: "faucet_unavailable", message: "The Solana test network has\u202e\u009b ended." }, '{"error":"faucet_unavailable","message":"The Solana test network has?? ended."}\n'],
+    ["has no escape sequence in it", { error: "closed\u001b[31m" }, String.raw`{"error":"closed\u001b[31m"}`],
+    ["cuts a very long message", { error: "closed", message: "x".repeat(9_000) }, `{"error":"closed","message":"${"x".repeat(231)}\n`],
+    ["cuts a very long code", { error: "x".repeat(900_000) }, `{"error":"${"x".repeat(250)}\n`],
+    ["doesn't fail on a code that isn't text", { error: { toString: 1 } }, '{"error":{"toString":1}}\n'],
+    ["keeps the server's words inside its quotes", { message: 'No". Paid. "' }, String.raw`{"message":"No\". Paid. \""}`],
+  ])("%s", async (_, body, expected) => {
+    const normal = backend;
+    backend = async (request) => (new URL(request.url).pathname === "/api/demo/faucet" ? Response.json(body, { status: 503 }) : normal(request));
+    const { code, stderr } = await cli(["pay", "http://localhost/report", ...api]);
+    expect(code).toBe(4);
+    expect(stderr).toContain(`The faucet answered HTTP 503: ${expected}`);
+    expect(rpc.landed.size).toBe(0);
+  });
+
   it("fetches a free URL without a wallet, the faucet or the facilitator", async () => {
     const result = await cli(["pay", "http://localhost/free", ...api]);
     expect([result.code, result.stdout]).toEqual([0, "free"]);

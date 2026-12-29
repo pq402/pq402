@@ -2,22 +2,32 @@
 
 An agent that pays for an HTTP endpoint by itself, with no Ed25519 key. The code is in [`src/agent.ts`](src/agent.ts).
 
-1. Makes an ML-DSA-44 wallet and funds it with Edgenet test SOL.
+1. Makes an ML-DSA-44 wallet and funds it with test SOL.
 2. Requests a URL and gets `402 Payment Required`.
 3. Checks the price against its limit, signs a TransactionV2 and sends it.
-4. The facilitator at `pq402.com/api/v1` co-signs and settles it.
+4. The facilitator co-signs and settles it.
 5. Verifies the ML-DSA-65 receipt, and that it's for this agent's payment.
 
 ## Run it
 
 You need Node.js 20.19 or later.
 
+Start the local simulator, and leave it running. Its money isn't real, and it needs no network:
+
 ```bash
-npm install
-npm start
+npx @pq402xyz/sdk dev
 ```
 
-This pays the live demo at `pq402.com`. To pay another server, such as one of the paywall examples:
+In a second terminal:
+
+```bash
+npm install
+FACILITATOR_URL=http://localhost:4020/api/v1 npm start
+```
+
+Without `FACILITATOR_URL`, it pays the demo at `pq402.com` with test SOL on Solana Edgenet. That network is temporary, and Solana can end or reset it at any time. The [status page](https://pq402.com/status) shows whether it is running.
+
+To pay another server, such as one of the paywall examples, with the same setting as that server:
 
 ```bash
 npm start -- http://localhost:3001/report
@@ -45,7 +55,7 @@ npm run bridge -- https://example.com/report
 
 It waits until Mainnet finalizes the transfer, usually 10 to 30 seconds. If it stops with `paid: unknown`, look up the transaction before you do anything else. If it says `paid: yes`, don't pay again.
 
-## Settings for Edgenet
+## Settings for Edgenet and the simulator
 
 | Variable | Default | Purpose |
 |---|---|---|

@@ -1,4 +1,5 @@
 import type { PaywallOptions } from "../index.js";
+import { hold } from "../client/hold.js";
 import { createReceiptGate, targetOf, type ReceiptAccess, type RequireReceiptOptions } from "../receipts/gate.js";
 import { createCharge, PAID_CACHE_CONTROL, refusal, type Payment } from "./charge.js";
 import { dropInCharge, PQ402OptionsError, type PQ402ErrorCode, type PQ402Options, type VerifiedPayment } from "./drop-in.js";
@@ -83,7 +84,7 @@ function withHeaders(response: Response, added: Array<[string, string]>): Respon
   const headers = new Headers(response.headers);
   for (const [name, value] of added) headers.set(name, value);
   if (!headers.has("cache-control")) headers.set("cache-control", PAID_CACHE_CONTROL);
-  return new Response(response.body, { status: response.status, statusText: response.statusText, headers });
+  return new Response(hold(response, response).body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** Next.js's `redirect()` and `notFound()` work by throwing. Left alone, their responses would lose the receipt. */

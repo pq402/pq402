@@ -1,4 +1,6 @@
-import { createPayer, Pq402AgentError, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
+import { callerSignal } from "../client/in-time.js";
+import { createPayer, isOutcomeUnknown, Pq402AgentError, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
+import type { PolicyStatus } from "./policy.js";
 
 export {
   Pq402AgentError,
@@ -9,11 +11,26 @@ export {
   type Pq402FetchOptions,
   type Pq402MainnetOptions,
 } from "./payer.js";
+export {
+  createSpendingPolicy,
+  type PolicyBlock,
+  type PolicyEvent,
+  type PolicyHold,
+  type PolicyPayment,
+  type PolicyStatus,
+  type PolicyStore,
+  type SpendingLimits,
+  type SpendingPolicy,
+  type SpendingPolicyOptions,
+  type SpendingRules,
+} from "./policy.js";
 export { createPq402Tool, type Pq402Tool, type Pq402ToolOptions, type Pq402ToolResult } from "./tool.js";
 
 export type Pq402AgentFetch = typeof fetch & {
   /** What was spent or reserved, and what is left. */
   budget(): BudgetLine[];
+  /** The status of the spending policy, or null without one. */
+  policy(): Promise<PolicyStatus | null>;
 };
 
 /**
@@ -25,12 +42,11 @@ export type Pq402AgentFetch = typeof fetch & {
 export function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch {
   const payer = createPayer(options);
   const pay: typeof fetch = async (input, init) => {
-    const { url, method, headers, body, signal, redirect } = new Request(input, init);
-    const request = { url, method, headers: new Headers(headers), signal, redirect };
+    const { url, method, headers, body, redirect } = new Request(input, init);
+    const request = { url, method, headers: new Headers(headers), signal: callerSignal(input, init), redirect };
     const { response, payment } = await payer.request(body ? { ...request, body: await new Response(body).arrayBuffer() } : request);
-    // Returned, it would look like any failed request, and trying again would pay again.
-    if (payment?.paid === "unknown" && !response.ok) throw new Pq402AgentError("payment_outcome_unknown", { cause: response, paid: "unknown", payment });
+    if (isOutcomeUnknown(response, payment)) throw new Pq402AgentError("payment_outcome_unknown", { cause: response, paid: "unknown", payment });
     return response;
   };
-  return Object.assign(pay, { budget: payer.budget });
+  return Object.assign(pay, { budget: payer.budget, policy: payer.policy });
 }

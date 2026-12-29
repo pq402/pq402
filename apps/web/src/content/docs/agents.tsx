@@ -3,7 +3,7 @@ import * as sample from '@/content/docs/samples/agents';
 import * as code from '@/content/snippets';
 
 export default <>
-  <p>An agent gets its own post-quantum wallet and one tool that pays for a URL. The model chooses what to request. Your code fixes the wallet, the allowed origins and the spending limits, where a prompt can’t change them. Payments run on the test network with test SOL unless you turn on Mainnet.</p>
+  <p>An agent gets its own post-quantum wallet and one tool that pays for a URL. The model chooses what to request. Your code fixes the wallet, the allowed origins and the spending limits, where a prompt can’t change them. Payments run on the test network with test SOL unless you turn on Mainnet. The test network is temporary. If it isn’t running, develop against the <a href="/docs/local">local simulator</a>.</p>
   <Note title="No code to write?"><p>In Claude or Cursor, add the <a href="/docs/mcp">MCP server</a> instead. To see an agent hit its limit, use <a href="/agent">Run an Agent</a> in your browser.</p></Note>
 
   <H2 id="wallet">Create the agent’s wallet</H2>
@@ -32,8 +32,8 @@ export default <>
   <Fields>
     <Field name="ok" type="boolean">Whether the server answered with a 2xx status.</Field>
     <Field name="status" type="number | null">The HTTP status, or null if there was no answer.</Field>
-    <Field name="error" type="object | null">A <code>code</code> and a <code>message</code> from the <a href="#errors">list below</a>. The message never quotes the server.</Field>
-    <Field name="body" type="string | null">Untrusted text from the server. Null if the response isn’t text. <code>bodyTruncated</code> says whether it was cut, and <code>contentType</code> what the server called it.</Field>
+    <Field name="error" type="object | null">A <code>code</code> and a <code>message</code> from the <a href="#errors">list below</a>. The message never quotes the server. From 0.11.0, <code>payment_outcome_unknown</code> is here too if the server answers a payment with an error and no valid receipt.</Field>
+    <Field name="body" type="string | null">Untrusted text from the server. Null if the response isn’t text, or asks for a second payment. <code>bodyTruncated</code> says whether it was cut, and <code>contentType</code> what the server called it.</Field>
     <Field name="payment" type="object | null">The amount, recipient, payer and transaction ID. <code>paid</code> is <code>yes</code> or <code>unknown</code>, and <code>receiptVerified</code> says whether the receipt proves this payment.</Field>
     <Field name="budget" type="object[]">What is reserved and what is left, for each asset.</Field>
   </Fields>
@@ -53,7 +53,8 @@ export default <>
     <Field name="allowedMethods" type="string[]">Any of <code>GET</code>, <code>HEAD</code> and <code>POST</code>. The default is <code>GET</code> alone. A paid request carries the payment as its body, so it can’t have another.</Field>
     <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here.</Field>
     <Field name="beforeEdgenetSign" type="function">Called with the exact transaction on the test network before it is signed. If it throws, nothing is signed or sent. Needs SDK 0.9.0 or later.</Field>
-    <Field name="api" type="string">The facilitator to trust. The default is <code>https://pq402.com/api/v1</code>.</Field>
+    <Field name="api" type="string">The facilitator to trust. The default is <code>https://pq402.com/api/v1</code>. A <code>local-sim</code> payment trusts the seller’s own origin instead, so to test your own server with <code>pq402 dev</code>, set <code>http://localhost:4020/api/v1</code>. The tool doesn’t say why a payment failed: <code>createPq402Fetch</code> has the reason in <code>error.cause</code>.</Field>
+    <Field name="policy" type="SpendingPolicy">Daily limits, an end date, a stop and an automatic freeze, on top of the limits above. See <a href="#spending-policy">Set a spending policy</a>. Leave it out for none: <code>undefined</code> is an error, so a missing setting can’t switch the limits off. From 0.11.0.</Field>
     <Field name="mainnet" type="object">Allows real money, with limits of its own. See <a href="#mainnet">Pay on Mainnet</a>.</Field>
   </Fields>
   <Fields title="Only for createPq402Tool">
@@ -64,12 +65,59 @@ export default <>
     <Field name="timeoutMs" type="number">For the free first request, and again for reading the body. The default is 30,000. A payment that was sent is never abandoned early.</Field>
   </Fields>
   <Note kind="warning" title="The budget is kept in memory">
-    <p>A restart, a second process or a new object starts from zero. Keep only what the agent may spend in its wallet. If a payment’s outcome is unknown, its amount stays reserved.</p>
+    <p>A restart, a second process or a new object starts from zero. A <a href="#spending-policy">spending policy</a> with a store keeps its daily limits after a restart. Keep only what the agent may spend in its wallet. If a payment’s outcome is unknown, its amount stays reserved.</p>
   </Note>
 
   <H3 id="mainnet">Pay on Mainnet</H3>
   <p>Requests for real money are refused with <code>mainnet_not_enabled</code> unless you set <code>mainnet</code>. It takes the options of <a href="/docs/bridge">Mainnet Bridge Mode</a>, plus a <code>maxPerCall</code> and a <code>budget</code>, each with <code>lamports</code>, <code>usdc</code> or both. An asset without both limits is refused. Network fees come on top.</p>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode is in beta and hasn’t been independently audited. Payments are final, so start with small limits.</p>
+
+  <H2 id="spending-policy">Set a spending policy</H2>
+  <p>A policy limits what the agent pays in any 24 hours, in total and to each seller. It can have an end date, you can stop it at any time, and it can freeze after repeated blocked payments. It comes on top of <code>maxPerCall</code> and <code>budget</code>. The budget is a total until a restart, not per day: once it is used up, every payment is refused and counts towards a freeze, and <code>resume</code> doesn’t help. The policy is part of the SDK from 0.11.0.</p>
+  <p>To see one work, <a href="/limits">set the rules in your browser</a> and watch a test payment get blocked. The page gives you the code for your rules.</p>
+  <Block title="tool.ts" code={sample.agentPolicy} />
+  <p>Stop it, look at it and resume it from your own code. Never give <code>resume</code> to a model. All three throw if the store fails, and a stop that couldn’t be saved lasts until a restart. Call <code>stop</code> in the agent’s own process: from another one with the same store, it only blocks payments that start later.</p>
+  <Block title="Stop and resume" code={sample.agentPolicyControl} />
+
+  <Fields title="What status() returns">
+    <Field name="state" type="string"><code>active</code>, <code>stopped</code>, <code>frozen</code> or <code>expired</code>.</Field>
+    <Field name="expiresAt" type="string | null">The end date.</Field>
+    <Field name="blocked, freezeAfter" type="number">Blocked payments in a row, and how many freeze the policy. <code>freezeAfter</code> is null if you didn’t set it.</Field>
+    <Field name="limits" type="object[]"><code>network</code>, <code>asset</code>, <code>seller</code>, <code>limit</code>, <code>used</code> and <code>remaining</code>. Amounts are text, and <code>seller</code> is null for the limit on everyone together.</Field>
+  </Fields>
+
+  <H3 id="policy-store">Keep it after a restart</H3>
+  <p>Without a <code>store</code>, a restart forgets what was spent, and also a stop or a freeze. This one keeps them in a file. Add <code>{'store: fileStore("/var/lib/my-agent/policy.json")'}</code> to the policy.</p>
+  <Block title="file-store.ts" code={sample.agentPolicyStore} />
+  <p>Always use the same absolute path. Use one policy object in one process at a time, and share it between your tools: two processes with the same store can overspend. If the store can’t be read or written, every payment is refused with <code>policy_unavailable</code>. Keep the file where the model can’t write. Deleting it clears what was spent, and a stop or a freeze, once the process restarts. If the process ends during a payment, that payment counts for 48 hours instead of 24, because nobody knows when it left.</p>
+
+  <H3 id="policy-options">Rules</H3>
+  <p>Every rule is optional, but one that is <code>undefined</code> is an error. Amounts are <code>bigint</code> values in the smallest unit: lamports, and millionths of a USDC. Paying exactly up to a limit is allowed.</p>
+  <Fields>
+    <Field name="test" type="SpendingRules">Rules for test SOL, in <code>lamports</code>.</Field>
+    <Field name="mainnet" type="SpendingRules">Rules for real money, in <code>lamports</code>, <code>usdc</code> or both. The tool still needs its own <a href="#mainnet"><code>mainnet</code></a> option.</Field>
+    <Field name="expiresAt" type="string | Date">No payment is made from this time on. A <code>Date</code>, or text with a time zone, such as <code>2027-12-31T00:00:00Z</code>.</Field>
+    <Field name="freezeAfter" type="number">Freezes the policy after this many blocked payments in a row.</Field>
+    <Field name="store" type="PolicyStore">Two functions, <code>read</code> and <code>write</code>, that keep the policy’s state as text. <code>read</code> returns <code>null</code> if there is no state yet, and throws if it fails. If a call never finishes, new payments wait.</Field>
+    <Field name="onEvent" type="function">Gets <code>{'{ type: "blocked", reason, payment }'}</code>, or a <code>type</code> of <code>frozen</code>, <code>stopped</code> or <code>resumed</code>. <code>payment</code> has <code>seller</code>, <code>network</code>, <code>asset</code> and <code>amount</code> as text. Errors in it are ignored.</Field>
+  </Fields>
+  <Fields title="In test and mainnet">
+    <Field name="perDay" type="SpendingLimits">The most to pay in any 24 hours, to everyone together. It isn’t a calendar day.</Field>
+    <Field name="perSellerPerDay" type="SpendingLimits">The most to pay one seller in any 24 hours. A seller is the origin of the URL that asked for the payment, so one with two allowed origins counts as two.</Field>
+    <Field name="sellers" type="Record<string, SpendingLimits>">Other daily limits for single sellers, by origin. They replace <code>perSellerPerDay</code> for that seller, for each asset that they name.</Field>
+  </Fields>
+  <ul>
+    <li><strong>An asset without a limit is refused.</strong> Once you set a daily limit, a payment on a network or in an asset without one is refused with <code>over_day_limit</code>, so a seller can’t pick the one you forgot. The example above therefore refuses real money. <code>status()</code> lists only the limits you set.</li>
+    <li><strong>The freeze is an alarm. The daily limit protects the money.</strong> A price above a daily limit, <code>maxPerCall</code> or <code>budget</code> counts as blocked, and a payment that was sent sets the count back to zero. So a seller or the model can cause a freeze, or avoid one with a small payment.</li>
+    <li><strong>A stop and a freeze last until <code>resume</code>.</strong> It restores no money, and it doesn’t extend <code>expiresAt</code>.</li>
+    <li><strong>A stop can’t call back a payment that already left.</strong> One whose outcome is unknown stays counted. If you use the <code>onSigned</code> hook on Mainnet, don’t send the transfer there: the policy is checked once more after it.</li>
+    <li><strong><code>tool.policy()</code> gives you the status.</strong> <code>createPq402Fetch</code> has it too. It is null without a policy.</li>
+    <li><strong>Network fees aren’t counted.</strong> A payment with several recipients counts as one total, for the seller that asked.</li>
+    <li><strong>Only these two functions use it.</strong> <code>payCheckout</code>, <code>bridgeFetch</code>, sessions and the <code>pq402</code> command don’t.</li>
+  </ul>
+  <Note kind="warning" title="The policy runs in your program">
+    <p>The blockchain doesn’t enforce it. Whoever has the wallet’s key can ignore it, and so can a model that can run commands and read the key or change the store. Keep only what the agent may spend in its wallet. The <a href="https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#spending-policies">threat model</a> lists what a policy doesn’t cover.</p>
+  </Note>
 
   <H2 id="custom">Write your own tool</H2>
   <p>To control the definition and the result yourself, build on <code>preparePayment</code> and <code>sendPayment</code>. The transaction ID is known before anything is sent, so the tool can report it even if the answer is lost. <code>maxLamports</code> limits each request, and there is no total budget. Check the host first.</p>
@@ -134,6 +182,12 @@ export default <>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
+    <Field name="over_day_limit" type="not paid">The price is more than what is left of the policy’s <code>perDay</code>, or the policy has no limit for this network and asset. This code and the next five come from a <a href="#spending-policy">spending policy</a>, from 0.11.0.</Field>
+    <Field name="over_seller_limit" type="not paid">The price is more than what is left for this seller.</Field>
+    <Field name="policy_stopped" type="not paid">Someone stopped the policy. It lasts until <code>resume</code>.</Field>
+    <Field name="policy_frozen" type="not paid">Too many payments in a row were blocked. It lasts until <code>resume</code>.</Field>
+    <Field name="policy_expired" type="not paid">The policy’s <code>expiresAt</code> has passed.</Field>
+    <Field name="policy_unavailable" type="not paid">The policy’s store can’t be read or written, or its state is damaged. Also if a payment waited more than 24 hours, or if the policy already counts about 1,000 separate payments.</Field>
     <Field name="payment_not_made" type="not paid">The payment couldn’t be prepared or signed.</Field>
     <Field name="payment_outcome_unknown" type="may be paid">The payment was sent, and nothing proves that it settled. Don’t pay again.</Field>
     <Field name="paid_without_answer" type="paid">The payment went through, but the server didn’t answer. Don’t pay again.</Field>

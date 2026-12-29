@@ -42,7 +42,7 @@ export function InspectorTool() {
     clear(); setBusy(kind);
     const mine = latest.current;
     try {
-      const [lib, chain] = await Promise.all([import('@/lib/inspect-dissect'), import('@/lib/inspect')])
+      const [lib, chain] = await Promise.all([import('@/lib/inspect-dissect'), import('@/lib/look-up')])
         .catch(() => { throw new Error('The inspector didn’t load. Check your connection, then reload the page.'); });
       let wire: Uint8Array, source: Source = { from: 'paste' };
       const listed = kind === 'sample' ? await newestInFeed() : '';
@@ -55,8 +55,8 @@ export function InspectorTool() {
         const read = lib.readInput(listed || value);
         if (read.kind === 'mainnet') { if (mine === latest.current) setMainnet(read.signature); return; }
         if (read.kind === 'id') {
-          const found = await chain.fetchTransaction(read.id);
-          if (!found) throw new Error('The test network has no confirmed transaction with this ID. Check the ID, or paste the bytes instead.');
+          const found = await chain.lookUp(read.id);
+          if (!found) throw new Error('The test network has no confirmed transaction with this ID. Check the ID, or paste the bytes instead. Older transactions are gone if the network was reset.');
           wire = found.wire;
           source = { from: 'edgenet', id: read.id, slot: found.slot, failed: found.failed };
         } else wire = read.wire;
@@ -118,10 +118,11 @@ async function newestInFeed(): Promise<string> {
 }
 
 /** The way that doesn't need the feed: ask Edgenet for the facilitator's last payment. */
-async function latestPayment(chain: typeof import('@/lib/inspect')): Promise<Uint8Array> {
-  const status = await fetch('/api/v1/status').then((r) => { if (!r.ok) throw new Error(); return r.json() as Promise<{ facilitator: { address: string } }>; })
+async function latestPayment(chain: typeof import('@/lib/look-up')): Promise<Uint8Array> {
+  // While the test network is down this is a 503, which has the address too.
+  const address = await fetch('/api/v1/status').then((r) => r.json() as Promise<{ facilitator?: { address?: string } }>).then(({ facilitator }) => { if (!facilitator?.address) throw new Error(); return facilitator.address; })
     .catch(() => { throw new Error('PQ402 couldn’t be reached. Check your connection and try again.'); });
-  const wire = await chain.findLatestPayment(status.facilitator.address).catch(() => { throw new Error('The test network didn’t answer the lookup. Try again in a moment.'); });
+  const wire = await chain.lookUpLatest(address);
   if (!wire) throw new Error('The test network has no recent PQ402 payment. Run a live payment in the API Playground, then try again.');
   return wire;
 }
