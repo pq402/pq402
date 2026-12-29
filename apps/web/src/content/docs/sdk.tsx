@@ -813,7 +813,7 @@ export default <>
     ['unlockFulfillment', 'Decrypts what a buyer paid for, on the buyer’s device, after checking the receipt and the order'],
     ['unlockKeyPair', 'The ML-KEM-768 key pair of an unlock key. Throws unless the key is whole'],
     ['unsignedTypedSignatures', 'Placeholder signatures of zeros, for a transaction that isn’t signed yet'],
-    ['usableOffers', 'Leaves out offers with an asset transfer method, or with a payment flow other than authorization and upfront. Keeps the order. Throws if that leaves none of them. PQ402’s paywalls settle before your handler runs, which is upfront, but don’t declare it yet'],
+    ['usableOffers', 'Leaves out malformed offers, and offers with an asset transfer method, or with a payment flow other than authorization and upfront. Keeps the order. Throws if that leaves none of them. PQ402’s paywalls settle before your handler runs, which is upfront, but don’t declare it yet'],
     ['USDC_DECIMALS', '6'],
     ['USDC_MINT', 'The address of USDC’s mint on Mainnet'],
     ['usdcAccount', 'The account that holds a wallet’s USDC'],

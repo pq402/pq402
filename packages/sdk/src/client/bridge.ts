@@ -156,7 +156,7 @@ function chooseTerms(accepts: PaymentRequirements[], { maxLamports = 0n, maxUsdc
     [ASSET_SOL]: [maxLamports, "lamports"],
     [ASSET_USDC]: [maxUsdc, "millionths of a USDC"],
   };
-  const offers = usableOffers(accepts.filter((item) => item.network === NETWORK_MAINNET_BRIDGE && Object.hasOwn(limits, item.asset)));
+  const offers = usableOffers(accepts.filter((item) => item?.network === NETWORK_MAINNET_BRIDGE && [ASSET_SOL, ASSET_USDC].includes(item.asset)));
   if (offers.length === 0) throw new Error("The server doesn't accept Bridge Mode payments in SOL or USDC");
   if (offers.some((item) => !/^[1-9][0-9]{0,19}$/.test(item.amount) || BigInt(item.amount) > U64_MAX)) {
     throw new Error("The server's price is not a positive whole number");

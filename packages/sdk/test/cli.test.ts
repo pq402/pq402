@@ -487,6 +487,20 @@ describe("pq402 pay", () => {
     expect(requests).toEqual(["GET /report", "GET /api/status", "POST /report"]);
   });
 
+  it("skips a null in the seller's list, and refuses if nothing else is in it", async () => {
+    const listing = (change: (accepts: unknown[]) => unknown[]): Io["fetch"] => async (input, init) => {
+      const response = await backend(new Request(input, init));
+      if (response.status !== 402) return response;
+      const body = (await response.json()) as { accepts: unknown[] };
+      return Response.json({ ...body, accepts: change(body.accepts) }, { status: 402 });
+    };
+    expect((await cli(["pay", url, ...api], { fetch: listing((accepts) => [null, ...accepts]) })).code).toBe(0);
+    const none = await cli(["pay", url, ...api], { fetch: listing(() => [null]) });
+    expect([none.code, none.stdout]).toEqual([4, ""]);
+    expect(none.stderr).toContain("Not paid. Malformed offer");
+    expect(rpc.landed.size).toBe(1);
+  });
+
   it("sends nothing to the seller when it refuses the terms", async () => {
     const otherFacilitator: Io["fetch"] = async (input, init) => {
       const response = await backend(new Request(input, init));

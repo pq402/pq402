@@ -555,6 +555,23 @@ describe("pq402_pay_edgenet", () => {
     expect(paying()).toEqual([]);
   });
 
+  it("skips a null in the seller's list, and refuses if nothing else is in it", async () => {
+    const { handle } = backend;
+    let rest = true;
+    backend.handle = async (request) => {
+      const response = await handle(request);
+      if (response.status !== 402) return response;
+      const body = (await response.json()) as { accepts: unknown[] };
+      return Response.json({ ...body, accepts: [null, ...(rest ? body.accepts : [])] }, { status: 402 });
+    };
+    expect((await pay({ url: SHOP })).data).toMatchObject({ outcome: "paid", receiptValid: true });
+    rest = false;
+    const refused = await pay({ url: SHOP });
+    expect(refused.isError).toBe(true);
+    expect(refused.text).toContain("Not paid. Malformed offer");
+    expect(backend.chain.landed).toHaveLength(1);
+  });
+
   it("pays a local simulator and says it isn't real", async () => {
     backend = makeBackend("local-sim");
     const { data, text } = await pay({ url: "http://localhost:4020/protected" });
