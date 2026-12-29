@@ -7,9 +7,13 @@ export default <>
   <Note title="No code to write?"><p>In Claude or Cursor, add the <a href="/docs/mcp">MCP server</a> instead. To see an agent hit its limit, use <a href="/agent">Run an Agent</a> in your browser.</p></Note>
 
   <H2 id="wallet">Create the agent’s wallet</H2>
-  <p>An agent’s wallet is an ML-DSA-44 key made from a 32-byte seed. Create one with the <a href="/wallet">Test Wallet</a>, or from the command line, which saves the <code>seed</code> in a file that only you can read. Pass the seed to your code as <code>AGENT_SEED</code>.</p>
-  <Block title="Terminal" lang="bash" code="npx @pq402xyz/sdk keygen" />
-  <p>Fund it with test SOL from the <a href="/docs/api/paid">faucet</a>, and only with what the agent may spend. The balance is the one limit that holds even if your process restarts. If you leave out <code>signer</code> below, each payment uses a new temporary wallet with free test SOL. That is convenient for a demo, but the faucet takes 10 requests a minute from one IP address.</p>
+  <p>An agent’s wallet is an ML-DSA-44 key made from a 32-byte seed. Create one with the <a href="/wallet">Test Wallet</a>, or from the command line, which saves the <code>seed</code> in <code>pq402-key.json</code>, a file that only you can read.</p>
+  <Block title="Terminal" lang="bash" code={code.keygen} />
+  <p>The code below reads the seed from <code>AGENT_SEED</code>. The seed is 64 hex characters. In the folder with the file, set the variable without printing it:</p>
+  <Block title="Terminal" lang="bash" code={sample.agentSeed} />
+  <p>Fund the address that <code>keygen</code> printed with test SOL from the <a href="/docs/api/paid">faucet</a>. It sends 1 SOL, or the amount you name in <code>lamports</code>:</p>
+  <Block title="Terminal" lang="bash" code={sample.agentFund} />
+  <p>Send only what the agent may spend. The balance is the one limit that holds even if your process restarts. If you leave out <code>signer</code> below, each payment uses a new temporary wallet with free test SOL. That is convenient for a demo, but the faucet takes 10 requests a minute from one IP address.</p>
 
   <H2 id="tool">Give the model a tool</H2>
   <p><code>createPq402Tool</code> returns the tool’s definition in three formats and an <code>execute</code> function. It needs SDK 0.7.0 or later.</p>

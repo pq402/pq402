@@ -57,18 +57,21 @@ It checks real ML-DSA-44 signatures, the 8,192-byte limit, blockhash expiry, rep
 To test your own server, start its paywall with the simulator as facilitator:
 
 ```ts
-import { nextPaywall } from "@pq402xyz/sdk";
+import { withPQ402 } from "@pq402xyz/sdk/next";
 
-export const POST = nextPaywall(async () => Response.json({ report: "paid content" }), {
-  priceLamports: 1_000_000,
-  payTo: "YOUR_SOLANA_ADDRESS",
-  networks: ["local-sim"],
+const handler = withPQ402({
+  price: "0.001",
+  asset: "SOL",
+  recipient: "YOUR_SOLANA_ADDRESS",
+  // Simulated money. Use it only in development.
+  network: "local-sim",
   facilitatorUrl: "http://localhost:4020/api/v1",
-});
-export const GET = POST;
+}, () => Response.json({ report: "paid content" }));
+
+export { handler as GET, handler as POST };
 ```
 
-Then pay it with `pq402 pay http://localhost:3000/report --api http://localhost:4020/api/v1`. A paywall takes `local-sim` only when you name it, and only from a simulator on localhost. Before you deploy, remove `networks` and set `facilitatorUrl` to a real facilitator.
+Then pay it with `pq402 pay http://localhost:3000/report --api http://localhost:4020/api/v1`. `nextPaywall` and the other longer versions take `networks: ["local-sim"]` instead. A paywall takes `local-sim` only when you name it, and only from a simulator on localhost. Before you deploy, remove `local-sim` and set `facilitatorUrl` to a real facilitator.
 
 **Not simulated:** consensus, rent, compute limits, priority fees, programs other than System transfers, and confirmation times. Payments confirm at once, every request gets a new blockhash, and a new address can receive any amount, which it can't on Edgenet. Test there too before you rely on it.
 
@@ -76,26 +79,31 @@ Then pay it with `pq402 pay http://localhost:3000/report --api http://localhost:
 
 ```ts
 import {
-  agentFromKeypair,
-  base58Encode,
-  createPq402Client,
-  deriveMlDsa44Keypair,
-  PQ402_API_BASE,
-  randomWalletSeed,
+  agentFromKeypair, base58Encode, createPq402Client,
+  deriveMlDsa44Keypair, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION,
+  PQ402_API_BASE, randomWalletSeed, verifyReceipt,
 } from "@pq402xyz/sdk";
 
+// A new wallet. Save the seed if you want to use it again.
 const agent = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
 
-// Fund the new wallet with test SOL.
+// Fund it with test SOL.
 await fetch(`${PQ402_API_BASE}/demo/faucet`, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ address: base58Encode(agent.address) }),
 });
 
+// Works like fetch. A 402 is paid and the request is retried.
 const client = createPq402Client({ keys: { agent } });
 const response = await client.fetch(`${PQ402_API_BASE}/demo/protected`);
-console.log(response.status, await response.json());
+console.log(response.status, response.headers.get(HEADER_PQ402_TRANSACTION));
+
+// Check the receipt on your computer. PQ402's key is built in.
+const checked = verifyReceipt(response.headers.get(HEADER_PQ402_RECEIPT), {
+  network: "solana-edgenet-pq", asset: "SOL", minAmount: 1_000,
+});
+console.log(checked.valid ? "The receipt is valid" : checked.reason);
 ```
 
 Save the 32-byte seed if you want to reuse the wallet. Anyone who has it can spend from it.
@@ -116,6 +124,8 @@ const handler = nextPaywall(async () => Response.json({ report: "paid content" }
 export const GET = handler;
 export const POST = handler;
 ```
+
+`npx @pq402xyz/sdk keygen` makes an address for Edgenet. An ordinary Solana address works there too, and Mainnet needs one.
 
 Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on `Request` and `Response`. From 0.7.0 there are also drop-in versions, whose handlers get the settled payment and its receipt:
 
@@ -140,7 +150,7 @@ export { handler as GET, handler as POST };
 
 `OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs/paywalls)
 
-An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
+An address that has never held SOL can't receive less than 890,880 lamports, and a smaller payment is refused with `settlement_failed`. Price above that or fund the address first.
 
 ## Access by receipt
 

@@ -44,6 +44,18 @@ describe("the documentation", () => {
       expect(prose(text[p.slug]!), p.slug).not.toMatch(/\b(seamless|robust|unlock (?:the|your|new)|empower|leverag|cutting-edge|effortless|supercharge|game-chang|revolutioni|partnered)/i);
     }
   });
+  it("tells a newcomer how to get an address, start each server and read a refusal", () => {
+    const at = (slug: string, part: string) => { const i = text[slug]!.indexOf(part); expect(i, `${slug}: ${part}`).toBeGreaterThan(-1); return i; };
+    expect(at("paywalls", "npx @pq402xyz/sdk keygen")).toBeLessThan(at("paywalls", "YOUR_SOLANA_ADDRESS"));
+    at("paywalls", "npm install @pq402xyz/sdk express");
+    const servers = [...text.paywalls!.matchAll(/```\w*\n([\s\S]*?)```/g)].map((m) => m[1]!).filter((code) => /new Hono|express\(\)|withPq402Paywall\(/.test(code));
+    expect(servers.length).toBeGreaterThan(5);
+    for (const code of servers) expect(code).toMatch(/serve\(\{ fetch: [\w.]+, port: 3000 \}\)|app\.listen\(3000\)/);
+    expect(at("local", 'network: "local-sim"')).toBeLessThan(at("local", 'networks: ["local-sim"]'));
+    for (const part of ["pq402-key.json", "export AGENT_SEED=", "/demo/faucet"]) at("agents", part);
+    expect(text.errors).toMatch(/settlement_failed[^\n]*refused[^\n]*too little test SOL[^\n]*890,880 lamports/);
+    expect(text.paywalls).toMatch(/Small prices on a new address[^\n]*settlement_failed/);
+  });
   it("colors code without changing it", () => {
     for (const file of readdirSync(resolve(web, "src/content/docs/samples"))) { const code = readFileSync(resolve(web, "src/content/docs/samples", file), "utf8"); expect(highlight(code, "tsx").map((l) => l.map((t) => t.content).join("")).join("\n")).toBe(code); }
   });

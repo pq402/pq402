@@ -32,13 +32,15 @@ Pay for a request with test SOL. You need Node.js 20.19 or later, and no account
 npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 ```
 
-It makes a temporary wallet, funds it, pays and checks the receipt:
+It makes a temporary wallet, funds it, pays, checks the receipt and prints the answer, which is shortened here:
 
 ```text
+No --key given. Funding a temporary wallet with test SOL: ADhr9A8BUWgv8UmpNEaH6uSYL8FqqPRvrfhM8tKVbrsr
 paying       1000 lamports of test SOL to DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV
-transaction  2a87d51600b0b49444c68597cd7b0dc97e203ca87a3a7c909a852129d1e79e41
+transaction  3b1ff3960fe72b0caa87bea97546d1eadf07053f66176dc2f8872dcbc6828251
 response  HTTP 200
 receipt   valid, signed by the facilitator for this payment
+{"ok":true,"resource":"pq402-demo","message":"Payment accepted. This is the PQ402 Edgenet demo resource.",…}
 ```
 
 Charge for a route of your own:
@@ -56,6 +58,8 @@ const handler = nextPaywall(async () => Response.json({ report: "paid content" }
 export const GET = handler;
 export const POST = handler;
 ```
+
+`npx @pq402xyz/sdk keygen` makes an address for the test network. An ordinary Solana address works there too, and Mainnet needs one.
 
 [API paywalls](https://pq402.com/docs/paywalls) has the code for Next.js, Hono and Express.
 

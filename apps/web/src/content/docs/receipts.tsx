@@ -6,7 +6,7 @@ import * as code from '@/content/snippets';
 export default <>
   <p>Every settled payment gets a receipt signed with ML-DSA-65. Anyone can check one offline, in your code, in a terminal or in the <a href="/verify">Receipt Verifier</a>. A valid receipt shows that the facilitator saw this payment confirmed.</p>
   <Tabs label="Language" sync="lang">
-    <Tab name="TypeScript" title="receipt.ts" code={sample.receiptCheck}><p><code>verifyReceipt</code> has PQ402’s published key built in and needs SDK 0.8.0 or later. It takes untrusted input and throws only if your options are wrong.</p></Tab>
+    <Tab name="TypeScript" title="receipt.ts" code={sample.receiptCheck}><p>This accepts a receipt from the <a href="/docs/quickstart">demo payment</a>. <code>verifyReceipt</code> has PQ402’s published key built in and needs SDK 0.8.0 or later. It takes untrusted input and throws only if your options are wrong.</p></Tab>
     <Tab name="Rust" title="src/lib.rs" code={sample.receiptRust}>
       <Block title="Cargo.toml" lang="text" code={sample.receiptCargo} />
       <p><a href={CRATE}>pq402-wire</a> checks the bytes, the hash and the signature. You build the signed bytes from the receipt’s fields and pass the key yourself. It needs Rust 1.88 or later. Leave serde_json’s <code>preserve_order</code> feature off, because the keys have to be sorted. The crate also verifies PQ402 transactions. Use the TypeScript SDK to sign and pay.</p>

@@ -1,5 +1,11 @@
 /** Code on the agents, sessions, encryption, local and receipts pages. Each TypeScript sample is a complete module. */
 
+/** The agent's wallet, on the test network. */
+export const agentFund = `curl https://pq402.com/api/v1/demo/faucet \\
+  -H 'content-type: application/json' \\
+  -d '{"address":"YOUR_AGENT_ADDRESS"}'`;
+export const agentSeed = `export AGENT_SEED="$(node -p 'require("./pq402-key.json").seed')"`;
+
 export const agentFetch = `import { agentFromKeypair, deriveMlDsa44Keypair, hexToBytes } from "@pq402xyz/sdk";
 import { createPq402Fetch, Pq402AgentError } from "@pq402xyz/sdk/agents";
 
@@ -277,8 +283,10 @@ export function readPayment(untrusted: unknown) {
   const checked = verifyReceipt(untrusted, {
     network: "solana-edgenet-pq",
     asset: "SOL",
-    payTo: "YOUR_SOLANA_ADDRESS",
-    minAmount: 1_000_000,
+    minAmount: 1_000,
+    resource: "https://pq402.com/api/v1/demo/protected",
+    // For your own sales, use your price and URL, and require your address:
+    // payTo: "YOUR_SOLANA_ADDRESS",
   });
   if (!checked.valid) throw new Error(checked.reason);
   return checked.receipt.fields; // Use this copy, not the input.

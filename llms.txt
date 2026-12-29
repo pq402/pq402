@@ -32,7 +32,8 @@ This makes a temporary wallet, funds it with test SOL, pays and checks the recei
 ```ts
 import {
   agentFromKeypair, base58Encode, createPq402Client,
-  deriveMlDsa44Keypair, PQ402_API_BASE, randomWalletSeed,
+  deriveMlDsa44Keypair, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION,
+  PQ402_API_BASE, randomWalletSeed, verifyReceipt,
 } from "@pq402xyz/sdk";
 
 // A new wallet. Save the seed if you want to use it again.
@@ -48,7 +49,13 @@ await fetch(`${PQ402_API_BASE}/demo/faucet`, {
 // Works like fetch. A 402 is paid and the request is retried.
 const client = createPq402Client({ keys: { agent } });
 const response = await client.fetch(`${PQ402_API_BASE}/demo/protected`);
-console.log(response.status, await response.json());
+console.log(response.status, response.headers.get(HEADER_PQ402_TRANSACTION));
+
+// Check the receipt on your computer. PQ402's key is built in.
+const checked = verifyReceipt(response.headers.get(HEADER_PQ402_RECEIPT), {
+  network: "solana-edgenet-pq", asset: "SOL", minAmount: 1_000,
+});
+console.log(checked.valid ? "The receipt is valid" : checked.reason);
 ```
 
 The client refuses to pay more than 0.01 SOL for a request. Set `maxLamports` to change it.

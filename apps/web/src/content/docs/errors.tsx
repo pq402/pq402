@@ -63,7 +63,7 @@ export default <>
   <Fields>
     <Field name="transaction_replayed">This payment was already used. Sign a new one, unless you never got the answer to your first request. Then look up the transaction, because it probably paid.</Field>
     <Field name="payment_store_unavailable">Replay protection failed, so the facilitator didn’t send the payment. Send the same one again later. If you then get <code>transaction_replayed</code>, sign a new one.</Field>
-    <Field name="settlement_failed">The payment wasn’t confirmed in time. If the error includes a transaction ID, look it up before paying again, because it may still land.</Field>
+    <Field name="settlement_failed">The test network refused the payment or didn’t confirm it in time. It refuses one if the wallet has too little test SOL, or if a <a href="/docs/paywalls#limits">new address</a> would get less than 890,880 lamports. One that is only late may still land, so look up the transaction ID before paying again.</Field>
     <Field name="unexpected_transaction_contents">The transaction does more than the agreed transfer. On the test network, the facilitator won’t co-sign it. Build it again with only that transfer.</Field>
     <Field name="insufficient_amount">The transfer is smaller than the price. On the test network, sign a new payment for the full amount. On Mainnet, contact the seller if you have sent the transfer.</Field>
     <Field name="ed25519_signer_not_allowed">The transaction has an Ed25519 signer. Sign it with an ML-DSA-44 wallet.</Field>
@@ -79,7 +79,7 @@ export default <>
   {list('Errors from settle', [
     ['transaction_replayed', 'The payment was already used', 'Sign a new payment. If an earlier answer was lost, look up the transaction first.'],
     ['payment_store_unavailable', 'The replay store failed. The facilitator sent nothing', <>Send the same payment again later. It can still be marked as used. On the test network, sign a new one if you then get <code>transaction_replayed</code>.</>],
-    ['settlement_failed', <>The test network didn’t confirm the payment. <code>errorMessage</code> says why</>, <>{stop} It may still land, so look up <code>transaction</code> first.</>],
+    ['settlement_failed', <>The test network refused the payment or didn’t confirm it in time. <code>errorMessage</code> in the answer from <code>/settle</code> says why. In SDK 0.10.0, a paywall doesn’t pass it on to the buyer</>, <>{stop} It may still land, so look up <code>transaction</code> first. If it was refused, check the wallet’s test SOL, and the price if the recipient’s address is new.</>],
   ])}
 
   <H2 id="recover">Receipt recovery</H2>

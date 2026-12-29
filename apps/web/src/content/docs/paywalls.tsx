@@ -11,10 +11,13 @@ export default <>
   <Block title="Terminal" lang="bash" code={code.install} />
 
   <H2 id="drop-in">Charge for a route</H2>
+  <p>You need an address to be paid at. This makes a wallet for the test network and prints its address, which you use as <code>recipient</code>:</p>
+  <Block title="Terminal" lang="bash" code={code.keygen} />
+  <p>The wallet’s seed is saved in <code>pq402-key.json</code>. Keep that file private and out of version control. The address of an ordinary Solana wallet works on the test network too. On Mainnet you need an ordinary one, because a wallet from <code>keygen</code> can’t spend there.</p>
   <Tabs label="Three-line paywalls" sync="framework">
     <Tab name="Next.js" title="app/api/report/route.ts" code={dropInNext}><p>The payment and its verified receipt are in <code>context.payment</code>, the handler’s second argument.</p></Tab>
     <Tab name="Hono" title="server.ts" code={`import { serve } from "@hono/node-server";\n${inApp(honoApp, dropInHono, 'serve({ fetch: app.fetch, port: 3000 });')}`}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. The payment and its verified receipt are in <code>{'c.get("payment")'}</code>. Create the app with <code>{'new Hono<{ Variables: PQ402Variables }>()'}</code> to give it a type.</p></Tab>
-    <Tab name="Express" title="server.ts" code={inApp(expressApp, dropInExpress, 'app.listen(3000);')}><p>The payment and its verified receipt are in <code>res.locals.payment</code>. It works with or without <code>express.json()</code>.</p></Tab>
+    <Tab name="Express" title="server.ts" code={inApp(expressApp, dropInExpress, 'app.listen(3000);')}><p>Install it with <code>{code.expressInstall}</code> and start it with <code>npx tsx server.ts</code>. The payment and its verified receipt are in <code>res.locals.payment</code>. It works with or without <code>express.json()</code>.</p></Tab>
   </Tabs>
   <p>These lines run on the test network with test SOL, which has no value. They need SDK 0.9.0 or later. Start your server and pay for the route from your terminal. The CLI makes a temporary wallet with test SOL:</p>
   <Block title="Terminal" lang="bash" code="npx @pq402xyz/sdk pay http://localhost:3000/api/report" />
@@ -52,8 +55,8 @@ export default <>
   <p>The longer versions take prices in the smallest unit. On Mainnet, one route can offer a SOL and a USDC price together. They pass on the facilitator’s receipt without checking it first.</p>
   <Tabs label="Paywalls with every option" sync="framework">
     <Tab name="Next.js" title="app/api/report/route.ts" code={code.tabNext}><p>Export both methods. GET returns the price, and POST carries the payment. If your handler throws, the buyer gets a 500 that still has the receipt.</p></Tab>
-    <Tab name="Hono" title="server.ts" code={code.tabHono}><p>Install it with <code>{code.honoInstall}</code>. If your handler throws, Hono’s error response still has the receipt.</p></Tab>
-    <Tab name="Express" title="server.ts" code={code.tabExpress}><p>Works with or without <code>express.json()</code>. If your handler fails, Express’s error response still has the receipt.</p></Tab>
+    <Tab name="Hono" title="server.ts" code={code.tabHono}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. If your handler throws, Hono’s error response still has the receipt.</p></Tab>
+    <Tab name="Express" title="server.ts" code={code.tabExpress}><p>Install it with <code>{code.expressInstall}</code> and start it with <code>npx tsx server.ts</code>. Works with or without <code>express.json()</code>. If your handler fails, Express’s error response still has the receipt.</p></Tab>
   </Tabs>
   <Fields title="PaywallOptions">
     <Field name="priceLamports" type="bigint | number | string">The price in lamports. Required, unless you set <code>priceUsdc</code>.</Field>
@@ -74,6 +77,7 @@ export default <>
   <H3 id="other-servers">Any other server</H3>
   <p>For a server built on <code>Request</code> and <code>Response</code>, use <code>withPq402Paywall</code>. <code>nextPaywall</code> is the same function under another name.</p>
   <Block title="server.ts" code={more.paywallStandard} />
+  <p>To run it on Node.js, install it with <code>{more.standardInstall}</code> and start it with <code>npx tsx server.ts</code>.</p>
   <p>These two don’t answer <code>OPTIONS</code> themselves. Handle preflight requests before you call them. If your handler throws, the error reaches your server without the receipt, so catch it and answer with a <code>Response</code>.</p>
   <p><code>expressPaywall</code>, also in the main entry, sends what your handler returns as JSON and needs <code>express.json()</code> before it. For new Express code, use <code>paywall</code> or <code>pq402Middleware</code>.</p>
 
@@ -89,6 +93,7 @@ export default <>
   <H2 id="cors">Browsers and CORS</H2>
   <p>Put CORS middleware before the paywall. Otherwise preflight requests and 402 answers go out without its headers, and browsers hide the price. Allow <code>PAYMENT-SIGNATURE</code>, and expose the headers that the buyer’s code reads.</p>
   <Block title="server.ts" code={more.paywallCors} />
+  <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>.</p>
 
   <H2 id="origin">Behind a proxy</H2>
   <p>The terms and the receipt name the URL that was paid for. By default it comes from the request. Behind a proxy, your server may see <code>http://localhost:3000/report</code> while buyers call <code>https://shop.example/report</code>. Set <code>origin</code> to the public one:</p>
@@ -127,7 +132,7 @@ export default <>
 
   <H2 id="limits">Limits and pitfalls</H2>
   <ul>
-    <li><strong>Small prices on a new address.</strong> On the test network, an address that has never held SOL can’t receive less than 890,880 lamports. Set a higher price or fund the address first.</li>
+    <li><strong>Small prices on a new address.</strong> On the test network, an address that has never held SOL can’t receive less than 890,880 lamports. A smaller payment is refused with <code>settlement_failed</code>. Set a higher price or fund the address first.</li>
     <li><strong>The payment settles before your handler runs.</strong> Check the input before the paywall, so that nobody pays for a request you can’t serve.</li>
     <li><strong>One payment buys one request.</strong> Sent again, it gets <code>transaction_replayed</code>. If a lost answer would matter, save your result under the transaction ID. To let buyers come back, use <a href="/docs/receipt-access">access by receipt</a>.</li>
     <li><strong>The hosted facilitator has rate limits.</strong> Each paid request makes one <code>/verify</code> and one <code>/settle</code> call from your server’s IP address. The limits are 60 and 30 a minute. Every request to the paywall also reads <code>/status</code>, which allows 60 a minute. Beyond them, buyers get a 402 with <code>rate_limited</code>. For many small calls, use <a href="/docs/sessions">sessions or credits</a>, or run your own facilitator.</li>
