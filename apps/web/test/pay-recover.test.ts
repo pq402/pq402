@@ -60,15 +60,15 @@ describe.each(["memory", "Redis"])("recovering a checkout's receipt with %s", (k
     });
 
     it("hands out the receipt alone, and changes, sends and delivers nothing", async () => {
-      const { id } = await newLink({ ...product, title: "Secret title", redirectUrl: "https://shop.example.com/thanks", customerFields: { email: "required" }, promoCodes: [{ code: "TEN", percentBps: 1_000 }], splits: [{ payTo: shop, bps: 7_000 }, { payTo: partner, bps: 3_000 }] });
-      const signed = await sign(id, { promoCode: "TEN", customer: { email: "buyer@example.com" } });
+      const { id } = await newLink({ ...product, title: "Secret title", redirectUrl: "https://shop.example.com/thanks", customerFields: { email: "required" }, promoCodes: [{ code: "PROMOTEN2026", percentBps: 1_000 }], splits: [{ payTo: shop, bps: 7_000 }, { payTo: partner, bps: 3_000 }] });
+      const signed = await sign(id, { promoCode: "PROMOTEN2026", customer: { email: "buyer@example.com" } });
       const paid = await payWith(id, signed);
       expect(paid.status, paid.message).toBe(200);
       const before = JSON.stringify([redis && [...redis.data], redis && [...redis.sets].map(([key, set]) => [key, [...set]]), chain().sent]);
       const found = await recover(requestOf(signed));
       expect(Object.keys(found.body).sort()).toEqual(["network", "receipt", "recovered", "reissued", "transaction"]);
       expect(found.body.receipt).toEqual(paid.receipt);
-      for (const secret of ["Secret title", "buyer@example.com", "thanks", "TEN", "Widget", String(paid.customerSalt)]) expect(JSON.stringify(found.body)).not.toContain(secret);
+      for (const secret of ["Secret title", "buyer@example.com", "thanks", "PROMOTEN2026", "Widget", String(paid.customerSalt)]) expect(JSON.stringify(found.body)).not.toContain(secret);
       expect(JSON.stringify([redis && [...redis.data], redis && [...redis.sets].map(([key, set]) => [key, [...set]]), chain().sent])).toBe(before);
       // Still used up everywhere else.
       expect(await world.facilitator.settle(requestOf(signed))).toMatchObject({ success: false, errorReason: "transaction_replayed" });
