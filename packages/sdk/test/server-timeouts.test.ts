@@ -276,7 +276,7 @@ describe.each(["createPaywall", "withPQ402"])("%s on Mainnet, with the SDK's own
     const buyer = mainnetWalletFromSecretKey(fill(31));
     for (const address of [buyer.address, seller]) chain.sol.set(address, 1_000_000_000n);
     const shop = (async (input: string, init?: RequestInit) => {
-      if (!String(input).startsWith("https://shop.test")) return realFetch(input, init);
+      if (new URL(input).origin !== "https://shop.test") return realFetch(input, init);
       const request = new Request(input, init);
       return name === "createPaywall" ? plain(request, sold) : route(request, { params: Promise.resolve({}) });
     }) as typeof fetch;
