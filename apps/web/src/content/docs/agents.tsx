@@ -47,7 +47,7 @@ export default <>
     <Field name="budget" type="bigint" required>The most to pay in total, for as long as this object lives. Requests that run in parallel can’t share the same money.</Field>
     <Field name="signer" type="TxV2Signer">The ML-DSA-44 wallet that pays. Without it, each payment uses a temporary wallet.</Field>
     <Field name="allowedMethods" type="string[]">Any of <code>GET</code>, <code>HEAD</code> and <code>POST</code>. The default is <code>GET</code> alone. A paid request carries the payment as its body, so it can’t have another.</Field>
-    <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here.</Field>
+    <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here. <a href="#delivered"><code>delivered</code></a> says what the seller answered.</Field>
     <Field name="beforeEdgenetSign" type="function">Called with the exact transaction on the test network before it is signed. If it throws, nothing is signed or sent. Needs SDK 0.9.0 or later.</Field>
     <Field name="api" type="string">The facilitator to trust. The default is <code>https://pq402.com/api/v1</code>.</Field>
     <Field name="mainnet" type="object">Allows real money, with limits of its own. See <a href="#mainnet">Pay on Mainnet</a>.</Field>
@@ -62,6 +62,14 @@ export default <>
   <Note kind="warning" title="The budget is kept in memory">
     <p>A restart, a second process or a new object starts from zero. Keep only what the agent may spend in its wallet. If a payment’s outcome is unknown, its amount stays reserved.</p>
   </Note>
+
+  <H3 id="delivered">Paid and delivered are different</H3>
+  <p>In SDK versions after 0.10.0, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
+  <Fields>
+    <Field name="httpStatus" type="number">The HTTP status of that answer. Missing if no usable answer came.</Field>
+    <Field name="delivered" type="boolean"><code>true</code> for a 2xx status and <code>false</code> for 4xx or 5xx. Missing for a redirect, or if no usable answer came, because then nobody knows.</Field>
+  </Fields>
+  <p><code>delivered: true</code> is only what the seller answered, before the body was read. It doesn’t prove that the content is right or complete. <code>delivered: false</code> doesn’t mean that the money is back, so never pay again because of it.</p>
 
   <H3 id="mainnet">Pay on Mainnet</H3>
   <p>Requests for real money are refused with <code>mainnet_not_enabled</code> unless you set <code>mainnet</code>. It takes the options of <a href="/docs/bridge">Mainnet Bridge Mode</a>, plus a <code>maxPerCall</code> and a <code>budget</code>, each with <code>lamports</code>, <code>usdc</code> or both. An asset without both limits is refused. Network fees come on top.</p>

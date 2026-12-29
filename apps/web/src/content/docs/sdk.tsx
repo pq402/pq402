@@ -356,7 +356,7 @@ export default <>
     <Field name="signer" type="TxV2Signer">The wallet that pays on the test network. Without it, each payment uses a temporary wallet with free test SOL.</Field>
     <Field name="allowedMethods" type={'("GET" | "HEAD" | "POST")[], default ["GET"]'}>Methods that may be requested.</Field>
     <Field name="api" type="string, default PQ402_API_BASE">The API base of the facilitator to trust.</Field>
-    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt.</Field>
+    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt. After 0.10.0, <code>httpStatus</code> and <code>delivered</code> say <a href="/docs/agents#delivered">what the seller answered</a>, if it did.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>

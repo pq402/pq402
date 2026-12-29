@@ -8,6 +8,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 - **Agent tools:** the code `review_failed`, for a Mainnet payment whose `mainnet.review` threw. Before, it was `payment_not_made`. Nothing is signed in either case. Aborting the call's signal during the review gives the same code and frees the budget.
 - The example [`qavvi-capsule-bridge`](examples/qavvi-capsule-bridge/README.md#give-it-to-an-agent) has a payment tool for an agent, with limits and then the optional review by `@qavvi/capsules`. `npm run agent:check` runs a real review with new keys, and never signs or sends a Mainnet transfer.
+- **`onPayment` of the agent tools says what the seller answered.** `AgentPayment` has an optional `httpStatus`, and `delivered`: `true` for a 2xx status, `false` for 4xx or 5xx. Both are missing if no usable answer came, and `delivered` is also missing for a redirect. `delivered: true` doesn't prove that the content is right or complete, and `delivered: false` doesn't mean that the payment failed. `paid` works as before.
 
 ### Security
 
