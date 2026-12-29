@@ -24,7 +24,7 @@ it("its code is the code on /docs, which is type-checked", () => {
 it("newcomers are sent to the simulator if the test network isn't running, in words that stay true when it ends", () => {
   const read = (path: string) => readFileSync(resolve(root, path), "utf8");
   for (const path of ["llms.txt", "README.md", "packages/sdk/README.md", "skills/pq402/SKILL.md"]) {
-    expect(read(path), path).toMatch(/can end or (be )?reset( it)? at any time/);
+    expect(read(path), path).toMatch(/can end or (be )?reset( it)? at any time|test network (that )?has ended|, which has ended/);
     expect(read(path), path).toContain("npx @pq402xyz/sdk dev");
   }
   for (const path of ["llms.txt", "skills/pq402/SKILL.md"]) expect(read(path), path).toMatch(/Never switch to Mainnet/);

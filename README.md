@@ -14,7 +14,7 @@
 
 [Website](https://pq402.com) · [Docs](https://pq402.com/docs) · [Examples](examples) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Changelog](CHANGELOG.md)
 
-> **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 run only on Solana Edgenet, a temporary test network whose SOL has no value.
+> **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 ran only on Solana Edgenet, a temporary test network that has ended.
 
 **$PQPAY** contract address on Solana, also at [pq402.com/token](https://pq402.com/token):
 
@@ -26,24 +26,26 @@ You don't need $PQPAY to use PQ402.
 
 ## Quickstart
 
-Pay for a request with test SOL. You need Node.js 20.19 or later, and no account or wallet:
+Pay for a request with simulated SOL. You need Node.js 20.19 or later, and no account or wallet. Start the simulator, then pay from another terminal:
 
 ```bash
-npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
+npx @pq402xyz/sdk dev
+npx @pq402xyz/sdk pay http://localhost:4020/protected
 ```
 
 It makes a temporary wallet, funds it, pays, checks the receipt and prints the answer, which is shortened here:
 
 ```text
-No --key given. Funding a temporary wallet with test SOL: ADhr9A8BUWgv8UmpNEaH6uSYL8FqqPRvrfhM8tKVbrsr
-paying       1000 lamports of test SOL to DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV
-transaction  3b1ff3960fe72b0caa87bea97546d1eadf07053f66176dc2f8872dcbc6828251
+No --key given. Funding a temporary wallet with simulated SOL: SbU9hBwTSe6hQsMsgB7JBSdCfjGD4qTxV1gYry5wGde
+paying       1000 lamports of simulated SOL to 9nUWZ9SnwWF4yh1k73LA81HXiP5dfEsdEMbB7Fnekytp
+transaction  e814f6ce67ca69577b86ebf0c5dcf2fb0e87ee55e54cbce9316f1e19a65070d3
 response  HTTP 200
-receipt   valid, signed by the facilitator for this payment
-{"ok":true,"resource":"pq402-demo","message":"Payment accepted. This is the PQ402 Edgenet demo resource.",…}
+receipt   valid, signed by the local simulator for this payment
+note      simulated: no real network, SOL or value
+{"ok":true,"resource":"pq402-local-demo","simulated":true,…}
 ```
 
-The test network is temporary, and Solana can end or reset it at any time. If it isn't running, the command stops before it pays. The [local simulator](#build-offline) makes the same kind of payment on your computer, without a network and with simulated money.
+The [local simulator](#build-offline) makes real signatures and receipts on your computer, with simulated money. Payments to pq402.com with test SOL stopped when Solana's test network ended.
 
 Charge for a route of your own:
 
@@ -225,10 +227,10 @@ HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functio
 
 | Works today | Doesn't yet |
 |---|---|
-| Dual ML-DSA-44 payments on the test network | Post-quantum transfers on Mainnet, which doesn't accept TransactionV2 |
+| Dual ML-DSA-44 payments in the local simulator, and on a test network that takes TransactionV2 | Post-quantum transfers on Mainnet, which doesn't accept TransactionV2 |
 | ML-DSA-65 receipts | Tokens other than SOL on the test network |
 | [Encrypted answers](docs/PROTOCOL.md#encrypted-responses), with ML-KEM-768 | Encrypted requests or payments |
-| [Agent sessions](docs/PROTOCOL.md#sessions) on the test network: off-chain vouchers settled against a deposit | An on-chain program that holds the deposit |
+| [Agent sessions](docs/PROTOCOL.md#sessions) on such a test network: off-chain vouchers settled against a deposit | An on-chain program that holds the deposit |
 | Paywalls for Next.js, Hono, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
 | [Checkout Links](docs/PROTOCOL.md#pq402-pay): links, checkouts and receipts on both networks | Agent credits on Mainnet |
 | [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |

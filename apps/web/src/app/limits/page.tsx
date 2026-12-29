@@ -10,7 +10,7 @@ export const metadata = pageMetadata('limits');
 export default function Page() {
   return (
     <>
-      <PageIntro page="limits" art={sliders} title={<>Set the rules before your <b className={site.pixel}>agent</b> spends</>} eyebrow="Solana test network · Test SOL">Choose how much an agent may pay, and until when. Then let it buy, and watch your rules stop it.</PageIntro>
+      <PageIntro page="limits" art={sliders} title={<>Set the rules before your <b className={site.pixel}>agent</b> spends</>} eyebrow="Spending limits">Choose how much an agent may pay, and until when. Then copy the code and test it in the local simulator.</PageIntro>
       <Sections><noscript><p className={page.note}>Turn on JavaScript to let the agent buy on this page.</p></noscript><LimitsTool /></Sections>
     </>
   );

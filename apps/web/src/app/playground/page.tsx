@@ -9,7 +9,7 @@ export const metadata = pageMetadata('playground');
 export default function Page() {
   return (
     <>
-      <PageIntro page="playground" art={arrow} eyebrow="Developers">Call the PQ402 API from your browser. Build a post-quantum payment, verify it and settle it on Solana’s test network, then copy the request as curl.</PageIntro>
+      <PageIntro page="playground" art={arrow} eyebrow="Developers">Call the PQ402 API from your browser. Read the live status and copy each request as curl. Test payments stopped when Solana’s test network ended.</PageIntro>
       <Demo />
       <Sections><PlaygroundTool /></Sections>
     </>

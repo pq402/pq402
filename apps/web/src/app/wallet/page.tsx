@@ -8,7 +8,7 @@ export const metadata = pageMetadata('wallet');
 export default function Page() {
   return (
     <>
-      <PageIntro page="wallet" art={plus} eyebrow="Solana test network · Test SOL">Create a post-quantum Solana wallet in your browser. You get an ML-DSA-44 key, its Solana address and test SOL to spend.</PageIntro>
+      <PageIntro page="wallet" art={plus} eyebrow="ML-DSA-44 · TransactionV2">Create a post-quantum Solana wallet in your browser. You get an ML-DSA-44 key and its Solana address.</PageIntro>
       <Sections><WalletTool /></Sections>
     </>
   );

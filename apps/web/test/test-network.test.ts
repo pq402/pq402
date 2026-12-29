@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TEST_NETWORK_DUE_TO_END, TEST_NETWORK_WORDS } from "@/lib/test-network-rules";
+import { TEST_NETWORK_DUE_TO_END } from "@/lib/test-network-rules";
 import { stubFacilitator } from "./stub-edgenet";
 
 /** A network that can go down, hang, stall and come back. Everything else is the real code. */
@@ -196,17 +196,6 @@ describe("the routes", () => {
   });
 });
 
-describe("words for a network that doesn't answer after the date it was due to end", () => {
-  it("fit in what the SDK shows of the faucet's answer", () => {
-    for (const { title, text } of Object.values(TEST_NETWORK_WORDS)) expect(JSON.stringify({ error: "faucet_unavailable", message: `${title}. ${text}` }).length).toBeLessThan(260);
-  });
-  it("never say that it has ended, because Solana can extend it", () => {
-    for (const file of ["lib/test-network-rules.ts", "components/tools/StatusTool.tsx"]) {
-      expect(readFileSync(resolve(import.meta.dirname, "../src", file), "utf8"), file).not.toMatch(/network has ended|'Ended'/);
-    }
-  });
-});
-
 describe("what the page shows", () => {
   const load = async (body?: object) => {
     const client = await import("@/lib/test-network-client");
@@ -220,16 +209,13 @@ describe("what the page shows", () => {
   afterEach(() => { vi.doUnmock("@/lib/test-network-client"); });
 
   it("is nothing while the network is up", async () => { expect((await load())()).toBe(""); });
-  it("says that it is down or was due to end, and what still works", async () => {
+  it("says that it is down or has ended, and what still works", async () => {
     const down = (await load({ testNetwork: "down", modes: ["solana-mainnet-bridge"] }))();
     expect(down).toContain("isn’t answering");
     for (const href of ["/pay", "/check", "/readiness", "/verify"]) expect(down).toContain(`href="${href}"`);
     vi.resetModules();
     const ended = (await load({ testNetwork: "ended", modes: [] }))();
-    expect(ended).toContain("isn’t available");
-    expect(ended).toContain("it was due to end on 6 January 2027");
-    // Solana can extend the network, so nothing here may say that it is over.
-    expect(ended).not.toMatch(/ha(s|d) ended|any more/);
+    expect(ended).toContain("has ended");
     // Mainnet isn't promised when it is off as well.
     expect(ended).not.toContain('href="/pay"');
     expect(down + ended).not.toMatch(/edgenet|testnet|—/i);
@@ -240,7 +226,7 @@ describe("what the page shows", () => {
       import("@/components/tools/DirectoryTool").then((m) => m.DirectoryTool), import("@/components/tools/WalletTool").then((m) => m.WalletTool), import("@/components/tools/PlaygroundTool").then((m) => m.PlaygroundTool),
       import("@/components/Demo").then((m) => m.Demo), import("@/components/tools/StatusTool").then((m) => m.StatusTool),
     ]);
-    for (const tool of tools) expect(renderToStaticMarkup(createElement(tool))).not.toMatch(/data-off|test network isn’t available|Tools that use test SOL|Still working/);
+    for (const tool of tools) expect(renderToStaticMarkup(createElement(tool))).not.toMatch(/data-off|test network has ended|Tools that use test SOL|Still working/);
   });
 });
 
@@ -256,7 +242,7 @@ describe("looking up a transaction", () => {
   const failure = async (work: () => Promise<unknown>) => work().then(() => "", (error: Error) => error.message);
 
   it.each([
-    ["ended", /^The Solana test network isn’t available, and it was due to end on 6 January 2027\. Transaction IDs can’t be looked up without it\. You can still check a receipt in the Receipt Verifier, or paste a transaction’s bytes/],
+    ["ended", /^The Solana test network has ended, so transaction IDs can’t be looked up\. You can still check a receipt in the Receipt Verifier, or paste a transaction’s bytes/],
     ["down", /^The Solana test network isn’t answering, .* Try again later\.$/],
     ["up", /^The Solana test network didn’t answer\. Try again in a moment\.$/],
   ])("says what is wrong when the network is %s, and doesn't blame the connection", async (state, expected) => {
@@ -314,7 +300,7 @@ describe("the live feed", () => {
 
   it("says why its button is off, and what became of the payments in it", async () => {
     const ended = await html("ended", items);
-    expect(ended).toContain("The test network isn’t available, and it was due to end on 6 January 2027. No new test payments can be made. Its payments below settled while it was running. They can’t be looked up without it.");
+    expect(ended).toContain("The test network has ended, so no new test payments can be made. Its payments below settled while it was running. They can’t be looked up any more.");
     expect(ended).toContain('data-off="true"');
     expect(await html("down", items)).toContain("The test network isn’t answering, so test payments are paused. Its payments below can’t be looked up right now.");
   });
@@ -323,7 +309,7 @@ describe("the live feed", () => {
     for (const listed of [[], mainnet]) expect(await html("ended", listed)).not.toMatch(/payments below|Settle the first one/);
   });
   it("shows none of it while the network is up", async () => {
-    expect(await html("up", items)).not.toMatch(/isn’t available|isn’t answering/);
+    expect(await html("up", items)).not.toMatch(/has ended|isn’t answering/);
     expect(await html("up", [])).toContain("Settle the first one");
   });
 });
@@ -368,7 +354,7 @@ describe("the agent while the test network is gone", () => {
   });
   it("shows no trace of it while the network is up", async () => {
     const out = await html("mainnet", "up");
-    expect(out).not.toMatch(/isn’t answering|isn’t available/);
+    expect(out).not.toMatch(/isn’t answering|has ended/);
     expect(out).not.toMatch(/aria-disabled="true"[^>]*>Try it free/);
   });
 });

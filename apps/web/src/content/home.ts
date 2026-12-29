@@ -148,8 +148,8 @@ export const roadmap = {
 
 export const demo = {
   eyebrow: 'Live demo',
-  title: 'Settle a post-quantum payment from your browser',
-  body: 'One click creates an ML-DSA-44 wallet, funds it with test SOL and settles a real transaction on the Solana test network. You get the BLAKE3 transaction ID and a signed receipt. Most runs take a few seconds.',
+  title: 'See how a post-quantum payment settles',
+  body: 'This demo ran on the Solana test network, which has ended. Run npx @pq402xyz/sdk dev to make the same payment on your computer, with simulated money.',
   action: 'Run a live payment',
   busy: 'Settling the payment',
   sdk: '@pq402xyz/sdk is open source.',

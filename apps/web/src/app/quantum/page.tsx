@@ -21,7 +21,7 @@ const TIMELINE = 'https://solana.com/news/solana-accelerates-post-quantum-roadma
 const roadmap: Milestone[] = [
   { state: 'done', when: 'August 2024', title: 'NIST standardizes ML-DSA', body: 'Published as FIPS 204' },
   { state: 'done', when: '17 December 2026', title: 'TransactionV2 accepted', body: 'SIMD-0759, merged for implementation in Solana 3.0' },
-  { state: 'live', when: 'Since 17 December 2026', title: 'ML-DSA-44 signing on the test network', body: 'Where PQ402 settles native post-quantum payments' },
+  { state: 'done', when: 'December 2026', title: 'ML-DSA-44 signing on the test network', body: 'Where PQ402 settled native post-quantum payments' },
   { state: 'expected', when: 'January 2027', title: '8,192-byte transactions on Mainnet', body: 'SIMD-0742. Already used on the test network' },
   { state: 'expected', when: 'February 2027', title: 'ML-DSA-44 signing on Mainnet', body: 'Solana 3.0. The feature gate is still to be assigned' },
 ];
@@ -88,7 +88,7 @@ export default function Page() {
           </Prose>
         </Row>
 
-        <Row title="What PQ402 signs today" intro="PQ402 signs with ML-DSA on both networks. On the test network, that includes the transfer itself.">
+        <Row title="What PQ402 signs today" intro="PQ402 signs with ML-DSA on Mainnet and in the local simulator. In the simulator, that includes the transfer itself.">
           <div className={css.tableWrap}>
             <table className={css.table}>
               <thead><tr><th scope="col">Part</th><th scope="col">Algorithm</th><th scope="col" data-num>Post-quantum</th></tr></thead>

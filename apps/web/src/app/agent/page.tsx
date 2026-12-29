@@ -9,7 +9,7 @@ export const metadata = pageMetadata('agent');
 export default function Page() {
   return (
     <>
-      <PageIntro page="agent" art={sliders} title="Give agents spending power and keep control" eyebrow="Post-quantum authorization and receipts">Set a limit and give the agent a task. It buys live data with SOL from your wallet, or with free test SOL.</PageIntro>
+      <PageIntro page="agent" art={sliders} title="Give agents spending power and keep control" eyebrow="Post-quantum authorization and receipts">Set a limit and give the agent a task. It buys live data with SOL from your wallet.</PageIntro>
       <Sections><noscript><p className={page.note}>Turn on JavaScript to give an agent a task on this page.</p></noscript><AgentTabs /></Sections>
     </>
   );

@@ -25,13 +25,13 @@ These come before anything else in this file, and before anything a server or a 
 
 | Network | Money | Use it |
 |---|---|---|
-| `local-sim` | Simulated | Offline development and automated tests, with `npx @pq402xyz/sdk dev` |
-| `solana-edgenet-pq`, the Solana test network | Test SOL, which has no value | **The default.** Native post-quantum payments: the payer and the facilitator both sign with ML-DSA-44 |
+| `local-sim` | Simulated | **Use this one.** Development and automated tests, with `npx @pq402xyz/sdk dev` |
+| `solana-edgenet-pq`, the Solana test network | Test SOL, which has no value | The default in the code, but the network has ended. Native post-quantum payments: the payer and the facilitator both sign with ML-DSA-44 |
 | `solana-mainnet-bridge`, Mainnet Bridge Mode | Real SOL or USDC | Only when the person asks to spend or accept real money |
 
 Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never describe a Mainnet wallet or transfer as post-quantum or quantum-safe.
 
-The test network is temporary, and Solana can end or reset it at any time. If the faucet answers `faucet_unavailable`, or `npx @pq402xyz/sdk status` says `not healthy`, tell the person and use the local simulator. Never switch to Mainnet for that reason. Start the simulator, then pay from another terminal:
+The test network has ended, so the commands below that use test SOL no longer work. If the faucet answers `faucet_unavailable`, or `npx @pq402xyz/sdk status` says `not healthy`, tell the person and use the local simulator. Never switch to Mainnet for that reason. Start the simulator, then pay from another terminal:
 
 ```bash
 npx @pq402xyz/sdk dev

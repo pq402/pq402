@@ -65,7 +65,7 @@ export function StatusTool() {
   const bridge = Boolean(s?.modes?.includes('solana-mainnet-bridge'));
   // Without an answer from /status nothing is known about these, so none of them is called down.
   const problems = s ? [
-    ...(s.testNetwork === 'ended' ? ['The test network isn’t available'] : s.testNetwork === 'down' ? ['The test network isn’t answering']
+    ...(s.testNetwork === 'ended' ? ['The test network has ended'] : s.testNetwork === 'down' ? ['The test network isn’t answering']
       : [s.health !== 'ok' && 'The test network isn’t answering', !s.ok && 'Test network settlement isn’t ready']),
     !bridge && 'Mainnet Bridge Mode is off',
     !guarded && (replay?.store === 'memory' ? 'Replay protection covers one server' : 'Replay protection isn’t answering'),
@@ -85,8 +85,8 @@ export function StatusTool() {
       <div className={css.main}>
         <TestNetworkNotice />
         <dl className={own.services}>
-          <Item label="Test network" state={known(s?.health === 'ok')} good="Operational" bad={ended ? 'Not available' : 'Not answering'} detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
-          <Item label="Test network settlement" state={known(Boolean(s?.ok))} good="Ready to settle" bad={ended ? 'Not available' : 'Not ready'} detail="" />
+          <Item label="Test network" state={known(s?.health === 'ok')} good="Operational" bad={ended ? 'Ended' : 'Not answering'} detail={s?.slot ? `Slot ${s.slot.toLocaleString('en-US')}` : ''} />
+          <Item label="Test network settlement" state={known(Boolean(s?.ok))} good="Ready to settle" bad={ended ? 'Ended' : 'Not ready'} detail="" />
           <Item label="Mainnet Bridge Mode" state={known(bridge)} good="Accepting payments" bad="Off" detail={bridge ? BRIDGE : ''} waiting={BRIDGE} />
           <Item label="Replay protection" state={known(guarded)} good="Operational" bad={replay?.store === 'memory' ? 'One server' : 'Not answering'} detail={guarded ? 'Each payment can settle only once.' : replay?.store === 'memory' ? 'Payments are tracked on this server only.' : 'Payments are paused until it recovers.'} />
         </dl>
