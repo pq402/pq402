@@ -202,6 +202,23 @@ describe("payCheckout", () => {
     expect(bodies).toHaveLength(1);
   });
 
+  it("refuses a payment flow that it doesn't know, also in the terms that follow the signature", async () => {
+    const paymentFlow = "escrow";
+    const refused = (error: CheckoutError) => {
+      expect(error).toBeInstanceOf(CheckoutError);
+      expect(error).toMatchObject({ code: "invalid_answer", paid: "no", payment: null });
+    };
+    for (const network of [NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE] as const) {
+      const { fetch, bodies } = world({ network, change: (terms) => void (terms.extra!.paymentFlow = paymentFlow) });
+      refused(await failure(payCheckout(ID, { api: API, fetch, signer, ...mainnet })));
+      expect(bodies).toHaveLength(1);
+    }
+    const { fetch, bodies } = world({ mode: "agent-credits", change: (terms, body) => { if (body.credit) terms.extra!.paymentFlow = paymentFlow; } });
+    refused(await failure(payCheckout(ID, { api: API, fetch, signer })));
+    expect(bodies.every((body) => !body.paymentPayload)).toBe(true);
+    expect(edgenet.sent).toHaveLength(0);
+  });
+
   it("sends nothing if the order names another credit", async () => {
     const { fetch, bodies } = world({ mode: "agent-credits", change: (terms, body) => { if (body.credit) rebind(terms, { creditSessionId: "a".repeat(64) }); } });
     await expect(payCheckout(ID, { api: API, fetch, signer })).rejects.toThrow("changed its terms");

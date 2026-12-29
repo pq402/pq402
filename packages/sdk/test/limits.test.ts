@@ -3,6 +3,7 @@ import {
   agentFromKeypair,
   bytesToBase64,
   createFacilitator,
+  createPaymentPayload,
   createPaywall,
   createPq402Client,
   decodeHeaderJson,
@@ -10,8 +11,12 @@ import {
   deriveMlDsa65Keypair,
   nextPaywall,
   PaymentLimitError,
+  preparePayment,
+  selectRequirement,
+  usableOffers,
   type PaymentPayload,
   type PaymentRequired,
+  type PaymentRequirements,
   type SignedDeliveryReceipt,
 } from "../src/index.js";
 import { base58Encode } from "../src/base58.js";
@@ -156,6 +161,78 @@ it("a payment that isn't confirmed in time tells the payer which transaction to 
   expect(response.status).toBe(402);
   expect(((await response.json()) as PaymentRequired).error).toBe("settlement_failed");
   expect(response.headers.get("X-PQ402-TRANSACTION")).toBe([...rpc.landed][0]);
+});
+
+describe("payment flows and asset transfer methods", () => {
+  const UNKNOWN = [
+    ...["escrow", "Authorization", "Upfront", "", null, 1, true, ["authorization"], {}].map((paymentFlow) => ({ paymentFlow })),
+    ...["eip3009", "", null, 0, false, {}].map((assetTransferMethod) => ({ assetTransferMethod })),
+    { paymentFlow: "authorization", assetTransferMethod: "permit2" },
+    { paymentFlow: "upfront", assetTransferMethod: "permit2" },
+  ];
+  const message = /payment flow or asset transfer method/;
+  const terms = async (extra: object = {}): Promise<PaymentRequired> => {
+    const required = (await (await shop({}).fetch("https://x.test/")).json()) as PaymentRequired;
+    Object.assign(required.accepts[0]!.extra!, extra);
+    return required;
+  };
+
+  it("pays offers without the fields, or with a flow that it knows", async () => {
+    for (const extra of [{}, { paymentFlow: "authorization" }, { paymentFlow: "upfront" }]) {
+      const required = await terms(extra);
+      expect(usableOffers(required.accepts)).toEqual(required.accepts);
+      expect(selectRequirement(required)).toBe(required.accepts[0]);
+      expect((await createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent } })).accepted).toBe(required.accepts[0]);
+    }
+    const upfront = await terms({ paymentFlow: "upfront" });
+    const send = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (init ? Response.json({ ok: true }) : Response.json(upfront, { status: 402 })));
+    expect((await createPq402Client({ keys: { agent }, fetch: send }).fetch("https://x.test/")).status).toBe(200);
+    expect(send).toHaveBeenCalledTimes(2);
+    const bare = { network: "a" } as PaymentRequirements;
+    expect(usableOffers([bare])).toEqual([bare]);
+    expect(usableOffers([])).toEqual([]);
+  });
+
+  it.each(UNKNOWN)("never signs, sends or funds a wallet for %j", async (extra) => {
+    const required = await terms(extra);
+    const beforeEdgenetSign = vi.fn();
+    const calls = vi.fn(async (_input: RequestInfo | URL, _init?: RequestInit) => Response.json(required, { status: 402 }));
+    expect(() => selectRequirement(required)).toThrow(message);
+    await expect(createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent }, beforeEdgenetSign })).rejects.toThrow(message);
+    await expect(preparePayment("https://x.test/", Response.json(required, { status: 402 }), { fetch: calls, beforeEdgenetSign })).rejects.toThrow(message);
+    expect(calls).not.toHaveBeenCalled();
+    await expect(createPq402Client({ keys: { agent }, fetch: calls, beforeEdgenetSign }).fetch("https://x.test/")).rejects.toThrow(message);
+    expect(calls).toHaveBeenCalledTimes(1);
+    expect(beforeEdgenetSign).not.toHaveBeenCalled();
+  });
+
+  it("skips such an offer for one that it can pay, also with a preferred network", async () => {
+    const required = await terms({ paymentFlow: "escrow" });
+    const good = (await terms()).accepts[0]!;
+    required.accepts.push(good);
+    expect(selectRequirement(required)).toBe(good);
+    expect(selectRequirement(required, "solana-edgenet-pq")).toBe(good);
+  });
+
+  it("keeps the server's order, whatever the flows are", async () => {
+    const [upfront, bare, escrow, named] = await Promise.all([{ paymentFlow: "upfront" }, {}, { paymentFlow: "escrow" }, { paymentFlow: "authorization" }].map(async (extra) => (await terms(extra)).accepts[0]!));
+    const usable = usableOffers([upfront!, bare!, escrow!, named!]);
+    expect(usable).toHaveLength(3);
+    [upfront, bare, named].forEach((offer, i) => expect(usable[i]).toBe(offer));
+    expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts: [upfront!, bare!] })).toBe(upfront);
+  });
+
+  it("isn't stopped by an empty item next to an offer that it can pay", async () => {
+    const empty = null as unknown as PaymentRequirements;
+    const [upfront, bare, escrow] = await Promise.all([{ paymentFlow: "upfront" }, {}, { paymentFlow: "escrow" }].map(async (extra) => (await terms(extra)).accepts[0]!));
+    for (const offer of [upfront!, bare!]) {
+      expect(usableOffers([offer, empty])).toEqual([offer, empty]);
+      expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts: [offer, empty] })).toBe(offer);
+    }
+    // Without the fields, the list is left as it is, also when nothing in it is an offer.
+    expect(usableOffers([empty])).toEqual([empty]);
+    for (const accepts of [[escrow!, empty], [empty, escrow!]]) expect(() => usableOffers(accepts)).toThrow(message);
+  });
 });
 
 describe("where a client will send a payment", () => {

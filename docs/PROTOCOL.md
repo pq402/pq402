@@ -105,6 +105,7 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 - `amount` is a whole number of lamports, as a string.
 - `maxTimeoutSeconds` is advisory on Edgenet. What limits a payment's life is its blockhash.
 - `recentBlockhash` is optional. Without it, the client asks the RPC server for one.
+- `paymentFlow` and `assetTransferMethod` in `extra` are reserved by x402 v2, section 6.1. The SDK's clients pay an offer whose `paymentFlow` is `authorization`, `upfront` or left out. They skip one with any other `paymentFlow`, such as `escrow`, or with an `assetTransferMethod` at all. If no offer is left, they refuse before anything is signed. A checkout has to answer with exactly one offer, so there they refuse instead of skipping. The offers keep the server's order: the clients don't prefer `authorization`, which x402 recommends, because that offer can cost more. A checkout for agent credits answers with its final terms after the payment is signed, and with such a field there, nothing is sent. PQ402's paywalls settle before the handler runs, which x402 calls `upfront`. They don't declare it yet: PQ402's servers send neither field.
 - **Don't trust `receiptPublicKey` here.** It comes from the seller. Read the facilitator's key from its own `/status`.
 
 ## The payment: `PaymentPayload`

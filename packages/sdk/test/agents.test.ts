@@ -269,6 +269,22 @@ describe("real money", () => {
     expect(chain.calls).not.toContain("sendTransaction");
   });
 
+  it("skips an offer with a payment flow that it doesn't know", async () => {
+    const offering = (change: (accepts: Array<{ network: string; extra: object }>) => object[]) =>
+      (async (url, init) => {
+        const response = await shop(url, init);
+        if (response.status !== 402) return response;
+        const body = await response.json();
+        return Response.json({ ...body, accepts: change(body.accepts) }, { status: 402 });
+      }) as typeof fetch;
+    const escrow = { paymentFlow: "escrow" };
+    const none = make({}, { fetch: offering((accepts) => accepts.map((item) => ({ ...item, extra: { ...item.extra, ...escrow } }))) });
+    expect(await none.execute(input)).toMatchObject({ error: { code: "unsupported_terms" }, payment: null });
+    expect(chain.calls).not.toContain("sendTransaction");
+    const mixed = make({}, { fetch: offering((accepts) => [{ ...accepts[0]!, network: "solana-edgenet-pq", extra: escrow }, ...accepts]) });
+    expect(await mixed.execute(input)).toMatchObject({ ok: true, payment: { paid: "yes", receiptVerified: true } });
+  });
+
   it("has a budget of its own", async () => {
     const tool = make({});
     const [first, second] = await Promise.all([tool.execute(input), tool.execute(input)]);

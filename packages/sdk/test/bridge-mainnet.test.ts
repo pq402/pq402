@@ -474,6 +474,25 @@ describe("the client never pays more, or for less, than agreed", () => {
     expect(signTransaction).not.toHaveBeenCalled();
   });
 
+  it.each([{ paymentFlow: "escrow" }, { paymentFlow: null }, { assetTransferMethod: "permit2" }])("skips an offer with %j, and refuses before signing if no other is left", async (extra) => {
+    const { signTransaction, wallet } = signing();
+    const beforeSign = vi.fn();
+    const none = tampered((body) => body.accepts.forEach((item) => Object.assign(item.extra, extra)));
+    await expect(pay(none, { wallet, beforeSign, maxUsdc: USDC_PRICE })).rejects.toThrow(/payment flow or asset transfer method/);
+    expect(beforeSign).not.toHaveBeenCalled();
+    expect(signTransaction).not.toHaveBeenCalled();
+    const first = tampered((body) => Object.assign(body.accepts.find((item) => item.asset === "SOL")!.extra, extra));
+    const answer = await first.fetch(URL_A);
+    const payment = await prepareBridgePayment(URL_A, answer, { wallet: buyer, authorizationKey, rpc: chain.rpc(), maxLamports: SOL_PRICE, maxUsdc: USDC_PRICE, api: API, fetch: first.fetch });
+    expect(payment.terms.asset).toBe("USDC");
+  });
+
+  it("pays terms that say they settle upfront", async () => {
+    const upfront = tampered((body) => body.accepts.forEach((item) => (item.extra.paymentFlow = "upfront")));
+    expect(await pay(upfront)).toMatchObject({ response: { status: 200 }, receiptProblem: null });
+    expect(chain.landed.size).toBe(1);
+  });
+
   it("refuses plain http and an RPC server that isn't on Mainnet, before signing", async () => {
     const { signTransaction, wallet } = signing();
     await expect(pay(world(), { wallet }, "http://shop.test/x")).rejects.toThrow(/https/);

@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { BRIDGE_NOTICE, splitAmounts, type CheckoutOrder, type PublicCheckout } from "@pq402xyz/sdk";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   EDGENET, EMPTY_FORM, formatAmount, formatDecimal, isAddress, MAINNET, MAINNET_NOTICE, parseAmount, parseDecimal, parsePercent, PRESETS, previewOf, readItemHash, safeUrl, settle, shareAmounts, toLinkInput, type BuilderForm,
 } from "@/lib/pay-client";
-import { CheckoutError, explain, matchesShown, orderInput } from "@/lib/pay-client-flow";
+import { CheckoutError, explain, getQuote, matchesShown, orderInput } from "@/lib/pay-client-flow";
 import { curlSnippet, reactSnippet, scriptSnippet, sdkSnippet } from "@/lib/pay-client-snippets";
 import { forget, readSaved, save, type SavedPayment } from "@/lib/pay-client-store";
 
@@ -48,6 +48,20 @@ describe("amounts", () => {
       expect(shareAmounts(total, shares)).toEqual(splitAmounts(total, shares).map((share) => share.amount));
     }
     expect(shareAmounts("100", [{ payTo: seller, bps: 9000 }])).toBeNull();
+  });
+});
+
+describe("the terms of a checkout", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // `requestQr` signs its authorization from the order, so nothing after this looks at the terms.
+  it("refuses a payment flow or transfer method that the SDK doesn't know", async () => {
+    const quote = (extra: object) => {
+      const order = { checkoutId: "pl_abc", network: MAINNET, total: "5" };
+      vi.stubGlobal("fetch", async () => Response.json({ x402Version: 2, resource: { url: "https://pq402.com/pay" }, accepts: [{ network: MAINNET, amount: "5", extra: { order, ...extra } }] }, { status: 402 }));
+      return getQuote("pl_abc", MAINNET, {});
+    };
+    expect((await quote({})).terms.amount).toBe("5");
+    for (const extra of [{ paymentFlow: "escrow" }, { paymentFlow: 1 }, { assetTransferMethod: "permit2" }]) await expect(quote(extra)).rejects.toMatchObject({ code: "invalid_terms" });
   });
 });
 

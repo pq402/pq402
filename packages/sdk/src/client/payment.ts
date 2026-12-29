@@ -60,11 +60,24 @@ export async function readShortBody(response: Response | Request): Promise<strin
   }
 }
 
+/** x402 v2, section 6.1, forbids paying an offer with a payment flow or transfer method that the client doesn't know. */
+export function isUsable(offer: PaymentRequirements): boolean {
+  const { paymentFlow = "upfront", assetTransferMethod } = offer?.extra ?? {};
+  return (paymentFlow === "upfront" || paymentFlow === "authorization") && assetTransferMethod === undefined;
+}
+
+/** The offers that this client may pay, in the server's order. Throws if there were some and it may pay none. */
+export function usableOffers(accepts: PaymentRequirements[]): PaymentRequirements[] {
+  const usable = accepts.filter(isUsable);
+  if (usable.length < accepts.length && !usable.some(Boolean)) throw new Error("Unsupported payment flow or asset transfer method");
+  return usable;
+}
+
 export function selectRequirement(
   required: PaymentRequired,
   preferredNetwork?: string,
 ): PaymentRequirements {
-  const accepts = required.accepts ?? [];
+  const accepts = usableOffers(required.accepts ?? []);
   if (preferredNetwork) {
     const match = accepts.find((item) => item.network === preferredNetwork);
     if (match) return match;
@@ -152,6 +165,7 @@ export async function createPaymentPayload(input: {
   }
 
   // All of these throw on terms that don't add up, before anything is signed.
+  usableOffers([requirements]);
   const { payTo, splits } = paymentRecipients(requirements);
   orderFromTerms(requirements);
   assertOwnFulfillment(requirements, input.fulfillmentKey);

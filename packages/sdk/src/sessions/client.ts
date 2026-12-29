@@ -2,7 +2,7 @@ import { base58Encode } from "../base58.js";
 import { base64ToBytes, bytesToBase64, bytesToUtf8, trimEndChar } from "../bytes.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
-import { assertWithinLimit, createPaymentPayload, readTerms, type EdgenetSignRequest } from "../client/payment.js";
+import { assertWithinLimit, createPaymentPayload, isUsable, readTerms, type EdgenetSignRequest } from "../client/payment.js";
 import { isSecureUrl } from "../client/url.js";
 import { ASSET_SOL, NETWORK_EDGENET_PQ, PQ402_API_BASE } from "../constants.js";
 import { generateMlDsa65Keypair, type MlDsaKeypair } from "../crypto/mldsa.js";
@@ -240,10 +240,10 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
       throw refusal({ status: response.status, body: isObject(body) ? body : {}, ms: 0 });
     }
     const required = await readTerms(response);
-    const requirements = required.accepts.find((item) => item.network === NETWORK_EDGENET_PQ);
+    const requirements = required.accepts.find((item) => item?.network === NETWORK_EDGENET_PQ && isUsable(item));
     const terms = requirements?.extra?.session as SessionTerms | undefined;
     if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => LAMPORTS.test(String(price)))) {
-      throw new SessionError("invalid_answer", "The server's terms don't describe a session");
+      throw new SessionError("invalid_answer", "The server's terms don't describe a session that this client can pay for");
     }
     assertWithinLimit(requirements, options.maxLamports);
     // The deposit has to go to the address that pays refunds.

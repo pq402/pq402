@@ -22,7 +22,7 @@ import {
   type PaymentRequired,
   type PaymentRequirements,
 } from "../x402/types.js";
-import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type EdgenetSignRequest } from "./payment.js";
+import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, usableOffers, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
 /** Longer than a facilitator may take to settle, so a slow payment isn't given up on early. */
@@ -93,7 +93,7 @@ export async function prepareWithSigner(
   if (answer.redirected) throw new Error(`The URL redirects. If you trust the new address, pay it directly: ${answer.url}`);
   if (!isSecureUrl(target)) throw new Error("Payments need https, except on localhost");
   const required = await readTerms(answer);
-  const local = isLoopback(target) && required.accepts.some((item) => item.network === NETWORK_LOCAL_SIM);
+  const local = isLoopback(target) && usableOffers(required.accepts).some((item) => item.network === NETWORK_LOCAL_SIM);
   const network = local ? NETWORK_LOCAL_SIM : NETWORK_EDGENET_PQ;
   const terms = selectRequirement(required, network);
   if (terms.network !== network) throw new Error(`The server doesn't accept ${network}`);

@@ -25,7 +25,7 @@ export async function getTerms(sdk: Sdk) {
   const response = await fetch(PROTECTED);
   if (response.status !== 402) throw new Error(`Expected HTTP 402, received ${response.status}`);
   const required = (await response.json()) as PaymentRequired;
-  const requirements = required.accepts?.find((item) => item.network === sdk.NETWORK_EDGENET_PQ);
+  const requirements = sdk.usableOffers(required.accepts ?? []).find((item) => item.network === sdk.NETWORK_EDGENET_PQ);
   if (!requirements) throw new Error('Payment requirements did not include solana-edgenet-pq');
   return { required, requirements };
 }

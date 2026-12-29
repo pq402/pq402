@@ -162,6 +162,7 @@ export { isLoopback, isSecureUrl } from "./client/url.js";
 export {
   createPaymentPayload,
   selectRequirement,
+  usableOffers,
   agentFromKeypair,
   assertWithinLimit,
   readTerms,

@@ -1,7 +1,7 @@
 import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { bridgeFetch, BridgePaymentError, type BridgePaymentOptions, type PreparedBridgePayment } from "../client/bridge.js";
 import { claimed, prepareWithSigner, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
-import { readTerms } from "../client/payment.js";
+import { isUsable, readTerms } from "../client/payment.js";
 import { isUnclear } from "../client/unclear.js";
 import { isSecureUrl } from "../client/url.js";
 import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
@@ -275,7 +275,7 @@ async function readQuote(answer: Response, id: string): Promise<Quote> {
   if (answer.status !== 402) throw refusal(answer.status, await answer.json().catch(() => null));
   const { accepts } = await readTerms(answer.clone());
   const terms = accepts[0];
-  if (accepts.length !== 1 || !terms) throw invalidAnswer("The checkout offers no terms, so nothing was signed");
+  if (accepts.length !== 1 || !terms || !isUsable(terms)) throw invalidAnswer("The checkout offers no terms that this client can pay, so nothing was paid");
   const order = orderFromTerms(terms) === undefined ? undefined : (terms.extra!.order as CheckoutOrder);
   if (order && order.checkoutId !== id) throw invalidAnswer("The order is for another checkout, so nothing was signed");
   return { answer, terms, order };

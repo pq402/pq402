@@ -48,11 +48,12 @@ export async function readBack(address: string, transaction: string): Promise<Re
 
 type Order = { endpoint: Endpoint; amount: number; input?: EndpointInput };
 
-/** The first request carries no payment, so the server answers 402 with its terms. */
+/** The first request carries no payment, so the server answers 402 with its terms. Offers that the SDK can't pay are left out. */
 export async function askPrice({ endpoint, amount, input }: Order): Promise<PaymentRequired> {
   const response = await send({ endpoint, amount: String(amount), input });
   if (response.status !== 402) throw await problem(response);
-  return (await response.json()) as PaymentRequired;
+  const [required, sdk] = await Promise.all([response.json() as Promise<PaymentRequired>, loadSdk()]);
+  return { ...required, accepts: sdk.usableOffers(required.accepts ?? []) };
 }
 
 /**
