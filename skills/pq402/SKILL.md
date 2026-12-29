@@ -7,7 +7,7 @@ compatibility: Needs Node.js 20.19 or later and network access.
 
 # PQ402
 
-Pay an HTTP 402 answer, charge for a route and check signed receipts, on Solana. This skill was checked against `@pq402xyz/sdk` and `@pq402xyz/mcp` 0.11.0.
+Pay an HTTP 402 answer, charge for a route and check signed receipts, on Solana. This skill was checked against `@pq402xyz/sdk` and `@pq402xyz/mcp` 0.11.1.
 
 PQ402 is in beta and unaudited: it has had no independent security audit. Tell the person so before they rely on it for real money.
 
