@@ -120,10 +120,10 @@ export default <>
     ['500', <code key="e">payment_body_unreadable</code>, 'Hono and Express: something read the body first. Nothing was charged.'],
     ['502', <code key="e">facilitator_unreachable</code>, 'The facilitator didn’t answer. A payment may have settled, so the buyer should look it up before paying again.'],
     ['502', <code key="e">facilitator_key_mismatch</code>, 'The facilitator names another receipt key than the one you expect. This request took no payment.'],
-    ['502', <code key="e">receipt_not_verified</code>, 'The payment was taken, but its receipt doesn’t prove it. The buyer shouldn’t pay again.'],
+    ['502', <code key="e">receipt_not_verified</code>, 'The payment was taken, but the facilitator’s answer names another transaction, or its receipt doesn’t prove the payment. The buyer shouldn’t pay again.'],
     ['503', <code key="e">mainnet_unavailable</code>, 'Mainnet can’t be checked now. A payment that was already sent stays valid, so the buyer can send the same one again.'],
   ]} />
-  <p><code>facilitator_key_mismatch</code>, <code>receipt_not_verified</code> and the 403 answers come only from the three-line versions. <code>facilitator_unreachable</code> comes only from <code>/next</code>, <code>/hono</code> and <code>/express</code>. The versions in the main entry throw an error instead.</p>
+  <p><code>facilitator_key_mismatch</code> and the 403 answers come only from the three-line versions. <code>receipt_not_verified</code> can come from all of them, but only the three-line versions check the receipt. <code>facilitator_unreachable</code> comes only from <code>/next</code>, <code>/hono</code> and <code>/express</code>. The versions in the main entry throw an error instead.</p>
 
   <H2 id="limits">Limits and pitfalls</H2>
   <ul>

@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  agentFromKeypair, base58Encode, bridgeFetch, bytesToBase64, checkQavviVerdict, createFacilitator, createPaymentPayload, decodeHeaderJson, deriveMlDsa44Keypair, deriveMlDsa65Keypair,
+  agentFromKeypair, base58Encode, bridgeFetch, bytesToBase64, checkQavviVerdict, computeTransactionId, createFacilitator, createPaymentPayload, createPaywall, decodeHeaderJson, deriveMlDsa44Keypair, deriveMlDsa65Keypair,
   encodeHeaderJson, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_SIGNATURE, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION, mainnetWalletFromSecretKey, MemoryPaymentStore, NETWORK_MAINNET_BRIDGE,
   PQ402_API_BASE, receiptKeyFingerprint, signDeliveryReceipt, verifyReceipt,
   type BridgePaymentOptions, type Facilitator, type FacilitatorRequest, type PaymentRequired, type SignedDeliveryReceipt,
@@ -137,6 +137,25 @@ async function proof(answer: Response, over: (required: PaymentRequired) => void
   const paymentPayload = await createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent } });
   return { method: "POST", headers: { [HEADER_PAYMENT_SIGNATURE]: "body", "content-type": "application/json" }, body: JSON.stringify({ paymentPayload }) };
 }
+/** The transaction ID of an Edgenet payment, from the payment itself. */
+const sentId = ({ body }: RequestInit) => computeTransactionId(Buffer.from((JSON.parse(String(body)) as { paymentPayload: { payload: { transaction: string } } }).paymentPayload.payload.transaction, "base64"));
+const payMainnet = (send: (init?: RequestInit) => Promise<Response>) => bridgeFetch("https://shop.test/report", undefined, {
+  wallet: buyer, authorizationKey: deriveMlDsa65Keypair(fill(34)), rpc: chain.rpc(), api: API, maxLamports: 1_000_000n,
+  fetch: (async (input, init) => (String(input).startsWith(API) ? remote(input, init) : send(init))) as typeof fetch,
+});
+/** A Mainnet payment that leaves it to a custom facilitator to send the transfer. */
+const withoutId = (send: Send): Send => (path, init) => {
+  if (!init?.body) return send(path, init);
+  const body = JSON.parse(String(init.body)) as { paymentPayload: { payload: { transaction?: string } } };
+  delete body.paymentPayload.payload.transaction;
+  return send(path, { ...init, body: JSON.stringify(body) });
+};
+/** Returns the ID of the transfer that such a facilitator says it sent. */
+function customBridge(): string {
+  const transaction = base58Encode(new Uint8Array(64).fill(7));
+  change = (path, answer) => (path === "verify" ? { isValid: true } : path === "settle" ? { success: true, network: NETWORK_MAINNET_BRIDGE, transaction } : answer);
+  return transaction;
+}
 const outcome = async (response: Response) => [response.status, ((await response.json()) as { error?: string }).error];
 const settles = () => calls.filter((url) => url.endsWith("/settle")).length;
 
@@ -207,6 +226,57 @@ describe.each(Object.keys(frameworks))("three lines in %s", (name) => {
     expect(ran).not.toHaveBeenCalled();
   });
 
+  // Everything about the old answer is genuine: the key, price, address and URL.
+  it("serves nothing for an old answer to another payment", async () => {
+    const send = await start();
+    let old: Record<string, unknown> | undefined;
+    change = (path, answer) => (path === "settle" ? (old ??= answer) : answer);
+    expect((await send("/report", await proof(await send("/report")))).status).toBe(200);
+    const init = await proof(await send("/report"));
+    const response = await send("/report", init);
+    expect(response.headers.get(HEADER_PQ402_TRANSACTION)).toBe(sentId(init));
+    expect(sentId(init)).not.toBe(old!.transaction);
+    expect(response.headers.get(HEADER_PQ402_RECEIPT)).toBeNull();
+    expect(await outcome(response)).toEqual([502, "receipt_not_verified"]);
+    expect(ran).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(["Edgenet", "Mainnet Bridge"])("hands over only the receipt that was checked on %s", async (network) => {
+    const send = await start(network === "Edgenet" ? {} : { network: NETWORK_MAINNET_BRIDGE });
+    const forged = { transaction: "ab".repeat(32), payer: "forged" };
+    let genuine: SignedDeliveryReceipt;
+    for (const wrap of [(receipt: object) => ({ receipt, fields: forged }), JSON.stringify]) {
+      change = (path, answer) => {
+        if (path !== "settle") return answer;
+        genuine = answer.receipt as SignedDeliveryReceipt;
+        return { ...answer, receipt: wrap(genuine) };
+      };
+      const response = network === "Edgenet" ? await send("/report", await proof(await send("/report"))) : (await payMainnet((init) => send("/report", init))).response;
+      expect(response.status).toBe(200);
+      expect(ran.mock.lastCall![0].receipt).toEqual(genuine!);
+      expect(ran.mock.lastCall![0].settle.receipt).toEqual(genuine!);
+      expect(decodeHeaderJson(response.headers.get(HEADER_PQ402_RECEIPT)!)).toEqual(genuine!);
+    }
+  });
+
+  it("doesn't settle an Edgenet payment whose ID can't be worked out", async () => {
+    change = (path, answer) => (path === "verify" ? { isValid: true } : answer);
+    const send = await start();
+    const init = await proof(await send("/report"));
+    const { paymentPayload } = JSON.parse(String(init.body)) as { paymentPayload: { payload: { transaction: string } } };
+    paymentPayload.payload.transaction = "gg--";
+    expect(await outcome(await send("/report", { ...init, body: JSON.stringify({ paymentPayload }) }))).toEqual([402, "invalid_payload"]);
+    expect(settles()).toBe(0);
+    expect(ran).not.toHaveBeenCalled();
+  });
+
+  it.each(["", undefined])("serves nothing if the facilitator names the transaction as %o", async (transaction) => {
+    change = (path, answer) => (path === "settle" ? { ...answer, transaction } : answer);
+    const send = await start();
+    expect(await outcome(await send("/report", await proof(await send("/report"))))).toEqual([502, "receipt_not_verified"]);
+    expect(ran).not.toHaveBeenCalled();
+  });
+
   it("takes no payment while the receipt key is unknown or the facilitator is down, and hides why", async () => {
     const send = await start();
     const init = await proof(await send("/report"));
@@ -259,6 +329,28 @@ describe.each(Object.keys(frameworks))("three lines in %s", (name) => {
       expect(response.status).toBe(200);
       expect(ran.mock.calls[0]![0].receipt.fields).toMatchObject({ asset: "USDC", amount: "1500000", payTo: seller, payer: buyer.address });
       expect(chain.usdc.get(seller)).toBe(1_500_000n);
+    });
+
+    it("serves nothing for an old answer to another payment", async () => {
+      send = await start(mainnet);
+      let old: Record<string, unknown> | undefined;
+      change = (path, answer) => (path === "settle" ? (old ??= answer) : answer);
+      expect((await buy()).response.status).toBe(200);
+      const { response, payment } = await buy();
+      const { transaction } = payment!;
+      expect(transaction).not.toBe(old!.transaction);
+      expect(response.headers.get(HEADER_PQ402_TRANSACTION)).toBe(transaction);
+      expect(await outcome(response)).toEqual([502, "receipt_not_verified"]);
+      expect(ran).toHaveBeenCalledTimes(1);
+    });
+
+    it("names the transaction that the facilitator sent if the payment holds none", async () => {
+      send = withoutId(await start(mainnet));
+      const settled = customBridge();
+      const { response } = await buy();
+      expect(response.headers.get(HEADER_PQ402_TRANSACTION)).toBe(settled);
+      expect(await outcome(response)).toEqual([502, "receipt_not_verified"]);
+      expect(ran).not.toHaveBeenCalled();
     });
 
     it("with requireQavvi, says so in the terms and takes a reviewed payment", async () => {
@@ -421,4 +513,48 @@ it("finds a payment in the header too", async () => {
   const header = encodeHeaderJson((JSON.parse(String(body)) as { paymentPayload: unknown }).paymentPayload);
   await send("/report", { headers: { [HEADER_PAYMENT_SIGNATURE]: header } });
   expect(ran).toHaveBeenCalledTimes(1);
+});
+
+describe("createPaywall alone", () => {
+  const open = (over: object = {}) => {
+    const paywall = createPaywall({ priceLamports: 1_000_000, payTo: seller, facilitatorUrl: API, fetch: remote, ...over });
+    const served = vi.fn(() => new Response("report"));
+    return { served, send: (init?: RequestInit) => paywall(new Request("https://shop.test/report", init), served) };
+  };
+
+  it.each(["Edgenet", "Mainnet Bridge"])("refuses an answer about another payment on %s", async (network) => {
+    const { served, send } = open(network === "Edgenet" ? {} : { networks: [NETWORK_MAINNET_BRIDGE] });
+    const pay = async () => {
+      if (network !== "Edgenet") {
+        const { response, payment } = await payMainnet(send);
+        return { response, transaction: payment!.transaction };
+      }
+      const init = await proof(await send());
+      return { response: await send(init), transaction: sentId(init) };
+    };
+    let old: Record<string, unknown> | undefined;
+    change = (path, answer) => (path === "settle" ? (old ??= answer) : answer);
+    expect((await pay()).response.status).toBe(200);
+    const { response, transaction } = await pay();
+    expect(response.headers.get(HEADER_PQ402_TRANSACTION)).toBe(transaction);
+    expect(await outcome(response)).toEqual([502, "receipt_not_verified"]);
+    expect(served).toHaveBeenCalledTimes(1);
+  });
+
+  // A facilitator of someone's own may do this. Refusing it would cost buyers who have paid.
+  it.each(["", undefined, "settlement-17"])("still takes a custom facilitator that names the transaction as %o", async (transaction) => {
+    const { served, send } = open();
+    change = (path, answer) => (path === "settle" ? { success: true, network: answer.network, transaction } : answer);
+    expect((await send(await proof(await send()))).status).toBe(200);
+    expect(served).toHaveBeenCalledTimes(1);
+  });
+
+  it("still takes a custom Mainnet facilitator that sends the transfer itself", async () => {
+    const { served, send } = open({ networks: [NETWORK_MAINNET_BRIDGE] });
+    const settled = customBridge();
+    const { response } = await payMainnet((init) => withoutId((_path, given) => send(given))("/report", init));
+    expect(response.status).toBe(200);
+    expect(response.headers.get(HEADER_PQ402_TRANSACTION)).toBe(settled);
+    expect(served).toHaveBeenCalledTimes(1);
+  });
 });

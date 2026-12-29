@@ -4,6 +4,13 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Security
+
+- **Paywalls check that the facilitator's answer is about the payment that the buyer sent.** They work out the transaction ID from the payment itself. In `withPQ402` and `pq402Middleware`, `settle.transaction` and the receipt both have to name it. Before, they were only compared with each other, so a stand-in or compromised facilitator could open a route again with an old, genuine receipt for the same price and URL. This is in 0.10.0 and earlier.
+- `createPaywall` and the paywalls built on it refuse a `settle.transaction` that is the ID of another transaction. On Edgenet, any 64 lowercase hex characters count as a transaction ID, so a custom facilitator can't put a number of its own there in that form. An empty value, or one in another form, is still accepted, and so is a payment that holds no ID to compare. They don't check the receipt.
+- Both answer with 502 `receipt_not_verified`, which tells the buyer not to pay again. `X-PQ402-TRANSACTION` names the transaction that the buyer sent, or the facilitator's if the payment holds no ID. The handler doesn't run.
+- `withPQ402` and `pq402Middleware` refuse an Edgenet payment whose transaction ID can't be worked out with 402 `invalid_payload`, before it is settled. Handlers get exactly the receipt that was checked.
+
 ### Fixed
 
 - **MCP server:** `pq402_pay_edgenet` no longer waits for the seller's connection to close after it has read enough of a long answer. Before, a seller whose body didn't close could keep the tool from ever answering, although the payment had settled. If closing failed, the content was lost and the tool said that the request failed. The tool also no longer waits when a URL asks for no payment.
