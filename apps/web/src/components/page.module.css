@@ -122,8 +122,6 @@
   .button { min-height: max(4.4rem, 44px); }
   .copy { min-height: 44px; }
   .actions .copy { min-height: 44px; font-size: calc(15 * var(--t)); }
-  /* 16px stops iOS from zooming in on focus. */
-  .input { font-size: max(16px, calc(13 * var(--t))); }
   .rows > div { grid-template-columns: minmax(0, 1fr); gap: .6rem; }
   .rows .link a { min-height: 44px; }
   .code pre { font-size: max(calc(13 * var(--t)), 13px); }
@@ -143,3 +141,5 @@
 .choices input:checked + span { background: var(--color-band-ink); color: var(--color-white); }
 .choices input:focus-visible + span { outline: 2px solid var(--color-accent); outline-offset: 2px; }
 @media (max-width: 799px) { .choices span { min-height: max(4.4rem, 44px); font-size: calc(15 * var(--t)); } }
+/* 16px stops iOS from zooming in on focus, also on a phone held sideways, which is wider than 799px. */
+@media (max-width: 799px), (pointer: coarse) { .input { font-size: max(16px, calc(13 * var(--t))); } }

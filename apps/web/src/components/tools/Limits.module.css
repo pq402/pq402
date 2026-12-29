@@ -1,12 +1,14 @@
 /* Three panels side by side: the person's rules, what the agent does, and the code. All of it fits a 1280 by 720 window below the navigation. */
 .box { display: grid; grid-template-columns: minmax(0, 27fr) minmax(0, 40fr) minmax(0, 36fr); border: var(--card-border); border-radius: 1.4rem; overflow: clip; font-size: max(calc(15 * var(--t)), 13px); line-height: 1.35; }
 .yours { display: flex; flex-direction: column; justify-content: space-between; gap: 2rem; min-width: 0; padding: 2.4rem 2.4rem 2rem; }
-.rules { display: grid; gap: 1.8rem; }
-.rules fieldset { display: grid; gap: .8rem; min-width: 0; border: 0; }
+.rules { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.8rem; }
+.rules fieldset { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; min-width: 0; border: 0; }
 .rules legend { margin-bottom: .8rem; font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
-.field { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; align-items: center; gap: .4rem 1.2rem; }
-.field[data-wide] { grid-template-columns: minmax(0, 1fr); }
-.field input { width: 100%; min-width: 0; min-height: max(3.8rem, 36px); padding: 0 1rem; border: 1px solid var(--color-line-field); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-family: var(--font-mono); font-size: max(calc(15 * var(--t)), 13px); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: background-color .3s, border-color .3s; }
+/* The field, a meter or a button goes to its own line when large text leaves no room beside the words. */
+.field { --input: 9rem; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1.2rem; }
+.field label { flex: 1 1 min-content; }
+.field[data-wide] > * { flex-basis: 100%; }
+.field input { flex: 0 1 var(--input); min-width: 0; min-height: max(3.8rem, 36px); padding: 0 1rem; border: 1px solid var(--color-line-field); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-family: var(--font-mono); font-size: max(calc(15 * var(--t)), 13px); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: background-color .3s, border-color .3s; }
 .field input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .field input:read-only { border-color: var(--color-line); background: var(--color-surface-quiet); color: var(--color-text-quiet); }
 .field input[aria-invalid] { border-color: var(--color-accent-text); }
@@ -14,10 +16,12 @@
 .field label { transition: color .3s; }
 .field[data-hit] label { color: var(--color-accent-text); }
 .field[data-hit] input, .field[data-hit] input:read-only { border-color: var(--color-accent); background: var(--color-card-pink); color: var(--color-text); }
-.wrong { grid-column: 1 / -1; font-size: 13px; color: var(--color-accent-text); }
+.wrong { flex: 1 0 100%; font-size: 13px; color: var(--color-accent-text); }
 
-.controls { display: grid; gap: .8rem; }
-.controls > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .8rem; }
+.controls { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
+.controls > div { display: flex; flex-wrap: wrap; gap: .8rem; }
+.controls button { flex: 1 0 auto; }
+.controls button:first-child { flex-grow: 9999; }
 .controls button { min-height: max(4.6rem, 44px); }
 .controls p { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
 .controls .wrong { color: var(--color-accent-text); }
@@ -28,8 +32,8 @@
 .head { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: .4rem 1.2rem; }
 .run .head span { font-size: 13px; color: var(--quiet); }
 
-.meters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.6rem; padding-block: 1.6rem; }
-.meters > div { display: grid; gap: .5rem; align-content: start; }
+.meters { display: flex; flex-wrap: wrap; gap: 1.6rem; padding-block: 1.6rem; }
+.meters > div { flex: 1 1 0; min-width: min-content; display: grid; gap: .5rem; align-content: start; }
 .meters dt { font-size: 13px; color: var(--quiet); }
 .meters dd { min-height: 1.35em; font-family: var(--font-mono); font-size: 13px; letter-spacing: -.03em; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .meters i { display: block; width: 10ch; height: 1.35em; background: radial-gradient(circle, var(--quiet) 0 1.25px, transparent 1.75px) 0 50% / 8px 5px repeat-x; }
@@ -45,12 +49,12 @@
 .rows li > svg { margin-top: .2rem; }
 .rows li:not([data-empty]) { animation: arrive .4s var(--ease-out-expo); }
 @keyframes arrive { from { opacity: 0; transform: translateY(8px); } }
-.rows p:first-child { display: flex; justify-content: space-between; gap: 1.2rem; }
+.rows p:first-child { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1.2rem; }
 .rows strong, .rows b { font-weight: 400; }
 .rows p:first-child span { font-family: var(--font-mono); letter-spacing: -.02em; }
 .rows p + p { margin-top: .2rem; font-size: 13px; color: var(--quiet); }
 .rows p b { color: var(--color-surface); }
-.links { display: flex; gap: 1.6rem; }
+.links { display: flex; flex-wrap: wrap; gap: 0 1.6rem; }
 .links a { color: var(--color-surface); text-decoration: underline; text-underline-offset: .15em; }
 .rows li[data-empty] > * { align-self: center; height: 6px; background: radial-gradient(circle, color-mix(in srgb, var(--color-surface) 34%, transparent) 0 1.25px, transparent 1.75px) 0 50% / 8px 6px repeat-x; }
 
@@ -86,9 +90,6 @@
   /* The buttons become the box's own child, so they stay in view while the agent buys. */
   .yours { display: contents; }
   .rules { padding: 2.4rem 1.8rem 1.6rem; }
-  .field { grid-template-columns: minmax(0, 1fr) 11rem; }
-  /* 16px stops iOS from zooming in on focus. */
-  .field input { min-height: 44px; font-size: 16px; }
   .controls { position: sticky; top: 7.6rem; z-index: 1; padding: 1.2rem 1.8rem; border-top: 1px solid var(--color-line); background: var(--color-surface); }
   .run { padding: 2rem 1.8rem 1rem; }
   .meters { gap: 1rem; }
@@ -102,9 +103,14 @@
   .code .head { padding-left: 1.8rem; }
   .code pre { padding-left: 1.8rem; }
 }
+/* Touch screens of any width: a phone held sideways is wider than 799px. 16px stops iOS from zooming in on focus. */
+@media (max-width: 799px), (pointer: coarse) {
+  .field { --input: max(11rem, 90px); }
+  .field input { min-height: 44px; font-size: 16px; }
+}
 /* Three columns are too narrow for the amounts here. */
 @media (max-width: 379px) {
-  .meters { grid-template-columns: minmax(0, 1fr); }
+  .meters { display: grid; grid-template-columns: minmax(0, 1fr); }
   .meters > div { grid-template-columns: minmax(0, 1fr) auto; }
   .meters > div > span { grid-column: 1 / -1; }
 }
