@@ -69,6 +69,12 @@ npm run agent -- https://example.com/report
 
 With each of these codes, nothing was paid, and the amount goes back to the budget. Qavvi never gets a payment that a limit refuses. In SDK 0.10.0 and earlier, a failed review is `payment_not_made`, and step 2 comes after the review.
 
+**Two codes mean that you must not pay again.** With `payment_outcome_unknown`, the transfer may have gone through, so look up the transaction first. With `paid_without_answer`, it went through, but the seller didn't answer. Both still count against the budget.
+
+Once a payment was sent, the program saves it with its receipt in `payment-<transaction>.json`. Keep that file: the tool's result, which the model sees, doesn't hold the receipt. After SDK 0.10.0 it also has `delivered`, which says whether the seller answered with a 2xx status. That is separate from `paid`.
+
+Put a time limit on `onReview` if it waits for a person. Until it ends, the payment holds its part of the budget, and other calls can get `over_budget`. After SDK 0.10.0, aborting the `signal` given to `tool.execute` during the review also ends it with `review_failed` and frees the money. Don't use a short timeout as that signal: if it fires after the payment was sent, you can lose the answer.
+
 The model can't turn the review off: it picks only a URL and a method. The review doesn't judge whether the purchase is a good idea, or whether the seller is honest.
 
 Uses `@pq402xyz/sdk` 0.7.0 or later. The digest of the exact transaction needs 0.8.0. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)

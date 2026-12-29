@@ -24,8 +24,10 @@ export type Pq402AgentFetch = typeof fetch & {
 export function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch {
   const payer = createPayer(options);
   const pay: typeof fetch = async (input, init) => {
-    const { url, method, headers, body, signal, redirect } = new Request(input, init);
-    const request = { url, method, headers: new Headers(headers), signal, redirect };
+    const source = new Request(input, init);
+    const { url, method, headers, body, signal, redirect } = source;
+    // Node.js forgets the caller's signal if these are collected during a long review.
+    const request = { url, method, headers: new Headers(headers), signal, redirect, keep: [input, init, source] };
     if (!body) return (await payer.request(request)).response;
     return (await payer.request({ ...request, body: await new Response(body).arrayBuffer() })).response;
   };

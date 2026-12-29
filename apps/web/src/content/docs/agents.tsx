@@ -72,6 +72,7 @@ export default <>
   <ul>
     <li><strong>The order is fixed.</strong> <code>maxPerCall</code>, then <code>budget</code>, then the review, then your <code>beforeSign</code>, then the wallet. A payment above a limit is never sent for review.</li>
     <li><strong>Ask a person in <code>onReview</code>.</strong> The review’s expiry is checked again after it. If it throws, nothing is signed.</li>
+    <li><strong>Limit how long it waits.</strong> A payment holds its part of the budget during the review, so give <code>onReview</code> a time limit. Aborting the call’s <code>signal</code> during the review also frees the money, with <code>review_failed</code>. Don’t use a short timeout as that signal: after the payment was sent, it can cost you the answer.</li>
     <li><strong>It fails closed.</strong> If the review fails or Qavvi can’t be reached, the code is <code>review_failed</code> and nothing is signed.</li>
     <li><strong>Qavvi sees the terms.</strong> The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for its worker, in a stand-in with the same terms. It never sees the transaction your wallet signs, which PQ402’s own code checks. See <a href="/docs/review#scope">what the review covers</a>.</li>
   </ul>

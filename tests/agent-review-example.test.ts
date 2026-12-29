@@ -1,13 +1,18 @@
 import { spawnSync } from "node:child_process";
-import { resolve } from "node:path";
-import { describe, expect, it } from "vitest";
-import { createPq402Tool } from "@pq402xyz/sdk/agents";
+import { mkdtempSync, readFileSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { createPq402Tool, type AgentPayment } from "@pq402xyz/sdk/agents";
 import { samplePayment } from "../examples/qavvi-capsule-bridge/check.js";
+import { savePayment } from "../examples/qavvi-capsule-bridge/save.js";
 
 const folder = resolve(import.meta.dirname, "../examples/qavvi-capsule-bridge");
 const OFFLINE = `--import=data:text/javascript,${encodeURIComponent('globalThis.fetch = async () => { throw new TypeError("offline"); };')}`;
 const run = (...args: string[]) =>
   spawnSync(process.execPath, [OFFLINE, "--import=tsx", "agent.ts", ...args], { cwd: folder, encoding: "utf8", env: { PATH: process.env.PATH } });
+
+afterEach(() => vi.restoreAllMocks());
 
 describe("examples/qavvi-capsule-bridge, npm run agent", () => {
   it("--check fails without a real review, and stops before the wallet", () => {
@@ -32,5 +37,20 @@ describe("examples/qavvi-capsule-bridge, npm run agent", () => {
     expect(await tool.execute({ url, method: "GET" })).toMatchObject({ ok: false, error: { code: "payment_not_made" }, payment: null });
     expect([reviews, walletAsked()]).toEqual([1, true]);
     await expect(fetch!(url, { method: "POST", body: "{}" })).rejects.toThrow("must never get a payment");
+  });
+
+  it("saves a payment with its receipt, and prints it if that fails", () => {
+    const dir = mkdtempSync(join(tmpdir(), "pq402-"));
+    const cwd = vi.spyOn(process, "cwd").mockReturnValue(dir);
+    const [log, error] = [vi.spyOn(console, "log").mockReturnValue(), vi.spyOn(console, "error").mockReturnValue()];
+    const payment = { transaction: "abc", paid: "unknown", receipt: { fields: { amount: "1" } } } as unknown as AgentPayment;
+    savePayment(payment);
+    const file = join(dir, "payment-abc.json");
+    expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(payment);
+    expect(statSync(file).mode & 0o777).toBe(0o600);
+    expect(log).toHaveBeenCalledOnce();
+    cwd.mockReturnValue(join(dir, "missing"));
+    savePayment(payment);
+    expect(error.mock.calls[0]![0]).toContain('"amount": "1"');
   });
 });

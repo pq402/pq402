@@ -6,6 +6,7 @@ import { base58Decode, deriveMlDsa65Keypair, hexToBytes, MainnetRpc, mainnetWall
 import { createPq402Tool, type Pq402ToolOptions } from "@pq402xyz/sdk/agents";
 import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 import { samplePayment } from "./check.js";
+import { savePayment } from "./save.js";
 
 /** What differs between your payment and the sample. The review is the same. */
 export interface Settings extends Pick<Pq402ToolOptions, "fetch"> {
@@ -47,13 +48,16 @@ const tool = createPq402Tool({
   maxPerCall: 0n,
   budget: 0n,
   fetch,
+  // Called once a payment was sent, whatever became of it.
+  onPayment: savePayment,
   mainnet: {
     ...mainnet,
     // Called only for a price within both limits, and before anything is signed.
     review: createQavviBridgeReview({
       onReview: (review) => {
         reviewed = true;
-        // Ask a person here if you want to. If this throws, or takes until the review has expired, nothing is signed.
+        // Ask a person here if you want to, with a time limit: until this ends, the payment holds its part of the budget.
+        // If it throws, or takes until the review has expired, nothing is signed.
         // `review.evidence` holds the payment in clear text, so keep it private. The receipt has only its digest.
         console.log("reviewed   ", review.amount, review.asset, "to", review.payTo);
       },

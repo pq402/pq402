@@ -16,6 +16,7 @@ import {
   usableOffers,
   type BridgePaymentOptions,
   type BridgeReviewRequest,
+  type BridgeReviewResult,
   type BridgeSignRequest,
   type EdgenetSignRequest,
   type PaymentResponse,
@@ -308,7 +309,15 @@ export function createPayer(options: Pq402FetchOptions): Payer {
             // The budget comes first: a payment that it refuses isn't shown to a reviewer.
             reserve(asked);
             try {
-              return await bridge.review!(asked);
+              const { signal } = request;
+              signal?.throwIfAborted();
+              return await new Promise<BridgeReviewResult>((resolve, reject) => {
+                // A review may never finish, and it holds a part of the budget.
+                const stop = () => reject(signal!.reason);
+                signal?.addEventListener("abort", stop, { once: true });
+                const review = (async () => bridge.review!(asked))();
+                void review.then(resolve, reject).finally(() => signal?.removeEventListener("abort", stop));
+              });
             } catch (cause) {
               throw new Pq402AgentError("review_failed", { cause });
             }

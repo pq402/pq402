@@ -1,3 +1,6 @@
+import { getEventListeners } from "node:events";
+import { setFlagsFromString } from "node:v8";
+import { runInNewContext } from "node:vm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPq402Fetch, createPq402Tool, type Pq402MainnetOptions } from "../src/agents/index.js";
 import {
@@ -126,6 +129,80 @@ describe("an agent's Mainnet payment with a review", () => {
     const results = await Promise.all([tool.execute(input), tool.execute(input)]);
     expect(results.map((result) => result.error?.code ?? "paid").sort()).toEqual(["over_budget", "paid"]);
     expect(steps).toEqual(["review", "onReview", "beforeSign", "sign"]);
+  });
+
+  it("gives the money back if the caller stops waiting for a review", async () => {
+    const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+    const abort = new AbortController();
+    let first = true;
+    const review = options().mainnet.review!;
+    const tool = createPq402Tool(options({ review: (request) => (first ? ((first = false), new Promise<never>(() => undefined)) : review(request)) }));
+    const stuck = tool.execute(input, { signal: abort.signal });
+    await vi.waitFor(() => expect(reserved(tool)).toBe("1000000"));
+    abort.abort();
+    expect(await Promise.race([stuck, wait()])).toMatchObject({ error: { code: "review_failed" }, payment: null });
+    expect([steps, reserved(tool)]).toEqual([[], "0"]);
+    // There is room for one payment only, and the next one gets it.
+    expect(await tool.execute(input, { signal: new AbortController().signal })).toMatchObject({ ok: true });
+  });
+
+  it("leaves no listener on the caller's signal after a review", async () => {
+    const { signal } = new AbortController();
+    const count = { during: 0, after: 0 };
+    const review = createQavviBridgeReview({ onReview: () => void (count.during = getEventListeners(signal, "abort").length) });
+    const tool = createPq402Tool(options({
+      review: (request) => ((recentBlockhash = request.recentBlockhash), review(request)),
+      beforeSign: () => void (count.after = getEventListeners(signal, "abort").length),
+    }));
+    expect(await tool.execute(input, { signal })).toMatchObject({ ok: true });
+    expect(count.during - count.after).toBe(1);
+  });
+
+  it("hears the abort of createPq402Fetch after memory was cleaned up", async () => {
+    setFlagsFromString("--expose-gc");
+    const gc = runInNewContext("gc") as () => void;
+    for (const ask of [(signal: AbortSignal) => [URL_A, { signal }] as const, (signal: AbortSignal) => [new Request(URL_A, { signal })] as const]) {
+      const abort = new AbortController();
+      let giveUp: NodeJS.Timeout | undefined;
+      const pay = createPq402Fetch(options({ review: () => new Promise((_, reject) => (giveUp = setTimeout(reject, 2_000, new Error("waited too long")))) }));
+      const refused = pay(...ask(abort.signal)).catch((error: unknown) => error);
+      await vi.waitFor(() => expect(giveUp).toBeDefined());
+      for (let round = 0; round < 3; round += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 5));
+        gc();
+      }
+      abort.abort();
+      expect(await refused).toMatchObject({ code: "review_failed", cause: { name: "AbortError" } });
+      expect(reserved(pay)).toBe("0");
+      clearTimeout(giveUp);
+    }
+  });
+
+  it("never asks the wallet if the abort comes during the review, however the review ends", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    for (const end of ["inside", "resolves", "rejects"] as const) {
+      const abort = new AbortController();
+      let settled = false;
+      const review = createQavviBridgeReview({
+        onReview: async () => {
+          abort.abort();
+          if (end === "inside") return;
+          await new Promise((resolve) => setTimeout(resolve, 5));
+          settled = true;
+          if (end === "rejects") throw new Error("too late");
+        },
+      });
+      const tool = createPq402Tool(options({ review: (request) => ((recentBlockhash = request.recentBlockhash), review(request)) }));
+      expect(await tool.execute(input, { signal: abort.signal })).toMatchObject({ error: { code: "review_failed" }, payment: null });
+      expect(reserved(tool)).toBe("0");
+      if (end !== "inside") await vi.waitFor(() => expect(settled).toBe(true));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
+    process.off("unhandledRejection", unhandled);
+    expect(unhandled).not.toHaveBeenCalled();
+    expect(steps).toEqual(["review", "review", "review"]);
+    nothingSent();
   });
 });
 

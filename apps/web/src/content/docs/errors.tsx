@@ -465,7 +465,7 @@ export default <>
     ['unsupported_terms', 'The server asks for a kind of payment that isn’t supported', 'Use another service.'],
     ['mainnet_not_enabled', 'The server asks for real money', <>Set <code>mainnet</code> with limits if you want that.</>],
     ['over_call_limit', <>The price is above <code>maxPerCall</code></>, 'Raise the limit only if the price is right.'],
-    ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget.'],
+    ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget. If another payment is still being reviewed, try again when it is done, because it holds its amount until then.'],
     ['request_failed', 'The server didn’t answer the first request', 'Try again.'],
     ['review_failed', <>The review in <code>mainnet.review</code> failed or couldn’t be reached</>, <>Read <code>cause</code>. Nothing was signed.</>],
     ['payment_not_made', 'The payment couldn’t be made', <>Read <code>cause</code>, then try again.</>],
