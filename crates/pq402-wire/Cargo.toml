@@ -19,6 +19,10 @@ include = ["/src", "/README.md", "/LICENSE"]
 name = "verify_txv2"
 test = true
 
+[[example]]
+name = "verify_merchant_payment"
+test = true
+
 [dependencies]
 blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
 bs58.workspace = true
