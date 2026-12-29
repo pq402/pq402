@@ -30,6 +30,9 @@ Pay for a request with simulated SOL. You need Node.js 20.19 or later, and no ac
 
 ```bash
 npx @pq402xyz/sdk dev
+```
+
+```bash
 npx @pq402xyz/sdk pay http://localhost:4020/protected
 ```
 
