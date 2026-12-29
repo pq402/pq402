@@ -243,7 +243,7 @@ To check one, call `verifyDeliveryReceipt(receipt, facilitatorKey)`. **Always pa
 What a receipt proves: this facilitator saw this payment confirmed. What it doesn't prove:
 
 - That the seller delivered anything.
-- The exact amount sent. `amount` is the price, and a payer may send more.
+- On Edgenet, the exact amount sent. `amount` is the price, and a payer [may send more](#whether-a-payment-may-exceed-the-price). In Bridge Mode, `amount` is what the transfer sent.
 - The `resource`, beyond the word of whoever called `/settle`. The SDK's paywalls fill it in themselves and ignore what the payer wrote.
 
 `verifyReceipt(receipt, options)`, from 0.8.0, has PQ402's key built in and makes no network call. It also refuses JSON in which a name comes twice, base64 in any but its standard form, and a payment that doesn't match the options. With `payTo` and a split payment, the amounts count only that address's share.
@@ -1067,10 +1067,26 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 
 ## Compatibility with x402
 
-PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. It differs in three ways:
+PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. It differs in four ways:
 
 - The networks are PQ402's own.
 - Payments travel in the body.
 - The receipt is an addition.
+- The price is [a minimum](#whether-a-payment-may-exceed-the-price) for a payment to one recipient.
 
 A standard x402 Solana client can't pay a PQ402 server, because TransactionV2 isn't supported there and Bridge Mode needs an authorization. `@x402/svm` 2.35.0 accepts versions 0 and 1.
+
+### Whether a payment may exceed the price
+
+Yes, if it has one recipient. The facilitator and the paywalls take the price as a minimum, and nothing is refunded. x402's [`exact` scheme on Solana](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_svm.md) is stricter: a payment from a standard wallet has to equal the price, and only its optional path for smart wallets takes more.
+
+| Payment | More than the price | `amount` in the receipt |
+|---|---|---|
+| Edgenet, one recipient | Accepted | The price |
+| Bridge Mode, one recipient | Accepted. The authorization names at least the price, and the transfer sends at least what the authorization names | What the transfer sent |
+| Bridge Mode with a `transactionDigest` | Only the exact transaction that was authorized | What the transfer sent |
+| [Several recipients](#payments-to-several-recipients), on both networks | Refused with `split_mismatch` | The price |
+| A deposit for a [session](#sessions) | Refused with `deposit_mismatch`, because it has to be exactly the cap | |
+| [Checkout Links](#pq402-pay) and [paid APIs on Mainnet](#paid-apis-on-mainnet) | Refused before anything is sent. A Mainnet transfer that the buyer has already sent counts if its authorization names exactly the price | What the transfer sent |
+
+The SDK's clients always pay exactly the price.
