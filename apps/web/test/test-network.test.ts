@@ -4,7 +4,7 @@ import { resolve } from "node:path";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TEST_NETWORK_DUE_TO_END } from "@/lib/test-network-rules";
+import { offered, TEST_NETWORK_DUE_TO_END } from "@/lib/test-network-rules";
 import { stubFacilitator } from "./stub-edgenet";
 
 /** A network that can go down, hang, stall and come back. Everything else is the real code. */
@@ -100,6 +100,19 @@ describe("whether the test network is available", () => {
     expect(await down()).toBe("ended");
     net.mode = "up";
     expect(await after(10_000, ask)).toBe("up");
+  });
+  it("is listed by /status until it has ended, also through an outage", async () => {
+    const { GET } = await import("@/app/api/v1/status/route");
+    const status = async () => { const answer = await GET(new Request("https://pq402.com/api/v1/status")); const { testNetwork, modes } = (await answer.json()) as { testNetwork: string; modes: string[] }; return [answer.status, testNetwork, modes]; };
+    expect(await status()).toEqual([200, "up", ["solana-edgenet-pq"]]);
+    net.mode = "down";
+    const failing = async () => { for (let i = 0; i < 5; i += 1) await after(10_001, status); return after(10_001, status); };
+    expect(await failing()).toEqual([503, "down", ["solana-edgenet-pq"]]);
+    vi.setSystemTime(TEST_NETWORK_DUE_TO_END + 1);
+    expect(await failing()).toEqual([503, "ended", []]);
+    net.mode = "up";
+    expect(await after(10_001, status)).toEqual([200, "up", ["solana-edgenet-pq"]]);
+    expect(offered(["solana-edgenet-pq", "solana-mainnet-bridge"], "ended")).toEqual(["solana-mainnet-bridge"]);
   });
   it.each(["hang", "stalled", "unhealthy"] as const)("counts a network that is %s as failing", async (mode) => {
     const ask = await server();

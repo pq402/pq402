@@ -71,7 +71,7 @@ export default <>
   <p>See <a href="/docs/local">Local simulator</a> to test your own server.</p>
 
   <H2 id="availability">Check what is available now</H2>
-  <p><code>GET /status</code> lists the networks that can settle at the moment. <code>solana-mainnet-bridge</code> is in <code>modes</code> only while Mainnet payments can be checked. When they can’t, a Mainnet paywall answers 503 with <code>mainnet_unavailable</code> instead of asking for money.</p>
+  <p><code>GET /status</code> lists the networks that PQ402 settles on. The test network leaves <code>modes</code> once it has ended, and <code>ok</code> is <code>false</code> while it can’t settle. <code>solana-mainnet-bridge</code> is in <code>modes</code> only while Mainnet payments can be checked. When they can’t, a Mainnet paywall answers 503 with <code>mainnet_unavailable</code> instead of asking for money.</p>
   <Block title="GET https://pq402.com/api/v1/status, shortened" lang="json" code={status} />
   <p>Answers are cached for 10 seconds. The <a href="/status">status page</a> shows the same information.</p>
 
