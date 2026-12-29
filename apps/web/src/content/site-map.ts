@@ -29,8 +29,11 @@ export const groups: NavGroup[] = [
 
 /** The footer's three columns. */
 export const footer: NavGroup[] = [
-  { title: 'Product', links: [link('Run an Agent', '/agent'), link('Spending Limits', '/limits'), link('Live Demo', '/#product'), link('Checkout Links', '/pay'), link('Wallet Check', '/check'), link('Pricing', '/#pricing')] },
-  { title: 'Developers', links: [link('Docs', '/docs'), link('GitHub', GITHUB), link('npm SDK', NPM), link('crates.io', CRATE)] },
+  { title: 'Product', links: [link('Run an Agent', '/agent'), link('Spending Limits', '/limits'), link('Live Demo', '/#product'), link('Checkout Links', '/pay'), link('Dashboard', '/pay/dashboard'), link('Paid APIs', '/directory'), link('Agent Sandbox', '/sandbox'), link('Wallet Check', '/check'), link('Pricing', '/#pricing')] },
+  { title: 'Developers', links: [
+    link('Docs', '/docs'), link('API Playground', '/playground'), link('Transaction Inspector', '/inspector'), link('Receipt Verifier', '/verify'), link('Test Wallet', '/wallet'), link('Readiness', '/readiness'),
+    link('GitHub', GITHUB), link('npm SDK', NPM), link('crates.io', CRATE),
+  ] },
   { title: 'Network', links: [
     link('Live Feed', '/status#feed'), link('Status', '/status'), link('Payment Proof', '/proof'), link('Networks', '/docs/networks'), link('Agent Payments', '/docs/agents'), link('Discovery Files', '/docs/api#machine-readable'),
     link('Security Model', '/quantum#trust'), link('Quantum Challenges', '/quantum/challenges'), link('Optional @qavvi/capsules', '/docs/review'),
