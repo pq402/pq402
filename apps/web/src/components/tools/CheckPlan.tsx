@@ -1,11 +1,11 @@
 import { PLAN_TITLE, planFor } from '@/lib/check-plan';
-import type { Verdict } from '@/lib/exposure';
+import type { Exposure } from '@/lib/exposure';
 import css from '../page.module.css';
 import card from './CheckTool.module.css';
 
 /** What the holder of one address can do, now and later. */
-export function CheckPlan({ verdict }: { verdict: Verdict }) {
-  const { summary, stages } = planFor(verdict);
+export function CheckPlan({ verdict, backupKey }: Pick<Exposure, 'verdict' | 'backupKey'>) {
+  const { summary, stages } = planFor(verdict, backupKey);
   return (
     <section className={`${card.part} ${card.plan}`}>
       <h3>{PLAN_TITLE}</h3>

@@ -4,6 +4,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Added
+
+- `backupKey` in the answer of `POST /check`: whether a wallet has recorded post-quantum backup keys in [Solana's key registry](https://github.com/solana-program/pq-key-registry). The registry isn't on Mainnet yet, so it is `not_open` for every wallet until it is. `pq402 check` and the MCP tool `pq402_check_wallet` show it.
+
 ## [0.10.2] - 2026-12-29
 
 Fixes for payments whose answer is lost or unclear, for sellers and buyers. Update if you use the SDK's paywalls, run your own facilitator, or pay with the SDK, the `pq402` command or the MCP server. Read "Check before you update" first, because a few of these changes can need one in your code. The Rust crate has no code changes.

@@ -242,7 +242,8 @@ address       YOUR_MAINNET_ADDRESS
 account       wallet
 balance       2 SOL
 transactions  42
-has signed    yes`)}
+has signed    yes
+backup keys   Solana's registry isn't open yet`)}
   {json(`{
   "address": "YOUR_MAINNET_ADDRESS",
   "verdict": "exposed",
@@ -258,6 +259,7 @@ has signed    yes`)}
       "newestAt": "2026-11-09T09:48:01.000Z"
     }
   },
+  "backupKey": "not_open",
   "checkedAt": "2026-12-27T12:00:00.000Z"
 }`)}
   <Table label="Verdicts" head={['Verdict', 'Meaning']} rows={[
@@ -267,6 +269,7 @@ has signed    yes`)}
     [<code key="c">not_wallet</code>, 'It isn’t an ordinary wallet. Check the wallet that controls it instead'],
     [<code key="c">unconfirmed</code>, 'It is an Ed25519 public key, but Mainnet’s record couldn’t be read. Try again later'],
   ]} />
+  <p><code>backupKey</code> says whether the wallet has recorded post-quantum backup keys in Solana’s key registry: <code>registered</code>, <code>none</code>, <code>unread</code>, or <code>not_open</code> while the registry isn’t on Mainnet. It is <code>null</code> for an address that isn’t an ordinary wallet. Registered keys don’t protect a wallet’s funds today.</p>
   <p>The address is sent to pq402.com, or to <code>--api</code>, which reads its public record from a Mainnet server. Text that isn’t a Solana address is refused before anything is sent. Never paste a seed phrase or secret key.</p>
   {exits('check', [['0', 'Any clear answer, exposed or not'], ['1', 'Mainnet couldn’t be read, the API gave an error, or there were too many checks'], ['2', 'No address, more than one, or something that isn’t a Solana address']])}
 

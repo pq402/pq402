@@ -1233,7 +1233,7 @@ paths:
               examples:
                 derived-address:
                   summary: An ML-DSA-44 address, with Mainnet out of reach
-                  value: { address: 9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv, verdict: no_key, chain: null, checkedAt: "2026-12-23T21:40:00.000Z" }
+                  value: { address: 9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv, verdict: no_key, chain: null, backupKey: null, checkedAt: "2026-12-23T21:40:00.000Z" }
         "400":
           description: The body can't be read, or the address isn't 32 bytes of base58.
           content:
@@ -3879,7 +3879,7 @@ components:
 
     Exposure:
       type: object
-      required: [address, verdict, chain, checkedAt]
+      required: [address, verdict, chain, backupKey, checkedAt]
       properties:
         address: { $ref: "#/components/schemas/Address" }
         verdict:
@@ -3890,6 +3890,15 @@ components:
             `no_key`: not an Ed25519 public key.
             `not_wallet`: a program, token or stake account.
             `unconfirmed`: an Ed25519 key, but not enough could be read to say more.
+        backupKey:
+          enum: [registered, none, unread, not_open, null]
+          description: |
+            Whether the wallet has recorded post-quantum backup keys in Solana's key registry. It doesn't affect the verdict or protect funds today.
+            `registered`: the registry has a record for this wallet.
+            `none`: it has none.
+            `unread`: the registry couldn't be read.
+            `not_open`: Solana's registry isn't on Mainnet yet.
+            Null for an address that isn't an ordinary wallet.
         chain:
           description: Null when Mainnet can't be read.
           oneOf:

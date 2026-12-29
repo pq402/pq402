@@ -166,6 +166,20 @@ describe("pq402_check_wallet", () => {
     expect(await sent[0]!.json()).toEqual({ address: ADDRESS, history: true });
   });
 
+  it("shows backup keys, and skips an answer that it doesn't know", async () => {
+    const ask = async (backupKey: unknown) => {
+      const client = await connect({}, async () => Response.json({ address: ADDRESS, verdict: "exposed", chain, backupKey }));
+      return call(client, "pq402_check_wallet", { address: ADDRESS });
+    };
+    expect((await ask("registered")).text).toContain("backup keys: registered");
+    expect((await ask("not_open")).text).toContain("Solana's registry isn't open yet");
+    for (const unknown of [null, "something new"]) {
+      const result = await ask(unknown);
+      expect(result.isError).toBe(false);
+      expect(result.text).not.toContain("backup keys");
+    }
+  });
+
   it("sends nothing that isn't an address, and doesn't repeat it", async () => {
     const client = await connect();
     for (const secret of ["5".repeat(88), "legal winner thank year wave sausage worth useful legal winner thank yellow", "[1,2,3]", ""]) {

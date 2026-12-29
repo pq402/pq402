@@ -81,8 +81,9 @@ export function usdEstimate(lamports: number, price: SolPrice | null, checkedAt:
 export function withHistory(quick: Exposure | null, full: Exposure): Exposure {
   if (!quick?.chain) return full;
   if (!full.chain || full.verdict !== quick.verdict) return quick;
+  const backupKey = quick.backupKey === 'unread' ? full.backupKey : quick.backupKey;
   if (full.chain.lamports === quick.chain.lamports && full.chain.kind === quick.chain.kind) return full;
-  return { ...quick, chain: { ...quick.chain, history: full.chain.history } };
+  return { ...quick, backupKey, chain: { ...quick.chain, history: full.chain.history } };
 }
 
 /** Why there is no letter. Null when there is one. */
@@ -113,6 +114,15 @@ export function reasons(result: Exposure): [term: string, detail: string][] {
   rows.push(['Result', grade ? `Grade ${grade}. ${RUBRIC.find((step) => step.grade === grade)!.rule}.` : `Not graded. ${notGraded(result)}`]);
   return rows;
 }
+
+export const REGISTRY = 'https://github.com/solana-program/pq-key-registry';
+/** Each has to say what a backup key doesn't do yet, so that nobody reads "registered" as protected. */
+export const backupKeys: Record<NonNullable<Exposure['backupKey']>, { title: string; body: string }> = {
+  registered: { title: 'Backup keys registered', body: 'Solana’s registry has a record of post-quantum backup keys for this wallet. They can’t sign Mainnet transactions today, so the key above is still the one that controls the funds, and the grade stays the same.' },
+  none: { title: 'No backup keys registered', body: 'Solana’s registry has no record for this wallet. Registering keeps your address the same and takes a small refundable deposit.' },
+  unread: { title: 'Couldn’t be read', body: 'Solana’s registry didn’t give a clear answer for this wallet. Check again in a minute.' },
+  not_open: { title: 'Solana’s registry isn’t open yet', body: 'Solana is building a registry where a wallet can record post-quantum backup keys and keep its address. It isn’t on Mainnet yet, so there’s nothing to register today.' },
+};
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function formatDay(iso: string): string {

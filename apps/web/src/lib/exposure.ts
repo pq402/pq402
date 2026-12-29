@@ -1,4 +1,5 @@
 import { base58Decode, base58Encode, isOnCurve } from '@pq402xyz/sdk';
+import { readBackupKey, type BackupKey } from './backup-key';
 
 /**
  * Quantum exposure of one Mainnet address. Read-only.
@@ -24,7 +25,14 @@ export type Chain = {
     newestAt: string | null;
   };
 };
-export type Exposure = { address: string; verdict: Verdict; chain: Chain | null; checkedAt: string };
+export type Exposure = {
+  address: string;
+  verdict: Verdict;
+  chain: Chain | null;
+  /** Null for an address that no wallet key controls directly. Left out by callers that don't look it up. It never changes the verdict or the grade. */
+  backupKey?: BackupKey | null;
+  checkedAt: string;
+};
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 
 const SYSTEM = '11111111111111111111111111111111';
@@ -50,16 +58,18 @@ export function parseAddress(value: unknown): string | null {
 /** With `history` off this is one fast lookup, so the page can show a result while the slower history loads. */
 export async function checkExposure(address: string, rpc: Rpc, history = true): Promise<Exposure> {
   const onCurve = isOnCurve(base58Decode(address));
-  const [account, list] = await Promise.all([
+  const [account, list, backupKey] = await Promise.all([
     (rpc('getAccountInfo', [address, READ_ACCOUNT]) as Promise<{ value: Account | null }>).catch(() => null),
     history ? (rpc('getSignaturesForAddress', [address, { limit: LIMIT, commitment: 'confirmed' }]) as Promise<Seen[]>).catch(() => null) : null,
+    onCurve ? readBackupKey(address, rpc) : null,
   ]);
   const kind = account && kindOf(account.value);
   const chain: Chain | null = account && kind ? {
     lamports: account.value?.lamports ?? 0, kind,
     history: list && { transactions: list.length, capped: list.length >= LIMIT, ...(await findSigned(address, list, rpc)), oldestAt: timeOf(list.at(-1)), newestAt: timeOf(list[0]) },
   } : null;
-  return { address, verdict: verdictOf(onCurve, kind, list && list.length > 0), chain, checkedAt: new Date().toISOString() };
+  const verdict = verdictOf(onCurve, kind, list && list.length > 0);
+  return { address, verdict, chain, backupKey: verdict === 'not_wallet' ? null : backupKey, checkedAt: new Date().toISOString() };
 }
 
 /** `kind` and `used` (does Mainnet have a transaction that names the address?) are null when they couldn't be read. */

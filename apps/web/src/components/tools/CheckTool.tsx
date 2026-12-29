@@ -2,7 +2,7 @@
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import type { Chain, Exposure, Verdict } from '@/lib/exposure';
 import { site } from '@/config/site';
-import { formatAge, formatDay, formatSol, NOT_SAFETY, notGraded, READ_ONLY, reasons, reportPath, SCORE, shortAddress, usdEstimate, verdictTitles, withHistory } from '@/content/check';
+import { backupKeys, formatAge, formatDay, formatSol, NOT_SAFETY, notGraded, READ_ONLY, reasons, REGISTRY, reportPath, SCORE, shortAddress, usdEstimate, verdictTitles, withHistory } from '@/content/check';
 import { bitsOf, looksSecret, SECRET } from '@/lib/check-input';
 import { gradeOf, RUBRIC, type Grade } from '@/lib/risk-grade';
 import type { SolPrice } from '@/lib/sol-price';
@@ -76,9 +76,9 @@ function facts(result: Exposure | null, busy: boolean): [string, Fact][] {
 }
 
 /** Nothing the report shows is missing. Signatures are only shown for wallets. */
-function isWhole({ verdict, chain }: Exposure): boolean {
+function isWhole({ verdict, chain, backupKey }: Exposure): boolean {
   const h = chain?.history;
-  return Boolean(h && (h.read || !h.transactions || verdict === 'no_key' || verdict === 'not_wallet'));
+  return Boolean(h && backupKey !== 'unread' && (h.read || !h.transactions || verdict === 'no_key' || verdict === 'not_wallet'));
 }
 
 class Refused extends Error {}
@@ -254,7 +254,15 @@ function Report({ address, result, busy, price, retry }: ReportProps) {
           <dl className={css.rows}>{reasons(result).map(([term, detail]) => <div key={term}><dt>{term}</dt><dd>{detail}</dd></div>)}</dl>
         </section>
       )}
-      {result && <CheckPlan verdict={result.verdict} />}
+      {result?.backupKey && (
+        <section className={`${card.part} ${card.plan}`} data-backup-key={result.backupKey}>
+          <h3>Post-quantum backup keys</h3>
+          <dl className={css.rows}>
+            <div><dt>{backupKeys[result.backupKey].title}</dt><dd>{backupKeys[result.backupKey].body} <a href={REGISTRY} target="_blank" rel="noopener noreferrer">Read about the registry<span className="sr-only"> (opens in a new tab)</span></a></dd></div>
+          </dl>
+        </section>
+      )}
+      {result && <CheckPlan verdict={result.verdict} backupKey={result.backupKey} />}
       <Rubric grade={grade} />
       <NextSteps />
     </>

@@ -2929,6 +2929,7 @@
                       "address": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
                       "verdict": "no_key",
                       "chain": null,
+                      "backupKey": null,
                       "checkedAt": "2026-12-23T21:40:00.000Z"
                     }
                   }
@@ -11054,6 +11055,7 @@
           "address",
           "verdict",
           "chain",
+          "backupKey",
           "checkedAt"
         ],
         "properties": {
@@ -11069,6 +11071,16 @@
               "unconfirmed"
             ],
             "description": "`exposed`: a wallet, whose address is its Ed25519 public key.\n`unused`: an Ed25519 key with no account and no history.\n`no_key`: not an Ed25519 public key.\n`not_wallet`: a program, token or stake account.\n`unconfirmed`: an Ed25519 key, but not enough could be read to say more.\n"
+          },
+          "backupKey": {
+            "enum": [
+              "registered",
+              "none",
+              "unread",
+              "not_open",
+              null
+            ],
+            "description": "Whether the wallet has recorded post-quantum backup keys in Solana's key registry. It doesn't affect the verdict or protect funds today.\n`registered`: the registry has a record for this wallet.\n`none`: it has none.\n`unread`: the registry couldn't be read.\n`not_open`: Solana's registry isn't on Mainnet yet.\nNull for an address that isn't an ordinary wallet.\n"
           },
           "chain": {
             "description": "Null when Mainnet can't be read.",

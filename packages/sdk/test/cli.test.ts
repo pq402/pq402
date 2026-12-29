@@ -210,6 +210,15 @@ describe("pq402 check", () => {
     expect(result.stdout).toContain("none in 5 sampled");
   });
 
+  it("shows backup keys only when the answer has them", async () => {
+    const chain = { lamports: 0, kind: "wallet", history: null };
+    const out = async (over: object) => (await cli(["check", ADDRESS], { fetch: answer({ address: ADDRESS, verdict: "exposed", chain, ...over }) })).stdout;
+    expect(await out({ backupKey: "registered" })).toMatch(/backup keys +registered/);
+    expect(await out({ backupKey: "not_open" })).toContain("Solana's registry isn't open yet");
+    expect(await out({ backupKey: null })).not.toContain("backup keys");
+    expect(await out({})).not.toContain("backup keys");
+  });
+
   it("says when Mainnet could not be read", async () => {
     const result = await cli(["check", ADDRESS], { fetch: answer({ address: ADDRESS, verdict: "unconfirmed", chain: null }) });
     expect(result.code).toBe(1);
