@@ -469,6 +469,27 @@ describe("pq402_pay_edgenet", () => {
     expect(paying()).toHaveLength(2);
   });
 
+  it.each([
+    ["a higher price", { amount: "2000" }], ["a lower price", { amount: "500" }], ["another recipient", { payTo: ADDRESS }], ["another network", { network: "solana-mainnet-bridge" }],
+  ])("signs nothing more when the answer to a payment is another 402 with %s", async (_, change) => {
+    // A corrective 402 isn't approved by anyone. See https://github.com/x402-foundation/x402/pull/4150.
+    backend.tamper = async () => {
+      const terms = (await (await backend.handle(new Request(SHOP))).json()) as { accepts: object[] };
+      const changed = { ...terms, error: "insufficient_amount", accepts: terms.accepts.map((offer) => ({ ...offer, ...change })) };
+      return Response.json(changed, { status: 402, headers: { "payment-required": encodeHeaderJson(changed) } });
+    };
+    const { isError, data, text } = await pay({ url: SHOP });
+    const { landed } = backend.chain;
+    expect(landed).toHaveLength(1);
+    expect(paying()).toHaveLength(1);
+    expect([isError, data.outcome, data.httpStatus]).toEqual([true, "unproven", 402]);
+    // It reports the terms that were paid, not the new ones.
+    expect(data.payment).toMatchObject({ transaction: landed[0], amount: "1000", network: "solana-edgenet-pq" });
+    expect(data.payment!.payTo).not.toBe(ADDRESS);
+    expect(text).toContain(`Don't pay again before looking up transaction ${landed[0]}`);
+    expect(logs).toHaveLength(1);
+  });
+
   it("gets a lost receipt from the facilitator, and says that the payment settled", async () => {
     backend.recovers = true;
     const lose: Array<[() => Response, boolean]> = [
