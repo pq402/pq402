@@ -16,7 +16,9 @@ async function home(builtAt: number, state?: "up" | "down" | "ended"): Promise<s
     vi.doMock("@/lib/test-network-client", () => ({ ...client, useTestNetwork: () => ({ state, mainnet: true }) }));
   }
   const { default: Page } = await import("@/app/page");
-  return renderToStaticMarkup(createElement(Page as FunctionComponent));
+  const { NetworkAtBuild } = await import("@/components/site/ByNetwork");
+  // As the root layout does it.
+  return renderToStaticMarkup(createElement(NetworkAtBuild, { ended: builtAt >= TEST_NETWORK_DUE_TO_END, children: createElement(Page as FunctionComponent) }));
 }
 const text = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const BEFORE = TEST_NETWORK_DUE_TO_END - 86_400_000, AFTER = TEST_NETWORK_DUE_TO_END + 1;

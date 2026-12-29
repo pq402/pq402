@@ -6,6 +6,7 @@ import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
 import { CHAT_LIMITS, MAINNET_TOOLS, TOOLS, type Budget, type ChatEngine, type ChatState, type Entry, type MainnetStage, type Payment, type Preset } from '@/lib/agent-chat-rules';
 import { formatSol } from '@/lib/agent-policy-rules';
 import { isEarlier, money, PaymentCard, PaymentLine, PaymentRail } from './AgentChatPayments';
+import { useNetworkEnded } from '../site/ByNetwork';
 import { AgentWallet } from './AgentWallet';
 import { BuildThis } from './BuildThis';
 import css from './AgentChat.module.css';
@@ -30,7 +31,9 @@ export function AgentChat({ compact }: { compact?: boolean }) {
   const [engine] = useState(createChatEngine);
   const state = useSyncExternalStore(engine.subscribe, engine.getState, engine.getState);
   useEffect(() => { engine.start(); }, [engine]);
-  return <AgentChatView state={state} engine={engine} compact={compact} build={(payment) => <BuildThis asset={state.asset} payment={payment} network={state.network} compact={compact} />} />;
+  // Until Mainnet has answered, the code for it is the only one that can still work once test SOL is over.
+  const ended = useNetworkEnded(), network = ended && state.mainnet === null ? 'mainnet' : state.network;
+  return <AgentChatView state={state} engine={engine} compact={compact} build={(payment) => <BuildThis asset={state.asset} payment={payment} network={network} compact={compact} />} />;
 }
 
 type ViewProps = { state: ChatState; engine: Omit<ChatEngine, 'getState' | 'subscribe' | 'start'>; compact?: boolean; build?: (payment?: Payment) => ReactNode };
@@ -42,9 +45,12 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
   const chat = state.chat && !state.usedUp;
   const real = network === 'mainnet', known = mainnet !== null;
   // A task on the test network waits until the network answers. Mainnet doesn't depend on it.
-  const testUp = useTestNetwork().state === 'up';
+  const testNetwork = useTestNetwork().state, testUp = testNetwork === 'up';
   const paused = !testUp && known && !real;
   const still = busy !== null || paused;
+  /** Nothing can pay here: test SOL is over, and Mainnet isn't chosen or isn't available. A run that had started still finishes. */
+  const over = testNetwork === 'ended' && known && !real && busy === null;
+  const bare = over && entries.length === 0;
   const Heading = compact ? 'h3' : 'h2';
   const newest = entries.filter((entry) => entry.kind === 'payment').at(-1);
   const locked = certificate !== null || busy !== null;
@@ -98,23 +104,23 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
   const overLimit = () => { if (!still) void engine.run(OVER, LOW_BUDGET); };
 
   return (
-    <div className={css.box} data-compact={compact || undefined} data-opening={!known || state.chat === null || undefined}>
+    <div className={css.box} data-compact={compact || undefined} data-opening={!known || state.chat === null || undefined} data-over={bare || undefined}>
       <div className={css.talk}>
         <div className={css.head}>
-          <Heading>{chat ? <>Talk to your <b className={css.pixel}>agent</b></> : 'Pick a task'}</Heading>
-          {known && <span className={css.tag}>{real ? 'Mainnet' : 'Test SOL'}</span>}
+          <Heading>{over ? 'Agent payments' : chat ? <>Talk to your <b className={css.pixel}>agent</b></> : 'Pick a task'}</Heading>
+          {known && !bare && <span className={css.tag}>{real ? 'Mainnet' : 'Test SOL'}</span>}
           {started && <button type="button" className={css.quiet} onClick={() => engine.reset()}>Start over</button>}
         </div>
 
-        <AgentWallet available={mainnet} network={network} onNetwork={engine.setNetwork} wallet={state.wallet} onWallet={engine.setWallet}
-          assets={state.assets} asset={asset} onAsset={engine.setAsset} limit={state.limit} onLimit={engine.setLimit} locked={real ? busy !== null || paidFor : started} />
-        {known && !real && (locked
+        {(!bare || mainnet) && <AgentWallet available={mainnet} network={network} onNetwork={engine.setNetwork} wallet={state.wallet} onWallet={engine.setWallet}
+          assets={state.assets} asset={asset} onAsset={engine.setAsset} limit={state.limit} onLimit={engine.setLimit} locked={real ? busy !== null || paidFor : started} />}
+        {known && !real && !over && (locked
           ? <p className={css.signed}>{certificate ? 'Signed budget' : 'Budget'}: up to <b>{formatSol(budget.maxPerRequest)}</b> per payment, <b>{formatSol(budget.cap)}</b> test SOL in total.</p>
           : <BudgetForm id={id} budget={budget} onChange={engine.setBudget} />)}
 
         {/* Always in the page, so a screen reader hears the first entry too. */}
         <div ref={log} className={css.log} role="log" aria-label="Conversation" aria-live="polite" tabIndex={entries.length ? 0 : undefined} data-lenis-prevent>
-          {entries.length === 0 && <p className={css.empty}>{real
+          {bare ? <Over mainnet={mainnet === true} /> : entries.length === 0 && <p className={css.empty}>{real
             ? chat ? 'Ask about a wallet or about Solana right now. The agent buys the data it needs, and you approve each payment in your wallet.'
               : 'Each task buys live data over HTTP 402. You approve the payment in your wallet, and PQ402 signs a receipt.'
             : chat ? 'Ask about a wallet or about Solana right now. The agent buys the data it needs, inside your budget.'
@@ -124,9 +130,9 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
         </div>
         <p className={css.busy} role="status">{busy && <><i aria-hidden />{busy === 'paying' && stage ? STAGE[stage] : BUSY[busy]}</>}</p>
 
-        <div className={css.ask}>
+        {!bare && <div className={css.ask}>
           {state.unanswered && <button type="button" className={`${css.send} ${css.get}`} aria-disabled={busy !== null} onClick={() => { if (!busy) void engine.getAnswer(); }}>Get the answer</button>}
-          <ul className={css.tasks} aria-label={chat ? 'Suggested tasks' : 'Tasks'}>
+          {over ? <Over mainnet={mainnet === true} /> : <><ul className={css.tasks} aria-label={chat ? 'Suggested tasks' : 'Tasks'}>
             {PRESETS.map((preset) => (
               <li key={preset.id}><button type="button" aria-disabled={still} onClick={() => run(preset)}><span>{preset.label}</span>{known && <b>{real ? money(MAINNET_TOOLS[preset.name].price[asset], asset) : formatSol(TOOLS[preset.name].lamports)}</b>}</button></li>
             ))}
@@ -135,10 +141,21 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
           <AddressForm id={id} busy={still} onRun={run} />
           {chat && <Composer id={id} busy={still} waiting={state.unanswered} left={state.messagesLeft} text={draft} setText={setDraft} onSend={engine.send} />}
           {state.chat && state.usedUp && <p className={css.used} role="status">The chat is used up until midnight UTC. The tasks still work.</p>}
+          </>}
           <p className={css.note}>{chat && 'Messages are processed by Anthropic’s Claude, so don’t share secrets. '}{real ? 'The authorization key stays in this tab. Your wallet holds the money.' : 'The agent’s keys stay in this tab.'}</p>
-        </div>
+        </div>}
       </div>
-      <PaymentRail state={state} heading={Heading} build={build} onResume={(paymentId) => void engine.resume(paymentId)} />
+      {!bare && <PaymentRail state={state} heading={Heading} build={build} onResume={(paymentId) => void engine.resume(paymentId)} />}
+    </div>
+  );
+}
+
+/** In place of the budget and the tasks when nothing can pay for them. */
+function Over({ mainnet }: { mainnet: boolean }) {
+  return (
+    <div className={css.over}>
+      <p>{mainnet ? 'Payments with test SOL have ended. To give the agent a task, pay from your own wallet on Mainnet.' : 'The agent can’t pay for a task right now. Test SOL has ended, and payments from a Mainnet wallet aren’t available at the moment.'}</p>
+      <p><a href="/proof">Check a saved payment</a><a href="/docs/agents">Build your own agent</a></p>
     </div>
   );
 }

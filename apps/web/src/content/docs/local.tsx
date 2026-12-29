@@ -53,12 +53,12 @@ export default <>
     <li>Rent. A new address can receive any amount here, but not on the test network.</li>
     <li>Compute limits, priority fees and programs other than System transfers.</li>
   </ul>
-  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development. While the test network is running, try your code there too before you release.</p></Note>
+  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development. If a test network is running, try your code there too before you release.</p></Note>
 
   <H2 id="next">Next steps</H2>
   <Cards>
     <Card href="/docs/paywalls" title="API paywalls">Build the route that you test here.</Card>
-    <Card href="/docs/networks" title="Networks">Move from the simulator to Mainnet or the test network.</Card>
+    <Card href="/docs/networks" title="Networks">What changes when you leave the simulator.</Card>
     <Card href="/docs/cli" title="Command line">Every command, option and exit code.</Card>
     <Card href="/docs/go-live" title="Go-live checklist">What to check before you take real money.</Card>
   </Cards>

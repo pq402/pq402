@@ -12,10 +12,10 @@ export const comparison = {
     { name: 'Standard x402', href: 'https://www.npmjs.com/package/@x402/svm' },
   ],
   rows: [
-    { name: 'Solana transaction format', cells: [yes('TransactionV2 (0x82), on the test network'), no('Versions 0 and 1')] },
-    { name: 'Transaction signatures', cells: [yes('Two ML-DSA-44 signers, on the test network'), no('Ed25519')] },
+    { name: 'Solana transaction format', cells: [yes('TransactionV2 (0x82), not on Mainnet yet'), no('Versions 0 and 1')] },
+    { name: 'Transaction signatures', cells: [yes('Two ML-DSA-44 signers, not on Mainnet yet'), no('Ed25519')] },
     { name: 'Receipts for Mainnet payments', cells: [yes('Signed with ML-DSA-65. The transfer uses Ed25519'), yes('Optional extension for signed receipts, with no ML-DSA in its spec')] },
-    { name: 'AI agents over MCP', cells: [yes('@pq402xyz/mcp, on the test network'), yes('@x402/mcp')] },
+    { name: 'AI agents over MCP', cells: [yes('@pq402xyz/mcp, with test or simulated SOL'), yes('@x402/mcp')] },
     { name: 'Languages', cells: [yes('TypeScript SDK and a Rust crate'), yes('TypeScript, Python and Go')] },
     { name: 'Client', cells: [yes('PQ402 SDK'), yes('Any x402 client')] },
   ] satisfies { name: string; cells: Cell[] }[],

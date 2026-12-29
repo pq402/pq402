@@ -14,7 +14,7 @@
 
 [Website](https://pq402.com) · [Docs](https://pq402.com/docs) · [Examples](examples) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Changelog](CHANGELOG.md)
 
-> **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 ran only on Solana Edgenet, a temporary test network that has ended.
+> **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 don't settle on Mainnet yet. They run in the local simulator, and on Solana Edgenet while that temporary test network is up. Its SOL has no value.
 
 **$PQPAY** contract address on Solana, also at [pq402.com/token](https://pq402.com/token):
 
@@ -48,7 +48,7 @@ note      simulated: no real network, SOL or value
 {"ok":true,"resource":"pq402-local-demo","simulated":true,…}
 ```
 
-The [local simulator](#build-offline) makes real signatures and receipts on your computer, with simulated money. Payments to pq402.com with test SOL stopped when Solana's test network ended.
+The [local simulator](#build-offline) makes real signatures and receipts on your computer, with simulated money. Payments to pq402.com with test SOL need Solana's test network, which is temporary. Solana can end or reset it at any time, and [pq402.com/status](https://pq402.com/status) shows whether it is running.
 
 Charge for a route of your own:
 

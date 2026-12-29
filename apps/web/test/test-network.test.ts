@@ -352,7 +352,8 @@ describe("the agent while the test network is gone", () => {
     } else expect(real).not.toMatch(/Try it free|test SOL/);
     expect(task(real)).toContain('aria-disabled="false"');
     const test = await html("test", state);
-    expect(task(test)).toContain('aria-disabled="true"');
+    if (state === "down") expect(task(test)).toContain('aria-disabled="true"');
+    else expect(test).not.toMatch(/Read Solana right now|type="radio"/);
     expect(test).toContain("Connect wallet");
   });
   it("shows no trace of it while the network is up", async () => {

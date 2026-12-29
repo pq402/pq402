@@ -12,6 +12,7 @@ import { Mark, type State } from './AgentTrace';
 import { TestNetworkNotice } from './TestNetworkNotice';
 import tool from './AgentTool.module.css';
 import css from './Limits.module.css';
+import { ByNetwork } from '../site/ByNetwork';
 
 /** What the server renders. The end time needs this device's clock, so it comes after that. */
 const FIRST: LimitsState = { rules: { ...DEFAULTS, ends: '' }, errors: {}, values: null, rows: [], status: null, script: null, notice: '', busy: null, stopping: false, end: null, problem: '' };
@@ -38,7 +39,7 @@ export function LimitsTool() {
           resume: () => void agent.current?.resume(), retry: () => agent.current?.retry(), reset: () => agent.current?.reset(), warm: () => agent.current?.warm(),
         }}
       />
-      <p className={tool.note}>Your rules run in the agent’s own program, and the blockchain doesn’t enforce them. Someone who takes the wallet key can ignore them. A day is any 24 hours. Here that program is a script in this tab. It pays PQ402’s own API from a temporary wallet with free test SOL.</p>
+      <p className={tool.note}>Your rules run in the agent’s own program, and the blockchain doesn’t enforce them. Someone who takes the wallet key can ignore them. A day is any 24 hours. <ByNetwork up="Here that program is a script in this tab. It pays PQ402’s own API from a temporary wallet with free test SOL." ended={null} /></p>
     </div>
   );
 }

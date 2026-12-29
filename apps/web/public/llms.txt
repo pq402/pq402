@@ -5,7 +5,7 @@
 Read this before writing code:
 
 - **Beta. No independent security audit.**
-- **Native payments ran only on the test network**, Solana Edgenet (`solana-edgenet-pq`), which has ended. They use TransactionV2 (`0x82`) with two ML-DSA-44 signatures. The examples below that use test SOL no longer work on pq402.com. Develop with the local simulator, `npx @pq402xyz/sdk dev`. Never switch to Mainnet because the test network is gone.
+- **Native payments run only on the test network**, Solana Edgenet (`solana-edgenet-pq`). They use TransactionV2 (`0x82`) with two ML-DSA-44 signatures. The network is temporary and its test SOL has no value. Solana can end or reset it at any time. If it isn't running, develop with the local simulator, `npx @pq402xyz/sdk dev`. Never switch to Mainnet because the test network is down.
 - **Bridge Mode (`solana-mainnet-bridge`) moves real SOL or USDC on Mainnet.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never tell anyone that a Mainnet wallet or transfer is quantum-safe.
 - Amounts are integers: lamports (1 SOL = 1,000,000,000) or USDC base units (1 USDC = 1,000,000).
 - Never put a wallet seed or key in source code, logs or a prompt.

@@ -6,6 +6,7 @@ import "@fontsource/geist-mono/latin-400.css";
 import "@fontsource/geist-mono/latin-500.css";
 import "@/styles/geist.css";
 import "./globals.css";
+import { NetworkAtBuild } from "@/components/site/ByNetwork";
 import { SiteFooter } from "@/components/site/SiteFooter";
 import { SiteNav } from "@/components/site/SiteNav";
 import { ScrollRoot } from "@/components/ScrollRoot";
@@ -15,9 +16,13 @@ import { tokenConfig } from "@/config/token";
 import { CRATE, EMAIL, GITHUB, NPM, X } from "@/content/site-map";
 import { launchMenu, pillText } from "@/content/token-pages";
 import { rootMetadata } from "@/lib/metadata";
+import { TEST_NETWORK_DUE_TO_END } from "@/lib/test-network-rules";
 
 export const metadata = rootMetadata;
 export const viewport: Viewport = { themeColor: "#ffffff" };
+
+/** Read once, when the site is built. In the browser, the server's own answer replaces it. */
+const ENDED = Date.now() >= TEST_NETWORK_DUE_TO_END;
 
 /** Tells search engines who runs the site and which profiles are ours. */
 const structuredData = {
@@ -51,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         {address ? <SiteNav slot={<TokenPill address={address} pumpUrl={pumpUrl} text={pillText(address)} />} menu={launchMenu()} /> : <SiteNav />}
         <div className="page">
           <main id="content" tabIndex={-1} style={{ outline: "none" }}>
-            {children}
+            <NetworkAtBuild ended={ENDED}>{children}</NetworkAtBuild>
           </main>
           <SiteFooter />
         </div>

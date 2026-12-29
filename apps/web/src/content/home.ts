@@ -122,7 +122,7 @@ export const roadmap = {
     { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.11.1', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
       'Checkout links, split payments and public receipts, paid straight to the seller’s wallet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
-      'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana’s test network',
+      'TransactionV2 (0x82) with two ML-DSA-44 signers, in the local simulator and on Solana’s test network while it runs',
       'Paywalls for Next.js, Hono and Express, and payment tools for OpenAI and Anthropic models',
       'Prepaid agent sessions: off-chain ML-DSA-65 vouchers, settled against a test SOL deposit',
       'Instant access: a checkout can deliver a link, license key or text, encrypted to the buyer’s ML-KEM-768 key',
@@ -148,8 +148,11 @@ export const roadmap = {
 
 export const demo = {
   eyebrow: 'Live demo',
-  title: 'See how a post-quantum payment settles',
-  body: 'This demo ran on the Solana test network, which has ended. Run npx @pq402xyz/sdk dev to make the same payment on your computer, with simulated money.',
+  title: 'Settle a post-quantum payment from your browser',
+  body: 'One click creates an ML-DSA-44 wallet, funds it with test SOL and settles a real transaction on the Solana test network. You get the BLAKE3 transaction ID and a signed receipt. Most runs take a few seconds.',
+  endedEyebrow: 'Demo',
+  endedTitle: 'How a post-quantum payment settles',
+  endedBody: 'This demo ran on the Solana test network, which has ended. Run npx @pq402xyz/sdk dev to make the same payment on your computer, with simulated money.',
   action: 'Run a live payment',
   busy: 'Settling the payment',
   sdk: '@pq402xyz/sdk is open source.',

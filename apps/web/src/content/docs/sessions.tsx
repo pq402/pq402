@@ -3,7 +3,7 @@ import * as sample from '@/content/docs/samples/agents';
 import * as code from '@/content/snippets';
 
 export default <>
-  <p>A session replaces one transaction per call with one deposit and many signed vouchers. Your agent pays once, signs an ML-DSA-65 voucher for each call and gets the unspent balance back when it closes. Sessions run only on the test network, with test SOL, and need SDK 0.7.0 or later.</p>
+  <p>A session replaces one transaction per call with one deposit and many signed vouchers. Your agent pays once, signs an ML-DSA-65 voucher for each call and gets the unspent balance back when it closes. Sessions run only on Solana’s temporary test network, with test SOL, and stop when it ends. They need SDK 0.7.0 or later.</p>
   <Block title="session.mts" code={code.tabSessions} />
   <p>To try it without code, <a href="/agent#session">open a session in your browser</a>. The <a href="/sandbox">Agent Sandbox</a> shows two programs trade over MCP in the same way.</p>
   <Note kind="warning" title="Close every session">

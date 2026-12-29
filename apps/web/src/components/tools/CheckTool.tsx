@@ -13,6 +13,7 @@ import { CheckPlan } from './CheckPlan';
 import { reveal } from './check-reveal';
 import { ShareReport } from './ShareReport';
 import card from './CheckTool.module.css';
+import { useNetworkEnded } from '../site/ByNetwork';
 
 /** Public addresses from Solana's docs and two large programs. None belongs to a private person. */
 const EXAMPLES = [
@@ -309,14 +310,21 @@ const STEPS = [
   { href: '/playground#demo', name: 'Run a live payment', detail: 'Settle a post-quantum transaction from a new ML-DSA-44 wallet.' },
   { href: '/wallet', name: 'Generate a Test Wallet', detail: 'Create an ML-DSA-44 key and its Solana address in your browser.' },
 ];
+/** What there is once Solana's test network has ended. */
+const STEPS_AFTER = [
+  { href: '/proof', name: 'Check a saved payment', detail: 'See the signatures and the receipt of one test network payment, and check them in your browser.' },
+  { href: '/docs/local', name: 'Pay in the local simulator', detail: 'Make the same kind of payment on your computer, with simulated money.' },
+  { href: '/wallet', name: 'Generate a Test Wallet', detail: 'Create an ML-DSA-44 key and its Solana address in your browser.' },
+];
 function NextSteps() {
+  const ended = useNetworkEnded();
   return (
     <section className={card.part}>
-      <h3>Try post-quantum payments</h3>
+      <h3>{ended ? 'See post-quantum payments' : 'Try post-quantum payments'}</h3>
       <ul className={card.steps}>
-        {STEPS.map(({ href, name, detail }) => <li key={href}><a href={href}><span><b>{name}</b>{detail}</span><Chevron /></a></li>)}
+        {(ended ? STEPS_AFTER : STEPS).map(({ href, name, detail }) => <li key={href}><a href={href}><span><b>{name}</b>{detail}</span><Chevron /></a></li>)}
       </ul>
-      <p className={css.note}>Solana test network · Test SOL. These don’t touch or protect a Mainnet wallet.</p>
+      <p className={css.note}>{!ended && 'Solana test network · Test SOL. '}These don’t touch or protect a Mainnet wallet.</p>
     </section>
   );
 }

@@ -60,7 +60,7 @@
 .feed h2 { font-size: max(var(--type-subtitle-size), 17px); line-height: 1.2; letter-spacing: -.03em; margin-bottom: 1.2rem; }
 .feed ul { padding: .8rem; border: 1px solid var(--color-line); border-radius: 1.4rem; }
 .feed li + li { border-top: 1px solid var(--color-line); }
-.feed a { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem 1.2rem; min-height: 44px; padding: 1.2rem; border-radius: .8rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.3; font-variant-numeric: tabular-nums; transition: background .2s; }
+.feed :is(a, li > span) { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .4rem 1.2rem; min-height: 44px; padding: 1.2rem; border-radius: .8rem; font-size: max(var(--type-caption-size), 13px); line-height: 1.3; font-variant-numeric: tabular-nums; transition: background .2s; }
 .feed code { font-family: var(--font-mono); color: var(--color-accent-text); }
 .feed small { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); }
 .feed time { font-size: max(var(--type-caption-size), 13px); color: var(--color-text-quiet); text-align: right; }

@@ -6,7 +6,7 @@ export default <>
   <p>A buyer can ask for a paid answer that only one key can open. The buyer sends an ML-KEM-768 public key (FIPS 203) with the request. The seller encrypts the answer to it with AES-256-GCM and binds it to the payment’s receipt. Someone who records the traffic today can’t read the answer later by breaking the TLS key exchange with a quantum computer.</p>
 
   <H2 id="buyer">Buy an encrypted answer</H2>
-  <p>PQ402’s <a href="/directory">paid APIs</a> support this now, on the test network with test SOL. Send the key in the <code>X-PQ402-KEM-Public-Key</code> header. The answer has <code>encrypted</code> in place of <code>result</code>. You need SDK 0.7.0 or later.</p>
+  <p>PQ402’s <a href="/directory">paid APIs</a> support this, with test SOL while Solana’s test network runs. Send the key in the <code>X-PQ402-KEM-Public-Key</code> header. The answer has <code>encrypted</code> in place of <code>result</code>. You need SDK 0.7.0 or later.</p>
   <Block title="encrypted.mts" code={code.tabKem} />
   <ul>
     <li><strong>Verify the receipt first.</strong> It shows that pq402.com confirmed a payment. It doesn’t show who encrypted the answer: anyone who knows your public key can encrypt to it, and the envelope isn’t signed. HTTPS is what shows that the answer came from the seller. Save the receipt key once and compare it, rather than trusting a new one each time.</li>

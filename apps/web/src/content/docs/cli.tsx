@@ -13,7 +13,7 @@ npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 # Or add it to a project and use the short name
 npm install @pq402xyz/sdk
 npx pq402 --help`)}
-  <p>Payments from the command line settle on the test network, whose SOL has no value, or in the local simulator. The command never makes a Mainnet payment. PQ402 is in beta and not independently audited.</p>
+  <p>Payments from the command line settle in the local simulator, or on Solana’s temporary test network while it runs. Money has no value in either. The command never makes a Mainnet payment. PQ402 is in beta and not independently audited.</p>
 
   <H2 id="commands">Commands</H2>
   <Table label="Commands" head={['Command', 'What it does', 'Uses the network']} rows={[

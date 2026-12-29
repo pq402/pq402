@@ -155,3 +155,9 @@
   .box * { transition: none; }
   .quiet:active, .send:active, .tasks button:active { transform: none; }
 }
+/* Test SOL is over and nothing else can pay: one column, as high as its words. */
+.box[data-over] { grid-template-columns: minmax(0, 1fr); height: auto; }
+.box[data-over] .log { border-bottom: 0; padding-bottom: 0; }
+.over { display: grid; gap: 14px; max-width: 58ch; }
+.over p:last-child { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.over a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: underline; text-underline-offset: 3px; }

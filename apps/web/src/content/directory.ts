@@ -4,12 +4,15 @@ import { site } from '@/config/site';
 /** Public addresses, the same ones that /check offers. The first is the sample wallet in Solana's own docs. */
 export const EXAMPLE_ADDRESS = 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg';
 
-export const intro = 'Three APIs that charge by the request over HTTP 402, with no account or API key. They took test SOL, so new calls stopped when Solana’s test network ended.';
+export const intro = {
+  up: 'Call three APIs that charge by the request, with no account or API key. Pay with test SOL over HTTP 402 and get each answer with a signed receipt. Failed lookups aren’t charged.',
+  ended: 'Three APIs that charge by the request over HTTP 402, with no account or API key. They took test SOL, so new calls stopped when Solana’s test network ended.',
+};
 
 export const notes: { title: string; body: string }[] = [
   { title: 'How a call is paid', body: 'The first request returns HTTP 402 with the price. This page creates a wallet, funds it with test SOL, signs a TransactionV2 with ML-DSA-44 and sends the request again with the payment attached. The key stays in this tab and is erased when you close it.' },
   { title: 'When a call is charged', body: 'The API validates your input and payment, does the work and then settles. If the input is wrong or Mainnet can’t be read, the payment isn’t settled.' },
-  { title: 'Networks and receipts', body: 'Payments settled on Solana’s test network with test SOL, which had no value. Mainnet data is read-only. Every paid answer included a receipt signed with ML-DSA-65 that anyone can still verify offline.' },
+  { title: 'Networks and receipts', body: 'Payments use test SOL, which has no value, on Solana’s temporary test network. Mainnet data is read-only. Every paid answer includes a receipt signed with ML-DSA-65 that anyone can verify offline, also after the network ends.' },
 ];
 
 export const encryption = {

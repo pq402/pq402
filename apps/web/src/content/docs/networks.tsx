@@ -11,7 +11,7 @@ const status = `{
 }`;
 
 export default <>
-  <p>PQ402 settles on two networks and one simulator. Take real SOL and USDC through Mainnet Bridge Mode. Before that, build in the simulator, where money has no value. The test network has ended.</p>
+  <p>PQ402 settles on two networks and one simulator. Take real SOL and USDC through Mainnet Bridge Mode. Before that, build in the local simulator, or on Solana’s temporary test network while it runs. Money has no value in either.</p>
   <Table label="Networks compared" head={['', 'Mainnet Bridge Mode', 'Test network', 'Local simulator']} rows={[
     ['Network ID', <code key="m">solana-mainnet-bridge</code>, <code key="e">solana-edgenet-pq</code>, <code key="l">local-sim</code>],
     ['Money', 'Real SOL and USDC', 'Test SOL, no value', 'Simulated SOL'],
@@ -80,7 +80,7 @@ export default <>
 
   <H2 id="next">Next steps</H2>
   <Cards>
-    <Card href="/docs/quickstart" title="Pay on the test network">Create a wallet, get test SOL and pay for a request.</Card>
+    <Card href="/docs/quickstart" title="Make a first payment">Create a wallet, fund it and pay for a request.</Card>
     <Card href="/docs/local" title="Work offline">Test payments against the simulator.</Card>
     <Card href="/docs/bridge" title="Take SOL and USDC">See how a Mainnet payment settles.</Card>
     <Card href="/docs/go-live" title="Go live">Check your setup before you accept real money.</Card>
