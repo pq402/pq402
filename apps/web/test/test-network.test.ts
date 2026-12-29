@@ -234,7 +234,7 @@ describe("looking up a transaction", () => {
   const ID = "ab".repeat(32);
   /** What PQ402's /status says, or null if PQ402 can't be reached, and what the test network answers. */
   const world = (testNetwork: string | null, network: () => Response) => vi.stubGlobal("fetch", async (input: string) => {
-    if (input.startsWith("https://edgenet.solana.com")) return network();
+    if (new URL(input, "https://pq402.com").origin === "https://edgenet.solana.com") return network();
     if (input !== "/api/v1/status" || testNetwork === null) throw new TypeError("Failed to fetch");
     return Response.json({ testNetwork, modes: [] }, { status: testNetwork === "up" ? 200 : 503 });
   });
