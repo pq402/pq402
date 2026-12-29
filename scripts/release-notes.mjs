@@ -48,5 +48,10 @@ if (!notes) {
   process.exit(1);
 }
 
+if (GITHUB_REF_TYPE === "tag" && /unreleased/i.test(section.split("\n")[0])) {
+  console.error(`CHANGELOG.md still says that ${version} is unreleased. Give it a date before tagging.`);
+  process.exit(1);
+}
+
 // The changelog links to files in the repository, which don't exist beside a GitHub release.
 console.log(notes.replace(/\]\((?!https?:)/g, `](https://github.com/pq402/pq402/blob/v${version}/`));

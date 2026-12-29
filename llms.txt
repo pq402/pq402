@@ -112,6 +112,7 @@ Check the installed version first. Code to copy: [paywalls](https://pq402.com/do
 - **Encrypted answers:** send an ML-KEM-768 key in `X-PQ402-KEM-Public-Key`, and the payment in the body. Verify `receipt`, then decrypt `encrypted` with `decryptPaidResponse`. Only the result is encrypted.
 - **Sessions:** `createSessionClient({ wallet })`, then `open({ cap })`, `call(endpoint, input)` and `close()`. Test network only, with test SOL. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit, which the facilitator holds. Always close: without the session key, nobody can claim the unspent balance. `call(endpoint, input, { encrypt: true })` gets the answer encrypted with ML-KEM-768.
 - **Paid MCP tools:** `https://pq402.com/api/v1/mcp` sells the session endpoints as MCP tools over Streamable HTTP. A call without a payment gets x402 terms; a paid one carries the voucher in `_meta["com.pq402/voucher"]`. [Format](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) · [Try it](https://pq402.com/sandbox)
+- **Lost receipts** (from 0.10.0): `await recoverReceipt(payment)` returns the receipt of a payment that `sendPayment` or `BridgePaymentError` left without an answer. It never pays. `reason: "settlement_unknown"` means ask again later, and don't pay again. Sellers: never deliver twice for a recovered receipt, and compare `fields.transaction`, not `hash`.
 - **Webhooks:** `signSettlementWebhook` and `await verifySettlementWebhook`. Pin the sender's key, and record each event ID once with `seen`.
 
 ## From version 0.9.0
@@ -235,6 +236,7 @@ Base URL: `https://pq402.com/api/v1`. No key needed, except the merchant token t
 | `GET /supported` | Accepted schemes, networks and signers |
 | `POST /verify` | Checks a payment without taking it |
 | `POST /settle` | Settles a payment and returns a receipt |
+| `POST /settle/recover` | Returns the receipt of a settled payment again, to whoever sends the whole payment. Settles nothing |
 | `GET /feed` | The last 25 payments it settled |
 | `GET /discovery/resources` | Lists paid resources, prices and the facilitator, in x402 v2 format |
 | `GET /demo/protected` | A test resource that costs 1,000 lamports. Pay with `POST` |

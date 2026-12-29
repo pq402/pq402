@@ -11,6 +11,7 @@ import type { Io } from "../src/cli/io.js";
 import { run } from "../src/cli/run.js";
 import {
   agentFromKeypair,
+  base64ToBytes,
   bytesToBase64,
   createFacilitator,
   decodeHeaderJson,
@@ -20,7 +21,9 @@ import {
   HEADER_PQ402_RECEIPT,
   qavviPolicyHash,
   signDeliveryReceipt,
+  verifyDeliveryReceipt,
   withPq402Paywall,
+  type FacilitatorRequest,
   type SignedDeliveryReceipt,
 } from "../src/index.js";
 import { FakeRpc } from "./fake-rpc.js";
@@ -51,6 +54,8 @@ let backend: (request: Request) => Promise<Response>;
 let requests: string[];
 /** Lets a test change the seller's answer to a payment. */
 let tamper: (response: Response) => Response | Promise<Response>;
+/** False for a facilitator older than 0.10.0. */
+let recovers: boolean;
 
 function makeBackend() {
   const keypair = deriveMlDsa44Keypair(seed(11));
@@ -77,6 +82,7 @@ function makeBackend() {
       const { address } = (await request.json()) as { address: string };
       return Response.json(await facilitator.faucet(address));
     }
+    if (pathname === "/api/settle/recover" && recovers) return Response.json(await facilitator.recoverReceipt((await request.json()) as FacilitatorRequest));
     if (pathname === "/free") return new Response("free");
     if (pathname === "/moved") return new Response(null, { status: 302, headers: { location: "/report" } });
     if (pathname === "/report") return paying ? tamper(await cheap(request)) : cheap(request);
@@ -90,6 +96,7 @@ beforeEach(() => {
   rpc = new OfflineRpc();
   requests = [];
   tamper = (response) => response;
+  recovers = false;
   backend = makeBackend();
 });
 afterEach(() => rmSync(dir, { recursive: true, force: true }));
@@ -518,6 +525,65 @@ describe("pq402 pay", () => {
     };
     expect((await cli(["pay", url, ...api])).code).toBe(5);
     expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+  });
+
+  it("gets a lost receipt from the facilitator, and pays once", async () => {
+    recovers = true;
+    tamper = () => {
+      throw new Error("The server didn't answer in time.");
+    };
+    const file = join(dir, "lost.json");
+    const lost = await cli(["pay", url, ...api, "--receipt", file]);
+    // The seller's answer is still missing, so this isn't a success.
+    expect(lost.code).toBe(5);
+    expect(lost.stderr).toContain("recovered from the facilitator, and valid for this payment");
+    expect(lost.stderr).toContain("The payment went through, so don't pay again.");
+    const receipt = JSON.parse(readFileSync(file, "utf8")) as SignedDeliveryReceipt;
+    expect([receipt.fields.transaction]).toEqual([...rpc.landed]);
+    expect((await cli(["verify", file, "--key", trustedKey])).code).toBe(0);
+    expect(requests.filter((request) => request.startsWith("POST /api/settle"))).toEqual(["POST /api/settle/recover"]);
+
+    // A forged one doesn't stay in the file.
+    tamper = () => new Response("paid", { headers: { [HEADER_PQ402_RECEIPT]: encodeHeaderJson(makeReceipt(13)) } });
+    const forged = join(dir, "forged.json");
+    expect((await cli(["pay", url, ...api, "--receipt", forged])).code).toBe(5);
+    expect((await cli(["verify", forged, "--key", trustedKey])).code).toBe(0);
+    expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+  });
+
+  it("prints one JSON object with the recovered receipt, and shows the receipt when no file was named", async () => {
+    recovers = true;
+    const lose: Array<[() => Response, number | null, string | null]> = [
+      [() => { throw new TypeError("fetch failed"); }, null, null],
+      [() => new Response("late"), 200, "late"],
+    ];
+    for (const [lost, status, body] of lose) {
+      tamper = lost;
+      const { code, stdout, stderr } = await cli(["pay", url, ...api, "--json"]);
+      const transaction = [...rpc.landed].at(-1);
+      expect(code).toBe(5);
+      const output = JSON.parse(stdout) as { receipt: SignedDeliveryReceipt };
+      expect(output).toMatchObject({ status, body, receiptValid: true, recovered: true, payment: { transaction }, receipt: { fields: { transaction } } });
+      expect(verifyDeliveryReceipt(output.receipt, base64ToBytes(trustedKey)).valid).toBe(true);
+      if (status === null) expect(stderr).toContain("fetch failed. The payment went through, so don't pay again.");
+
+      const plain = await cli(["pay", url, ...api]);
+      expect(plain.stdout).toBe(body ?? "");
+      const shown = /^\{$[^]*?^\}$/m.exec(plain.stderr)?.[0];
+      expect((JSON.parse(shown!) as SignedDeliveryReceipt).fields.transaction).toBe([...rpc.landed].at(-1));
+    }
+    expect(requests.filter((request) => request === "POST /report")).toHaveLength(4);
+
+    // Without recovery, the output still names the payment.
+    recovers = false;
+    tamper = lose[0]![0];
+    const unproven = await cli(["pay", url, ...api, "--json"]);
+    expect(unproven.code).toBe(5);
+    expect(JSON.parse(unproven.stdout)).toMatchObject({ status: null, body: null, receiptValid: false, recovered: false, receipt: null, payment: { transaction: [...rpc.landed].at(-1) } });
+    expect(unproven.stderr).toContain("fetch failed. You may have paid. Look up transaction");
+    tamper = (response) => response;
+    const good = await cli(["pay", url, ...api, "--json"]);
+    expect([good.code, JSON.parse(good.stdout)]).toEqual([0, expect.objectContaining({ status: 200, receiptValid: true, recovered: false })]);
   });
 
   it("rejects a receipt that isn't from the facilitator, or isn't for this payment", async () => {

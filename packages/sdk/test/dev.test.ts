@@ -21,12 +21,16 @@ import {
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   EdgenetRpc,
+  encodeHeaderJson,
+  Facilitator,
+  HEADER_PAYMENT_REQUIRED,
   HEADER_PQ402_RECEIPT,
   MAX_TX_V2_BYTES,
   NETWORK_EDGENET_PQ,
   NETWORK_LOCAL_SIM,
   parseTransactionV2,
   preparePayment,
+  recoverReceipt,
   sendPayment,
   verifyDeliveryReceipt,
   withPq402Paywall,
@@ -284,6 +288,52 @@ describe("pq402 dev", () => {
     const results = await Promise.all(Array.from({ length: 8 }, async () => (await sendPayment(second)).response.status));
     expect(results.sort()).toEqual([200, 402, 402, 402, 402, 402, 402, 402]);
     expect(await rpc.getBalance(payTo)).toBe(2000n);
+  });
+
+  it("returns a lost receipt, and still takes the payment only once", async () => {
+    const { origin, api, output } = await dev();
+    const payment = await prepare(origin);
+    expect(await recoverReceipt(payment)).toEqual({ receipt: null, reissued: false, reason: "receipt_not_found" });
+    const { receipt } = await sendPayment(payment);
+    expect(await recoverReceipt(payment)).toEqual({ receipt, reissued: false, reason: null });
+    expect((await post(`${api}/settle`, envelope(payment))).status).toBe(400);
+    expect((await sendPayment(payment)).response.status).toBe(402);
+    expect((await post(`${api}/settle/recover`, { transaction: payment.transaction })).status).toBe(400);
+    expect(((await (await fetch(`${api}/status`)).json()) as FacilitatorStatus).receiptRecovery).toBe(true);
+    expect(output()).not.toContain("undefined");
+  });
+
+  it("asks the facilitator that the payer chose for a lost receipt, not the seller", async () => {
+    const { api } = await dev();
+    const status = (await (await fetch(`${api}/status`)).json()) as FacilitatorStatus;
+    const terms = (await (await fetch(`${api}/demo/protected`)).json()) as PaymentRequired;
+    // The seller's own terms name another place.
+    const asked = { api: "https://evil.example/api/v1", facilitatorUrl: "https://evil.example/api/v1" };
+    const required = { ...terms, ...asked, resource: { url: "http://localhost:3000/report", ...asked }, accepts: terms.accepts.map((item) => ({ ...item, ...asked, extra: { ...item.extra, ...asked } })) };
+    const answer = Response.json(required, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(required) } });
+    const payment = await preparePayment("http://localhost:3000/report", answer, { api: `${api}/` });
+    expect(payment.api).toBe(api);
+    const { transaction } = (await (await post(`${api}/settle`, envelope(payment))).json()) as { transaction: string };
+    const calls: string[] = [];
+    const spy = ((input: string, init: RequestInit) => (calls.push(input), fetch(input, init))) as typeof fetch;
+    expect(await recoverReceipt(payment, { fetch: spy })).toMatchObject({ reason: null, receipt: { fields: { transaction, payTo: status.payTo } } });
+    expect(calls).toEqual([`${api}/settle/recover`]);
+    // Its own option still wins, and an unsafe address is refused.
+    await expect(recoverReceipt(payment, { api: "http://shop.example/api/v1", fetch: spy })).rejects.toThrow("https");
+    expect(calls).toHaveLength(1);
+  });
+
+  it("answers recovery with the same statuses as the hosted route", async () => {
+    const { api } = await dev();
+    const recover = vi.spyOn(Facilitator.prototype, "recoverReceipt");
+    const statuses: Array<[string, number]> = [["receipt_not_found", 404], ["receipt_unreadable", 410], ["settlement_unknown", 503], ["payment_store_unavailable", 503], ["transaction_failed", 400], ["invalid_payload", 400]];
+    for (const [errorReason, status] of statuses) {
+      recover.mockResolvedValueOnce({ recovered: false, errorReason, transaction: "", network: NETWORK_LOCAL_SIM });
+      const answer = await post(`${api}/settle/recover`, {});
+      expect([errorReason, answer.status, answer.headers.get("Retry-After")]).toEqual([errorReason, status, status === 503 ? "5" : null]);
+      expect(await answer.json()).toMatchObject({ recovered: false, errorReason });
+    }
+    recover.mockRestore();
   });
 
   it("refuses transactions that aren't the agreed payment", async () => {

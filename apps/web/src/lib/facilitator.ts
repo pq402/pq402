@@ -6,8 +6,15 @@ const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Fac
 
 /** A QR code accepts a Mainnet transfer for longer than the facilitator itself does, so its record of used ones has to last longer too. */
 class SharedPaymentStore extends RedisRestPaymentStore {
-  override claim(id: string, ttlSeconds: number): Promise<boolean> {
-    return super.claim(id, id.startsWith("mainnet:") ? Math.max(ttlSeconds, PAY_KEEP.mainnetClaim) : ttlSeconds);
+  override claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean> {
+    return super.claim(id, this.lifetime(id, ttlSeconds), holder);
+  }
+  /** A settlement's record lasts as long as its claim: while a repeat is refused, the receipt can still be found. */
+  override replaceRecord(id: string, from: string | null, to: string | null, ttlSeconds: number): Promise<boolean> {
+    return super.replaceRecord(id, from, to, this.lifetime(id, ttlSeconds));
+  }
+  private lifetime(id: string, ttlSeconds: number): number {
+    return id.startsWith("mainnet:") ? Math.max(ttlSeconds, PAY_KEEP.mainnetClaim) : ttlSeconds;
   }
 }
 

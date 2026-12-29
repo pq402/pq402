@@ -204,7 +204,7 @@ describe("one Mainnet transaction unlocks one request", () => {
     const claim = vi.spyOn(store, "claim");
     const payment = await paidButUnused(world());
     await facilitator.settle(request(payment));
-    expect(claim).toHaveBeenCalledWith(`mainnet:${payment.transaction}`, 172_800);
+    expect(claim).toHaveBeenCalledWith(`mainnet:${payment.transaction}`, 172_800, expect.stringMatching(/^terms:[0-9a-f]{64}$/));
     clock = () => new Date(Date.now() + 86_410_000);
     store = new MemoryPaymentStore();
     facilitator = makeFacilitator();

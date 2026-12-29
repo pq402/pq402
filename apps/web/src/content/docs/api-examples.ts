@@ -309,6 +309,34 @@ export const examples: Record<string, Example> = {
       },
     ],
   },
+  'POST /settle/recover': {
+    calls: [
+      {
+        body: payment, status: 200,
+        answer: {
+          recovered: true, reissued: false,
+          receipt: {
+            fields: {
+              mode: 'solana-edgenet-pq', network: 'solana-edgenet-pq',
+              transaction: '0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5', payer,
+              payTo: 'cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN', amount: '1000', asset: 'SOL', resource: 'https://shop.example/report',
+              settledAt: '2026-12-23T21:40:00.000Z',
+            },
+            signature: base64('AoaHFv+Ov4bvb9k8Txtc1G+1', 3309), publicKey: receiptPublicKey,
+            hash: '0fb9c5d48001a928c050ff840312df1cb010de3dd1d20ab4bc031c5991bd19f7',
+          },
+          transaction: '0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5', network: 'solana-edgenet-pq',
+        },
+      },
+    ],
+    refused: [
+      404,
+      {
+        recovered: false, errorReason: 'receipt_not_found', transaction: '0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5',
+        network: 'solana-edgenet-pq',
+      },
+    ],
+  },
   'GET /feed': {
     calls: [
       {

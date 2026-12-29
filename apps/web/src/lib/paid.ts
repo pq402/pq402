@@ -154,7 +154,7 @@ function isForThis(payment: PaymentPayload, { path }: PaidEndpoint): boolean {
 }
 
 /** Null when it is too long. Stops reading there, whatever Content-Length says. */
-async function readBody(request: Request): Promise<string | null> {
+export async function readBody(request: Request): Promise<string | null> {
   if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null;
   if (!request.body) return '';
   const reader = request.body.getReader();

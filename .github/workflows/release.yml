@@ -73,7 +73,7 @@ jobs:
     if: github.ref_type == 'tag'
     needs: package
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 25
     permissions:
       id-token: write
     steps:
@@ -85,7 +85,8 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       # The MCP server depends on the SDK, so the SDK goes first. A repeated run skips what is
-      # already on npm, but only if it is the same file.
+      # already on npm, but only if it is the same file. npm can take minutes to show a new version, so
+      # each one has to be there before the next step.
       - name: Publish with provenance
         env:
           TAG: ${{ github.ref_name }}
@@ -94,9 +95,18 @@ jobs:
           for name in sdk mcp; do
             file="./pq402xyz-$name-${TAG#v}.tgz"
             integrity="sha512-$(openssl dgst -sha512 -binary "$file" | base64 --wrap=0)"
-            status=$(curl --silent --show-error --retry 3 --output published.json --write-out '%{http_code}' "https://registry.npmjs.org/@pq402xyz/$name/${TAG#v}")
+            url="https://registry.npmjs.org/@pq402xyz/$name/${TAG#v}"
+            status=$(curl --silent --show-error --retry 3 --output published.json --write-out '%{http_code}' "$url")
             if [ "$status" = 404 ]; then
               npm publish "$file" --provenance --access public
+              deadline=$((SECONDS + 600))
+              until curl --silent --fail --max-time 20 --output /dev/null "$url"; do
+                if [ "$SECONDS" -ge "$deadline" ]; then
+                  echo "::error::npm took @pq402xyz/$name ${TAG#v}, but doesn't show it after 10 minutes. Run this job again later."
+                  exit 1
+                fi
+                sleep 10
+              done
             elif [ "$status" = 200 ] && [ "$(jq -r .dist.integrity published.json)" = "$integrity" ]; then
               echo "@pq402xyz/$name ${TAG#v} is already on npm, with the same contents."
             else

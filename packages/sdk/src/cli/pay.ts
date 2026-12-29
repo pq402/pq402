@@ -1,8 +1,9 @@
 import { access, constants, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { parseArgs } from "node:util";
-import { DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, paymentRecipients, preparePayment, refusalReason, sendPayment } from "../index.js";
+import { DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, paymentRecipients, preparePayment, recoverReceipt, refusalReason, sendPayment } from "../index.js";
 import { apiBase, CliError, errorText, EXIT, parseUrl, printJson, rows, say, solName, type Command, type Io } from "./io.js";
+import { jsonText } from "./text.js";
 import { readWalletFile } from "./wallet.js";
 
 function parseHeaders(lines: string[]): Headers {
@@ -57,8 +58,10 @@ Options:
                          When a server on localhost asks for simulated SOL, the
                          default is /api/v1 on that same server.
 
-A payment is never retried. If the exit code is 5, the payment was sent and may
-have gone through: look up the transaction before paying again.`,
+A payment is never retried. If its answer or receipt is missing, the facilitator
+is asked for the receipt once, and --json then says recovered: true. If the exit
+code is 5, the payment was sent and may have gone through: look up the transaction
+before paying again.`,
 
   async run(args, io) {
     const { values, positionals } = parseArgs({
@@ -113,38 +116,52 @@ have gone through: look up the transaction before paying again.`,
     ]);
 
     // From here on the payment may land, whatever the server answers.
-    try {
-      const { response, receipt, receiptProblem: problem } = await sendPayment(payment, { method, headers, fetch: io.fetch });
-      if (receipt && values.receipt !== undefined) {
-        await writeFile(values.receipt, `${JSON.stringify(receipt, null, 2)}\n`, { flag: "wx" });
-      }
-      rows(io.stderr, [
-        ["response", `HTTP ${response.status}`],
-        ["receipt", problem ?? `valid, signed by the ${simulated ? "local simulator" : "facilitator"} for this payment`],
-        ...(simulated ? [["note", "simulated: no real network, SOL or value"] as [string, string]] : []),
-      ]);
-      const refused = response.status === 402;
-      if (values.json) {
-        printJson(io, {
-          url: url.href,
-          status: response.status,
-          payment: { transaction, payer, payTo, ...(splits && { splits }), amount: terms.amount, network: terms.network },
-          receiptValid: !problem,
-          receipt,
-          body: await response.text(),
-        });
-      } else if (!refused) await printBody(response, io);
+    const problems: string[] = [];
+    const failed = (error: unknown): undefined => {
+      problems.push(errorText(error).replace(/[^.!?]$/, "$&."));
+    };
+    const sent = await sendPayment(payment, { method, headers, fetch: io.fetch }).catch(failed);
+    const response = sent?.response;
+    // Asked for before anything is printed, so that the output has it.
+    const found = sent && !sent.receiptProblem ? null : await recoverReceipt(payment, { fetch: io.fetch }).catch(() => null);
+    const recovered = found?.receipt ?? null;
+    const receipt = recovered ?? sent?.receipt ?? null;
+    const valid = recovered !== null || sent?.receiptProblem === null;
+    const signedBy = simulated ? "local simulator" : "facilitator";
+    rows(io.stderr, [
+      ...(sent ? [["response", `HTTP ${sent.response.status}`], ["receipt", sent.receiptProblem ?? `valid, signed by the ${signedBy} for this payment`]] as [string, string][] : []),
+      ...(recovered ? [["receipt", `recovered from the ${signedBy}, and valid for this payment`]] as [string, string][] : []),
+      ...(simulated ? [["note", "simulated: no real network, SOL or value"]] as [string, string][] : []),
+    ]);
+    if (receipt && values.receipt !== undefined) await writeFile(values.receipt, `${JSON.stringify(receipt, null, 2)}\n`, { flag: "wx" }).catch(failed);
+    // Nothing else would keep it. Standard output is only for the seller's answer.
+    else if (recovered && !values.json) io.stderr(`${jsonText(recovered)}\n`);
 
-      if (!problem && response.status < 400) return EXIT.ok;
-      if (refused) throw new Error(`The server refused the payment: ${refusalReason(response)}.`);
-      throw new Error(problem ? "The receipt doesn't prove this payment." : "The payment settled, but the request failed.");
-    } catch (error) {
-      throw new CliError(
-        EXIT.maybePaid,
-        simulated
-          ? `${errorText(error)} The payment was simulated, so no real money moved. Transaction ${transaction}.`
-          : `${errorText(error)} You may have paid. Look up transaction ${transaction} before paying again.`,
-      );
-    }
+    const refused = response?.status === 402;
+    if (values.json) {
+      printJson(io, {
+        url: url.href,
+        status: response?.status ?? null,
+        payment: { transaction, payer, payTo, ...(splits && { splits }), amount: terms.amount, network: terms.network },
+        receiptValid: valid,
+        recovered: recovered !== null,
+        receipt,
+        body: (await response?.text().catch(failed)) ?? null,
+      });
+    } else if (response && !refused) await printBody(response, io).catch(failed);
+
+    if (response && refused) problems.push(`The server refused the payment: ${refusalReason(response)}.`);
+    else if (sent?.receiptProblem) problems.push(recovered ? "The server's answer had no receipt that proves this payment." : "The receipt doesn't prove this payment.");
+    else if (response && response.status >= 400) problems.push("The payment settled, but the request failed.");
+    if (problems.length === 0) return EXIT.ok;
+    const problem = problems.join(" ");
+    throw new CliError(
+      EXIT.maybePaid,
+      recovered
+        ? `${problem} The payment ${simulated ? "was simulated and settled" : "went through"}, so don't pay again. If the seller owes you something, its receipt is the proof. Transaction ${transaction}.`
+        : simulated
+          ? `${problem} The payment was simulated, so no real money moved. Transaction ${transaction}.`
+          : `${problem} You may have paid. Look up transaction ${transaction} before paying again.`,
+    );
   },
 };

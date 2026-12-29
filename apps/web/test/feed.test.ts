@@ -30,6 +30,7 @@ beforeEach(() => {
     commands.push(command);
     const [name, key, a, b] = command;
     if (name === "SET") return Response.json({ result: claimed.has(key!) ? null : (claimed.add(key!), "OK") });
+    if (name === "EVAL") return Response.json({ result: 1 }); // The settlement's record, apart from the feed.
     if (down) throw new Error("store down");
     expect(key).toBe(KEY);
     if (name === "LPUSH") return Response.json({ result: list.unshift(a!) });

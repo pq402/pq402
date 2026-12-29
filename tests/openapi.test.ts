@@ -46,6 +46,7 @@ import {
   type SignedDeliveryReceipt,
   type SignedSessionOpen,
   type SplitPayment,
+  type Facilitator,
 } from "@pq402xyz/sdk";
 import { issueCertificate } from "../apps/web/src/lib/agent-policy.js";
 import { FakeMainnet } from "../packages/sdk/test/fake-mainnet.js";
@@ -281,7 +282,7 @@ describe("the document", () => {
 
   it("lists the reason codes that PROTOCOL.md explains", () => {
     const protocol = readFileSync(resolve(root, "docs/PROTOCOL.md"), "utf8");
-    for (const [heading, name] of [["From verify", "VerifyReason"], ["From settle", "SettleReason"]] as const) {
+    for (const [heading, name] of [["From verify", "VerifyReason"], ["From settle", "SettleReason"], ["From receipt recovery", "RecoverReason"]] as const) {
       const rows = protocol.split(`\n### ${heading}\n`)[1]!.split("\n## ")[0]!.split("\n### ")[0]!.split("\n").filter((line) => line.startsWith("| `"));
       const codes = rows.flatMap((row) => [...row.split("|")[1]!.matchAll(/`(\w+)`/g)].map((match) => match[1]!));
       expect([...(doc.components.schemas[name]!.enum as string[])].sort()).toEqual(codes.sort());
@@ -371,6 +372,29 @@ describe("answers from the real handlers match the document", () => {
     };
     expect((await call("POST", "/settle", { body: vector("exact-price") })).body.errorReason).toBe("payment_store_unavailable");
     expect(edgenet.sent).toHaveLength(0);
+  });
+
+  it("POST /settle/recover: found, not found, unreadable, malformed, too large and unknown", async () => {
+    const body = vector("exact-price");
+    expect((await call("POST", "/settle/recover", { body })).body.errorReason).toBe("receipt_not_found");
+    const { receipt } = (await call("POST", "/settle", { body })).body;
+    expect((await call("POST", "/settle/recover", { body })).body).toMatchObject({ recovered: true, reissued: false, receipt });
+    // After a change of the receipt key, asking again can't help.
+    const { keys } = (globalThis as unknown as { __pq402Facilitator: Facilitator }).__pq402Facilitator;
+    const first = keys.mldsa65;
+    keys.mldsa65 = deriveMlDsa65Keypair(fill(9));
+    expect(await call("POST", "/settle/recover", { body })).toMatchObject({ status: 410, body: { errorReason: "receipt_unreadable" } });
+    keys.mldsa65 = first;
+    for (const [text, reason] of [["{", "invalid_json"], ["null", "invalid_payload"], ["[]", "invalid_payload"]]) expect((await call("POST", "/settle/recover", { body: text })).body.errorReason).toBe(reason);
+    expect((await call("POST", "/settle/recover", { body: "x".repeat(70_000) })).body.errorReason).toBe("body_too_large");
+    for (const { name, request, reason } of vectors.invalid) expect((await call("POST", "/settle/recover", { body: request })).body.errorReason, name).toBe(reason);
+    expect(edgenet.sent).toHaveLength(1);
+
+    await load({ KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "test" });
+    store = () => {
+      throw new Error("The store is down");
+    };
+    expect(await call("POST", "/settle/recover", { body })).toMatchObject({ status: 503, body: { errorReason: "payment_store_unavailable" } });
   });
 
   it("GET and POST /demo/protected, unpaid, paid and paid twice", async () => {
@@ -778,7 +802,7 @@ describe("answers from the real handlers match the document", () => {
     expect((await call("GET", "/feed")).body).toEqual({ ok: true, available: false, count: 0, items: [] });
     await load({ KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "t" });
     const list: string[] = [];
-    store = ([name, , value]) => (name === "LPUSH" ? list.unshift(value!) : name === "LRANGE" ? list : "OK");
+    store = ([name, , value]) => (name === "LPUSH" ? list.unshift(value!) : name === "LRANGE" ? list : name === "EVAL" ? 1 : "OK");
     expect((await call("GET", "/feed")).body).toEqual(example(media("/feed", "get", 200), "empty"));
     const { body } = await call("POST", "/settle", { body: vector("exact-price") });
     list.unshift(JSON.stringify({ id: "5".repeat(87), mode: "solana-mainnet-bridge", bytes: null, asset: "USDC", settledAt: "2026-12-24T00:00:00.000Z" }));
@@ -830,7 +854,7 @@ describe("answers from the real handlers match the document", () => {
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(44);
+    expect(limited).toHaveLength(45);
 
     // /check also has a limit that all visitors share.
     await load();

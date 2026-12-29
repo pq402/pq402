@@ -327,6 +327,7 @@ export async function prepareBridgePayment(
     payer: wallet.address,
     transaction,
     receiptKey,
+    api,
     signedTransaction,
     lastValidBlockHeight,
   };

@@ -85,6 +85,18 @@ export interface SettleResult {
   indexKey?: string;
 }
 
+/** The answer of `recoverReceipt`. It has no `success`, so that it can't pass for a new settlement. */
+export type RecoverResult =
+  | {
+      recovered: true;
+      receipt: SignedDeliveryReceipt;
+      /** False for the receipt that was signed when the payment settled. True if none was saved, and it was signed after asking the chain. */
+      reissued: boolean;
+      transaction: string;
+      network: string;
+    }
+  | { recovered: false; errorReason: string; errorMessage?: string; transaction: string; network: string };
+
 export interface FacilitatorRequest {
   x402Version: number;
   paymentPayload: PaymentPayload;

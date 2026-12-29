@@ -49,7 +49,10 @@ class HttpError extends Error {
 }
 
 /** Every JSON object the simulator writes names its network. A 402 answer names it in its terms. */
-const json = (body: object, status = 200) => Response.json({ ...body, network: NETWORK_LOCAL_SIM }, { status });
+const json = (body: object, status = 200, headers?: HeadersInit) => Response.json({ ...body, network: NETWORK_LOCAL_SIM }, { status, headers });
+
+/** Like the hosted route. What isn't here is wrong with the request itself: 400. */
+const RECOVER_STATUS: Record<string, number> = { receipt_not_found: 404, receipt_unreadable: 410, settlement_unknown: 503, payment_store_unavailable: 503 };
 
 /** New for each run and never read from the environment, which may hold a hosted facilitator's keys. */
 function temporaryKeys(): FacilitatorKeys {
@@ -142,6 +145,15 @@ function createRoutes(origin: string, { log = () => undefined, now }: SimulatorO
         if (body === undefined) return json({ success: false, errorReason: "invalid_json", transaction: "" }, 400);
         const result = await facilitator.settle(body as FacilitatorRequest);
         return json(result, result.success ? 200 : 400);
+      },
+    },
+    "/api/v1/settle/recover": {
+      POST: async (request) => {
+        const body = await readJson(request);
+        if (body === undefined) return json({ recovered: false, errorReason: "invalid_json", transaction: "" }, 400);
+        const result = await facilitator.recoverReceipt(body as FacilitatorRequest);
+        const status = result.recovered ? 200 : (RECOVER_STATUS[result.errorReason] ?? 400);
+        return json(result, status, status === 503 ? { "Retry-After": "5" } : undefined);
       },
     },
     "/api/v1/demo/faucet": {

@@ -194,6 +194,7 @@ export default <>
   <ul>
     <li><strong>The payment is refused.</strong> The seller answers 402 again, with the reason in <code>error</code>. See <a href="/docs/errors">Errors</a>.</li>
     <li><strong>The payment isn’t confirmed in time.</strong> You get <code>settlement_failed</code> with a transaction ID. It may still land, so look it up before you pay again.</li>
+    <li><strong>The answer never arrives.</strong> Don’t pay again. <a href="/docs/sdk#recover-receipt"><code>recoverReceipt</code></a> gets the receipt of a payment that settled.</li>
     <li><strong>The payment was already used.</strong> You get <code>transaction_replayed</code>. Sign a new payment.</li>
     <li><strong>Replay protection can’t be reached.</strong> You get <code>payment_store_unavailable</code>, and no payment is taken.</li>
     <li><strong>The seller’s code fails after settling.</strong> The payment stands. Payments are final, so any refund comes from the seller.</li>

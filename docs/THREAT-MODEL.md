@@ -31,6 +31,10 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Pay once, use it twice at the same time | One request wins, also across servers that share a store | `security.test.ts` |
 | Reuse a payment later or on another server | Refused, because the chain is checked too | `security.test.ts` |
 | Take the replay store down | Payments stop. Nothing is sent | `security.test.ts` |
+| Use receipt recovery to get a second delivery | `/settle` still answers `transaction_replayed`, and a recovered receipt isn't an answer that a paywall accepts | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
+| Ask for someone's receipt with only the public transaction ID, or with other terms | Refused, without a word about what was bought | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
+| Give up a payment, use its transaction for something else, and recover a receipt for the first terms | Refused, also after the first claim has expired. A record counts only while the claim it was written under stands, checked after the chain has confirmed the payment, and only if the payment's block isn't more than an hour older than the record | `settlement-recovery.test.ts`, `settlement-interleaving.test.ts`, `settle-recover.test.ts` |
+| Stop the facilitator between the claim and the receipt | The payment stays used and is never sent twice. Recovery asks the chain, or answers `settlement_unknown` | `settlement-recovery.test.ts` |
 | Ask a client for a huge price | `PaymentLimitError` before anything is signed. The default limit is 0.01 SOL | `limits.test.ts` |
 | Read a payment on its way to the seller and claim the resource | The client pays only over HTTPS, except on localhost | `limits.test.ts` |
 | Redirect a client to another seller | Refused before anything is signed | `limits.test.ts` |
@@ -76,7 +80,7 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 - **The buyer pays before the seller answers.** The money goes straight to the seller, can't be reversed, and there is no refund. A `BridgePaymentError` says whether it moved and holds the proof, which works for 24 hours. Save it with `onSigned` to survive a crash.
 - **The seller can lie about the facilitator.** So the client compares the terms with the facilitator it trusts, before it pays.
 - **The Ed25519 key is yours to protect.** `mainnetWalletFromSecretKey` keeps it in memory. Use a wallet with only what you are willing to spend, or pass a signer of your own.
-- **Redis has to keep its data.** If it is wiped, a transaction from the last 24 hours could be used again by the buyer who made it.
+- **Redis has to keep its data.** If it is wiped, or evicts keys to free memory, a transaction from the last 24 hours could be used again by the buyer who made it. Set its eviction policy to `noeviction`.
 - **The optional Qavvi review covers the terms, not the signed transaction.** Its worker sees a stand-in with the same payer, recipient, amount and blockhash. From 0.8.0 its challenge commits to the digest of the exact transaction, so it can't be used for another one, and PQ402 compares the bytes. Nobody but PQ402's own code and the wallet looks at what else is in them. Using it means trusting `@qavvi/capsules` and running it in the same process as your wallet key. PQ402 hasn't audited it, and never loads it unless you use the guard. A review digest in a receipt shows which review the buyer named, not that PQ402 checked it. The same goes for `qavviVerdict`: the facilitator checks that it fits the payment, and never sees the review itself.
 - **The transaction's digest is optional.** Without `bindTransaction` or a review, a wallet may add instructions, and only the transfer and the memo are checked. With it, a transaction that a buyer sends by some other program is compared only after it landed: a different one buys nothing, and its money doesn't come back.
 - **The hosted API has a shared limit on Mainnet checks.** Someone could use it up and delay other payments. The proofs stay good.
@@ -192,7 +196,7 @@ What it doesn't do:
 
 ## Known limits
 
-1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. The seller has to resolve it by hand.
+1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand.
 2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands. Only `@pq402xyz/sdk/next` then answers with the receipt.
 3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. Keep only what an agent may spend in its wallet.
 4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. On a network with real money, this would need its own defense.
@@ -202,6 +206,9 @@ What it doesn't do:
 8. **Keys are ordinary memory.** Seeds come from environment variables or your own code. There is no hardware wallet support.
 9. **Edgenet is temporary.** Solana resets it, and transactions disappear when it does. A receipt can still be verified afterwards, but its transaction can't be looked up.
 10. **The standards can change.** SIMD-0759 is accepted for implementation, but no Agave or Firedancer release includes it, and its Mainnet feature gate isn't assigned.
+11. **Receipt recovery trusts whoever holds the whole payment.** That is the payer and the seller. On Edgenet, the signed transaction is public once it lands, so someone who also knows or guesses the exact URL and terms can get its receipt too, and can try out URLs. On Mainnet, the authorization isn't public.
+12. **Whoever can write to the store can get false receipts.** They can't sign one themselves, and a receipt with another key is refused. But they can replace a record or a claim, and then ask the facilitator to sign again for a payment that landed: on Edgenet with another URL, order or time. They can also delete a claim, so that a payment is used twice. Treat the store's token like a key. Whoever can only read it can test guesses of an Edgenet URL. On Mainnet they can't, because the hash and the kept signature depend on the authorization's secret nonce, unless the client left out the nonce or used a predictable one.
+13. **Facilitators with the same keys have to share one store.** Otherwise one of them can keep terms for a payment that another one sent.
 
 ## Not covered
 

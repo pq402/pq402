@@ -4,6 +4,7 @@ import {
   isSecureUrl,
   NETWORK_LOCAL_SIM,
   preparePayment,
+  recoverReceipt,
   refusalReason,
   paymentRecipients,
   sendPayment,
@@ -19,7 +20,9 @@ import { isAddress, readWallet } from "../wallet.js";
 
 const MAX_BODY_CHARACTERS = 4_000;
 /** Many clients give up on a tool after 60 seconds. Answering first is how they learn the transaction ID. */
-const SEND_TIMEOUT_MS = 45_000;
+const DEADLINE_MS = 50_000;
+/** Of those, for the seller's answer. The rest is left for asking the facilitator for the receipt. */
+const SEND_TIMEOUT_MS = 42_000;
 
 const outputSchema = z.object({
   outcome: z
@@ -113,6 +116,13 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
       });
     }
   };
+  /** Asks the facilitator for the receipt once. That sends no payment, and it tells the user whether the first one settled. */
+  const recovered = (deadline: AbortSignal): Unproven => async (payment, httpStatus, problem, body) => {
+    const { receipt } = await recoverReceipt(payment, { api: config.api, fetch, signal: deadline }).catch(() => ({ receipt: null }));
+    if (!receipt) return unproven(payment, httpStatus, problem, body);
+    const headline = `The payment settled: the facilitator returned its receipt. The server's own answer had a problem: ${problem}. Don't pay again: it would be a second payment.`;
+    return result(payment, body, failedStatus(httpStatus), headline, { outcome: "paid", httpStatus, receiptValid: true, receiptProblem: null, receipt: { ...receipt } });
+  };
   server.registerTool(
     "pq402_pay_edgenet",
     {
@@ -169,13 +179,14 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
 
       // From here on the payment may land, whatever the server answers. The log keeps its ID if the client goes away.
       log(`paying ${payment.terms.amount} lamports to ${paidTo(paymentRecipients(payment.terms))} on ${payment.terms.network}, transaction ${payment.transaction}`);
+      const askUntil = recovered(AbortSignal.timeout(DEADLINE_MS));
       let answer: PaymentResponse;
       try {
         answer = await sendPayment(payment, { fetch, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
       } catch (error) {
-        return withReview(unproven(payment, null, `no answer from the server (${errorText(error)})`, null), review);
+        return withReview(await askUntil(payment, null, `no answer from the server (${errorText(error)})`, null), review);
       }
-      return withReview(await report(payment, answer), review);
+      return withReview(await report(payment, answer, askUntil), review);
     },
   );
 }
@@ -224,7 +235,12 @@ function noPayment(httpStatus: number): CallToolResult {
   return { isError: httpStatus >= 300, structuredContent: output, content: [{ type: "text", text }] };
 }
 
-async function report(payment: PreparedPayment, { response, receipt, receiptProblem }: PaymentResponse): Promise<CallToolResult> {
+/** A settled payment isn't an error, because a model might then pay again. Only the seller's own error status makes it one. */
+const failedStatus = (httpStatus: number | null): boolean => httpStatus !== null && httpStatus >= 400;
+
+type Unproven = (...args: Parameters<typeof unproven>) => Promise<CallToolResult>;
+
+async function report(payment: PreparedPayment, { response, receipt, receiptProblem }: PaymentResponse, withoutReceipt: Unproven): Promise<CallToolResult> {
   const { status } = response;
   const refused = status === 402;
   // A character takes at most 4 bytes, so this is enough to tell whether the text was cut.
@@ -236,13 +252,13 @@ async function report(payment: PreparedPayment, { response, receipt, receiptProb
       );
   if (receiptProblem !== null || !receipt) {
     const problem = refused ? `the server refused it, saying "${clean(refusalReason(response))}"` : `its receipt is ${receiptProblem}`;
-    return unproven(payment, status, problem, body);
+    return withoutReceipt(payment, status, problem, body);
   }
   const failed = status >= 300 || body === null;
   const headline = failed
     ? `The payment settled, but the request failed (HTTP ${status}). Don't pay again: it would be a second payment.`
     : `Paid. HTTP ${status}.`;
-  return result(payment, body, failed, headline, {
+  return result(payment, body, failedStatus(status), headline, {
     outcome: "paid",
     httpStatus: status,
     receiptValid: true,

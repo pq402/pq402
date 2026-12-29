@@ -1,5 +1,5 @@
 import { base58Encode } from "../base58.js";
-import { base64ToBytes, bytesToBase64, equalBytes } from "../bytes.js";
+import { base64ToBytes, bytesToBase64, bytesToHex, equalBytes } from "../bytes.js";
 import {
   AIRDROP_LAMPORTS_DEFAULT,
   ASSET_SOL,
@@ -39,17 +39,22 @@ import type {
   EdgenetPaymentPayload,
   FacilitatorRequest,
   PaymentRequirements,
+  RecoverResult,
   SettleResult,
   VerifyResult,
 } from "../x402/types.js";
 import { loadFacilitatorKeys, type FacilitatorKeys } from "./keys.js";
 import { assertReviewSponsor, holdsSponsorBalance, type ReviewSponsorOptions } from "./sponsor.js";
-import { MemoryPaymentStore, type PaymentStore } from "./store.js";
+import { dropRecord, finishRecord, hashTerms, inTime, openRecord, parseRecord, sealRecord, startRecord, type SettlementRecord } from "./settlements.js";
+import { MemoryPaymentStore, PLAIN_CLAIM, settlementStore, type PaymentStore, type SettlementStore } from "./store.js";
 
 /** Well past blockhash expiry, after which a transaction can no longer land. */
 const PAYMENT_CLAIM_TTL_SECONDS = 86_400;
 /** A Mainnet payment can be claimed for a day after it lands. The record that it was used lasts twice as long. */
 const BRIDGE_MAX_AGE_SECONDS = 86_400;
+const BRIDGE_CLAIM_TTL_SECONDS = 2 * BRIDGE_MAX_AGE_SECONDS;
+/** Clocks differ. An old transaction landed at least a day before, because its claim had to expire first. */
+const LANDED_TOLERANCE_MS = 3_600_000;
 const RPC_PREFLIGHT_FAILURE = -32002;
 
 export interface FacilitatorOptions {
@@ -102,10 +107,23 @@ export interface FacilitatorStatus {
   };
   receiptPublicKey: string;
   payTo: string;
+  /** Whether the store keeps what `recoverReceipt` needs. */
+  receiptRecovery: boolean;
   modes: string[];
   uptimeSeconds: number;
   startedAt: string;
 }
+
+type ReceiptDraft = Omit<DeliveryReceiptFields, "settledAt">;
+type BridgeEvidence = { transactionId: string; authorizationHash: string; amount: string } & Partial<BridgeTransactionDigests>;
+type BridgeCheck = (VerifyResult & { isValid: false }) | (VerifyResult & { isValid: true; blockTime: number; extra: BridgeEvidence });
+type NoReceipt = (errorReason: string, errorMessage?: string, transaction?: string) => RecoverResult;
+
+/** The same answer for a payment that was never settled here and for one with other terms, so that it gives nothing away. */
+const NOT_FOUND = ["receipt_not_found", "No settlement here matches this payment and these terms. That doesn't show that it wasn't paid: look the transaction up before paying again"] as const;
+const UNKNOWN = ["settlement_unknown", "The payment may have gone through, and the network can't confirm it now. Ask again later, and don't pay again before looking the transaction up"] as const;
+const UNREADABLE = ["receipt_unreadable", "The payment was settled here, but this facilitator's receipt key can't open its receipt, perhaps because the key has changed. Don't pay again"] as const;
+const UNAVAILABLE = ["recovery_unavailable", "This facilitator's payment store doesn't keep what this needs"] as const;
 
 const startedAtMs = Date.now();
 const startedAtIso = new Date(startedAtMs).toISOString();
@@ -121,6 +139,8 @@ export class Facilitator {
   private readonly apiBase: string;
   private readonly now: () => Date;
   private readonly store: PaymentStore;
+  /** The same store, or null if it can't keep settlement records. */
+  private readonly records: SettlementStore | null;
 
   constructor(options: FacilitatorOptions = {}) {
     // The default RPC server is Edgenet's, whose payments must never be labeled as simulated.
@@ -146,6 +166,7 @@ export class Facilitator {
     this.network = options.network ?? NETWORK_EDGENET_PQ;
     this.apiBase = options.apiBase ?? PQ402_API_BASE;
     this.store = options.store ?? new MemoryPaymentStore();
+    this.records = settlementStore(this.store);
     this.now = options.now ?? (() => new Date());
   }
 
@@ -250,8 +271,9 @@ export class Facilitator {
         balanceLamports,
         ephemeralKeys: this.keys.ephemeral,
       },
-      receiptPublicKey: bytesToBase64(this.keys.mldsa65.publicKey),
+      receiptPublicKey: this.receiptKey(),
       payTo: this.payTo,
+      receiptRecovery: this.records !== null,
       // Without Mainnet, nobody should be asked for real money.
       modes: [this.network, ...((await bridgeReady) ? [NETWORK_MAINNET_BRIDGE] : [])],
       uptimeSeconds: Math.floor((Date.now() - startedAtMs) / 1000),
@@ -290,6 +312,132 @@ export class Facilitator {
 
     if (request.paymentRequirements.network === NETWORK_MAINNET_BRIDGE) return this.settleBridge(request, verified);
     return this.settleEdgenet(request, verified.payer);
+  }
+
+  /**
+   * Hands out the receipt of a payment that was settled here before, for example because the answer to `settle` was lost.
+   * Takes the same request as `settle`, so only someone with the whole signed payment and its exact terms gets anything.
+   *
+   * It settles, claims and sends nothing, and it isn't proof that something is still owed: the first `settle` may have been
+   * answered and delivered. If no receipt was saved, the chain is asked, and a payment it can't confirm stays unknown.
+   *
+   * `admit` is called once the payment's signatures and terms are checked, before the store or the chain is asked for the
+   * receipt. If it returns false, the answer is `rate_limited`, so a limit there counts no junk.
+   */
+  async recoverReceipt(request: FacilitatorRequest, options: { admit?: () => boolean } = {}): Promise<RecoverResult> {
+    const network = String(request?.paymentRequirements?.network ?? "");
+    const none = (errorReason: string, errorMessage?: string, transaction = ""): RecoverResult => ({ recovered: false, errorReason, ...(errorMessage && { errorMessage }), transaction, network });
+    try {
+      this.assertEnvelope(request);
+      const bridge = network === NETWORK_MAINNET_BRIDGE;
+      if (!bridge && network !== this.network) return none("unsupported_network");
+      const checked = bridge ? this.checkBridgeOffline(request) : await this.verifyEdgenet(request);
+      if (checked && !checked.isValid) return none(checked.invalidReason ?? "invalid_payload", checked.invalidMessage);
+      if (options.admit && !options.admit()) return none("rate_limited");
+      return await (bridge ? this.recoverBridge(request, none) : this.recoverEdgenet(request, checked!, none));
+    } catch (error) {
+      return none("invalid_payload", error instanceof Error ? error.message : "invalid payload");
+    }
+  }
+
+  private async recoverEdgenet(request: FacilitatorRequest, { payer, extra }: VerifyResult, none: NoReceipt): Promise<RecoverResult> {
+    const id = extra!.transactionId as string;
+    if (!this.records) return none(...UNAVAILABLE, id);
+    const asked = this.edgenetReceipt(request, id, payer!);
+    const terms = hashEdgenetTerms(request, asked);
+    const own = async (record: SettlementRecord) => record.holder !== undefined && (await inTime(this.records!.claimHolder(id))) === record.holder;
+    try {
+      const text = await inTime(this.records.readRecord(id));
+      const record = parseRecord(text);
+      if (record?.terms !== terms) return none(...NOT_FOUND, id);
+      if (record.sealed) return this.original(record, asked) ?? none(...UNREADABLE, id);
+      // Left over from a payment that was given up. The transaction names no URL, so it may since have paid for something else.
+      if (!(await own(record))) return none(...NOT_FOUND, id);
+      const status = await this.rpc
+        .getSignatureStatus(id)
+        .then(async (found) => found ?? (await this.rpc.getSignatureStatus(transactionIndexKey(id))))
+        .catch(() => null);
+      const settled = status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized";
+      if (!settled) return none(...UNKNOWN, id);
+      if (status.err) return none("transaction_failed", "The transaction failed on-chain, so no money moved", id);
+      // Landed long before this claim: it paid for something else, under a claim that has expired.
+      const landedAt = await this.rpc.call<unknown>("getBlockTime", [status.slot]).catch(() => null);
+      if (typeof landedAt !== "number") return none(...UNKNOWN, id);
+      if (landedAt * 1000 < Date.parse(record.at) - LANDED_TOLERANCE_MS) return none(...NOT_FOUND, id);
+      // The claim still stands after the payment landed, so nobody else can have sent it in between.
+      if (!(await own(record))) return none(...NOT_FOUND, id);
+      return await this.signAgain(id, text, record, asked, record.at, PAYMENT_CLAIM_TTL_SECONDS, none);
+    } catch {
+      return none("payment_store_unavailable", undefined, id);
+    }
+  }
+
+  private async recoverBridge(request: FacilitatorRequest, none: NoReceipt): Promise<RecoverResult> {
+    const transaction = (request.paymentPayload.payload as BridgePaymentPayload).transaction!;
+    const { fields, hash } = (request.paymentPayload.payload as BridgePaymentPayload).authorization;
+    if (!this.records) return none(...UNAVAILABLE, transaction);
+    const id = bridgeId(transaction);
+    const terms = hashBridgeTerms(request, transaction);
+    // The claim itself names the terms. Those of versions before 0.10.0 don't, and then only the price that was signed counts.
+    const own = async () => {
+      const holder = await inTime(this.records!.claimHolder(id));
+      return holder === bridgeHolder(terms) || (holder === PLAIN_CLAIM && request.paymentRequirements.amount === fields.amount);
+    };
+    try {
+      const text = await inTime(this.records.readRecord(id));
+      const record = parseRecord(text);
+      if (record?.sealed) {
+        if (record.terms !== terms) return none(...NOT_FOUND, transaction);
+        // The payer and the amount that was sent are in the record.
+        return this.original(record, this.bridgeReceipt(request, transaction, "", { authorizationHash: hash, amount: "" }), fields.nonce) ?? none(...UNREADABLE, transaction);
+      }
+      // Claimed here, but the receipt wasn't saved. The transaction names the authorization, so the chain still shows what was settled.
+      if (!(await own())) return none(...NOT_FOUND, transaction);
+      const paid = await this.checkBridgeOnChain(request, Infinity);
+      if (!paid.isValid) {
+        return ["mainnet_unavailable", "transaction_not_finalized"].includes(paid.invalidReason!) ? none(...UNKNOWN, transaction) : none(...NOT_FOUND, transaction);
+      }
+      if (!(await own())) return none(...NOT_FOUND, transaction);
+      const { blockTime, extra } = paid;
+      const at = new Date(blockTime * 1000).toISOString();
+      return await this.signAgain(id, text, { v: 1, terms, at }, this.bridgeReceipt(request, transaction, paid.payer!, extra), at, BRIDGE_CLAIM_TTL_SECONDS, none, fields.nonce);
+    } catch {
+      return none("payment_store_unavailable", undefined, transaction);
+    }
+  }
+
+  private original(record: SettlementRecord, asked: ReceiptDraft, nonce?: string): RecoverResult | null {
+    const receipt = openRecord(record, asked, this.receiptKey(), nonce);
+    return receipt && { recovered: true, reissued: false, receipt, transaction: receipt.fields.transaction, network: receipt.fields.network };
+  }
+
+  /**
+   * Dated when the payment was taken, so that it doesn't look newer. Hands out only what it could save in place of exactly the
+   * record it read. Throws if the store can't say.
+   */
+  private async signAgain(id: string, before: string | null, record: SettlementRecord, asked: ReceiptDraft, settledAt: string, ttlSeconds: number, none: NoReceipt, nonce?: string): Promise<RecoverResult> {
+    const receipt = this.makeReceipt(asked, settledAt);
+    const sealed = sealRecord(record, receipt, nonce);
+    const kept = await finishRecord(this.records!, id, before, sealed, ttlSeconds);
+    if (kept === sealed) return { recovered: true, reissued: true, receipt, transaction: asked.transaction, network: asked.network };
+    // The settlement that is being recovered was still running, and finished first.
+    return (kept && this.original(kept, asked, nonce)) ?? none(...NOT_FOUND, asked.transaction);
+  }
+
+  /** Saves the receipt of a settlement whose money has moved. Whatever goes wrong here, the settlement stands. */
+  private async keepReceipt(id: string, before: SettlementRecord | null, record: SettlementRecord, receipt: SignedDeliveryReceipt, ttlSeconds: number, nonce?: string): Promise<SignedDeliveryReceipt> {
+    if (!this.records) return receipt;
+    try {
+      const sealed = sealRecord(record, receipt, nonce);
+      const kept = await finishRecord(this.records, id, before && JSON.stringify(before), sealed, ttlSeconds);
+      return (kept && kept !== sealed && openRecord(kept, receipt.fields, this.receiptKey(), nonce)) || receipt;
+    } catch {
+      return receipt;
+    }
+  }
+
+  private receiptKey(): string {
+    return bytesToBase64(this.keys.mldsa65.publicKey);
   }
 
   async faucet(address: string, lamports = AIRDROP_LAMPORTS_DEFAULT): Promise<{ signature: string; address: string; lamports: number }> {
@@ -400,7 +548,16 @@ export class Facilitator {
    * holds the authorization can use it, for the URL that it names.
    */
   private async verifyBridge(request: FacilitatorRequest): Promise<VerifyResult> {
-    const refuse = (invalidReason: string, invalidMessage?: string): VerifyResult => ({ isValid: false, invalidReason, invalidMessage });
+    const refused = this.checkBridgeOffline(request);
+    if (refused) return refused;
+    const checked = await this.checkBridgeOnChain(request, BRIDGE_MAX_AGE_SECONDS);
+    if (!checked.isValid) return checked;
+    const { isValid, payer, extra } = checked;
+    return { isValid, payer, extra };
+  }
+
+  /** Everything that the authorization and the terms themselves say. Null if nothing is wrong. */
+  private checkBridgeOffline(request: FacilitatorRequest): VerifyResult | null {
     const payload = request.paymentPayload.payload as BridgePaymentPayload;
     if (payload.mode !== NETWORK_MAINNET_BRIDGE) return refuse("mode_mismatch");
     const { authorization: auth, transaction } = payload;
@@ -436,7 +593,14 @@ export class Facilitator {
     if (!(splits ?? [fields]).every((item) => isMainnetWallet(item.payTo))) return refuse("pay_to_mismatch", "payTo is not an ordinary Mainnet wallet");
     if (fields.resource !== request.paymentPayload.resource?.url) return refuse("resource_mismatch");
     if (!isMainnetSignature(transaction)) return refuse("invalid_payload", "transaction is not a Mainnet signature");
+    return null;
+  }
 
+  /** What Mainnet says about a payment that passed `checkBridgeOffline`. */
+  private async checkBridgeOnChain(request: FacilitatorRequest, maxAgeSeconds: number): Promise<BridgeCheck> {
+    const payload = request.paymentPayload.payload as BridgePaymentPayload;
+    const { fields, hash: authorizationHash } = payload.authorization;
+    const transaction = payload.transaction!;
     let final: Awaited<ReturnType<MainnetRpc["waitForFinalized"]>>;
     try {
       await this.mainnetRpc!.assertMainnet();
@@ -451,7 +615,7 @@ export class Facilitator {
     const paid = checkBridgeTransaction(transaction, final.transaction, {
       payTo: fields.payTo,
       asset: fields.asset,
-      authorizationHash: auth.hash,
+      authorizationHash,
       minimum: BigInt(fields.amount),
       splits: fields.splits,
     });
@@ -459,13 +623,13 @@ export class Facilitator {
     if (typeof blockTime !== "number") return refuse("mainnet_unavailable");
     if (blockTime * 1000 > Date.parse(fields.expiresAt)) return refuse("authorization_expired");
     // The claim below is the only record that a transaction was used, so it has to outlive the transaction.
-    if (this.now().getTime() - blockTime * 1000 > BRIDGE_MAX_AGE_SECONDS * 1000) return refuse("transaction_too_old");
+    if (this.now().getTime() - blockTime * 1000 > maxAgeSeconds * 1000) return refuse("transaction_too_old");
     let digests: BridgeTransactionDigests | undefined;
     if (fields.transactionDigest !== undefined) {
       // The payer signed for one exact message, so the bytes that landed have to be it.
       const wire = await this.mainnetRpc!.getFinalizedBytes(transaction).catch(() => null);
       if (!wire) return refuse("mainnet_unavailable");
-      const same = checkSignedBridgeTransaction(wire, { ...fields, authorizationHash: auth.hash, amount: paid.amount, payer: paid.payer });
+      const same = checkSignedBridgeTransaction(wire, { ...fields, authorizationHash, amount: paid.amount, payer: paid.payer });
       if ("reason" in same) {
         const verdict = same.reason === "qavvi_verdict_mismatch" || (fields.qavviVerdict !== undefined && same.reason === "unexpected_transaction_contents");
         return refuse(verdict ? same.reason : "transaction_digest_mismatch");
@@ -475,59 +639,71 @@ export class Facilitator {
     }
     return {
       isValid: true,
+      blockTime,
       payer: paid.payer,
-      extra: { transactionId: transaction, authorizationHash: auth.hash, amount: paid.amount.toString(), ...digests },
+      extra: { transactionId: transaction, authorizationHash, amount: paid.amount.toString(), ...digests },
     };
   }
 
   private async settleBridge(request: FacilitatorRequest, verified: VerifyResult): Promise<SettleResult> {
-    const { transactionId: transaction, authorizationHash, amount, ...digests } = verified.extra as Record<string, string>;
-    const { fields } = (request.paymentPayload.payload as BridgePaymentPayload).authorization;
+    const extra = verified.extra as BridgeEvidence;
+    const transaction = extra.transactionId;
     const payer = verified.payer!;
     const fail = (errorReason: string): SettleResult => ({
       success: false,
       errorReason,
       payer,
-      transaction: transaction!,
+      transaction,
       network: NETWORK_MAINNET_BRIDGE,
     });
+    const terms = hashBridgeTerms(request, transaction);
     // Claimed only now, after every check: a stranger who copied the signature must not be able to use it up.
     try {
-      if (!(await this.store.claim(`mainnet:${transaction}`, 2 * BRIDGE_MAX_AGE_SECONDS))) return fail("transaction_replayed");
+      if (!(await this.claim(bridgeId(transaction), BRIDGE_CLAIM_TTL_SECONDS, bridgeHolder(terms)))) return fail("transaction_replayed");
     } catch {
       return fail("payment_store_unavailable");
     }
+    const at = this.now().toISOString();
+    const receipt = this.makeReceipt(this.bridgeReceipt(request, transaction, payer, extra), at);
+    const record: SettlementRecord = { v: 1, terms, at };
     return {
       success: true,
       payer,
-      transaction: transaction!,
+      transaction,
       network: NETWORK_MAINNET_BRIDGE,
+      amount: extra.amount,
+      receipt: await this.keepReceipt(bridgeId(transaction), null, record, receipt, BRIDGE_CLAIM_TTL_SECONDS, (request.paymentPayload.payload as BridgePaymentPayload).authorization.fields.nonce),
+    };
+  }
+
+  private bridgeReceipt(request: FacilitatorRequest, transaction: string, payer: string, evidence: Omit<BridgeEvidence, "transactionId">): ReceiptDraft {
+    const { fields } = (request.paymentPayload.payload as BridgePaymentPayload).authorization;
+    const { authorizationHash, amount, transactionDigest = fields.transactionDigest, messageSha256, messageBlake3 } = evidence;
+    return {
+      mode: NETWORK_MAINNET_BRIDGE,
+      network: NETWORK_MAINNET_BRIDGE,
+      transaction,
+      payer,
+      payTo: fields.payTo,
       amount,
-      receipt: this.makeReceipt({
-        mode: NETWORK_MAINNET_BRIDGE,
-        network: NETWORK_MAINNET_BRIDGE,
-        transaction: transaction!,
-        payer,
-        payTo: fields.payTo,
-        amount: amount!,
-        asset: fields.asset,
-        resource: fields.resource,
-        authorizationHash,
-        // Copied from the authorization, whose signature and format were checked. The review itself isn't checked here.
-        ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
-        // Compared with the terms and the finalized bytes above. The review itself never comes here.
-        ...(fields.qavviVerdict !== undefined && { qavviVerdict: fields.qavviVerdict }),
-        ...(fields.splits !== undefined && { splits: fields.splits }),
-        ...(fields.order !== undefined && { order: fields.order }),
-        // Only there if the authorization names a digest, and only after it was compared with the finalized bytes.
-        ...digests,
-      }),
+      asset: fields.asset,
+      resource: fields.resource,
+      authorizationHash,
+      // Copied from the authorization, whose signature and format were checked. The review itself isn't checked here.
+      ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
+      // Compared with the terms and the finalized bytes above. The review itself never comes here.
+      ...(fields.qavviVerdict !== undefined && { qavviVerdict: fields.qavviVerdict }),
+      ...(fields.splits !== undefined && { splits: fields.splits }),
+      ...(fields.order !== undefined && { order: fields.order }),
+      // Only there if the authorization names a digest, and only after it was compared with the finalized bytes.
+      ...(transactionDigest !== undefined && { transactionDigest }),
+      ...(messageSha256 !== undefined && { messageSha256 }),
+      ...(messageBlake3 !== undefined && { messageBlake3 }),
     };
   }
 
   private async settleEdgenet(request: FacilitatorRequest, payer?: string): Promise<SettleResult> {
     const payload = request.paymentPayload.payload as EdgenetPaymentPayload;
-    const { payTo, splits, order } = termsOf(request.paymentRequirements);
     let wire = base64ToBytes(payload.transaction);
     const parsed = parseTransactionV2(wire);
     if (!verifyTypedSignature(parsed, 0)) {
@@ -544,13 +720,19 @@ export class Facilitator {
     });
 
     // Reserve the payment before broadcasting, so simultaneous requests cannot share it.
+    const holder = `settle:${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
     try {
-      if (!(await this.store.claim(txid, PAYMENT_CLAIM_TTL_SECONDS))) return fail("transaction_replayed");
+      if (!(await this.claim(txid, PAYMENT_CLAIM_TTL_SECONDS, holder))) return fail("transaction_replayed");
     } catch {
       return fail("payment_store_unavailable");
     }
 
     let mayHaveBroadcast = false;
+    const asked = this.edgenetReceipt(request, txid, payer ?? payload.payer);
+    const record: SettlementRecord = { v: 1, terms: hashEdgenetTerms(request, asked), at: this.now().toISOString(), holder };
+    const forget = async () => {
+      if (this.records) await dropRecord(this.records, txid, record);
+    };
     try {
       // The chain also remembers payments settled by another instance or before a restart.
       const indexKey = transactionIndexKey(txid);
@@ -559,11 +741,23 @@ export class Facilitator {
       if (landed) return fail("transaction_replayed");
 
       if (this.autoAirdrop) await this.ensureFeePayerFunds();
+      if (this.records) {
+        // Before the money can move: if this process then stops, the record says what the payment was for.
+        try {
+          if (!(await startRecord(this.records, txid, record, PAYMENT_CLAIM_TTL_SECONDS))) return fail("transaction_replayed");
+        } catch {
+          await forget();
+          await inTime(this.store.release(txid)).catch(() => undefined);
+          return fail("payment_store_unavailable");
+        }
+      }
       mayHaveBroadcast = true;
       try {
         await this.rpc.sendTransaction(wire, false);
       } catch (error) {
         if (error instanceof RpcError && /already been processed|AlreadyProcessed/i.test(error.message)) {
+          // Somebody else settled it, perhaps for other terms.
+          await forget();
           return fail("transaction_replayed");
         }
         // A preflight failure is the one send error that guarantees nothing was broadcast.
@@ -571,18 +765,7 @@ export class Facilitator {
         throw error;
       }
       await this.rpc.confirm(txid);
-      const receipt = this.makeReceipt({
-        mode: this.network,
-        network: this.network,
-        transaction: txid,
-        payer: payer ?? payload.payer,
-        payTo,
-        amount: request.paymentRequirements.amount,
-        asset: request.paymentRequirements.asset,
-        resource: request.paymentPayload.resource?.url ?? "",
-        ...(splits !== undefined && { splits }),
-        ...(order !== undefined && { order }),
-      });
+      const receipt = await this.keepReceipt(txid, record, record, this.makeReceipt(asked), PAYMENT_CLAIM_TTL_SECONDS);
       return {
         success: true,
         payer: payer ?? payload.payer,
@@ -593,19 +776,36 @@ export class Facilitator {
         indexKey,
       };
     } catch (error) {
-      if (!mayHaveBroadcast) await this.store.release(txid).catch(() => undefined);
+      if (!mayHaveBroadcast) {
+        await forget();
+        await inTime(this.store.release(txid)).catch(() => undefined);
+      }
       return fail("settlement_failed", error instanceof Error ? error.message : "settlement failed");
     }
   }
 
-  private makeReceipt(fields: Omit<DeliveryReceiptFields, "settledAt">): SignedDeliveryReceipt {
-    return signDeliveryReceipt(
-      {
-        ...fields,
-        settledAt: this.now().toISOString(),
-      },
-      this.keys.mldsa65,
-    );
+  private claim(id: string, ttlSeconds: number, holder: string): Promise<boolean> {
+    return this.records ? (this.store as SettlementStore).claim(id, ttlSeconds, holder) : this.store.claim(id, ttlSeconds);
+  }
+
+  private edgenetReceipt(request: FacilitatorRequest, transaction: string, payer: string): ReceiptDraft {
+    const { payTo, splits, order } = termsOf(request.paymentRequirements);
+    return {
+      mode: this.network,
+      network: this.network,
+      transaction,
+      payer,
+      payTo,
+      amount: request.paymentRequirements.amount,
+      asset: request.paymentRequirements.asset,
+      resource: request.paymentPayload.resource?.url ?? "",
+      ...(splits !== undefined && { splits }),
+      ...(order !== undefined && { order }),
+    };
+  }
+
+  private makeReceipt(fields: ReceiptDraft, settledAt = this.now().toISOString()): SignedDeliveryReceipt {
+    return signDeliveryReceipt({ ...fields, settledAt }, this.keys.mldsa65);
   }
 
   private async ensureFeePayerFunds(): Promise<void> {
@@ -623,6 +823,24 @@ function termsOf(requirements: PaymentRequirements): PaymentRecipients & { order
   const order = requirements.extra?.orderDigest;
   if (order !== undefined && !isDigest(order)) throw new Error("extra.orderDigest must be 64 lowercase hex characters");
   return { ...paymentRecipients(requirements), order };
+}
+
+const refuse = (invalidReason: string, invalidMessage?: string): VerifyResult & { isValid: false } => ({ isValid: false, invalidReason, invalidMessage });
+
+/** Where the claim and the record of a Mainnet payment are kept. */
+const bridgeId = (transaction: string) => `mainnet:${transaction}`;
+/** A Mainnet claim names its terms, so a receipt can only be signed again for what was settled. */
+const bridgeHolder = (terms: string) => `terms:${terms}`;
+
+function hashEdgenetTerms({ paymentRequirements }: FacilitatorRequest, { network, transaction, payTo, amount, asset, resource, splits, order }: ReceiptDraft): string {
+  return hashTerms({ network, transaction, scheme: paymentRequirements.scheme, payTo, amount, asset, resource, splits, order });
+}
+
+function hashBridgeTerms({ paymentPayload, paymentRequirements }: FacilitatorRequest, transaction: string): string {
+  const { fields, hash } = (paymentPayload.payload as BridgePaymentPayload).authorization;
+  const { scheme, amount } = paymentRequirements;
+  const { network, payTo, asset, resource, splits, order, nonce } = fields;
+  return hashTerms({ network, transaction, scheme, payTo, amount, asset, resource, splits, order, authorizationHash: hash, nonce });
 }
 
 async function waitForLegacySignature(rpc: EdgenetRpc, signature: string) {

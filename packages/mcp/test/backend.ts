@@ -11,6 +11,7 @@ import {
   NETWORK_LOCAL_SIM,
   signDeliveryReceipt,
   withPq402Paywall,
+  type FacilitatorRequest,
   type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 
@@ -69,6 +70,8 @@ export interface Backend {
   status: (status: object) => object;
   /** Runs when a temporary wallet asks for test SOL. */
   onFaucet: () => void | Promise<void>;
+  /** False for a facilitator older than 0.10.0. */
+  recovers: boolean;
   body: string;
 }
 
@@ -92,6 +95,7 @@ export function makeBackend(network: typeof NETWORK_EDGENET_PQ | typeof NETWORK_
     tamper: (response) => response,
     status: (status) => status,
     onFaucet: () => undefined,
+    recovers: false,
     body: "the paid report",
     async handle(request) {
       const { pathname, origin } = new URL(request.url);
@@ -102,6 +106,7 @@ export function makeBackend(network: typeof NETWORK_EDGENET_PQ | typeof NETWORK_
         const { address } = (await request.json()) as { address: string };
         return Response.json(await facilitator.faucet(address));
       }
+      if (pathname === "/api/v1/settle/recover" && backend.recovers) return Response.json(await facilitator.recoverReceipt((await request.json()) as FacilitatorRequest));
       if (pathname === "/secret") return new Response("internal secret");
       if (pathname === "/missing") return new Response("internal secret", { status: 404 });
       if (pathname === "/moved") return new Response("internal secret", { status: 302, headers: { location: "/report" } });

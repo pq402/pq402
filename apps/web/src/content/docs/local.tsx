@@ -29,7 +29,7 @@ export default <>
   </Fields>
   <Table label="Simulator paths" head={['Path', 'What it is']} rows={[
     [<code key="1">/protected</code>, 'A sample resource that costs 1,000 lamports'],
-    [<code key="2">/api/v1</code>, <>The facilitator: <code>/status</code>, <code>/supported</code>, <code>/verify</code>, <code>/settle</code> and <code>/demo/protected</code></>],
+    [<code key="2">/api/v1</code>, <>The facilitator: <code>/status</code>, <code>/supported</code>, <code>/verify</code>, <code>/settle</code>, <code>/settle/recover</code> and <code>/demo/protected</code></>],
     [<code key="3">/api/v1/demo/faucet</code>, 'Free simulated SOL'],
     [<code key="4">/rpc</code>, 'The ledger’s JSON-RPC, with the methods that PQ402 uses'],
   ]} />

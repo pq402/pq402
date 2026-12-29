@@ -84,6 +84,9 @@ export function clientIp(request: Request): string {
 
 export const faucetRateLimiter = new SlidingWindowRateLimiter({ limit: 10, windowMs: 60_000 });
 export const settleRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+/** Counted apart from `/settle`, for each visitor and for all Mainnet requests of a server, so asking for old receipts can't use up a seller's settlements. */
+export const recoverRateLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
+export const recoverMainnetTotalLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 export const verifyRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 export const protectedRateLimiter = new SlidingWindowRateLimiter({ limit: 60, windowMs: 60_000 });
 /** Counts only what the host's cache doesn't answer. */
@@ -150,6 +153,8 @@ export function resetRateLimiters(): void {
   feedRateLimiter.reset();
   statusRateLimiter.reset();
   settleRateLimiter.reset();
+  recoverRateLimiter.reset();
+  recoverMainnetTotalLimiter.reset();
   verifyRateLimiter.reset();
 }
 

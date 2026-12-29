@@ -36,7 +36,7 @@ export default <>
   </ul>
 
   <H2 id="verify-settle-body">The body of verify and settle</H2>
-  <p><a href="/docs/api/facilitator#verify-payment"><code>/verify</code></a> and <a href="/docs/api/facilitator#settle-payment"><code>/settle</code></a> take the same body.</p>
+  <p><a href="/docs/api/facilitator#verify-payment"><code>/verify</code></a> and <a href="/docs/api/facilitator#settle-payment"><code>/settle</code></a> take the same body. So does <a href="/docs/api/facilitator#recover-receipt"><code>/settle/recover</code></a>.</p>
   <Fields>
     <Field name="x402Version" type="2" required>The version of x402.</Field>
     <Field name="paymentPayload" type="Payment object" required>What the payer sent you. See <a href="#payment">Payment</a>.</Field>
@@ -52,7 +52,7 @@ export default <>
 
   <H2 id="idempotency">Sending a request again</H2>
   <Table label="What happens when you send the same request twice" head={['Request', 'Sent again']} rows={[
-    [<code key="r">POST /settle</code>, <>The payment settles once. The second answer is <code>transaction_replayed</code>.</>],
+    [<code key="r">POST /settle</code>, <>The payment settles once. The second answer is <code>transaction_replayed</code>. If you lost the first one, <code>/settle/recover</code> returns its receipt.</>],
     [<><code>POST /pay/&lt;id&gt;</code> with a payment</>, 'The identical request can’t pay twice.'],
     ['An open, a voucher or a close of a session', 'The same message never counts twice.'],
     [<code key="r">POST /checkout/sessions</code>, <>With a merchant token and the same <code>Idempotency-Key</code>, you get the first session back for 24 hours. Without them, you get a new session.</>],

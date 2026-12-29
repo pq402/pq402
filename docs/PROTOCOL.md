@@ -159,10 +159,11 @@ Step 7 is what makes it safe for the facilitator to co-sign.
 2. Co-signs slot 0 and computes the transaction ID.
 3. Reserves the ID for 24 hours with an atomic claim. If the store can't be reached, it stops.
 4. Asks the chain whether the ID has already landed.
-5. Sends the transaction and waits for `confirmed`.
-6. Signs and returns the receipt.
+5. Writes down a hash of the terms, tied to this claim. If the store can't keep it, it stops and frees the ID.
+6. Sends the transaction and waits for `confirmed`.
+7. Signs the receipt, keeps what is needed to [return it again](#when-a-receipt-is-lost), and answers. If keeping it fails, the payment still counts as settled.
 
-A payment that certainly wasn't sent is released, so it can be tried again. If it might have been sent, the claim stays.
+A payment that certainly wasn't sent is released, so it can be tried again. If the store can't release it, it stays used until its claim ends, and its repeat gets `transaction_replayed`. If it might have been sent, the claim stays.
 
 The network fee is 10,000 lamports: 5,000 for each signature. The facilitator pays it.
 
@@ -181,6 +182,31 @@ The network fee is 10,000 lamports: 5,000 for each signature. The facilitator pa
 ```
 
 `indexKey` is another form of the ID that Edgenet uses in blocks. See [WIRE-FORMAT.md](WIRE-FORMAT.md#transaction-id).
+
+### When a receipt is lost
+
+From 0.10.0. A payment settles once, and its repeat gets `transaction_replayed` without a receipt. If the first answer never arrived, `POST /settle/recover` takes the same body as `/settle` and returns the receipt again:
+
+```json
+{ "recovered": true, "reissued": false, "receipt": { … }, "transaction": "0384a001…", "network": "solana-edgenet-pq" }
+```
+
+- **It settles nothing.** It never claims, co-signs or sends a payment. The answer has no `success`, so code that waits for a settlement can't take it for one. **Don't deliver again for a recovered receipt.** The paywalls of the SDK never call this route.
+- **It needs the whole payment.** The request goes through the same signature checks as `/verify`, and every term has to be the one that was settled: network, amount, asset, `payTo`, splits, order, URL and authorization. In Bridge Mode that includes the ML-DSA-65 authorization, which isn't on the chain. The public Mainnet signature alone gets nothing, and no answer says what a payment was for. A request that doesn't match gets the same `receipt_not_found` as a payment that was never settled.
+- **On Edgenet, the signed transaction is public** once it lands. Someone who copies it and knows the exact URL and terms, or guesses them, can get its receipt. They can also try out whether it paid for a certain URL. A URL that nobody can guess prevents that.
+- **`reissued: false`** is the first receipt, byte for byte. With `reissued: true`, the facilitator had stopped before it kept the receipt, so it looked the payment up on the chain and signed another. Its `settledAt` is the time when the facilitator took the payment on Edgenet, or the time of the block on Mainnet, never the time of the request.
+- **`settlement_unknown`** means that the chain couldn't say, or doesn't show the payment yet. Ask again later, and don't pay again. The facilitator doesn't send the transaction again.
+- **One payment can have two receipts.** If the first one was handed out but not kept, a reissued one has another `settledAt`, and so another `hash`. Compare `fields.transaction` to tell whether two receipts are for the same payment, never `hash`.
+- **Only the settlement that sent the payment counts.** On Edgenet, a signed transaction names no URL, so it can be offered for one thing, given up, and then pay for another. The record names the claim it was written under. The facilitator signs again only if the transaction's block isn't more than an hour older than the record, only while that claim stands after the chain has confirmed the payment, and only if it can save the receipt in place of the record it read.
+- **A claim of version 0.9.2 names no terms.** On Mainnet, its receipt can be signed again if the price was exactly the amount that the payer signed. If the price was lower, the answer is `receipt_not_found`.
+
+What is kept, under the transaction ID: a hash of the terms, the time, a random ID of the claim on Edgenet, and the receipt's signature and time. In Bridge Mode, the hash includes the authorization's `nonce`, and the signature is hidden with it, so whoever reads the store can't test guesses of the URL, unless the client left out the nonce or used a predictable one. On Edgenet nothing is secret, and they can. In Bridge Mode also the paying wallet, the amount and the hashes of the message, which are public on Mainnet. The URL, order, recipient and authorization aren't kept. The facilitator puts the receipt together from the request, and checks the signature with its own receipt key before it answers. After you change that key, receipts signed with the old one can't be recovered: the answer is `receipt_unreadable`.
+
+**A record lasts as long as the claim:** 24 hours on Edgenet, and 48 hours on Mainnet, or 7 days on pq402.com. While the claim holds, a repeat is refused, and that is when a lost receipt is missed. A receipt that had to be signed again is kept for that long from then on.
+
+In the SDK, `recoverReceipt(payment)` asks for the receipt of a `PreparedPayment` and checks it. It asks the facilitator that the payment was prepared with, which the payer chose. A facilitator that you run has `facilitator.recoverReceipt(request)`. `MemoryPaymentStore` and `RedisRestPaymentStore` keep records. All facilitators with the same keys have to share one store, and it must never evict keys to free memory (`noeviction` in Redis). A claim that is evicted lets its payment be used again. A store of your own that has only `claim` and `release` still works. Then `receiptRecovery` in `/status` is `false`, and recovery answers `recovery_unavailable`. If a store of your own keeps records, its `claim` has to keep the `holder` that it gets. If it ignores that, `receiptRecovery` is still `true` and saved receipts come back, but an Edgenet receipt that was never saved can't be signed again.
+
+[PQ402 Pay](#pay-a-checkout), [paid APIs on Mainnet](#paid-apis-on-mainnet) and [sessions](#when-an-answer-is-lost) have their own way: there, send the identical request again.
 
 ## The receipt
 
@@ -787,8 +813,22 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | Code | Meaning |
 |---|---|
 | `transaction_replayed` | Already used. Sign a new payment |
-| `payment_store_unavailable` | The replay store can't be reached. The facilitator sent and claimed nothing |
+| `payment_store_unavailable` | The replay store failed. The facilitator sent nothing. The payment can still be marked as used, and then its repeat gets `transaction_replayed` |
 | `settlement_failed` | Not confirmed. It may still land, so look up the transaction ID before paying again |
+
+### From receipt recovery
+
+`/settle/recover` answers with these in `errorReason`, or with a code from [verify](#from-verify). Only `transaction_failed` says that a payment didn't go through.
+
+| Code | Status | Meaning |
+|---|---|---|
+| `receipt_not_found` | 404 | No settlement with exactly these terms is on record. It was never settled here, its record has expired, or a term is different |
+| `settlement_unknown` | 503 | The payment was taken, but the chain can't say yet whether it went through. Ask again later. Don't pay again |
+| `receipt_unreadable` | 410 | The payment was settled, but the facilitator's receipt key can't open the saved receipt, for example after a key change. Asking again doesn't help. Look the transaction up, and don't pay again |
+| `payment_store_unavailable` | 503 | The records can't be read right now. Ask again later |
+| `transaction_failed` | 400 | The transaction failed on the chain, so no money moved. You can sign a new payment |
+| `body_too_large` | 413 | Hosted API only: the body is over 65,536 bytes |
+| `recovery_unavailable` | None | The facilitator's store keeps no records. pq402.com's does |
 
 ### From verify
 
@@ -982,6 +1022,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `GET /supported` | Accepted schemes, networks and signers | No set limit |
 | `POST /verify` | Checks a payment without taking it | 60, and 120 Bridge Mode checks for everyone together |
 | `POST /settle` | Settles a payment and returns a receipt | 30, and part of the same 120 |
+| `POST /settle/recover` | Returns the [receipt of a settled payment](#when-a-receipt-is-lost) again. Settles nothing | 30, and 60 Bridge Mode requests with a valid authorization for everyone together |
 | `POST /pay/links`, `/checkout/sessions` | A [payment link or checkout](#pq402-pay) | 60. In an hour also 600 for each visitor, 600 for each account, 20 new accounts for each visitor and 5,000 in total |
 | `GET /pay/links/<id>`, `/checkout/sessions/<id>` | The public part of a checkout | 120, for everything of PQ402 Pay that is read |
 | `POST /pay/links/<id>`, `/checkout/sessions/<id>` | Pauses or resumes a link, or replaces what a checkout unlocks, with the merchant token | Shared with reading |
@@ -1012,7 +1053,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `POST /readiness/scan` | A [readiness scan](READINESS-SCAN.md#on-pq402com) of a public GitHub repository: `{ "repo": "owner/name" }` | 30. New scans: 10 in 10 minutes, and 120 an hour for all visitors together |
 | `GET /readiness/badge?repo=owner/name` | An SVG badge with the latest score. It never starts a scan | 60 |
 
-- **`/status`:** one reading serves everyone for 10 seconds, so values can be that old. `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only.
+- **`/status`:** one reading serves everyone for 10 seconds, so values can be that old. `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only. `receiptRecovery` says whether the store keeps records of [receipts](#when-a-receipt-is-lost).
 - **`/paid/…`:** the 402 makes the same offer twice. The first names the asset `SOL`; the second uses the address of Solana's native mint, for directories that require an address. Either way the payment is one native SOL transfer. The order is input, payment, work, settlement, so a wrong input or a failed lookup isn't charged. `GET` answers with the price. Two equal payments from one wallet with the same blockhash are the same transaction, so ask for new terms before each call.
 - **`/agent-policy/execute`:** the owner signs a delegation certificate with ML-DSA-65: the agent's ML-DSA-44 key, a maximum for each request, a session cap, an expiry and the allowed endpoints. The facilitator checks it against the signed transaction before it co-signs, and counts the session in the shared store. A payment refused for breaking a limit can't be settled on any other route here. The agent's key isn't limited on-chain: a new payment sent to `/settle` without the certificate isn't covered. `mainnet/quantum-audit` and `mainnet/snapshot` read live Mainnet data for a fixed price in test SOL. Before that lookup, the payment is counted in the session and simulated on Edgenet: one that can't settle gets a 402 with `settlement_failed` and `reservationHeld: false`, and one that already settled gets `transaction_replayed`. If the lookup fails, nothing is paid and the amount is given back. The audited address is part of the resource URL, so the receipt names it.
 - **`/feed`:** lists every payment settled through this API, on Edgenet and Mainnet, newest first. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.

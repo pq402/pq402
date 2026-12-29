@@ -56,6 +56,8 @@ export interface PreparedPayment {
   transaction: string;
   /** The facilitator's own key, not the one the seller claims it has. */
   receiptKey: Uint8Array;
+  /** The facilitator that `receiptKey` came from. `recoverReceipt` asks it. The payer chose it, never the seller. */
+  api?: string;
   /** Edgenet, for an order with instant access: the wallet's signature that says which order the transaction is for. */
   fulfillmentClaim?: string;
 }
@@ -125,6 +127,7 @@ export async function prepareWithSigner(
     // The ID depends only on the signed message, so it is known before the facilitator co-signs.
     transaction: computeTransactionId(base64ToBytes(transaction)),
     receiptKey,
+    api,
   };
   return { payment: claimed(payment, signer), signer };
 }
@@ -217,7 +220,8 @@ function readReceipt(response: Response): SignedDeliveryReceipt | null {
   }
 }
 
-function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: PreparedPayment): string | null {
+/** Why a receipt doesn't prove this payment, or null if it does. */
+export function receiptProblem(receipt: SignedDeliveryReceipt | null, payment: PreparedPayment): string | null {
   if (!receipt) return "missing or unreadable";
   const { valid, reason } = verifyDeliveryReceipt(receipt, payment.receiptKey);
   if (!valid) return reason ?? "invalid";

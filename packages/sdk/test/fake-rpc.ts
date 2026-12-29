@@ -12,6 +12,13 @@ export class FakeRpc extends EdgenetRpc {
   sendError: Error | null = null;
   confirmError: Error | null = null;
 
+  /** When the block of any transaction was made, in seconds, or null if the node doesn't know. */
+  blockTime: () => number | null = () => Math.floor(Date.now() / 1000);
+
+  override async call<T>(method: string): Promise<T> {
+    if (method !== "getBlockTime") throw new Error(`Unexpected call ${method}`);
+    return this.blockTime() as T;
+  }
   override async getLatestBlockhash() {
     return { blockhash: base58Encode(new Uint8Array(32).fill(5)), lastValidBlockHeight: 1 };
   }

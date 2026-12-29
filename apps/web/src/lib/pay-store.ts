@@ -43,7 +43,7 @@ export interface IndexChange { key: string; member: string; score: number | null
 
 /**
  * One Mainnet transfer pays for one thing. Every route takes it with this one record before it delivers, `/settle` included, which
- * writes `1`. Part of the same `commit` as the payment, so a crash can't leave one without the other. `holder` is what the record
+ * writes its own holder. Part of the same `commit` as the payment, so a crash can't leave one without the other. `holder` is what the record
  * holds now. Null if that is anyone else.
  */
 export function mainnetClaim(transaction: string, holder: string | null, checkoutId: string): Change | null {

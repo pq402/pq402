@@ -79,7 +79,8 @@ export default <>
   <ul>
     <li><strong>The cap applies to each payment, not to the total.</strong> The model can lower it but can’t raise it. Keep only what you can lose in a wallet.</li>
     <li><strong>Key files aren’t encrypted.</strong> Secret keys never appear in the chat, and other users can’t read the files. On Windows, the folder’s own permissions apply. An agent that can read your files can read them too.</li>
-    <li><strong>A payment is never retried.</strong> If one is <code>unproven</code>, look up its transaction ID before you pay again.</li>
+    <li><strong>A payment is never retried.</strong> If a receipt doesn’t arrive, the server asks the facilitator for it once. If the payment is still <code>unproven</code>, look up its transaction ID before you pay again.</li>
+    <li><strong>A settled payment isn’t an error.</strong> When the outcome is <code>paid</code>, <code>isError</code> is <code>true</code> only if the seller answered with a status of 400 or higher. The text then says not to pay again.</li>
     <li><strong>What a seller returns is untrusted.</strong> The result marks it so, but it can still try to mislead a model. Review what your agent does with it.</li>
     <li><strong>Redirects aren’t followed.</strong> Give the final URL.</li>
   </ul>

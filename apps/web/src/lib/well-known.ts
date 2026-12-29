@@ -6,7 +6,7 @@ import { site } from '@/config/site';
 
 /** Every path is in openapi.json, which a test checks. */
 export const ENDPOINTS = {
-  verify: '/verify', settle: '/settle', status: '/status', supported: '/supported', resources: '/discovery/resources', feed: '/feed', readinessScan: '/readiness/scan', mcp: '/mcp',
+  verify: '/verify', settle: '/settle', recoverReceipt: '/settle/recover', status: '/status', supported: '/supported', resources: '/discovery/resources', feed: '/feed', readinessScan: '/readiness/scan', mcp: '/mcp',
   sessionsOpen: '/sessions/open', sessionsCall: '/sessions/call', sessionsClose: '/sessions/close', paymentLinks: '/pay/links', checkoutSessions: '/checkout/sessions',
 } as const;
 

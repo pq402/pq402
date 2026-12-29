@@ -100,7 +100,7 @@ export default <>
 
   <H2 id="servers">More than one server</H2>
   <p>With the hosted facilitator you don’t need to do anything. It keeps track of used payments, so one payment buys one request on any of your servers.</p>
-  <p>If you run your own facilitator on more than one server, give each the same <code>RedisRestPaymentStore</code>. The default store is in memory, so without a shared one, a payment could be used once on each server. If the store can’t be reached, the payment is refused with <code>payment_store_unavailable</code>. On Mainnet the money has already moved by then, so the buyer should send the same payment again and not pay twice. The store works with any Redis REST endpoint compatible with Upstash.</p>
+  <p>If you run your own facilitator on more than one server, give each the same <code>RedisRestPaymentStore</code>. The default store is in memory, so without a shared one, a payment could be used once on each server. Set Redis to <code>noeviction</code>, because a claim that is evicted lets a payment be used again. If the store can’t be reached, the payment is refused with <code>payment_store_unavailable</code>. On Mainnet the money has already moved by then, so the buyer should send the same payment again and not pay twice. The store works with any Redis REST endpoint compatible with Upstash.</p>
   <Block title="app/api/report/route.ts" code={more.paywallOwnFacilitator} />
   <p>Set both seeds. Without them, each process makes new keys, and the receipts of one can’t be checked with the key of another. For Mainnet, <code>createFacilitator</code> also needs a <code>mainnetRpc</code>, and it then requires a <code>store</code>.</p>
 

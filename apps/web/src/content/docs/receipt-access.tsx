@@ -71,7 +71,7 @@ export default <>
     <li><strong>Repeated visits.</strong> You can check the receipt once and then set your own session cookie.</li>
     <li><strong>Put CORS middleware first.</strong> For calls from another site, allow the headers <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-RECEIPT-PROOF</code>. <code>OPTIONS</code> requests get an empty 204 answer and never reach your handler.</li>
     <li><strong>Refuse redirects.</strong> The buyer’s request should set <code>redirect: &quot;error&quot;</code>, so the proof goes only to your server.</li>
-    <li><strong>Refunds.</strong> A receipt stays valid after you refund a buyer. Keep a list of refunded receipts, and check <code>receipt.hash</code> in your handler.</li>
+    <li><strong>Refunds.</strong> A receipt stays valid after you refund a buyer. Keep a list of refunded transactions, and check <code>receipt.fields.transaction</code> in your handler. Don’t compare <code>receipt.hash</code>: one payment can have two receipts, if the first was lost.</li>
   </ul>
 
   <H2 id="verify-only">Check a receipt without granting access</H2>

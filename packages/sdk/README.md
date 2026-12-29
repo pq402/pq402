@@ -32,7 +32,7 @@ The first command pays 1,000 lamports of test SOL from a temporary wallet, check
 | `pq402 status` | Shows whether the facilitator is up |
 | `pq402 dev` | Runs a local simulator, to build and test offline. `--port` changes the port from 4020 |
 
-Every command has `--help`, and all but `dev` have `--json`, which is `--format json` for `scan`. `pay` never retries a payment.
+Every command has `--help`, and all but `dev` have `--json`, which is `--format json` for `scan`. `pay` never retries a payment. From 0.10.0, it asks the facilitator once for a receipt that didn't arrive.
 
 | Exit code | Meaning |
 |---:|---|
@@ -393,7 +393,9 @@ To check Mainnet payments with your own facilitator, give it an RPC server you t
 
 ## Run your own facilitator
 
-`createFacilitator()` returns `verify`, `settle`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once.
+`createFacilitator()` returns `verify`, `settle`, `recoverReceipt`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once. The Redis database must never evict keys (`noeviction`): an evicted claim lets a payment be used again.
+
+From 0.10.0, `recoverReceipt(request)` returns the receipt of a settled payment again, to whoever sends the same payment and terms as `settle` got. It settles nothing, so never deliver again for it. A receipt that had to be signed again has another `hash`, so compare `fields.transaction` to recognize a payment. `MemoryPaymentStore` and `RedisRestPaymentStore` keep what it needs for as long as the payment counts as used. A store of your own with only `claim` and `release` works as before, without recovery. [How it works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#when-a-receipt-is-lost).
 
 ## More
 

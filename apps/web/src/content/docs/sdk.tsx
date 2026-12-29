@@ -9,7 +9,7 @@ const table = (label: string, head: string[], rows: [string, ReactNode][]) => <T
 const reasons = (label: string, list: string) => <p>{label} {names(list)}.</p>;
 
 export default <>
-  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.9.2 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
+  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.10.0 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
@@ -74,7 +74,7 @@ export default <>
     <Field name="unlockKey" type="UnlockKey">For a checkout with instant access. <a href="#pay-checkout"><code>payCheckout</code></a> sets it.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
-  <p><strong>Returns</strong> a <code>PreparedPayment</code> with <code>url</code>, <code>payload</code>, <code>terms</code>, <code>payer</code>, <code>transaction</code>, <code>receiptKey</code> and, for an order with instant access, <code>fulfillmentClaim</code>. The transaction ID is known before anything is sent, so save it.</p>
+  <p><strong>Returns</strong> a <code>PreparedPayment</code> with <code>url</code>, <code>payload</code>, <code>terms</code>, <code>payer</code>, <code>transaction</code>, <code>receiptKey</code>, <code>api</code> and, for an order with instant access, <code>fulfillmentClaim</code>. The transaction ID is known before anything is sent, so save it.</p>
   <p><strong>Throws</strong> <code>PaymentLimitError</code> over the limit, and an <code>Error</code> if the terms are malformed, the network isn’t supported, or the seller doesn’t use the facilitator at <code>api</code>.</p>
 
   <H3 id="send-payment">sendPayment</H3>
@@ -88,7 +88,19 @@ export default <>
   </Fields>
   <p><strong>Returns</strong> <code>response</code>, <code>receipt</code> and <code>receiptProblem</code>, which says why the receipt doesn’t prove this payment, or is <code>null</code> if it does.</p>
   <p><strong>Throws</strong> if no answer starts within two minutes, or the request fails.</p>
-  <Note kind="warning" title="After an error, look first"><p>If <code>sendPayment</code> throws, or <code>receiptProblem</code> is set, the payment may still have gone through. Look up its transaction before you pay again.</p></Note>
+  <Note kind="warning" title="After an error, look first"><p>If <code>sendPayment</code> throws, or <code>receiptProblem</code> is set, the payment may still have gone through. Ask for its receipt with <a href="#recover-receipt"><code>recoverReceipt</code></a>, or look up its transaction, before you pay again.</p></Note>
+
+  <H3 id="recover-receipt">recoverReceipt</H3>
+  <p>Asks the facilitator for the receipt of a payment whose answer was lost, and checks it like <code>sendPayment</code>. It never pays, and it doesn’t fetch what you bought. It works for 24 hours on the test network. On Mainnet it works for 7 days on pq402.com, and for 48 hours on your own facilitator. Needs SDK 0.10.0 or later.</p>
+  {sig('function recoverReceipt(\n  payment: PreparedPayment,\n  options?: { api?: string; fetch?: typeof fetch; signal?: AbortSignal },\n): Promise<RecoveredReceipt>')}
+  <Block title="recover.ts" code={sample.recoverLostReceipt} />
+  <Fields title="Options">
+    <Field name="api" type="string, default payment.api">The facilitator that settled the payment. The default is the one that you prepared the payment with. The seller can’t change it.</Field>
+    <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
+    <Field name="signal" type="AbortSignal">Ends the wait. Without it, the limit is one minute.</Field>
+  </Fields>
+  <p><strong>Returns</strong> <code>receipt</code>, or <code>null</code> with a <code>reason</code>. <code>reissued</code> is <code>true</code> if the facilitator had to look the payment up on the chain and sign another receipt. Its <code>hash</code> can then differ from the first one, so compare <code>fields.transaction</code>. The reasons are in <a href="/docs/errors#recover">Errors</a>. With <code>settlement_unknown</code>, ask again later and don’t pay again.</p>
+  <p><strong>Throws</strong> if the facilitator can’t be reached. For a Mainnet payment, pass the <code>payment</code> of the <a href="#bridge-payment-error"><code>BridgePaymentError</code></a>.</p>
 
   <H3 id="payment-limit-error">PaymentLimitError</H3>
   <p>Thrown before anything is signed when a server asks for more than your limit. It has <code>amount</code> and <code>maxLamports</code> as <code>bigint</code>, and <code>unit</code>, which is <code>lamports</code> or, in Bridge Mode, <code>millionths of a USDC</code>. Both numbers are in that unit.</p>
@@ -578,6 +590,7 @@ export default <>
   <Fields>
     <Field name="verify(request)" type="Promise<VerifyResult>">Checks a payment and spends nothing. Bad input gives <code>isValid: false</code> with an <code>invalidReason</code>.</Field>
     <Field name="settle(request)" type="Promise<SettleResult>">Verifies, claims and settles a payment, and signs the receipt. If <code>success</code> is <code>false</code>, <code>errorReason</code> says why.</Field>
+    <Field name="recoverReceipt(request)" type="Promise<RecoverResult>">Returns the receipt of a settled payment again, for the same request that <code>settle</code> got. It settles nothing, so never deliver again for it. To limit how often the store and the chain are asked, pass <code>{'{ admit }'}</code>, a function that returns <code>false</code> to answer <code>rate_limited</code>. It is called after the signatures and terms are checked. If <code>recovered</code> is <code>false</code>, <code>errorReason</code> says why.</Field>
     <Field name="getStatus()" type="Promise<FacilitatorStatus>">What <code>GET /status</code> answers.</Field>
     <Field name="getSupported()">What <code>GET /supported</code> answers.</Field>
     <Field name="faucet(address, lamports?)">Sends free test SOL: 1 SOL by default.</Field>
@@ -590,8 +603,8 @@ export default <>
   <p>If a key is missing, it makes a temporary one for this process, prints a warning and sets <code>ephemeral</code>. Receipts signed with a temporary key can’t be matched to a known key after a restart. <strong>Throws</strong> if a value has the wrong length.</p>
 
   <H3 id="stores">MemoryPaymentStore and RedisRestPaymentStore</H3>
-  <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement.</p>
-  {sig('interface PaymentStore {\n  claim(id: string, ttlSeconds: number): Promise<boolean>;\n  release(id: string): Promise<void>;\n}\n\nclass MemoryPaymentStore implements PaymentStore {\n  constructor(options?: { now?: () => number });\n}\n\nclass RedisRestPaymentStore implements PaymentStore {\n  constructor(options: { url: string; token: string; prefix?: string; fetch?: typeof fetch });\n}')}
+  <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement. Both also keep what <code>recoverReceipt</code> needs, for as long as the payment counts as used: a hash of the terms and the receipt’s signature, not the URL or the order. The <code>holder</code> ties a record to the claim it belongs to, so if you override <code>claim</code>, pass it on. Set Redis to <code>noeviction</code>: a claim that is evicted lets a payment be used again. A store of your own can leave recovery out. Then <code>recoverReceipt</code> answers <code>recovery_unavailable</code>.</p>
+  {sig('interface PaymentStore {\n  claim(id: string, ttlSeconds: number): Promise<boolean>;\n  release(id: string): Promise<void>;\n}\n\ninterface SettlementStore extends PaymentStore {\n  claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean>;\n  claimHolder(id: string): Promise<string | null>;\n  readRecord(id: string): Promise<string | null>;\n  replaceRecord(id: string, from: string | null, to: string | null, ttlSeconds: number): Promise<boolean>;\n}\n\nclass MemoryPaymentStore implements SettlementStore {\n  constructor(options?: { now?: () => number; maxRecords?: number });\n}\n\nclass RedisRestPaymentStore implements SettlementStore {\n  constructor(options: { url: string; token: string; prefix?: string; fetch?: typeof fetch });\n}')}
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
 
   <H2 id="wallets">Wallets and wire format</H2>
@@ -930,6 +943,8 @@ export default <>
     ['ReceiptProofInput', 'What createReceiptProof takes'],
     ['ReceiptVariables', 'Types c.get("receiptAccess") behind requireReceipt (/hono)'],
     ['ReceiptVerification', 'What verifyReceipt returns'],
+    ['RecoveredReceipt', 'What recoverReceipt returns'],
+    ['RecoverResult', 'What the facilitator’s recoverReceipt returns'],
     ['RedisRestStoreOptions', 'The options of RedisRestPaymentStore'],
     ['RequireReceiptOptions', 'The options of requireReceipt (/next, /hono, /express)'],
     ['ResourceInfo', 'What is paid for: url, description and mimeType'],
@@ -951,6 +966,7 @@ export default <>
     ['SessionTerms', 'What a server says about its sessions, in the terms'],
     ['SessionView', 'A session as the server reports it'],
     ['SessionVoucherFields', 'What a voucher says. Its amount is everything spent so far'],
+    ['SettlementStore', 'A PaymentStore that also keeps settlement records'],
     ['SettleResult', 'What settle returns'],
     ['SignatureStatus', 'The status of a transaction on the test network'],
     ['SignedBridgeAuthorization', 'A Bridge authorization with its signature, public key and hash'],

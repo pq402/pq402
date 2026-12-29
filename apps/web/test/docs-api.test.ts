@@ -146,6 +146,7 @@ const IDS = [
   "get-supported",
   "verify-payment",
   "settle-payment",
+  "recover-receipt",
   "get-feed",
   "list-resources",
   "create-payment-link",

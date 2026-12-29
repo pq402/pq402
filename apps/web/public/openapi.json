@@ -359,6 +359,152 @@
         }
       }
     },
+    "/settle/recover": {
+      "post": {
+        "operationId": "recoverReceipt",
+        "tags": [
+          "Facilitator"
+        ],
+        "summary": "Get the receipt of a settled payment again",
+        "description": "For a payment that `/settle` took, when its answer was lost. Send the body that `/settle` got: the whole payment\nand the terms. Every term has to be the same. A public transaction ID isn't enough.\n\nThis settles nothing and never sends a transaction. Don't deliver anything again for a recovered receipt.\nReceipts can be recovered for 24 hours on the test network and for 7 days on Mainnet. Bridge Mode requests with a\nvalid authorization have a limit of their own: 60 a minute for everyone together, on each server.\n",
+        "x-rate-limit": {
+          "requests": 30,
+          "windowSeconds": 60
+        },
+        "requestBody": {
+          "$ref": "#/components/requestBodies/Payment"
+        },
+        "responses": {
+          "200": {
+            "description": "The receipt.",
+            "headers": {
+              "Cache-Control": {
+                "$ref": "#/components/headers/NoStore"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recovered"
+                },
+                "examples": {
+                  "exact-price": {
+                    "value": {
+                      "recovered": true,
+                      "reissued": false,
+                      "receipt": {
+                        "fields": {
+                          "mode": "solana-edgenet-pq",
+                          "network": "solana-edgenet-pq",
+                          "transaction": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                          "payer": "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E",
+                          "payTo": "cGfHiC6Kgg3FpFZvgwGcswsCRtp4aBP2fzuXRQPizuN",
+                          "amount": "1000",
+                          "asset": "SOL",
+                          "resource": "https://shop.example/report",
+                          "settledAt": "2026-12-23T21:40:00.000Z"
+                        },
+                        "signature": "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",
+                        "publicKey": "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",
+                        "hash": "0fb9c5d48001a928c050ff840312df1cb010de3dd1d20ab4bc031c5991bd19f7"
+                      },
+                      "transaction": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                      "network": "solana-edgenet-pq"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The request isn't a valid payment, or the transaction failed on the chain.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotRecovered"
+                },
+                "examples": {
+                  "not-json": {
+                    "value": {
+                      "recovered": false,
+                      "errorReason": "invalid_json",
+                      "transaction": "",
+                      "network": ""
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No settlement with exactly these terms is on record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotRecovered"
+                },
+                "examples": {
+                  "not-found": {
+                    "value": {
+                      "recovered": false,
+                      "errorReason": "receipt_not_found",
+                      "transaction": "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5",
+                      "network": "solana-edgenet-pq"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "The payment was settled, but the facilitator's receipt key can't open the saved receipt, for example after a key change. Asking again doesn't help. Don't pay again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotRecovered"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 65,536 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotRecovered"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/RateLimited"
+          },
+          "503": {
+            "description": "The records or the chain can't answer right now, or the payment hasn't landed yet. Ask again later. Don't pay again.",
+            "headers": {
+              "Retry-After": {
+                "$ref": "#/components/headers/RetryAfter"
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotRecovered"
+                }
+              }
+            }
+          }
+        }
+      },
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        }
+      }
+    },
     "/feed": {
       "get": {
         "operationId": "getFeed",
@@ -5981,6 +6127,13 @@
       }
     },
     "headers": {
+      "NoStore": {
+        "required": true,
+        "description": "Nothing may keep a copy.",
+        "schema": {
+          "const": "no-store"
+        }
+      },
       "RetryAfter": {
         "required": true,
         "description": "Seconds to wait.",
@@ -6677,6 +6830,10 @@
                 "success": {
                   "const": false,
                   "description": "Only from `/settle`, like the next three."
+                },
+                "recovered": {
+                  "const": false,
+                  "description": "Only from `/settle/recover`, in place of `success`."
                 },
                 "errorReason": {
                   "const": "rate_limited"
@@ -8077,6 +8234,10 @@
                 "type": "boolean"
               }
             }
+          },
+          "receiptRecovery": {
+            "type": "boolean",
+            "description": "Whether the store keeps the records that `/settle/recover` reads. From version 0.10.0."
           },
           "testNetwork": {
             "enum": [
@@ -10511,6 +10672,91 @@
           "payment_store_unavailable",
           "settlement_failed"
         ]
+      },
+      "RecoverReason": {
+        "description": "Each code is explained in PROTOCOL.md under \"From receipt recovery\".",
+        "enum": [
+          "receipt_not_found",
+          "receipt_unreadable",
+          "settlement_unknown",
+          "payment_store_unavailable",
+          "transaction_failed",
+          "body_too_large",
+          "recovery_unavailable"
+        ]
+      },
+      "Recovered": {
+        "type": "object",
+        "required": [
+          "recovered",
+          "reissued",
+          "receipt",
+          "transaction",
+          "network"
+        ],
+        "properties": {
+          "recovered": {
+            "const": true
+          },
+          "reissued": {
+            "type": "boolean",
+            "description": "False for the first receipt, byte for byte. True if it had not been kept, so that the facilitator looked the payment up on the chain and signed another."
+          },
+          "receipt": {
+            "$ref": "#/components/schemas/Receipt"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/AnyTransaction"
+          },
+          "network": {
+            "enum": [
+              "solana-edgenet-pq",
+              "solana-mainnet-bridge"
+            ]
+          }
+        }
+      },
+      "NotRecovered": {
+        "type": "object",
+        "required": [
+          "recovered",
+          "errorReason",
+          "transaction",
+          "network"
+        ],
+        "properties": {
+          "recovered": {
+            "const": false
+          },
+          "errorReason": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifyReason"
+              },
+              {
+                "$ref": "#/components/schemas/RecoverReason"
+              }
+            ]
+          },
+          "errorMessage": {
+            "type": "string"
+          },
+          "transaction": {
+            "description": "Empty when the request was refused before its transaction was read.",
+            "anyOf": [
+              {
+                "const": ""
+              },
+              {
+                "$ref": "#/components/schemas/AnyTransaction"
+              }
+            ]
+          },
+          "network": {
+            "type": "string",
+            "description": "The network in the request, or empty."
+          }
+        }
       },
       "Settled": {
         "type": "object",

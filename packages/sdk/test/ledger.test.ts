@@ -83,6 +83,8 @@ describe("the simulator's chain", () => {
     expect((await ledger.getVersion())["solana-core"]).toBe("local-sim");
     clock.ms += 10 * SLOT;
     expect(await ledger.getSlot()).toBe(10);
+    // The clock started at 1,000 seconds, and ten slots take four.
+    expect(await ledger.call("getBlockTime", [10])).toBe(1_004);
     const { blockhash, lastValidBlockHeight } = await ledger.getLatestBlockhash();
     expect(lastValidBlockHeight).toBe(160);
 

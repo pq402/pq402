@@ -180,6 +180,8 @@ export {
   type PaymentResponse,
 } from "./client/pay.js";
 
+export { recoverReceipt, type RecoveredReceipt } from "./client/recover.js";
+
 export {
   createPaywall,
   withPq402Paywall,
@@ -195,6 +197,7 @@ export {
   MemoryPaymentStore,
   RedisRestPaymentStore,
   type PaymentStore,
+  type SettlementStore,
   type RedisRestStoreOptions,
 } from "./facilitator/store.js";
 export { loadFacilitatorKeys, exportKeyMaterial, type FacilitatorKeys } from "./facilitator/keys.js";
@@ -206,6 +209,7 @@ export type {
   PaymentPayload,
   VerifyResult,
   SettleResult,
+  RecoverResult,
   FacilitatorRequest,
   ResourceInfo,
 } from "./x402/types.js";

@@ -4,6 +4,30 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-28
+
+A receipt whose answer was lost can be returned again. The Rust crate has no code changes.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Added
+
+- **`POST /settle/recover`** and `facilitator.recoverReceipt(request)` return the receipt of a settled payment to whoever sends the same payment and terms again. They settle nothing, and a repeat of `/settle` still gets `transaction_replayed`, so asking again never counts as a second payment. A public transaction ID isn't enough, and changed terms don't match. [How it works](docs/PROTOCOL.md#when-a-receipt-is-lost).
+- If the facilitator stopped halfway, recovery asks the chain and signs the receipt again, or answers `settlement_unknown`. A receipt that was signed with another key is `receipt_unreadable`. It never sends a transaction again.
+- **`recoverReceipt(payment)`** in the SDK asks for the receipt of a prepared payment, on Edgenet or Mainnet, and checks it. It never pays. It asks the facilitator that the payment was prepared with, which `PreparedPayment` now names in `api`.
+- `pq402 pay` and the MCP tool `pq402_pay_edgenet` ask for a missing receipt once. The exit code of `pay` stays 5, and `--json` prints the receipt with `recovered: true`. The tool answers `paid` with the receipt.
+- `SettlementStore`, which `MemoryPaymentStore` and `RedisRestPaymentStore` implement. Records last as long as the claim, name the exact claim they belong to, and hold a hash of the terms instead of the URL, order and recipient. `MemoryPaymentStore` keeps up to 10,000, or `maxRecords`. A custom `PaymentStore` with only `claim` and `release` works as before, without recovery.
+- `receiptRecovery` in `/status`, and `/settle/recover` in the local simulator.
+
+### Changed
+
+- With a store that keeps records, an Edgenet payment is sent only after its terms are written down. If that fails, the answer is `payment_store_unavailable` and nothing is sent. The same payment can be tried again, unless the store couldn't free it either. A Redis store has to allow `GET` and `EVAL` too.
+- If you extend `MemoryPaymentStore` or `RedisRestPaymentStore` and override `claim`, pass its new third argument, `holder`, on to `super.claim`. Without it, payments and saved receipts still work, but a facilitator that stopped halfway can't sign an Edgenet receipt again.
+- The two stores write their own value with a claim instead of `1`. Version 0.9.2 respects these claims, and 0.10.0 respects the old ones.
+- **MCP server:** when the outcome is `paid`, `isError` is `true` only if the seller answered with a status of 400 or higher. Before, it was also `true` for a redirect or an answer that couldn't be read, which could invite a second payment.
+- `pq402 pay --json` always has `recovered`, and prints its object even if the server didn't answer the payment. Then `status` and `body` are `null`.
+- The type `FacilitatorStatus` has `receiptRecovery`, and `Facilitator` has `recoverReceipt`. If you build either yourself, such as in a test, add them.
+
 ## [0.9.2] - 2026-12-28
 
 Fixes a security problem in Bridge Mode. Update if you take Mainnet payments with the SDK. The MCP server and the Rust crate have no code changes.
@@ -241,6 +265,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.10.0]: https://github.com/pq402/pq402/releases/tag/v0.10.0
 [0.9.2]: https://github.com/pq402/pq402/releases/tag/v0.9.2
 [0.9.1]: https://github.com/pq402/pq402/releases/tag/v0.9.1
 [0.9.0]: https://github.com/pq402/pq402/releases/tag/v0.9.0

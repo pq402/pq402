@@ -20,6 +20,7 @@ export default <>
   <Table label="Where to find the error code" head={['Source', 'Status', 'Where the code is']} rows={[
     [<code key="s">POST /verify</code>, '400', <><code>invalidReason</code>, sometimes with <code>invalidMessage</code></>],
     [<code key="s">POST /settle</code>, '400', <><code>errorReason</code>, sometimes with <code>errorMessage</code>. <code>transaction</code> has the ID, or is empty</>],
+    [<code key="s">POST /settle/recover</code>, '400, 404, 410, 413 or 503', <><code>errorReason</code>, next to <code>recovered: false</code></>],
     ['A paywall that refuses a payment', '402', <><code>error</code>, in the body and in the <code>PAYMENT-REQUIRED</code> header. If settling failed, <code>X-PQ402-TRANSACTION</code> has the ID</>],
     ['A paywall that can’t go on', '400 to 503', <><code>error</code>, usually with <code>message</code></>],
     ['PQ402 Pay and sessions', '400 to 503', <><code>error</code>, <code>message</code> and <code>charged</code></>],
@@ -52,7 +53,7 @@ export default <>
     [<><code>paid</code> is <code>unknown</code> or <code>yes</code></>, <>{stop} Send the same payment with <code>sendPayment</code>, or look up its transaction.</>],
     [codes('transaction_not_finalized mainnet_unavailable payment_store_unavailable rate_limited'), <>{stop} The payment is still good. Send the same one again shortly.</>],
     [codes('settlement_failed facilitator_unreachable'), <>{stop} Money may have moved. Look up the transaction ID first.</>],
-    [<><code>transaction_replayed</code> after an answer was lost</>, <>{stop} Your first request probably paid. Look up the transaction ID first.</>],
+    [<><code>transaction_replayed</code> after an answer was lost</>, <>{stop} Your first request probably paid. Get its receipt with <a href="/docs/sdk#recover-receipt"><code>recoverReceipt</code></a>, or look up the transaction ID.</>],
     [codes('handler_failed receipt_not_verified'), <>{stop} The payment was taken. Keep the receipt or transaction ID and contact the seller.</>],
     ['Any other refusal from a Mainnet paywall, after you sent the transfer', <>{stop} Contact the seller with the transaction ID. Only <code>transaction_failed</code> means that no money moved.</>],
   ]} />
@@ -61,7 +62,7 @@ export default <>
   <H2 id="common">Most common errors</H2>
   <Fields>
     <Field name="transaction_replayed">This payment was already used. Sign a new one, unless you never got the answer to your first request. Then look up the transaction, because it probably paid.</Field>
-    <Field name="payment_store_unavailable">Replay protection can’t be reached, so the facilitator took no payment. Send the same payment again later.</Field>
+    <Field name="payment_store_unavailable">Replay protection failed, so the facilitator didn’t send the payment. Send the same one again later. If you then get <code>transaction_replayed</code>, sign a new one.</Field>
     <Field name="settlement_failed">The payment wasn’t confirmed in time. If the error includes a transaction ID, look it up before paying again, because it may still land.</Field>
     <Field name="unexpected_transaction_contents">The transaction does more than the agreed transfer. On the test network, the facilitator won’t co-sign it. Build it again with only that transfer.</Field>
     <Field name="insufficient_amount">The transfer is smaller than the price. On the test network, sign a new payment for the full amount. On Mainnet, contact the seller if you have sent the transfer.</Field>
@@ -77,8 +78,20 @@ export default <>
   <p><code>POST /settle</code> checks a payment first, so it can also return every code from <a href="#verify">Verify</a>. These come after the checks.</p>
   {list('Errors from settle', [
     ['transaction_replayed', 'The payment was already used', 'Sign a new payment. If an earlier answer was lost, look up the transaction first.'],
-    ['payment_store_unavailable', 'The replay store can’t be reached. The facilitator sent and claimed nothing', 'Send the same payment again later.'],
+    ['payment_store_unavailable', 'The replay store failed. The facilitator sent nothing', <>Send the same payment again later. It can still be marked as used. On the test network, sign a new one if you then get <code>transaction_replayed</code>.</>],
     ['settlement_failed', <>The test network didn’t confirm the payment. <code>errorMessage</code> says why</>, <>{stop} It may still land, so look up <code>transaction</code> first.</>],
+  ])}
+
+  <H2 id="recover">Receipt recovery</H2>
+  <p><a href="/docs/api/facilitator#recover-receipt"><code>POST /settle/recover</code></a> returns the receipt of a settled payment again. It checks the request like <code>/verify</code>, so it can also return those codes. Only <code>transaction_failed</code> says that the payment didn’t go through.</p>
+  {answers('Errors from receipt recovery', [
+    ['404', 'receipt_not_found', 'No settlement with exactly these terms is on record. It was never settled here, its record has expired, or a term is different', <>Send the payment and terms unchanged. If you still get this, look up the transaction before you pay again.</>],
+    ['503', 'settlement_unknown', 'The payment was taken, but the chain can’t say yet whether it went through', <>{stop} Ask again later.</>],
+    ['410', 'receipt_unreadable', 'The payment was settled, but the facilitator’s receipt key can’t open the saved receipt, for example after a key change', <>{stop} Asking again doesn’t help. Look up the transaction.</>],
+    ['503', 'payment_store_unavailable', 'The records can’t be read right now', <>{stop} Ask again later.</>],
+    ['400', 'transaction_failed', 'The transaction failed on the chain, so no money moved', 'You can sign a new payment.'],
+    ['413', 'body_too_large', 'The body is over 65,536 bytes', 'Send only the payment and its terms.'],
+    ['None', 'recovery_unavailable', 'This facilitator keeps no records. PQ402’s own does', 'Look up the transaction.'],
   ])}
 
   <H2 id="verify">Verify</H2>

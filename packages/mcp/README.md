@@ -93,7 +93,7 @@ Then ask your agent to pay `http://localhost:4020/protected`. Results and receip
 
 - The limit applies to each payment, not to the total. Keep only what you can lose in a wallet.
 - Key files are not encrypted. Other users can't read them, except on Windows, where the folder's own permissions apply. An agent that can read your files can read them too.
-- A payment is never retried. If one is unproven, the result has its transaction ID. Look it up before paying again.
+- A payment is never retried. If one is unproven, the result has its transaction ID. Look it up before paying again. From 0.10.0, the server first asks the facilitator for the receipt, once. If it gets one, the outcome is `paid`, even if the seller's answer was lost. With `paid`, `isError` is `true` only if the seller answered with a status of 400 or higher, so a settled payment doesn't look like one to repeat.
 - What a seller returns is marked as untrusted and cut to 4,000 characters. It can still try to mislead a model, so review what your agent does with it.
 - If a URL asks for no payment, only its status is returned. Redirects aren't followed.
 - A valid receipt shows that the facilitator saw the payment confirmed. It doesn't show that the seller delivered anything.

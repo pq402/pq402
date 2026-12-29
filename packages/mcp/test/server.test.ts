@@ -454,9 +454,32 @@ describe("pq402_pay_edgenet", () => {
     expect(paying()).toHaveLength(2);
   });
 
+  it("gets a lost receipt from the facilitator, and says that the payment settled", async () => {
+    backend.recovers = true;
+    const lose: Array<[() => Response, boolean]> = [
+      [() => { throw new TypeError("fetch failed"); }, false],
+      [() => new Response("late", { headers: { [HEADER_PQ402_RECEIPT]: encodeHeaderJson(makeReceipt(13)) } }), false],
+      [() => new Response("broken", { status: 500 }), true],
+      [() => new Response("again", { status: 402 }), true],
+    ];
+    // An error could make a model pay again, so it is one only if the seller said so.
+    for (const [tamper, failed] of lose) {
+      backend.tamper = tamper;
+      const { isError, data, text } = await pay({ url: SHOP });
+      const transaction = backend.chain.landed.at(-1);
+      expect([isError, data.outcome, data.receiptValid]).toEqual([failed, "paid", true]);
+      expect(data.receipt).toMatchObject({ fields: { transaction } });
+      expect(text).toContain("Don't pay again");
+    }
+    expect(paying()).toHaveLength(4);
+    expect(backend.requests.filter((request) => request.includes("/settle"))).toHaveLength(4);
+  });
+
   it("answers with the transaction ID before the client gives up on a silent server", async () => {
     const timeout = vi.spyOn(AbortSignal, "timeout");
+    const asked: Array<{ url: string; signal?: AbortSignal | null }> = [];
     const silent: typeof fetch = async (input, init) => {
+      asked.push({ url: String(input), signal: init?.signal });
       if (!backend.requests.some((request) => request.includes("faucet"))) return viaBackend(input, init);
       // Only the payment comes after the faucet, and its time limit is already up.
       return new Promise((_resolve, reject) => {
@@ -465,11 +488,13 @@ describe("pq402_pay_edgenet", () => {
         else init!.signal!.addEventListener("abort", fail);
       });
     };
-    timeout.mockReturnValue(AbortSignal.abort(new Error("too slow")));
+    timeout.mockImplementation((ms) => AbortSignal.abort(new Error(`too slow: ${ms}`)));
     const { data, text } = await call(await connect({}, silent), "pq402_pay_edgenet", { url: SHOP });
     expect(data.outcome).toBe("unproven");
     expect(text).toContain(`looking up transaction ${data.payment?.transaction as string}`);
-    expect(timeout.mock.lastCall![0]).toBeLessThan(60_000);
+    // One time limit for the seller and the facilitator together, below the 60 seconds after which many clients give up.
+    const limits = asked.slice(-2).map(({ url, signal }) => [url, (signal!.reason as Error).message]);
+    expect(limits).toEqual([[SHOP, "too slow: 42000"], [expect.stringContaining("/settle/recover"), "too slow: 50000"]]);
   });
 
   it("reports a settled payment whose request failed", async () => {
@@ -477,6 +502,10 @@ describe("pq402_pay_edgenet", () => {
     const { isError, data, text } = await pay({ url: SHOP });
     expect([isError, data.outcome, data.receiptValid, data.httpStatus]).toEqual([true, "paid", true, 500]);
     expect(text).toContain("Don't pay again");
+    backend.tamper = ({ headers }) => new Response(null, { status: 302, headers });
+    const moved = await pay({ url: SHOP });
+    expect([moved.isError, moved.data.outcome, moved.data.httpStatus]).toEqual([false, "paid", 302]);
+    expect(moved.text).toContain("Don't pay again");
   });
 
   it("cuts a long body and strips hidden characters", async () => {

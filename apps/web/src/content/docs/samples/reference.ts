@@ -24,6 +24,22 @@ export async function buy(url: string, save: (transaction: string) => Promise<vo
   }
 }`;
 
+export const recoverLostReceipt = `import { recoverReceipt, sendPayment, type PreparedPayment } from "@pq402xyz/sdk";
+
+/** Sends a prepared payment once. If the answer is lost, asks for its receipt instead of paying again. */
+export async function payOnce(payment: PreparedPayment) {
+  try {
+    const { response, receipt, receiptProblem } = await sendPayment(payment);
+    if (receiptProblem) throw new Error(receiptProblem);
+    return { response, receipt };
+  } catch (error) {
+    const { receipt, reason } = await recoverReceipt(payment);
+    if (!receipt) throw new Error(\`Check \${payment.transaction} before paying again: \${reason}\`, { cause: error });
+    // It settled. The content is still missing, so show the seller this receipt.
+    return { response: null, receipt };
+  }
+}`;
+
 export const verifyAnyReceipt = `import { verifyReceipt } from "@pq402xyz/sdk";
 
 /** Takes an object, JSON or the X-PQ402-RECEIPT header. Makes no network call. */

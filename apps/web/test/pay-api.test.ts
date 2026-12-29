@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import {
-  applySessionVoucher, base58Encode, base64ToBytes, buildBridgeTransaction, bytesToBase64, customerCommitment, decodeHeaderJson, deriveMlDsa65Keypair, digestBridgeTransaction, newSessionLedger, orderDigest, orderFromTerms, sessionIdOf, sessionRequestHash, signBridgeAuthorization, signSessionOpen, signSessionVoucher,
-  mainnetWalletFromSecretKey, verifyCheckoutReceipt, verifyPQ402Webhook, verifySessionVoucher, verifySettlementWebhook, webhookKeyId, type CheckoutEvent, type CheckoutOrder, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
+  applySessionVoucher, base58Encode, base64ToBytes, buildBridgeTransaction, bytesToBase64, createFacilitator, customerCommitment, decodeHeaderJson, deriveMlDsa65Keypair, digestBridgeTransaction, newSessionLedger, orderDigest, orderFromTerms, sessionIdOf, sessionRequestHash, signBridgeAuthorization, signSessionOpen, signSessionVoucher,
+  mainnetWalletFromSecretKey, MemoryPaymentStore, verifyCheckoutReceipt, verifyPQ402Webhook, verifySessionVoucher, verifySettlementWebhook, webhookKeyId, type CheckoutEvent, type CheckoutOrder, type FacilitatorRequest, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { forgetBlockhash } from "../src/lib/pay-checkout";
@@ -198,6 +198,36 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
       expect(posted).toHaveLength(1);
       expect((await dashboard(token)).payments).toMatchObject([{ id: paid.id, duplicate: false, webhook: { status: "delivered", attempts: 1, httpStatus: 200, latencyMs: 12 } }]);
       expect(await status(id)).toBe("active");
+    });
+    it("gives no receipt for other terms that the same transaction was offered for before", async () => {
+      const { id } = await newLink();
+      const payment = await signEdgenet(id);
+      // The facilitator shares its claims with the links, as on the site. Its record of the first terms can't be deleted.
+      class Shared extends MemoryPaymentStore {
+        private key(transaction: string) { return payKeys.claim(transaction); }
+        override async claim(transaction: string, seconds: number, holder = "1") {
+          if (!redis) return super.claim(transaction, seconds, holder);
+          return !redis.data.has(this.key(transaction)) && Boolean(redis.data.set(this.key(transaction), holder));
+        }
+        override async release(transaction: string) { if (redis) redis.data.delete(this.key(transaction)); else await super.release(transaction); }
+        override async claimHolder(transaction: string) { return redis ? (redis.data.get(this.key(transaction)) ?? null) : super.claimHolder(transaction); }
+        override async replaceRecord(transaction: string, from: string | null, to: string | null, seconds: number) {
+          if (to === null) throw new Error("offline");
+          return super.replaceRecord(transaction, from, to, seconds);
+        }
+      }
+      const store = world.payments = new Shared();
+      const { keys, rpc } = world.facilitator;
+      world.facilitator = createFacilitator({ keys, rpc, store, autoAirdrop: false });
+      const paymentPayload = { ...payment.paymentPayload, resource: { url: "https://shop.example.com/never-bought" } };
+      const first: FacilitatorRequest = { x402Version: 2, paymentPayload, paymentRequirements: paymentPayload.accepted };
+      world.edgenet.onSend = () => refuseSend("insufficient lamports");
+      expect(await world.facilitator.settle(first)).toMatchObject({ success: false, errorReason: "settlement_failed" });
+      world.edgenet.onSend = null;
+      const paid = await payWith(id, payment);
+      expect(paid.status, paid.message).toBe(200);
+      expect(await store.readRecord(edgenetId(payment))).toContain('"terms"');
+      expect(await world.facilitator.recoverReceipt(first)).toMatchObject({ recovered: false, errorReason: "receipt_not_found" });
     });
     it("takes the request that older clients send, which names no order", async () => {
       const { id } = await newLink();

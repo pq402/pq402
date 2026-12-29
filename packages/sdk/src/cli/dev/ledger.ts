@@ -79,6 +79,8 @@ export class LocalLedger extends EdgenetRpc {
         return { "solana-core": "local-sim", "feature-set": 0 };
       case "getSlot":
         return context.slot;
+      case "getBlockTime":
+        return Math.floor((this.startedAt + Number(params[0]) * SLOT_MS) / 1000);
       case "getLatestBlockhash":
         return { context, value: this.latestBlockhash() };
       case "getBalance": {

@@ -209,7 +209,7 @@ paths:
                     transaction: "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5"
                     network: "solana-edgenet-pq"
                     amount: "1000"
-                    receipt:
+                    receipt: &exact-price-receipt
                       fields:
                         mode: "solana-edgenet-pq"
                         network: "solana-edgenet-pq"
@@ -239,6 +239,78 @@ paths:
                     network: "solana-edgenet-pq"
                 not-json: { value: { success: false, errorReason: invalid_json, transaction: "", network: "" } }
         "429": { $ref: "#/components/responses/RateLimited" }
+    options:
+      summary: CORS preflight
+      responses:
+        "204": { $ref: "#/components/responses/Preflight" }
+
+  /settle/recover:
+    post:
+      operationId: recoverReceipt
+      tags: [Facilitator]
+      summary: Get the receipt of a settled payment again
+      description: |
+        For a payment that `/settle` took, when its answer was lost. Send the body that `/settle` got: the whole payment
+        and the terms. Every term has to be the same. A public transaction ID isn't enough.
+
+        This settles nothing and never sends a transaction. Don't deliver anything again for a recovered receipt.
+        Receipts can be recovered for 24 hours on the test network and for 7 days on Mainnet. Bridge Mode requests with a
+        valid authorization have a limit of their own: 60 a minute for everyone together, on each server.
+      x-rate-limit: { requests: 30, windowSeconds: 60 }
+      requestBody: { $ref: "#/components/requestBodies/Payment" }
+      responses:
+        "200":
+          description: The receipt.
+          headers:
+            Cache-Control: { $ref: "#/components/headers/NoStore" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/Recovered" }
+              examples:
+                exact-price:
+                  value:
+                    recovered: true
+                    reissued: false
+                    receipt: *exact-price-receipt
+                    transaction: "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5"
+                    network: "solana-edgenet-pq"
+        "400":
+          description: The request isn't a valid payment, or the transaction failed on the chain.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotRecovered" }
+              examples:
+                not-json: { value: { recovered: false, errorReason: invalid_json, transaction: "", network: "" } }
+        "404":
+          description: No settlement with exactly these terms is on record.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotRecovered" }
+              examples:
+                not-found:
+                  value:
+                    recovered: false
+                    errorReason: "receipt_not_found"
+                    transaction: "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5"
+                    network: "solana-edgenet-pq"
+        "410":
+          description: The payment was settled, but the facilitator's receipt key can't open the saved receipt, for example after a key change. Asking again doesn't help. Don't pay again.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotRecovered" }
+        "413":
+          description: The body is over 65,536 bytes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotRecovered" }
+        "429": { $ref: "#/components/responses/RateLimited" }
+        "503":
+          description: The records or the chain can't answer right now, or the payment hasn't landed yet. Ask again later. Don't pay again.
+          headers:
+            Retry-After: { $ref: "#/components/headers/RetryAfter" }
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotRecovered" }
     options:
       summary: CORS preflight
       responses:
@@ -2317,6 +2389,10 @@ components:
       schema: { type: string, pattern: "^[A-Za-z0-9+/]{1579}=$" }
 
   headers:
+    NoStore:
+      required: true
+      description: Nothing may keep a copy.
+      schema: { const: no-store }
     RetryAfter:
       required: true
       description: Seconds to wait.
@@ -2491,6 +2567,7 @@ components:
               isValid: { const: false, description: "Only from `/verify`, like `invalidReason`." }
               invalidReason: { const: rate_limited }
               success: { const: false, description: "Only from `/settle`, like the next three." }
+              recovered: { const: false, description: "Only from `/settle/recover`, in place of `success`." }
               errorReason: { const: rate_limited }
               transaction: { const: "" }
               network: { const: "" }
@@ -2930,6 +3007,7 @@ components:
           properties:
             store: { enum: [redis, memory], description: "`redis` when servers share a store, `memory` when used payments are tracked on one server only." }
             ready: { type: boolean }
+        receiptRecovery: { type: boolean, description: "Whether the store keeps the records that `/settle/recover` reads. From version 0.10.0." }
         testNetwork:
           enum: [up, down, ended]
           description: "`down` after several failed checks in a row. `ended` is the same after 6 January 2027, when the network was due to end. It is `up` again as soon as the network answers. Mainnet payments don't depend on it."
@@ -3665,6 +3743,37 @@ components:
     SettleReason:
       description: Each code is explained in PROTOCOL.md under "From settle".
       enum: [transaction_replayed, payment_store_unavailable, settlement_failed]
+
+    RecoverReason:
+      description: Each code is explained in PROTOCOL.md under "From receipt recovery".
+      enum: [receipt_not_found, receipt_unreadable, settlement_unknown, payment_store_unavailable, transaction_failed, body_too_large, recovery_unavailable]
+
+    Recovered:
+      type: object
+      required: [recovered, reissued, receipt, transaction, network]
+      properties:
+        recovered: { const: true }
+        reissued: { type: boolean, description: "False for the first receipt, byte for byte. True if it had not been kept, so that the facilitator looked the payment up on the chain and signed another." }
+        receipt: { $ref: "#/components/schemas/Receipt" }
+        transaction: { $ref: "#/components/schemas/AnyTransaction" }
+        network: { enum: [solana-edgenet-pq, solana-mainnet-bridge] }
+
+    NotRecovered:
+      type: object
+      required: [recovered, errorReason, transaction, network]
+      properties:
+        recovered: { const: false }
+        errorReason:
+          anyOf:
+            - $ref: "#/components/schemas/VerifyReason"
+            - $ref: "#/components/schemas/RecoverReason"
+        errorMessage: { type: string }
+        transaction:
+          description: Empty when the request was refused before its transaction was read.
+          anyOf:
+            - const: ""
+            - $ref: "#/components/schemas/AnyTransaction"
+        network: { type: string, description: "The network in the request, or empty." }
 
     Settled:
       type: object
