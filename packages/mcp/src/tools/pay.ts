@@ -3,6 +3,8 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   isSecureUrl,
   NETWORK_LOCAL_SIM,
+  PaymentLimitError,
+  PQ402_API_BASE,
   preparePayment,
   recoverReceipt,
   refusalReason,
@@ -18,6 +20,8 @@ import type { Context } from "../server.js";
 import { clean, cleanLines, errorText, paidTo, rows } from "../text.js";
 import { isAddress, readWallet } from "../wallet.js";
 
+/** Reads a transaction from Edgenet in the user's browser. */
+const LOOKUP_PAGE = "https://pq402.com/verify";
 const MAX_BODY_CHARACTERS = 4_000;
 /** Many clients give up on a tool after 60 seconds. Answering first is how they learn the transaction ID. */
 const DEADLINE_MS = 50_000;
@@ -118,9 +122,9 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
     }
   };
   /** Asks the facilitator for the receipt once. That sends no payment, and it tells the user whether the first one settled. */
-  const recovered = (deadline: AbortSignal): Unproven => async (payment, httpStatus, problem, body) => {
+  const recovered = (deadline: AbortSignal): Unproven => async (payment, httpStatus, problem, body, hint) => {
     const { receipt } = await recoverReceipt(payment, { api: config.api, fetch, signal: deadline }).catch(() => ({ receipt: null }));
-    if (!receipt) return unproven(payment, httpStatus, problem, body);
+    if (!receipt) return unproven(payment, httpStatus, problem, body, hint);
     const headline = `The payment settled: the facilitator returned its receipt. The server's own answer had a problem: ${problem}. Don't pay again: it would be a second payment.`;
     return result(payment, body, failedStatus(httpStatus), headline, { outcome: "paid", httpStatus, receiptValid: true, receiptProblem: null, receipt: { ...receipt } });
   };
@@ -129,9 +133,11 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
     {
       title: "Pay for a URL with test SOL",
       description:
-        "Requests a URL with GET. If it answers HTTP 402, pays once with an ML-DSA-44 signature, checks the ML-DSA-65 receipt and returns the content. " +
+        "Requests a URL with GET. If it answers HTTP 402, pays once with an ML-DSA-44 signature, checks the ML-DSA-65 receipt itself and returns the content. " +
         "Payments use test SOL on Solana Edgenet, or a local simulator started with `pq402 dev`, never Mainnet. " +
-        `Pays at most ${config.maxLamports} lamports, a limit only the user can raise. If a payment is unproven, don't pay again before looking up its transaction. ` +
+        `Pays at most ${config.maxLamports} lamports, a limit only the user can raise. ` +
+        "If a call times out, is cancelled or says unproven, it may have paid. Don't call this again for that URL: tell the user, who can look up the transaction ID at " +
+        `${LOOKUP_PAGE} and decide. If it paid and no ID came back, the ID is in this server's log, which only the user can open. ` +
         "If the URL asks for no payment, only its status is returned." +
         (qavviMaxLamports === undefined ? "" : ` The user has turned on the optional Qavvi guard: each payment is reviewed before it is signed, and one above ${qavviMaxLamports} lamports is blocked. Only the user can change that.`),
       inputSchema: z.strictObject({
@@ -146,12 +152,12 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
           .min(1)
           .max(config.maxLamports, `The limit is ${config.maxLamports} lamports. Only the user can raise it, with PQ402_MAX_LAMPORTS.`)
           .optional()
-          .describe(`Refuse a higher price. Can only lower the limit of ${config.maxLamports} lamports`),
+          .describe(`Refuse a higher price, and show it. Nothing is paid then, so 1 shows the price of anything that costs more. Can only lower the limit of ${config.maxLamports} lamports`),
         from: z
           .string()
           .refine(isAddress, "Not an address")
           .optional()
-          .describe("Address of a wallet made by pq402_keygen, with test SOL in it. Without it, a temporary wallet is funded from the faucet"),
+          .describe("Address of a wallet made by pq402_keygen. It must have test SOL in it: a new one is empty, and paying from it fails. Leave this out to pay from a temporary wallet that is funded for you"),
       }),
       outputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -175,7 +181,8 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
         signal.throwIfAborted();
       } catch (error) {
         if (error instanceof Blocked) return blocked(error.details);
-        return { isError: true, content: [{ type: "text", text: `Not paid. ${errorText(error)}` }] };
+        const problem = errorText(error);
+        return { isError: true, content: [{ type: "text", text: `Not paid. ${problem}${simulatorHint(problem, new URL(url), config.api)}${limitHint(error, config.maxLamports)}` }] };
       }
 
       // From here on the payment may land, whatever the server answers. The log keeps its ID if the client goes away.
@@ -232,7 +239,7 @@ function noPayment(httpStatus: number): CallToolResult {
   };
   const text =
     `HTTP ${httpStatus}. No payment was asked for, and nothing was paid. ` +
-    (redirect ? "The URL redirects, and redirects aren't followed." : "The content isn't returned, because this tool only fetches what it pays for.");
+    (redirect ? "The URL redirects, and redirects aren't followed. Use the final URL." : "The content isn't returned, because this tool only fetches what it pays for.");
   return { isError: httpStatus >= 300, structuredContent: output, content: [{ type: "text", text }] };
 }
 
@@ -252,8 +259,9 @@ async function report(payment: PreparedPayment, { response, receipt, receiptProb
         () => null,
       );
   if (receiptProblem !== null || !receipt) {
-    const problem = refused ? `the server refused it, saying "${clean(refusalReason(response))}"` : `its receipt is ${receiptProblem}`;
-    return withoutReceipt(payment, status, problem, body);
+    const reason = refused ? refusalReason(response) : "";
+    const problem = refused ? `the server refused it, saying "${clean(reason)}"` : `its receipt is ${receiptProblem}`;
+    return withoutReceipt(payment, status, problem, body, commonCauses(reason, payment.terms));
   }
   const failed = status >= 300 || body === null;
   const headline = failed
@@ -268,10 +276,39 @@ async function report(payment: PreparedPayment, { response, receipt, receiptProb
   });
 }
 
-function unproven(payment: PreparedPayment, httpStatus: number | null, problem: string, body: Body): CallToolResult {
+/** The SDK looks for a simulator on the server that is paid only if its terms are local-sim and nobody named another. */
+function simulatorHint(problem: string, { origin }: URL, api: string | undefined): string {
+  const guessed = api === undefined && `${origin}/api/v1` !== PQ402_API_BASE && problem.startsWith(`${origin}/api/v1/status `);
+  return guessed ? ". No simulator is there. The user has to set PQ402_API to the one that pq402 dev prints, such as http://localhost:4020/api/v1" : "";
+}
+
+/** Only a hint: the 402 doesn't have the facilitator's own reason. */
+function commonCauses(reason: string, terms: PreparedPayment["terms"]): string {
+  if (reason !== "settlement_failed") return "";
+  if (terms.network === NETWORK_LOCAL_SIM) return " The output of pq402 dev says why.";
+  // Edgenet's rent minimum for an account without data: (128 + 0) bytes * 6,960 lamports.
+  const small = (paymentRecipients(terms).splits ?? [terms]).some(({ amount }) => BigInt(amount) < 890_880n);
+  return ` Common causes: no confirmation in time (it may still land), ${small ? "" : "or "}too little test SOL in the paying wallet${small ? ", or a price under 890,880 lamports for an address that has never held SOL" : ""}.`;
+}
+
+/** No tool here can look up a transaction, so this names the page that can. */
+function lookupHint({ terms, transaction }: PreparedPayment): string {
+  if (terms.network === NETWORK_LOCAL_SIM) return "Tell the user, and ask before you try again.";
+  return `No tool here can look it up. Give the user this link, which shows whether it was confirmed, and ask before you try again. If it shows no record, wait two minutes and look again, because the payment can still land: ${LOOKUP_PAGE}?tx=${transaction}`;
+}
+
+/** Says whose limit stopped the payment, because a model can change only its own. */
+function limitHint(error: unknown, userLimit: number): string {
+  if (!(error instanceof PaymentLimitError)) return "";
+  return error.amount > BigInt(userLimit)
+    ? `. The user's limit is ${userLimit} lamports. Only the user can raise it, with PQ402_MAX_LAMPORTS`
+    : ". That limit is the maxLamports of this call. Raise it only if the price fits what the user asked for";
+}
+
+function unproven(payment: PreparedPayment, httpStatus: number | null, problem: string, body: Body, hint = ""): CallToolResult {
   const headline =
-    `The payment was sent, but isn't proven: ${problem}. It may have gone through. ` +
-    `Don't pay again before looking up transaction ${payment.transaction}.`;
+    `The payment was sent, but isn't proven: ${problem}.${hint} It may have gone through. ` +
+    `Don't pay again before looking up transaction ${payment.transaction}. ${lookupHint(payment)}`;
   return result(payment, body, true, headline, {
     outcome: "unproven",
     httpStatus,
@@ -308,7 +345,7 @@ function result(
       ["amount", `${amount} lamports`],
       ["payer", payer],
       ["paid to", paidTo(recipients)],
-      ["receipt", output.receiptValid ? "valid, signed by the facilitator for this payment. It doesn't show what the seller delivered" : "doesn't prove this payment"],
+      ["receipt", output.receiptValid ? "valid. This tool checked that the facilitator signed it for this payment, so pq402_verify_receipt is optional. It doesn't show what the seller delivered" : "doesn't prove this payment"],
     ]),
   ].join("\n");
   return {

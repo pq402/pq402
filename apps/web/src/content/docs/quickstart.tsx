@@ -1,4 +1,5 @@
 import { Block, Card, Cards, H2, Note, Step, Steps } from '@/components/docs/kit';
+import * as sample from '@/content/docs/samples/agents';
 import * as code from '@/content/snippets';
 
 export default <>
@@ -10,8 +11,8 @@ export default <>
       <p>Save this as <code>pay.mts</code>. The endpoint answers with HTTP 402 and a price of 1,000 lamports. The SDK builds the payment, signs it with ML-DSA-44 and sends the request again.</p>
       <Block title="pay.mts" code={code.pay} />
     </Step>
-    <Step title="Run it"><Block title="Terminal" lang="bash" code="npx tsx pay.mts" /><p>You get the paid content, a BLAKE3 transaction ID and a signed receipt.</p></Step>
-    <Step title="Verify the receipt"><p>This reads pq402.com’s key from its live status, then checks the signature on your computer. To check receipts offline, use <a href="/docs/receipts">verifyReceipt</a>, which has the key built in. A valid receipt proves that pq402.com confirmed the payment. It doesn’t prove what the seller delivered.</p><Block title="receipt.ts" code={code.verifyReceipt} /></Step>
+    <Step title="Run it"><Block title="Terminal" lang="bash" code="npx tsx pay.mts" /><p>It prints <code>200</code>, a BLAKE3 transaction ID and <code>The receipt is valid</code>. The paid content is in <code>response</code>.</p></Step>
+    <Step title="Verify the receipt"><p>The last lines of <code>pay.mts</code> did this with <a href="/docs/receipts">verifyReceipt</a>. It has pq402.com’s key built in, so it works offline. A valid receipt proves that pq402.com confirmed the payment. It doesn’t prove what the seller delivered. You can also save a receipt and check it from your terminal:</p><Block title="Terminal" lang="bash" code={sample.receiptCli} /></Step>
   </Steps>
   <Note kind="tip" title="No code yet?"><p>Run the same payment from your terminal with <code>npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected</code>. To give an agent a task instead, open <a href="/agent">pq402.com/agent</a> and pay from your wallet or with free test SOL.</p></Note>
   <H2 id="next">Next steps</H2>

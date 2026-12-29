@@ -214,7 +214,11 @@ const handler = withPQ402({
 
 export { handler as GET, handler as POST };`;
 
-export const paywallCors = `import { Hono } from "hono";
+/** The server that runs a Request and Response handler on Node.js. */
+export const standardInstall = `npm install @pq402xyz/sdk @hono/node-server`;
+
+export const paywallCors = `import { serve } from "@hono/node-server";
+import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { pq402Middleware, type PQ402Variables } from "@pq402xyz/sdk/hono";
 
@@ -230,9 +234,10 @@ app.use("/report", cors({
 app.use("/report", pq402Middleware({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }));
 app.on(["GET", "POST"], "/report", (c) => c.json({ transaction: c.get("payment").settle.transaction }));
 
-export default app;`;
+serve({ fetch: app.fetch, port: 3000 });`;
 
-export const paywallStandard = `import { PQ402_API_BASE, withPq402Paywall } from "@pq402xyz/sdk";
+export const paywallStandard = `import { serve } from "@hono/node-server";
+import { PQ402_API_BASE, withPq402Paywall } from "@pq402xyz/sdk";
 
 const report = withPq402Paywall(
   (_request, { settle }) => Response.json({ report: "paid content", transaction: settle.transaction }),
@@ -243,12 +248,41 @@ const report = withPq402Paywall(
   },
 );
 
-export default {
-  fetch(request: Request) {
-    if (new URL(request.url).pathname === "/report") return report(request);
-    return new Response("Not found", { status: 404 });
-  },
-};`;
+function handle(request: Request) {
+  if (new URL(request.url).pathname === "/report") return report(request);
+  return new Response("Not found", { status: 404 });
+}
+
+// Runs it on Node.js.
+serve({ fetch: handle, port: 3000 });`;
+
+export const paywallRefusals = `import { withPQ402 } from "@pq402xyz/sdk/next";
+
+// The text comes from another server, so only plain characters are printed, and not too many.
+const warn = (label: string, details: object) =>
+  console.warn(label, JSON.stringify(details).replace(/[^ -~]/g, "?").slice(0, 600));
+
+const logRefusals: typeof fetch = async (input, init) => {
+  const settling = String(input).endsWith("/settle");
+  const response = await fetch(input, init).catch((error: unknown) => {
+    if (settling) warn("No answer, may have settled:", { error: String(error) });
+    throw error;
+  });
+  if (settling) {
+    const answer = await response.clone().json().catch(() => null);
+    const { success, errorReason, errorMessage, transaction } = answer ?? {};
+    if (success === false && errorReason && typeof errorReason === "string") warn("Not settled:", { errorReason, errorMessage, transaction });
+    else if (success !== true) warn("Unclear answer, may have settled:", { status: response.status });
+  }
+  return response;
+};
+
+const handler = withPQ402(
+  { price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS", fetch: logRefusals },
+  () => Response.json({ report: "paid content" }),
+);
+
+export { handler as GET, handler as POST };`;
 
 export const paywallOwnFacilitator = `import { createFacilitator, nextPaywall, RedisRestPaymentStore } from "@pq402xyz/sdk";
 

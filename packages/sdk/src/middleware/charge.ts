@@ -36,7 +36,7 @@ export function createCharge(options: PaywallOptions, steps?: PaywallSteps): (re
       });
     } catch {
       // Not passed on: the error may name an internal address.
-      const message = "The facilitator didn't answer. If you sent a payment it may have gone through, so look it up before you pay again.";
+      const message = "The facilitator gave no clear answer. If you sent a payment it may have gone through, so look it up before you pay again.";
       return { answer: refusal(502, "facilitator_unreachable", message) };
     }
     if (paid.payment) return { payment: paid.payment, headers: [...answer.headers] };

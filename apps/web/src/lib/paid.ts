@@ -9,6 +9,8 @@ import type { PaidEndpoint } from './paid-endpoints';
 import { clientIp, paidRateLimiter, rateLimitExceeded } from './rate-limit';
 
 export const MAX_BODY_BYTES = 65_536;
+/** Checked before the URL in a payment is parsed, because parsing a very long host name is slow. */
+export const MAX_RESOURCE_URL = 2_048;
 /** Solana's native mint: the address that stands for SOL where a directory or client expects an address. */
 export const NATIVE_MINT = 'So11111111111111111111111111111111111111112';
 
@@ -150,7 +152,8 @@ function readInput<Input>({ input }: PaidEndpoint, fields: Fields, parse: (value
 function isForThis(payment: PaymentPayload, { path }: PaidEndpoint): boolean {
   const url: unknown = (payment.resource as { url?: unknown } | null | undefined)?.url;
   if (url === undefined) return true;
-  try { return new URL(String(url)).pathname === path; } catch { return false; }
+  if (typeof url !== 'string' || url.length > MAX_RESOURCE_URL) return false;
+  try { return new URL(url).pathname === path; } catch { return false; }
 }
 
 /** Null when it is too long. Stops reading there, whatever Content-Length says. */

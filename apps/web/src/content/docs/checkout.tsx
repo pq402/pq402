@@ -13,7 +13,7 @@ export default <>
   ]} />
 
   <H2 id="links">Create a link</H2>
-  <p>You can make a link <a href="/pay">in your browser</a> without code. In code, one call returns the URL to share. You don’t need an account first.</p>
+  <p>You can make a link <a href="/pay">in your browser</a> without code. In code, one call returns the URL to share. You don’t have to sign up: your first link makes a merchant account and returns its <a href="#merchant-token">token</a>.</p>
   <Block title="create-link.mts" code={code.sellLink} />
   <p>The buyer opens the URL, checks the order and pays. On the test network the page can make a wallet with test SOL, which has no value. On Mainnet it takes SOL or USDC.</p>
 

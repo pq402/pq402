@@ -5,7 +5,7 @@ import { readEndpoint } from "@/lib/agent-policy-endpoints";
 import { ENDPOINTS, fixedPrice, formatSol, isEndpoint, MAX_AMOUNT, type Endpoint, type EndpointInput, type Session } from "@/lib/agent-policy-rules";
 import { json, optionsResponse, withCors } from "@/lib/cors";
 import { getFacilitator, neverSettle } from "@/lib/facilitator";
-import { Unavailable } from "@/lib/paid";
+import { MAX_RESOURCE_URL, Unavailable } from "@/lib/paid";
 import { auditInput } from "@/lib/paid-audit";
 import { agentRateLimiter, clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 
@@ -182,7 +182,7 @@ function readInput(endpoint: Endpoint, value: unknown): EndpointInput | { error:
 }
 
 function isFor(resource: unknown, search: string): boolean {
-  if (!isObject(resource) || typeof resource.url !== "string") return false;
+  if (!isObject(resource) || typeof resource.url !== "string" || resource.url.length > MAX_RESOURCE_URL) return false;
   try {
     return new URL(resource.url).search === search;
   } catch {

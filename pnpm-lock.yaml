@@ -204,7 +204,7 @@ importers:
         specifier: 1.32.3
         version: 1.32.3(zod@4.6.7)
       '@pq402xyz/sdk':
-        specifier: ^0.10.0
+        specifier: ^0.10.1
         version: link:../sdk
       zod:
         specifier: 4.6.7

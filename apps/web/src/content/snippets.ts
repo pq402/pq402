@@ -8,9 +8,12 @@ pnpm --filter @pq402xyz/sdk build
 # then, from your own project
 npm install /path/to/pq402/packages/sdk`;
 
+export const keygen = `npx @pq402xyz/sdk keygen`;
+
 export const pay = `import {
   agentFromKeypair, base58Encode, createPq402Client,
-  deriveMlDsa44Keypair, PQ402_API_BASE, randomWalletSeed,
+  deriveMlDsa44Keypair, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION,
+  PQ402_API_BASE, randomWalletSeed, verifyReceipt,
 } from "@pq402xyz/sdk";
 
 // A new wallet. Save the seed if you want to use it again.
@@ -26,7 +29,13 @@ await fetch(\`\${PQ402_API_BASE}/demo/faucet\`, {
 // Works like fetch. A 402 is paid and the request is retried.
 const client = createPq402Client({ keys: { agent } });
 const response = await client.fetch(\`\${PQ402_API_BASE}/demo/protected\`);
-console.log(response.status, await response.json());`;
+console.log(response.status, response.headers.get(HEADER_PQ402_TRANSACTION));
+
+// Check the receipt on your computer. PQ402's key is built in.
+const checked = verifyReceipt(response.headers.get(HEADER_PQ402_RECEIPT), {
+  network: "solana-edgenet-pq", asset: "SOL", minAmount: 1_000,
+});
+console.log(checked.valid ? "The receipt is valid" : checked.reason);`;
 
 export const charge = `// app/api/report/route.ts
 import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
@@ -207,6 +216,8 @@ export const mcpConfigCursor = `{
   }
 }`;
 export const mcpClaudeCode = `claude mcp add pq402 -- npx -y @pq402xyz/mcp`;
+/** The name comes first, because --env takes every word after it that isn't an option. */
+export const mcpClaudeCodeSettings = `claude mcp add pq402 --env PQ402_MAX_LAMPORTS=1000000 -- npx -y @pq402xyz/mcp`;
 export const mcpPrompt = `Pay for https://pq402.com/api/v1/demo/protected and verify the receipt.`;
 /** The results are from a live run of @pq402xyz/mcp 0.6.0 on 26 December 2026. "…" marks what was cut. */
 export const mcpPayInput = `{
@@ -247,6 +258,20 @@ export const mcpVerifyResult = `{
 
 export const devServer = `npx @pq402xyz/sdk dev`;
 export const devPay = `npx @pq402xyz/sdk pay http://localhost:4020/protected`;
+/** The three-line paywall on the simulator. */
+export const devDropIn = `import { withPQ402 } from "@pq402xyz/sdk/next";
+
+const handler = withPQ402({
+  price: "0.001",
+  asset: "SOL",
+  recipient: "YOUR_SOLANA_ADDRESS",
+  // Simulated money. Use it only in development.
+  network: "local-sim",
+  facilitatorUrl: "http://localhost:4020/api/v1",
+}, () => Response.json({ report: "paid content" }));
+
+export { handler as GET, handler as POST };`;
+
 export const devPaywall = `// app/report/route.ts
 import { withPq402Paywall } from "@pq402xyz/sdk";
 
@@ -254,7 +279,7 @@ const handler = withPq402Paywall(
   () => Response.json({ report: "Paid content" }),
   {
     priceLamports: 1_000_000,
-    payTo: "YOUR_PQ402_ADDRESS",
+    payTo: "YOUR_SOLANA_ADDRESS",
     // Simulated money. Use it only in development.
     networks: ["local-sim"],
     facilitatorUrl: "http://localhost:4020/api/v1",
@@ -281,6 +306,8 @@ export const GET = handler;
 export const POST = handler;`;
 
 export const honoInstall = `npm install @pq402xyz/sdk hono @hono/node-server`;
+
+export const expressInstall = `npm install @pq402xyz/sdk express`;
 
 export const tabHono = `import { serve } from "@hono/node-server";
 import { Hono } from "hono";

@@ -30,6 +30,7 @@ export default <>
     </Step>
     <Step title="The agent verifies the receipt">
       <p>The agent passes the full <code>receipt</code> to <code>pq402_verify_receipt</code>, which checks its ML-DSA-65 signature and signer on your computer. <code>trusted</code> means that pq402.com signed the receipt and saw the payment confirmed. A receipt doesn’t cover what the seller delivered.</p>
+      <p>An app may show the model only the text of a result, without the full receipt. The payment tool has already checked it, so this step is optional.</p>
       <Block title="pq402_verify_receipt result, shortened" lang="json" code={code.mcpVerifyResult} />
     </Step>
   </Steps>
@@ -40,7 +41,7 @@ export default <>
   <Fields title="Input">
     <Field name="url" type="string" required>An https URL without a login, or http on localhost. At most 4,096 characters.</Field>
     <Field name="maxLamports" type="integer">Refuse a higher price. It can only lower your <code>PQ402_MAX_LAMPORTS</code>.</Field>
-    <Field name="from" type="string">The address of a wallet made by <code>pq402_keygen</code>, with test SOL in it. Without it, a temporary wallet is funded from the faucet.</Field>
+    <Field name="from" type="string">The address of a wallet made by <code>pq402_keygen</code>, with test SOL in it. A new wallet is empty, and paying from it fails. Without this field, a temporary wallet is funded from the faucet.</Field>
   </Fields>
   <Fields title="Result">
     <Field name="outcome" type="string"><code>paid</code>: the receipt proves it. <code>no_payment</code>: the URL asked for none. <code>unproven</code>: the payment was sent and may have gone through. <code>blocked</code>: the <a href="#guard">optional guard</a> stopped it before signing.</Field>
@@ -67,6 +68,8 @@ export default <>
   <H2 id="settings">Settings</H2>
   <p>Every setting is optional. Set them under <code>env</code>, next to <code>args</code>, where the model can’t change them. This one lowers the cap to 0.001 SOL for each payment.</p>
   <Block title="claude_desktop_config.json" code={sample.mcpSettings} />
+  <p>In Claude Code, name each one before the <code>--</code>.</p>
+  <Block title="Terminal" lang="bash" code={code.mcpClaudeCodeSettings} />
   <Fields>
     <Field name="PQ402_MAX_LAMPORTS" type="default 10000000">The most one payment can cost. The default is 0.01 SOL.</Field>
     <Field name="PQ402_KEY_DIR" type="default ~/.pq402/keys">Where wallets are saved, as an absolute path to a folder that only you can open.</Field>
@@ -79,7 +82,8 @@ export default <>
   <ul>
     <li><strong>The cap applies to each payment, not to the total.</strong> The model can lower it but can’t raise it. Keep only what you can lose in a wallet.</li>
     <li><strong>Key files aren’t encrypted.</strong> Secret keys never appear in the chat, and other users can’t read the files. On Windows, the folder’s own permissions apply. An agent that can read your files can read them too.</li>
-    <li><strong>A payment is never retried.</strong> If a receipt doesn’t arrive, the server asks the facilitator for it once. If the payment is still <code>unproven</code>, look up its transaction ID before you pay again.</li>
+    <li><strong>A payment is never retried.</strong> If a receipt doesn’t arrive, the server asks the facilitator for it once. If the payment is still <code>unproven</code>, look up its transaction ID in the <a href="/verify">Receipt Verifier</a> before you pay again. If it shows no record, look again after two minutes, because the payment can still land.</li>
+    <li><strong>A cancelled call may have paid.</strong> If you stop the tool or your app stops waiting, a payment that was already sent can still settle. Its transaction ID is in the server’s log.</li>
     <li><strong>A settled payment isn’t an error.</strong> When the outcome is <code>paid</code>, <code>isError</code> is <code>true</code> only if the seller answered with a status of 400 or higher. The text then says not to pay again.</li>
     <li><strong>What a seller returns is untrusted.</strong> The result marks it so, but it can still try to mislead a model. Review what your agent does with it.</li>
     <li><strong>Redirects aren’t followed.</strong> Give the final URL.</li>

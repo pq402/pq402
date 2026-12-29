@@ -60,16 +60,23 @@ export async function readShortBody(response: Response | Request): Promise<strin
   }
 }
 
-/** x402 v2, section 6.1, forbids paying an offer with a payment flow or transfer method that the client doesn't know. */
+/**
+ * x402 v2, section 6.1, forbids paying an offer with a payment flow or transfer method that the client doesn't know.
+ * A server can put anything into the list, also null.
+ */
 export function isUsable(offer: PaymentRequirements): boolean {
   const { paymentFlow = "upfront", assetTransferMethod } = offer?.extra ?? {};
-  return (paymentFlow === "upfront" || paymentFlow === "authorization") && assetTransferMethod === undefined;
+  return (
+    (["scheme", "network", "amount", "asset", "payTo"] as const).every((name) => typeof offer?.[name] === "string") &&
+    (paymentFlow === "upfront" || paymentFlow === "authorization") &&
+    assetTransferMethod === undefined
+  );
 }
 
 /** The offers that this client may pay, in the server's order. Throws if there were some and it may pay none. */
 export function usableOffers(accepts: PaymentRequirements[]): PaymentRequirements[] {
   const usable = accepts.filter(isUsable);
-  if (usable.length < accepts.length && !usable.some(Boolean)) throw new Error("Unsupported payment flow or asset transfer method");
+  if (usable.length < accepts.length && !usable[0]) throw new Error("Malformed offer, or unsupported payment flow or asset transfer method");
   return usable;
 }
 
@@ -171,11 +178,9 @@ export async function createPaymentPayload(input: {
   assertOwnFulfillment(requirements, input.fulfillmentKey);
 
   const extra = requirements.extra ?? {};
-  const feePayer = String(extra.feePayer ?? "");
-  if (!feePayer) throw new Error("Payment requirements are missing extra.feePayer");
-  const feePayerPublicKey = extra.feePayerPublicKey ? String(extra.feePayerPublicKey) : "";
-  const feePayerBump = typeof extra.feePayerBump === "number" ? extra.feePayerBump : undefined;
-  if (!feePayerPublicKey || feePayerBump === undefined) {
+  const { feePayer, feePayerPublicKey, feePayerBump } = extra;
+  if (!feePayer || typeof feePayer !== "string") throw new Error("Payment requirements are missing extra.feePayer");
+  if (!feePayerPublicKey || typeof feePayerPublicKey !== "string" || typeof feePayerBump !== "number") {
     throw new Error("Payment requirements are missing extra.feePayerPublicKey and extra.feePayerBump");
   }
 

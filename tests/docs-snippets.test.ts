@@ -11,6 +11,8 @@ import * as expressAdapter from "@pq402xyz/sdk/express";
 import * as honoAdapter from "@pq402xyz/sdk/hono";
 import * as nextAdapter from "@pq402xyz/sdk/next";
 import * as reactEntry from "@pq402xyz/sdk/react";
+import { paywallCors, paywallStandard } from "../apps/web/src/content/docs/samples/accept.js";
+import { receiptCheck, receiptSale } from "../apps/web/src/content/docs/samples/agents.js";
 import * as snippets from "../apps/web/src/content/snippets.js";
 import { fakeEdgenet, fill, wallet } from "./support.js";
 
@@ -51,18 +53,23 @@ const modules: Record<string, () => unknown> = {
   "@pq402xyz/sdk": () => ({
     ...sdk,
     createSessionClient: (options: sdk.SessionClientOptions) => sdk.createSessionClient({ ...options, receiptKey: sdk.bytesToBase64(receiptKey.publicKey) }),
+    verifyReceipt: (input: unknown, options: sdk.VerifyReceiptOptions) => sdk.verifyReceipt(input, { ...options, trustedKeys: receiptKey.publicKey }),
     verifyCheckoutReceipt: (record: sdk.CheckoutReceipt) => sdk.verifyCheckoutReceipt(record, receiptKey.publicKey),
   }),
   "@pq402xyz/sdk/react": () => reactEntry,
   "react/jsx-runtime": () => from("../packages/sdk")("react/jsx-runtime"),
   "@pq402xyz/sdk/agents": () => agents,
   "@pq402xyz/sdk/express": () => expressAdapter,
-  "@pq402xyz/sdk/hono": () => honoAdapter,
+  "@pq402xyz/sdk/hono": () => ({
+    ...honoAdapter,
+    pq402Middleware: (options: honoAdapter.PQ402Options) => honoAdapter.pq402Middleware({ ...options, receiptKey: sdk.bytesToBase64(receiptKey.publicKey) }),
+  }),
   "@pq402xyz/sdk/next": () => ({
     ...nextAdapter,
     requireReceipt: (options: nextAdapter.RequireReceiptOptions, handler: () => Response) => nextAdapter.requireReceipt({ ...options, trustedKeys: receiptKey.publicKey }, handler),
   }),
   hono: () => from("hono-paywall")("hono"),
+  "hono/cors": () => from("hono-paywall")("hono/cors"),
   "@hono/node-server": () => from("hono-paywall")("@hono/node-server"),
   express: () => from("express-paywall")("express"),
 };
@@ -125,6 +132,48 @@ async function buy(url: string) {
   expect(await response.json()).toEqual({ report: "paid content", transaction: expect.stringMatching(/^[0-9a-f]{64}$/) });
   expect(edgenet.sent).toHaveLength(1);
 }
+
+it("the first payment prints the status, the transaction and a checked receipt, and the receipts page accepts it", async () => {
+  const seen: Response[] = [];
+  const inner = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => { const answer = await inner(input, init); seen.push(answer.clone()); return answer; });
+  await run(snippets.pay);
+  expect(logged).toEqual([[200, expect.stringMatching(/^[0-9a-f]{64}$/)], ["The receipt is valid"]]);
+  const { readPayment } = (await run(receiptCheck)) as unknown as { readPayment: (untrusted: unknown) => { amount: string } };
+  const header = seen.map((answer) => answer.headers.get(sdk.HEADER_PQ402_RECEIPT)).find(Boolean);
+  expect(readPayment(header)).toMatchObject({ amount: "1000" });
+});
+
+it("the seller's receipt check refuses a payment to somebody else, and every payment until payTo is filled in", async () => {
+  /** A genuine receipt for the same URL and price, with `payTo` as the one who was paid. */
+  const receiptFor = async (payTo: string) => {
+    const { GET, POST } = (await run(snippets.tabNext.replace("YOUR_SOLANA_ADDRESS", payTo))) as Record<string, (request: Request) => Promise<Response>>;
+    sites["shop.example"] = (request) => (request.method === "GET" ? GET! : POST!)(request);
+    const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch("https://shop.example/api/report");
+    expect(response.status).toBe(200);
+    return response.headers.get(sdk.HEADER_PQ402_RECEIPT);
+  };
+  const load = async (code: string) => ((await run(code)) as unknown as { readSale: (untrusted: unknown) => object }).readSale;
+  const own = await receiptFor(seller);
+  const other = await receiptFor(sdk.base58Encode(wallet(6).address));
+  const readSale = await load(receiptSale);
+  expect(readSale(own)).toMatchObject({ payTo: seller, resource: "https://shop.example/api/report" });
+  expect(() => readSale(other)).toThrow(/^pay_to_mismatch$/);
+  // `run` fills the placeholder in, unless it is split.
+  const unfilled = await load(receiptSale.replace('"YOUR_SOLANA_ADDRESS"', '"YOUR_SOLANA_" + "ADDRESS"'));
+  expect(() => unfilled(own)).toThrow(/^pay_to_mismatch$/);
+});
+
+it.each([["standard", paywallStandard], ["CORS", paywallCors]])("the %s server listens on Node.js and can be paid", async (_name, code) => {
+  let server: { fetch: (request: Request) => Response | Promise<Response>; port: number } | undefined;
+  const real = modules["@hono/node-server"]!;
+  modules["@hono/node-server"] = () => ({ serve: (options: typeof server) => { server = options; } });
+  try { await run(code); } finally { modules["@hono/node-server"] = real; }
+  expect(server?.port).toBe(3000);
+  sites["shop.example"] = (request) => server!.fetch(request);
+  const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch("https://shop.example/report");
+  expect([response.status, await response.json()]).toMatchObject([200, { transaction: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+});
 
 it("Next.js", async () => {
   const { GET, POST } = (await run(snippets.tabNext)) as Record<string, (request: Request) => Promise<Response>>;

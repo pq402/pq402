@@ -158,6 +158,26 @@ describe("POST /api/v1/settle/recover", () => {
     }
   });
 
+  it("decodes only text, here, in /settle and in /verify", async () => {
+    const { request } = await mainnetPayment();
+    const verify = ((await import("@/app/api/v1/verify/route")) as unknown as Route).POST;
+    const from = vi.spyOn(Buffer, "from");
+    for (const [original, change] of [
+      [edgenetPayment, (payload: { transaction: unknown }) => { payload.transaction = { length: 8 }; }],
+      [request, (payload: { authorization: { signature: unknown } }) => { payload.authorization.signature = { length: 8 }; }],
+    ] as const) {
+      const changed = structuredClone(original);
+      (change as (payload: unknown) => void)(changed.paymentPayload.payload);
+      const body = JSON.stringify(changed);
+      expect((await call("settle/recover", body)).status).toBe(400);
+      expect((await call("settle", body)).status).toBe(400);
+      expect((await verify(new Request(`${ORIGIN}/verify`, { method: "POST", body }))).status).toBe(400);
+    }
+    const decoded = (from.mock.calls as unknown[][]).filter(([value, encoding]) => encoding === "base64" && typeof value !== "string");
+    from.mockRestore();
+    expect(decoded).toEqual([]);
+  });
+
   it("is rate limited like /settle, without using up its budget", async () => {
     for (let i = 0; i < 30; i += 1) expect((await call("settle/recover", "{}")).status).toBe(400);
     const limited = await call("settle/recover", "{}");

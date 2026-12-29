@@ -329,6 +329,15 @@ describe("Mainnet lookups under a certificate", () => {
     expect(lookups.audit).not.toHaveBeenCalled();
   });
 
+  it("refuses a very long resource URL without parsing it", async () => {
+    const certificate = certify(), paid = await sign(audit(ALICE)), url = (paid as { resource: { url: string } }).resource.url;
+    const send = (long: string) => post({ ...audit(ALICE), certificate, paymentPayload: { ...paid, resource: { url: long } } });
+    // Both match the order. Only their length differs.
+    const padded = (length: number) => url.replace("https://", `https://${"a".repeat(length - url.length - 1)}@`);
+    expect(await error(await send(padded(2_049)))).toEqual([400, "resource_mismatch"]);
+    expect((await send(padded(2_048))).status).toBe(200);
+  });
+
   it("doesn't let a payment quoted for one lookup buy another", async () => {
     const certificate = certify(), paid = await sign(audit(ALICE));
     expect(await error(await post({ ...audit(BOB), certificate, paymentPayload: paid }))).toEqual([400, "resource_mismatch"]);

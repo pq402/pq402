@@ -178,4 +178,18 @@ describe("/api/v1 routes", () => {
     );
     expect(response.status).toBe(400);
   });
+
+  it("refuses a very long faucet address at once", async () => {
+    const started = performance.now();
+    const response = await postFaucet(
+      new Request("http://localhost:3000/api/v1/demo/faucet", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ address: "z".repeat(131_072) }),
+      }),
+    );
+    expect([response.status, (await response.json()).error]).toEqual([400, "invalid_address"]);
+    // Decoding it takes several seconds.
+    expect(performance.now() - started).toBeLessThan(1_000);
+  });
 });

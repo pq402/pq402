@@ -10937,7 +10937,7 @@
               },
               "amount": {
                 "$ref": "#/components/schemas/Lamports",
-                "description": "The price. The payer may have sent more."
+                "description": "On Edgenet, the price, and the payer may have sent more. In Bridge Mode, what the transfer sent."
               },
               "asset": {
                 "enum": [

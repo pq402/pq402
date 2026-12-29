@@ -15,6 +15,12 @@ describe("clientIp", () => {
     });
     expect(clientIp(request)).toBe("198.51.100.2");
   });
+
+  it.each(["x-forwarded-for", "x-real-ip"])("counts an IPv6 network as one visitor in %s", (header) => {
+    const from = (ip: string) => clientIp(new Request("https://pq402.com/api/v1/verify", { headers: { [header]: ip } }));
+    expect(from("2001:db8:1:2::1")).toBe(from("2001:0DB8:1:2:aaaa:bbbb:cccc:dddd"));
+    expect(from("2001:db8:1:3::1")).not.toBe(from("2001:db8:1:2::1"));
+  });
 });
 
 describe("SlidingWindowRateLimiter", () => {

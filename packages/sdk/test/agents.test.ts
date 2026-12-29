@@ -281,8 +281,29 @@ describe("real money", () => {
     const none = make({}, { fetch: offering((accepts) => accepts.map((item) => ({ ...item, extra: { ...item.extra, ...escrow } }))) });
     expect(await none.execute(input)).toMatchObject({ error: { code: "unsupported_terms" }, payment: null });
     expect(chain.calls).not.toContain("sendTransaction");
-    const mixed = make({}, { fetch: offering((accepts) => [{ ...accepts[0]!, network: "solana-edgenet-pq", extra: escrow }, ...accepts]) });
+    const mixed = make({}, { fetch: offering((accepts) => [{ ...accepts[0]!, extra: escrow }, null as never, ...accepts]) });
     expect(await mixed.execute(input)).toMatchObject({ ok: true, payment: { paid: "yes", receiptVerified: true } });
+  });
+
+  it.each([["https://shop.test", "solana-edgenet-pq"], ["http://127.0.0.1:9", "local-sim"]])("isn't spent because %s has an offer on %s that can't be used", async (origin, network) => {
+    const list = (broken: object, last: boolean): typeof fetch => async (url, init) => {
+      const response = await shop(url, init);
+      if (response.status !== 402) return response;
+      const body = await response.json() as { accepts: object[] };
+      const offer = { ...body.accepts[0]!, network, ...broken };
+      return Response.json({ ...body, accepts: last ? [...body.accepts, offer] : [offer, ...body.accepts] }, { status: 402 });
+    };
+    const signed = vi.fn();
+    for (const broken of [{ amount: 1000 }, { payTo: null }, { scheme: undefined }, { extra: { paymentFlow: "escrow" } }, { extra: { assetTransferMethod: "permit2" } }]) {
+      for (const last of [false, true]) {
+        const tool = make({ beforeSign: signed }, { fetch: list(broken, last), allowedOrigins: [origin] });
+        const result = await tool.execute({ ...input, url: `${origin}/report` });
+        expect(result).toMatchObject({ error: { code: "unsupported_terms", message: expect.stringContaining("its offer for the test network can't be used. Nothing was paid") }, payment: null });
+        expect(tool.budget().map((line) => line.reserved)).toEqual(["0", "0", "0"]);
+      }
+    }
+    expect(signed).not.toHaveBeenCalled();
+    expect(chain.calls).not.toContain("sendTransaction");
   });
 
   it("has a budget of its own", async () => {

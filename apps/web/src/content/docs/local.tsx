@@ -12,11 +12,13 @@ export default <>
   <p>Press Ctrl+C to stop. Everything is in memory and is forgotten: wallets, balances, payments and the receipt key.</p>
 
   <H2 id="paywall">Test your own paywall</H2>
-  <p>Point the paywall at the simulator and name <code>local-sim</code> as its only network.</p>
-  <Block title="app/report/route.ts" code={code.devPaywall} />
-  <p>Start your Next.js app on port 3000, then pay the route. Pass the simulator’s address with <code>--api</code>, because your server runs on another port.</p>
+  <p>Point the paywall at the simulator with <code>network</code> and <code>facilitatorUrl</code>. For <code>recipient</code>, use any Solana address, or make one with <code>{code.keygen}</code>. That saves the wallet’s seed in <code>pq402-key.json</code>. Don’t commit that file.</p>
+  <Block title="app/report/route.ts" code={code.devDropIn} />
+  <p>Start your Next.js app on port 3000, then pay the route. Pass the simulator’s address with <code>--api</code>, because your server runs on another port. If a payment is refused, <code>pq402 dev</code> prints the reason.</p>
   <Block title="Terminal" lang="bash" code="npx @pq402xyz/sdk pay http://localhost:3000/report --api http://localhost:4020/api/v1" />
-  <Note kind="warning" title="Before you deploy"><p>Remove <code>networks: [&quot;local-sim&quot;]</code> and set <code>facilitatorUrl</code> to a real facilitator. A paywall takes <code>local-sim</code> only when you name it, only from a simulator on localhost, and never together with another network.</p></Note>
+  <p><code>pq402Middleware</code> for Hono and Express takes the same options. The longer versions name <code>local-sim</code> in <code>networks</code>, as the only one:</p>
+  <Block title="app/report/route.ts" code={code.devPaywall} />
+  <Note kind="warning" title="Before you deploy"><p>Remove <code>network: &quot;local-sim&quot;</code> or <code>networks: [&quot;local-sim&quot;]</code>, and set <code>facilitatorUrl</code> to a real facilitator. A paywall takes <code>local-sim</code> only when you name it, only from a simulator on localhost, and never together with another network.</p></Note>
 
   <H2 id="tests">Use it in automated tests</H2>
   <p>With the simulator running, a test can use the same client as production. This one funds a wallet, pays and verifies the receipt with the simulator’s own key.</p>

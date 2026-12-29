@@ -64,7 +64,7 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 | `X-PQ402-RECEIPT` | Request, to a route that takes receipts | The receipt, as below or in the [short form](#access-by-receipt) |
 | `X-PQ402-RECEIPT-PROOF` | Request, with it | A [proof](#access-by-receipt) that the sender is the payer |
 | `X-PQ402-KEM-Public-Key` | Request, optional | Base64 of an ML-KEM-768 public key, 1,184 bytes. The paid APIs then [encrypt their answer](#encrypted-responses) |
-| `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID: 64 hex characters on Edgenet, the transaction's signature in base58 on Mainnet. Also sent when settling fails, and with a 502 [`receipt_not_verified`](#from-the-drop-in-paywalls), so the payer can look it up |
+| `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID: 64 hex characters on Edgenet, the transaction's signature in base58 on Mainnet. Also sent when settling fails, when a Mainnet payment is refused before that, and with a 502 [`receipt_not_verified` or `facilitator_unreachable`](#from-the-drop-in-paywalls) for a payment that may have been made. It is the buyer's own transaction if the payment holds one, so the payer can look it up |
 
 **Why payments go in the body.** As a base64 header, one payment is about 20 KB, more than Node.js accepts by default. The client sends `PAYMENT-SIGNATURE: body` and puts `{ "paymentPayload": … }` in a JSON body whenever the encoded payment is over 6,000 characters. A `GET` becomes a `POST`, so a paid route has to accept both. The payment replaces any body the original request had.
 
@@ -105,7 +105,7 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 - `amount` is a whole number of lamports, as a string.
 - `maxTimeoutSeconds` is advisory on Edgenet. What limits a payment's life is its blockhash.
 - `recentBlockhash` is optional. Without it, the client asks the RPC server for one.
-- `paymentFlow` and `assetTransferMethod` in `extra` are reserved by x402 v2, section 6.1. The SDK's clients pay an offer whose `paymentFlow` is `authorization`, `upfront` or left out. They skip one with any other `paymentFlow`, such as `escrow`, or with an `assetTransferMethod` at all. If no offer is left, they refuse before anything is signed. A checkout has to answer with exactly one offer, so there they refuse instead of skipping. The offers keep the server's order: the clients don't prefer `authorization`, which x402 recommends, because that offer can cost more. A checkout for agent credits answers with its final terms after the payment is signed, and with such a field there, nothing is sent. PQ402's paywalls settle before the handler runs, which x402 calls `upfront`. They don't declare it yet: PQ402's servers send neither field.
+- `paymentFlow` and `assetTransferMethod` in `extra` are reserved by x402 v2, section 6.1. The SDK's clients pay an offer whose `paymentFlow` is `authorization`, `upfront` or left out. They skip one with any other `paymentFlow`, such as `escrow`, or with an `assetTransferMethod` at all. They also skip a malformed one, whose `scheme`, `network`, `amount`, `asset` and `payTo` aren't all strings. If no offer is left, they refuse before anything is signed. A checkout has to answer with exactly one offer, so there they refuse instead of skipping. The offers keep the server's order: the clients don't prefer `authorization`, which x402 recommends, because that offer can cost more. A checkout for agent credits answers with its final terms after the payment is signed, and with such a field there, nothing is sent. PQ402's paywalls settle before the handler runs, which x402 calls `upfront`. They don't declare it yet: PQ402's servers send neither field.
 - **Don't trust `receiptPublicKey` here.** It comes from the seller. Read the facilitator's key from its own `/status`.
 
 ## The payment: `PaymentPayload`
@@ -243,7 +243,7 @@ To check one, call `verifyDeliveryReceipt(receipt, facilitatorKey)`. **Always pa
 What a receipt proves: this facilitator saw this payment confirmed. What it doesn't prove:
 
 - That the seller delivered anything.
-- The exact amount sent. `amount` is the price, and a payer may send more.
+- On Edgenet, the exact amount sent. `amount` is the price, and a payer [may send more](#whether-a-payment-may-exceed-the-price). In Bridge Mode, `amount` is what the transfer sent.
 - The `resource`, beyond the word of whoever called `/settle`. The SDK's paywalls fill it in themselves and ignore what the payer wrote.
 
 `verifyReceipt(receipt, options)`, from 0.8.0, has PQ402's key built in and makes no network call. It also refuses JSON in which a name comes twice, base64 in any but its standard form, and a payment that doesn't match the options. With `payTo` and a split payment, the amounts count only that address's share.
@@ -815,7 +815,15 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 |---|---|
 | `transaction_replayed` | Already used. Sign a new payment |
 | `payment_store_unavailable` | The replay store failed. The facilitator sent nothing. The payment can still be marked as used, and then its repeat gets `transaction_replayed` |
-| `settlement_failed` | Not confirmed. It may still land, so look up the transaction ID before paying again |
+| `settlement_failed` | Refused by the chain, or not confirmed. It may still land, so look up the transaction ID before paying again |
+
+`settlement_failed` covers cases that the code doesn't tell apart:
+
+- **Nothing was sent.** The facilitator couldn't look the payment up or fund itself, or the RPC server refused the transaction in its check before sending (JSON-RPC error -32002). The facilitator then frees the payment, so the seller can still settle the same one until its blockhash expires.
+- **It may have been sent.** Any other error while sending, or no confirmation in time. The payment stays marked as used.
+- **It failed on the chain.** The facilitator stops at the first error it sees, which may not be confirmed yet. Once the failure is confirmed, no money moved, and [receipt recovery](#from-receipt-recovery) answers `transaction_failed` if the facilitator keeps records.
+
+`errorMessage` has the reason as text for people, and can change. A paywall's 402 has only the code, and the transaction ID in `X-PQ402-TRANSACTION`, so a buyer can't tell these cases apart and shouldn't pay again before looking the transaction up. Common causes are too little test SOL in the paying wallet, and a recipient that has never held SOL and would get less than Edgenet's rent minimum, 890,880 lamports.
 
 ### From receipt recovery
 
@@ -957,12 +965,14 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 
 | Status and code | Meaning |
 |---|---|
-| 502 `facilitator_unreachable` | No answer from the facilitator. The payment may have settled, so look it up before paying again |
+| 502 `facilitator_unreachable` | No clear answer from the facilitator, or none in time. The payment may have settled, so look it up before paying again. If it was `/settle`, or `/verify` on Mainnet, `X-PQ402-TRANSACTION` has the buyer's transaction |
 | 500 `handler_failed` | Next.js only: your handler threw after the payment settled. The answer has the receipt |
 | 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall |
 | 413 `payment_too_large`, 400 `invalid_request` | Express only: the body is too long or can't be read |
 
-Every paywall works out the transaction ID from the payment that the buyer sent: the BLAKE3 message ID on Edgenet, or the Mainnet signature in the payload. If the facilitator's `/settle` answer names another transaction, the handler doesn't run, and the answer is 502 `receipt_not_verified`, with the buyer's transaction in `X-PQ402-TRANSACTION`. If the payment holds no ID, the header has the one that the facilitator named. An answer without an ID or with one in another form, and a payment without one, are refused only by `withPQ402` and `pq402Middleware`: on Edgenet, such a payment gets 402 `invalid_payload` before it is settled. In Bridge Mode it is refused only after `/settle`, so a facilitator that sends the transfer itself may already have moved the money.
+A paywall waits up to 90 seconds for each answer from a remote facilitator. Unless `/verify` says `isValid: true`, nothing is settled. `/settle` has to say `success: true`, or `success: false` with an `errorReason`. After anything else, the result is unknown. In Bridge Mode the buyer has usually paid before `/verify`, so there it has to say `isValid: true`, or `isValid: false` with an `invalidReason`, and anything else is unknown too. Then the handler doesn't run, and the paywall doesn't ask again.
+
+Every paywall works out the transaction ID from the payment that the buyer sent: the BLAKE3 message ID on Edgenet, or the Mainnet signature in the payload. If the facilitator's `/settle` answer names another transaction, the handler doesn't run, and the answer is 502 `receipt_not_verified`, with the buyer's transaction in `X-PQ402-TRANSACTION`. If the payment holds no ID, the header has the one that the facilitator named, if it is in one of these forms. An answer without an ID or with one in another form, and a payment without one, are refused only by `withPQ402` and `pq402Middleware`: on Edgenet, such a payment gets 402 `invalid_payload` before it is settled. In Bridge Mode it is refused only after `/settle`, so a facilitator that sends the transfer itself may already have moved the money.
 
 `withPQ402` and `pq402Middleware` can also answer with these. The first is before anyone pays, and the next three before the payment is settled:
 
@@ -1067,10 +1077,26 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 
 ## Compatibility with x402
 
-PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. It differs in three ways:
+PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. It differs in four ways:
 
 - The networks are PQ402's own.
 - Payments travel in the body.
 - The receipt is an addition.
+- The price is [a minimum](#whether-a-payment-may-exceed-the-price) for a payment to one recipient.
 
 A standard x402 Solana client can't pay a PQ402 server, because TransactionV2 isn't supported there and Bridge Mode needs an authorization. `@x402/svm` 2.35.0 accepts versions 0 and 1.
+
+### Whether a payment may exceed the price
+
+Yes, if it has one recipient. The facilitator and the paywalls take the price as a minimum, and nothing is refunded. x402's [`exact` scheme on Solana](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_svm.md) is stricter: a payment from a standard wallet has to equal the price, and only its optional path for smart wallets takes more.
+
+| Payment | More than the price | `amount` in the receipt |
+|---|---|---|
+| Edgenet, one recipient | Accepted | The price |
+| Bridge Mode, one recipient | Accepted. The authorization names at least the price, and the transfer sends at least what the authorization names | What the transfer sent |
+| Bridge Mode with a `transactionDigest` | Only the exact transaction that was authorized | What the transfer sent |
+| [Several recipients](#payments-to-several-recipients), on both networks | Refused with `split_mismatch` | The price |
+| A deposit for a [session](#sessions) | Refused with `deposit_mismatch`, because it has to be exactly the cap | |
+| [Checkout Links](#pq402-pay) and [paid APIs on Mainnet](#paid-apis-on-mainnet) | Refused before anything is sent. A Mainnet transfer that the buyer has already sent counts if its authorization names exactly the price and the request leaves out `signedTransaction`. A QR payment has to be exactly the price | What the transfer sent |
+
+The SDK's clients always pay exactly the price.

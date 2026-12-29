@@ -10,7 +10,7 @@ it("funds no wallet for a payment flow or transfer method that the SDK doesn't k
   vi.stubGlobal("fetch", async (path: string) => {
     asked.push(path);
     if (path !== solanaSnapshot.path) return Response.json({ message: "No faucet here" }, { status: 503 });
-    return Response.json({ accepts: [{ network: "solana-edgenet-pq", amount: solanaSnapshot.lamports, extra: { recentBlockhash: "b", ...extra } }] }, { status: 402 });
+    return Response.json({ accepts: [{ scheme: "exact", network: "solana-edgenet-pq", amount: solanaSnapshot.lamports, asset: "SOL", payTo: "p", extra: { recentBlockhash: "b", ...extra } }] }, { status: 402 });
   });
   const run = () => payAndRun(solanaSnapshot, {}, false, () => {});
   for (extra of [{ paymentFlow: "escrow" }, { assetTransferMethod: "permit2" }]) await expect(run()).rejects.toThrow("payment flow");

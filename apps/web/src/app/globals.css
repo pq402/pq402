@@ -32,7 +32,7 @@ h1, h2, h3, h4, .display, .headline, .title, .subtitle, .link-type { font-family
 .skip { position: fixed; top: 1rem; left: 50%; z-index: 100; translate: -50% -200%; background: var(--color-accent); color: var(--color-text-on-accent); padding: 1rem 1.6rem; border-radius: 10rem; }
 .skip:focus { translate: -50% 0; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.page { animation: page-in .4s var(--ease-out-expo) .2s both; }
+.page { animation: page-in .4s var(--ease-out-expo) both; }
 @keyframes page-in { from { opacity: 0; } }
 
 @media (min-width: 800px) { .mobile-only { display: none !important; } }

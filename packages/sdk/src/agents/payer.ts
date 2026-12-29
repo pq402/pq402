@@ -97,7 +97,7 @@ const MESSAGES = {
   redirect_refused: "The server redirects to an address that isn't allowed. Nothing was paid.",
   request_failed: "The server didn't answer. Nothing was paid.",
   body_not_supported: "A paid request carries the payment as its body, so it can't have another. Nothing was paid.",
-  unsupported_terms: "The server asks for a kind of payment that isn't supported. Nothing was paid.",
+  unsupported_terms: "The server asks for a kind of payment that isn't supported, or its offer for the test network can't be used. Nothing was paid.",
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
@@ -333,10 +333,15 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       const asked = { ...(await ask(request)), request };
       if (asked.answer.status !== 402) return { response: asked.answer, payment: null };
       if (request.body) throw new Pq402AgentError("body_not_supported");
-      const networks = await readTerms(asked.answer.clone()).then(({ accepts }) => usableOffers(accepts).map((item) => item?.network)).catch((cause: unknown) => {
+      const [required, networks] = await readTerms(asked.answer.clone()).then((terms) => [terms, usableOffers(terms.accepts).map((item) => item.network)] as const).catch((cause: unknown) => {
         throw new Pq402AgentError("unsupported_terms", { cause });
       });
-      if (networks.includes(NETWORK_EDGENET_PQ) || (networks.includes(NETWORK_LOCAL_SIM) && isLoopback(asked.url))) return payTest(asked);
+      const isTest = (network: unknown) => network === NETWORK_EDGENET_PQ || (network === NETWORK_LOCAL_SIM && isLoopback(asked.url));
+      if (networks.some(isTest)) return payTest(asked);
+      // A broken offer of test money is no reason to pay with real money.
+      if (required.accepts.some((item) => isTest(item?.network))) {
+        throw new Pq402AgentError("unsupported_terms", { cause: new Error("The offer for the test network is malformed, or has an unsupported payment flow or asset transfer method. Mainnet wasn't tried instead") });
+      }
       if (!networks.includes(NETWORK_MAINNET_BRIDGE)) throw new Pq402AgentError("unsupported_terms");
       if (!mainnet) throw new Pq402AgentError("mainnet_not_enabled");
       return payMainnet(asked, mainnet);

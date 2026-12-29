@@ -118,6 +118,7 @@ export class RedisRestPaymentStore implements SettlementStore {
 
   async claim(id: string, ttlSeconds: number, holder = PLAIN_CLAIM): Promise<boolean> {
     const result = await this.command(["SET", this.prefix + id, holder, "NX", "EX", String(ttlSeconds)]);
+    if (result !== "OK" && result !== null) throw new Error("The payment store gave an unexpected answer");
     return result === "OK";
   }
 
@@ -155,6 +156,8 @@ export class RedisRestPaymentStore implements SettlementStore {
       method: "POST",
       headers: { authorization: `Bearer ${this.options.token}`, "content-type": "application/json" },
       body: JSON.stringify(args),
+      // A claim that is given up on may have been made, and stays.
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`Payment store request failed (${response.status})`);
     const body = (await response.json()) as { result?: unknown; error?: string };

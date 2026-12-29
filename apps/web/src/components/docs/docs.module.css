@@ -65,7 +65,9 @@
 .tabs > [role=tablist] button { flex: none; min-height: 38px; padding: 0 14px; border-radius: 9px; font-size: 14px; color: var(--quiet); transition: background-color .16s; }
 .tabs > [role=tablist] button:hover { background: var(--pq-paper); }
 .tabs > [role=tablist] button[aria-selected=true] { background: var(--pq-pink); color: var(--pq-dark); font-weight: 500; }
-.tabs > [role=tablist] button:focus-visible, .toc a:focus-visible { outline-color: var(--pq-dark); outline-offset: -2px; }
+.tabs > [role=tablist] button:focus-visible, :is(.toc, .contents) a:focus-visible, .contents summary:focus-visible { outline-color: var(--pq-dark); outline-offset: -2px; }
+/* The orange outline is too faint on a callout's ground. Code inside one keeps its own. */
+.note a:focus-visible { outline-color: var(--pq-dark); }
 .sidebar nav a[aria-current]:focus-visible { outline-color: var(--pq-dark); }
 .tabs .code { margin: 0 0 18px; }
 
@@ -131,10 +133,22 @@
 
 .toc { position: sticky; top: 112px; align-self: start; max-height: calc(100svh - 140px); overflow-y: auto; scrollbar-width: none; font-size: 13.5px; line-height: 1.45; }
 .toc > p { margin-bottom: 10px; font-family: var(--font-pixel); font-size: 13px; color: var(--quiet); }
-.toc li a { display: block; padding: 5px 0 5px 14px; border-left: 2px solid var(--hair); color: var(--quiet); transition: color .16s, border-color .16s; }
-.toc li[data-level='3'] a { padding-left: 28px; }
-.toc a:hover { color: var(--pq-dark); }
-.toc a[aria-current] { border-color: var(--pq-orange); color: var(--pq-dark); font-weight: 500; }
+:is(.toc, .contents) li a { display: block; padding: 5px 0 5px 14px; border-left: 2px solid var(--hair); color: var(--quiet); transition: color .16s, border-color .16s; }
+:is(.toc, .contents) li[data-level='3'] a { padding-left: 28px; }
+:is(.toc, .contents) a:hover { color: var(--pq-dark); }
+:is(.toc, .contents) a[aria-current] { border-color: var(--pq-orange); color: var(--pq-dark); font-weight: 500; }
+
+/* The same list where there is no column for it: small screens, and the wide API pages at every width. */
+.contents { margin: -16px 0 44px; border: 1px solid var(--hair); border-radius: 12px; font-size: 14px; line-height: 1.45; }
+.page:not([data-wide]) .contents { display: none; }
+.contents summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 16px; border-radius: 11px; font-family: var(--font-pixel); font-size: 14px; cursor: pointer; list-style: none; transition: background-color .16s; }
+.contents summary::-webkit-details-marker { display: none; }
+.contents summary::after { content: ''; width: 7px; height: 7px; margin: -4px 3px 0 0; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg); }
+.contents[open] summary::after { margin-top: 4px; transform: rotate(-135deg); }
+.contents summary:hover { background: var(--pq-paper); }
+.contents nav { padding: 6px 16px 16px; }
+.contents ul { columns: 260px; column-gap: 28px; }
+.contents li { break-inside: avoid; }
 
 .search { width: min(640px, calc(100vw - 24px)); max-height: none; margin: min(14vh, 120px) auto 0; border: 0; border-radius: 16px; background: var(--pq-white); color: var(--pq-dark); box-shadow: 0 24px 60px rgb(27 24 30 / .3); overflow: hidden; }
 .search::backdrop { background: rgb(27 24 30 / .5); }
@@ -155,6 +169,7 @@
 @media (max-width: 1279px) {
   .page { grid-template-columns: minmax(0, 760px); }
   .toc { display: none; }
+  .page:not([data-wide]) .contents { display: block; }
   .endpoint { grid-template-columns: minmax(0, 1fr); gap: 8px; }
   .aside > div { position: static; }
 }
@@ -171,6 +186,7 @@
   .page { padding: 40px 0 0; margin: 0 auto; }
   .article h1 { font-size: 40px; }
   .pageActions button, .pageActions a, .tabs > [role=tablist] button, .copy { min-height: 44px; }
+  .contents li a { display: flex; align-items: center; min-height: 44px; }
 }
 @media (max-width: 599px) {
   .shell { padding: 0 16px 56px; }

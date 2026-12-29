@@ -307,6 +307,34 @@ fn receipts() {
     ));
 }
 
+/// Verification keeps its large tables on the heap. A stack overflow would abort the process.
+#[test]
+fn verifies_on_a_small_stack() {
+    let wire = payment();
+    let signer = ExpandedSigningKey::<MlDsa65>::from_seed(&[3; 32].into());
+    let public_key = signer.verifying_key().encode();
+    let bytes = b"pq402-delivery-receipt-v1\0{}";
+    let signature = signer
+        .sign_deterministic(bytes, b"pq402-archival-receipt")
+        .unwrap()
+        .encode();
+    std::thread::Builder::new()
+        .stack_size(96 * 1024)
+        .spawn(move || {
+            verify(&wire).unwrap();
+            let hash = pq402_wire::receipt_hash(bytes);
+            assert!(pq402_wire::verify_receipt(
+                bytes,
+                &hash,
+                &public_key,
+                &signature
+            ));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
+}
+
 proptest! {
     #[test]
     fn a_payment_with_random_changes_is_refused(

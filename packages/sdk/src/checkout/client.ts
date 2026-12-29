@@ -2,6 +2,7 @@ import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { bridgeFetch, BridgePaymentError, type BridgePaymentOptions, type PreparedBridgePayment } from "../client/bridge.js";
 import { claimed, prepareWithSigner, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
 import { isUsable, readTerms } from "../client/payment.js";
+import { inTime } from "../client/in-time.js";
 import { isUnclear } from "../client/unclear.js";
 import { isSecureUrl } from "../client/url.js";
 import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
@@ -200,7 +201,7 @@ export async function payCheckout(checkout: string, options: PayCheckoutOptions 
     if (error instanceof CheckoutError && error.payment) error.unlockKey = unlockKey ?? null;
     throw error;
   });
-  const body = (await result.response.json().catch(() => ({}))) as { redirectUrl?: unknown; fulfillment?: unknown } | null;
+  const body = (await paidBody(result.response)) as { redirectUrl?: unknown; fulfillment?: unknown } | null;
   const { customerSalt, order } = payment.terms.extra!;
   return {
     ...(unlockKey && { unlockKey, ...(await opened(body?.fulfillment, { order: order as CheckoutOrder, receipt: result.receipt! }, unlockKey, payment.receiptKey, options)) }),
@@ -334,7 +335,7 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
     const { terms, order: named } = await quote(open);
     // The transaction is signed already, so its terms have to be the same.
     const same = (["scheme", "network", "amount", "asset", "payTo"] as const).every((name) => terms[name] === asked[name]);
-    if (!same || terms.extra!.feePayer !== asked.extra!.feePayer || named?.creditSessionId !== sessionIdOf(open.fields)) {
+    if (!same || terms.extra?.feePayer !== asked.extra!.feePayer || named?.creditSessionId !== sessionIdOf(open.fields)) {
       throw invalidAnswer("The checkout changed its terms after the payment was signed, so nothing was sent");
     }
     assertOwnFulfillment(terms, options.unlockKey?.fulfillmentKey);
@@ -354,12 +355,21 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
       cause = error;
     }
     if (result && (result.receipt || !(await isUnclear(result.response, true)))) return { result: await proven(result, payment), payment, credit };
+    // Not awaited: the payment is sent, so a body that won't close must not stop this.
+    void result?.response.body?.cancel().catch(() => undefined);
     if (Date.now() > deadline) {
       throw new CheckoutError("outcome_unknown", "The checkout gave no clear answer. Send the same payment again before you pay anew", { paid: "unknown", payment, cause });
     }
-    // Not awaited: the payment is sent, so a body that won't close must not stop this.
-    void result?.response.body?.cancel().catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, RESEND_PAUSE_MS));
+  }
+}
+
+/** Null if it isn't JSON or doesn't end in time. */
+async function paidBody(response: Response): Promise<unknown> {
+  try {
+    return await inTime(response).json();
+  } catch {
+    return null;
   }
 }
 
@@ -370,7 +380,7 @@ async function proven(result: PaymentResponse, payment: PreparedPayment): Promis
   if (result.receipt || response.ok) {
     throw new CheckoutError("invalid_receipt", `The receipt is ${result.receiptProblem}. Look up ${payment.transaction} before you pay anew`, { status: response.status, paid: "unknown", payment });
   }
-  const body: unknown = await response.json().catch(() => null);
+  const body = await paidBody(response);
   throw refusal(response.status, body, payment, (body as { charged?: unknown } | null)?.charged === false ? "no" : "unknown");
 }
 
