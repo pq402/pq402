@@ -101,7 +101,7 @@ function shop(network: Network, change: (offer: Offer) => Offer, reason: string,
   const fetchImpl = (async (input, init) => {
     const url = String(input);
     if (url === `${API}/status`) return Response.json(await facilitator.getStatus());
-    if (!url.startsWith(SHOP)) throw new Error(`Unexpected request to ${url}`);
+    if (new URL(url).origin !== SHOP) throw new Error(`Unexpected request to ${url}`);
     const { paymentPayload } = JSON.parse(String(init?.body ?? "{}")) as { paymentPayload?: PaymentPayload };
     if (paymentPayload) payments.push(paymentPayload);
     const terms = asked ? required(url, change(first), submit, reason) : required(url, first, submit);
