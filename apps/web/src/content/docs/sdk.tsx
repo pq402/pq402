@@ -366,7 +366,7 @@ export default <>
 
   <H3 id="pq402-agent-error">Pq402AgentError</H3>
   <p>Its <code>message</code> never quotes a server. The original error is in <code>cause</code>. <code>paid</code> is <code>no</code>, <code>yes</code> or <code>unknown</code>, and <code>payment</code> is an <code>AgentPayment</code> or <code>null</code>. Request the same URL again only if <code>paid</code> is <code>no</code>.</p>
-  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms mainnet_not_enabled over_call_limit over_budget payment_not_made payment_outcome_unknown paid_without_answer')}
+  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms mainnet_not_enabled over_call_limit over_budget review_failed payment_not_made payment_outcome_unknown paid_without_answer')}
 
   <H2 id="sessions">Sessions</H2>
   <p>One deposit, then a signed voucher for each call. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit. PQ402’s facilitator holds the deposit and enforces the cap. Sessions use test SOL only. The guide is <a href="/docs/sessions">Sessions and credits</a>.</p>

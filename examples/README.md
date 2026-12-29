@@ -14,7 +14,7 @@ cd my-app && npm install
 | [hono-paywall](hono-paywall) | Charge for a Hono route, or any `Request`/`Response` server |
 | [nextjs-402-route](nextjs-402-route) | Charge for a Next.js route handler |
 | [agent-client](agent-client) | An agent that pays, and checks the receipt. Also has a Mainnet Bridge Mode script |
-| [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms |
+| [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms. Also as a payment tool for an agent, with a check that spends nothing |
 
 They need `@pq402xyz/sdk` 0.7.0 or later. To run them against the SDK in this repository instead:
 
@@ -24,4 +24,4 @@ pnpm --filter @pq402xyz/sdk build
 pnpm --filter @pq402/example-agent-client start
 ```
 
-They run on Solana Edgenet, a temporary test network whose SOL has no value. The exceptions are `npm run bridge` in agent-client and all of qavvi-capsule-bridge, which spend real money on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+They run on Solana Edgenet, a temporary test network whose SOL has no value. The exceptions are `npm run bridge` in agent-client and qavvi-capsule-bridge, except its `npm run agent:check`, which spend real money on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.

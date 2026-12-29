@@ -245,6 +245,7 @@ Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiCh
 - Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
 - Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits.
 - A payment whose outcome is unknown counts against the budget. It is never sent twice.
+- `mainnet.review` can require a [review by Qavvi](#optional-a-review-by-qavvi) of each Mainnet payment, after both limits and before anything is signed. If it fails, the code is `review_failed` (`payment_not_made` in 0.10.0 and earlier). [How to set it up](https://pq402.com/docs/agents#review)
 - Treat what comes back as data, not instructions.
 
 ## Encrypt a paid answer

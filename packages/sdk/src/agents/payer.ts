@@ -15,6 +15,8 @@ import {
   sendPayment,
   usableOffers,
   type BridgePaymentOptions,
+  type BridgeReviewRequest,
+  type BridgeSignRequest,
   type EdgenetSignRequest,
   type PaymentResponse,
   type PreparedPayment,
@@ -35,7 +37,7 @@ export interface MainnetSpending {
 export interface Pq402MainnetOptions extends Omit<BridgePaymentOptions, "maxLamports" | "maxUsdc" | "fetch"> {
   /** The most to pay for one request. USDC is in its smallest unit. */
   maxPerCall: MainnetSpending;
-  /** The most to pay in total. */
+  /** The most to pay in total. Checked before `review` is called. */
   budget: MainnetSpending;
 }
 
@@ -101,6 +103,7 @@ const MESSAGES = {
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
+  review_failed: "The payment's review didn't pass. Nothing was signed or paid.",
   payment_not_made: "The payment couldn't be made. Nothing was paid.",
   payment_outcome_unknown: "The payment was sent, but its outcome is unknown. It may have gone through. Don't pay again.",
   paid_without_answer: "The payment went through, but the server didn't answer. Don't pay again.",
@@ -287,6 +290,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     let first: Response | null = answer;
     let release: (() => void) | undefined;
     let signed: PreparedPayment | undefined;
+    const reserve = ({ terms }: BridgeSignRequest | BridgeReviewRequest) => (release ??= real[terms.asset]!.reserve(BigInt(terms.amount)));
     const bridged: typeof fetch = async (input, init) => {
       // The price is already here.
       const given = first;
@@ -299,8 +303,19 @@ export function createPayer(options: Pq402FetchOptions): Payer {
         maxLamports: most.lamports,
         maxUsdc: most.usdc,
         fetch: bridged,
+        ...(bridge.review && {
+          review: async (asked) => {
+            // The budget comes first: a payment that it refuses isn't shown to a reviewer.
+            reserve(asked);
+            try {
+              return await bridge.review!(asked);
+            } catch (cause) {
+              throw new Pq402AgentError("review_failed", { cause });
+            }
+          },
+        }),
         beforeSign: async (asked) => {
-          release = real[asked.terms.asset]!.reserve(BigInt(asked.terms.amount));
+          reserve(asked);
           await bridge.beforeSign?.(asked);
         },
         onSigned: async (payment) => {

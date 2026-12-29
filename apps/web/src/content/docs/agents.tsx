@@ -1,5 +1,6 @@
 import { Block, Card, Cards, Field, Fields, H2, H3, Note, Tab, Table, Tabs } from '@/components/docs/kit';
 import * as sample from '@/content/docs/samples/agents';
+import { GITHUB } from '@/content/site-map';
 import * as code from '@/content/snippets';
 
 export default <>
@@ -66,6 +67,16 @@ export default <>
   <p>Requests for real money are refused with <code>mainnet_not_enabled</code> unless you set <code>mainnet</code>. It takes the options of <a href="/docs/bridge">Mainnet Bridge Mode</a>, plus a <code>maxPerCall</code> and a <code>budget</code>, each with <code>lamports</code>, <code>usdc</code> or both. An asset without both limits is refused. Network fees come on top.</p>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode is in beta and hasn’t been independently audited. Payments are final, so start with small limits.</p>
 
+  <H3 id="review">Require a review</H3>
+  <p>To have each Mainnet payment’s terms reviewed first, set <code>review: createQavviBridgeReview()</code> inside <code>mainnet</code>. It is an optional integration with <code>@qavvi/capsules</code>, a separate open-source package. The model can’t turn it off.</p>
+  <ul>
+    <li><strong>The order is fixed.</strong> <code>maxPerCall</code>, then <code>budget</code>, then the review, then your <code>beforeSign</code>, then the wallet. A payment above a limit is never sent for review.</li>
+    <li><strong>Ask a person in <code>onReview</code>.</strong> The review’s expiry is checked again after it. If it throws, nothing is signed.</li>
+    <li><strong>It fails closed.</strong> If the review fails or Qavvi can’t be reached, the code is <code>review_failed</code> and nothing is signed.</li>
+    <li><strong>Qavvi sees the terms.</strong> The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for its worker, in a stand-in with the same terms. It never sees the transaction your wallet signs, which PQ402’s own code checks. See <a href="/docs/review#scope">what the review covers</a>.</li>
+  </ul>
+  <p>In SDK 0.10.0 and earlier, a failed review is <code>payment_not_made</code>, and the budget is checked after the review. The <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge#give-it-to-an-agent`}>example</a> has a check that runs a real review and spends nothing.</p>
+
   <H2 id="custom">Write your own tool</H2>
   <p>To control the definition and the result yourself, build on <code>createPq402Client</code>. It pays any 402 up to <code>maxLamports</code> for each request, 0.01 SOL by default, and has no total budget. Check the host before you call it.</p>
   <Block title="paid-fetch.ts" code={code.agentTool} />
@@ -128,6 +139,7 @@ export default <>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
+    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed or couldn’t be reached. Nothing was signed.</Field>
     <Field name="payment_not_made" type="not paid">The payment couldn’t be prepared or signed.</Field>
     <Field name="payment_outcome_unknown" type="may be paid">The payment was sent, and nothing proves that it settled. Don’t pay again.</Field>
     <Field name="paid_without_answer" type="paid">The payment went through, but the server didn’t answer. Don’t pay again.</Field>

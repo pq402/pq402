@@ -68,6 +68,7 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 | Have the wallet change the payment while signing | Not sent | `bridge-mainnet.test.ts` |
 | Change any byte of a transaction whose digest was authorized: an instruction, the fee, the blockhash or the order of accounts | `transaction_digest_mismatch`. The client and a server that sends the transfer refuse before money moves, and the finalized bytes are compared too | `bridge-digest.test.ts`, `pay-api.test.ts` |
 | Fail the optional Qavvi review, or answer it for another payment | Nothing is signed | `qavvi.test.ts` |
+| Fail or block the review that an agent's Mainnet payments need, or ask for more than its budget | `review_failed` or `over_budget`. Nothing is signed, and a payment above a limit is never sent for review | `agent-review.test.ts` |
 | Use a Qavvi review for another transaction, even with the same terms | Refused before signing. The review's challenge covers the digest of the exact transaction | `bridge-digest.test.ts` |
 | Add an instruction to a reviewed payment, or change its memo, fee, recipient or amount | Refused before the review, again before signing, and by the facilitator and a server that sends the transfer | `qavvi-transaction.test.ts` |
 | Claim a review's verdict for another payment | `qavvi_verdict_mismatch`. The policy's hash is computed again from the terms | `qavvi-transaction.test.ts` |

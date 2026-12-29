@@ -998,8 +998,8 @@ On Mainnet the buyer has already sent the transfer when a server answers 403. Te
 
 `Pq402AgentError` and the tool's result use these codes. `paid` says whether money moved.
 
-- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `mainnet_not_enabled`, `over_call_limit`.
-- **Refused before anything was sent:** `over_budget`. On Edgenet and the local simulator, the payment has been signed on your computer by then, but the seller never gets it. On Mainnet, the ML-DSA-65 authorization has been signed, but the wallet hasn't signed the transfer.
+- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `mainnet_not_enabled`, `over_call_limit`, `review_failed`.
+- **Refused before anything was sent:** `over_budget`. On Edgenet and the local simulator, the payment has been signed on your computer by then, but the seller never gets it. On Mainnet, the ML-DSA-65 authorization has been signed, but the wallet hasn't signed the transfer. With `mainnet.review`, the budget is checked before the review, so nothing has been signed and the reviewer never gets the terms.
 - **Failed without a payment:** `request_failed`, `payment_not_made`.
 - **After a payment was sent:** `payment_outcome_unknown`, which still counts against the budget, and `paid_without_answer`.
 

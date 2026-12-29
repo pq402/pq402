@@ -4,6 +4,11 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Added
+
+- **Agent tools:** the code `review_failed`, for a Mainnet payment whose `mainnet.review` threw. Before, it was `payment_not_made`. Nothing is signed in either case.
+- The example [`qavvi-capsule-bridge`](examples/qavvi-capsule-bridge/README.md#give-it-to-an-agent) has a payment tool for an agent, with limits and then the optional review by `@qavvi/capsules`. `npm run agent:check` runs a real review with new keys, and never signs or sends a Mainnet transfer.
+
 ### Security
 
 - **Paywalls check that the facilitator's answer is about the payment that the buyer sent.** They work out the transaction ID from the payment itself. In `withPQ402` and `pq402Middleware`, `settle.transaction` and the receipt both have to name it. Before, they were only compared with each other, so a stand-in or compromised facilitator could open a route again with an old, genuine receipt for the same price and URL. This is in 0.10.0 and earlier.
@@ -13,6 +18,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ### Fixed
 
+- **Agent tools:** with `mainnet.review`, the total budget is checked before the review. Before, a payment above it was still sent for review, and refused only afterwards.
 - **MCP server:** `pq402_pay_edgenet` no longer waits for the seller's connection to close after it has read enough of a long answer. Before, a seller whose body didn't close could keep the tool from ever answering, although the payment had settled. If closing failed, the content was lost and the tool said that the request failed. The tool also no longer waits when a URL asks for no payment.
 - **SDK:** `bridgeFetch` and `payCheckout` no longer wait for an unclear answer's body to close before they send the same payment again. Before, a body that didn't close stopped them for good. One that failed to close ended the call with an error that didn't have the payment.
 - **Clients skip offers that they can't pay as asked.** x402 v2 forbids paying an offer with an unknown `extra.paymentFlow` or `extra.assetTransferMethod`, and the SDK looked at neither. Now it pays only `authorization` and `upfront`. It skips an offer with any other `paymentFlow`, such as `escrow`, or with any `assetTransferMethod`, and refuses before it signs if none is left. Terms that a checkout for agent credits sends after the signature are checked too, and then nothing is sent. This covers the Edgenet and Bridge Mode clients, checkouts, sessions, agent tools, `pq402 pay` and the MCP server. Offers without these fields work as before. PQ402's paywalls settle before the handler runs, which is `upfront`, but don't declare it yet.
