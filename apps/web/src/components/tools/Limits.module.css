@@ -9,6 +9,8 @@
 .field label { flex: 1 1 min-content; }
 .field[data-wide] > * { flex-basis: 100%; }
 .field input { flex: 0 1 var(--input); min-width: 0; min-height: max(3.8rem, 36px); padding: 0 1rem; border: 1px solid var(--color-line-field); border-radius: var(--control-radius); background: var(--color-surface); color: var(--color-text); font-family: var(--font-mono); font-size: max(calc(15 * var(--t)), 13px); letter-spacing: -.02em; font-variant-numeric: tabular-nums; transition: background-color .3s, border-color .3s; }
+/* With large text the date goes over more lines instead of being cut off. */
+.field input::-webkit-datetime-edit-fields-wrapper, .field input::-webkit-date-and-time-value { white-space: normal; }
 .field input:focus-visible { outline: 2px solid var(--color-accent); outline-offset: 1px; }
 .field input:read-only { border-color: var(--color-line); background: var(--color-surface-quiet); color: var(--color-text-quiet); }
 .field input[aria-invalid] { border-color: var(--color-accent-text); }

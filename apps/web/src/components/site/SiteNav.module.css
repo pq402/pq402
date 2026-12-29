@@ -1,20 +1,20 @@
-/* A compact dark bar that floats over every page. The hairline keeps its edge on the dark bands. px, not the scaled rem. */
+/* A compact dark bar that floats over every page. The hairline keeps its edge on the dark bands. px, not the scaled rem. With large text, what doesn't fit goes to the next line. */
 .header, .menu { --hair: rgb(255 255 255 / .14); --hover: rgb(255 255 255 / .1); color: var(--pq-white); font-family: var(--font-text); }
 .header { position: fixed; inset: 20px 0 auto; z-index: 50; display: flex; justify-content: center; pointer-events: none; transition: transform .5s var(--ease-settle), visibility 0s; }
 .header[data-hidden] { transform: translateY(calc(-100% - 28px)); visibility: hidden; transition: transform .4s var(--ease-travel), visibility 0s .4s; }
-.bar { display: inline-flex; align-items: center; gap: 24px; padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--pq-dark); box-shadow: 0 0 0 1px var(--hair), 0 10px 15px -3px rgb(27 24 30 / .16), 0 4px 6px -4px rgb(27 24 30 / .16); pointer-events: auto; }
+.bar { display: inline-flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 24px; max-width: calc(100% - 32px); padding: 8px 10px 8px 12px; border-radius: 14px; background: var(--pq-dark); box-shadow: 0 0 0 1px var(--hair), 0 10px 15px -3px rgb(27 24 30 / .16), 0 4px 6px -4px rgb(27 24 30 / .16); pointer-events: auto; }
 .logo { display: flex; align-items: center; gap: 9px; color: inherit; font-weight: 600; font-size: 18px; line-height: 1; letter-spacing: -.035em; }
 .tile { display: grid; place-items: center; flex: none; width: 28px; height: 28px; border-radius: 7px; background: var(--pq-paper); color: var(--pq-dark); }
 .tile svg { width: 78%; height: 78%; }
 /* The bar and its menu are all lowercase, the name included. */
 .name, .nav, .cta, .panel { text-transform: lowercase; }
-.nav > ul { display: flex; gap: 4px; }
+.nav > ul { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; }
 .nav a { display: flex; align-items: center; min-height: 36px; padding: 0 11px; border-radius: 8px; font-size: 13px; line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: background-color .16s var(--ease-out); }
 .nav a:hover { background: var(--hover); }
-.actions { display: flex; align-items: center; gap: 8px; }
-.cta { font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 38px; padding: 0 14px; border-radius: 9px; background: var(--pq-pink); color: var(--pq-dark); font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: -.01em; white-space: nowrap; transition: background-color .16s var(--ease-out); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; }
+.cta { font-weight: 500; display: inline-flex; align-items: center; justify-content: center; gap: 14px; min-height: 38px; padding: 4px 14px; border-radius: 9px; background: var(--pq-pink); color: var(--pq-dark); font-size: 13px; font-weight: 500; line-height: 1; letter-spacing: -.01em; transition: background-color .16s var(--ease-out); }
 .cta:hover { background: var(--pq-white); }
-.cta::after { content: ''; width: 13px; height: 10px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 6h13M9.3 1.2 14 6l-4.7 4.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s var(--ease-out); }
+.cta::after { content: ''; flex: none; width: 13px; height: 10px; background: currentColor; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 15 12' fill='none' stroke='%23000' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 6h13M9.3 1.2 14 6l-4.7 4.8'/%3E%3C/svg%3E") center / contain no-repeat; transition: transform .2s var(--ease-out); }
 .cta:hover::after { transform: translateX(3px); }
 .header :focus-visible, .menu :focus-visible { outline: 2px solid var(--pq-white); outline-offset: 2px; }
 
@@ -31,17 +31,19 @@
 /* Full size. From 800 to 999px it stays smaller, clear of the subpage headers. */
 @media (min-width: 1000px) {
   .header { inset: 28px 0 auto; }
-  .bar { gap: 28px; padding: 8px 8px 8px 14px; border-radius: 16px; }
+  .bar { column-gap: 28px; padding: 8px 8px 8px 14px; border-radius: 16px; }
   .nav > ul { gap: 0; }
   .bar .logo { gap: 10px; font-size: 22px; }
   .bar .tile { width: 34px; height: 34px; border-radius: 8px; }
   .nav a { min-height: 40px; padding: 0 13px; font-size: 16px; letter-spacing: -.02em; }
-  .bar .cta { min-height: 40px; margin-left: 4px; padding: 0 16px; font-size: 16px; letter-spacing: -.02em; }
+  .bar .cta { min-height: 40px; margin-left: 4px; padding: 4px 16px; font-size: 16px; letter-spacing: -.02em; }
 }
 @media (max-width: 799px) {
   .header { inset: 12px 16px auto; }
-  .bar { display: flex; width: 100%; max-width: 480px; gap: 8px; padding: 6px 6px 6px 12px; }
-  .actions { margin-left: auto; gap: 4px; }
+  /* The menu button keeps its corner, 44px and a 4px gap inside the padding, however many lines the rest needs. */
+  .bar { position: relative; display: flex; justify-content: flex-start; width: 100%; max-width: 480px; gap: 8px; padding: 6px 54px 6px 12px; }
+  .actions { justify-content: flex-end; margin-left: auto; gap: 4px; }
+  .actions .toggle { position: absolute; top: 6px; right: 6px; }
   .logo { min-width: 44px; min-height: 44px; }
   .cta { min-height: 44px; }
   .bar .cta { gap: 10px; }

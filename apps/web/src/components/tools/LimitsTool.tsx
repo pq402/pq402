@@ -90,7 +90,7 @@ export function LimitsView({ state, off, box, actions }: { state: LimitsState; o
           <fieldset>
             <legend>Then stop</legend>
             <div className={css.field} data-wide data-hit={hit === 'ends' || undefined}><label htmlFor={`${id}ends`}>End time</label><input {...field('ends')} type="datetime-local" max={LAST_END} />{problem('ends')}</div>
-            <div className={css.field}><label htmlFor={`${id}freezeAfter`}>Blocks before a freeze</label><input {...field('freezeAfter')} type="number" min={1} max={MAX_FREEZE} step={1} />{problem('freezeAfter')}</div>
+            <div className={css.field}><label htmlFor={`${id}freezeAfter`}>Blocks before a freeze</label><input {...field('freezeAfter')} type="number" inputMode="numeric" min={1} max={MAX_FREEZE} step={1} />{problem('freezeAfter')}</div>
           </fieldset>
         </section>
         <section className={css.controls} aria-labelledby={`${id}controls`} data-controls>
