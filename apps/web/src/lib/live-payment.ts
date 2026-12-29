@@ -1,8 +1,9 @@
 import type { FacilitatorRequest, PaymentRequired, SignedDeliveryReceipt } from '@pq402xyz/sdk';
+import { fetchInTime, inTime } from './in-time';
 
 /** Browser-side helpers for real Edgenet payments. Keys are made here and never leave the page. */
 type Sdk = typeof import('@pq402xyz/sdk');
-export const loadSdk = (): Promise<Sdk> => import('@pq402xyz/sdk');
+export const loadSdk = (): Promise<Sdk> => inTime(import('@pq402xyz/sdk'));
 const PROTECTED = '/api/v1/demo/protected';
 
 /** The faucet usually answers within a few seconds. */
@@ -22,7 +23,7 @@ export function newAgent(sdk: Sdk) {
 }
 
 export async function getTerms(sdk: Sdk) {
-  const response = await fetch(PROTECTED);
+  const response = await fetchInTime(PROTECTED);
   if (response.status !== 402) throw new Error(`Expected HTTP 402, received ${response.status}`);
   const required = (await response.json()) as PaymentRequired;
   const requirements = sdk.usableOffers(required.accepts ?? []).find((item) => item.network === sdk.NETWORK_EDGENET_PQ);
@@ -60,9 +61,20 @@ export async function runLivePayment(onStep: (step: PaymentStep, made: PaymentPr
   onStep('challenge', { faucetSignature });
   const { requirements } = await getTerms(sdk);
   onStep('settle', { amount: requirements.amount, payTo: requirements.payTo });
-  const client = sdk.createPq402Client({ keys: { agent }, preferredNetwork: sdk.NETWORK_EDGENET_PQ });
-  const paid = await client.fetch(PROTECTED);
-  const body = (await paid.json()) as { transaction?: string; network?: string; receipt?: SignedDeliveryReceipt; error?: string };
+  let sent = '';
+  const client = sdk.createPq402Client({
+    keys: { agent }, preferredNetwork: sdk.NETWORK_EDGENET_PQ,
+    fetch: (input, init) => {
+      // Only the request with the payment has a body.
+      if (init?.body) sent = sdk.computeTransactionId(sdk.base64ToBytes((JSON.parse(String(init.body)) as { paymentPayload: { payload: { transaction: string } } }).paymentPayload.payload.transaction));
+      return fetchInTime(input, init);
+    },
+  });
+  const open = () => new Error(`PQ402 didn’t confirm the payment, so it may still settle. Its ID is ${sent}.`);
+  const paid = await client.fetch(PROTECTED).catch((error: unknown) => { throw sent ? open() : error; });
+  const body = (await paid.json().catch(() => null)) as { transaction?: string; network?: string; receipt?: SignedDeliveryReceipt; error?: string } | null;
+  // An answer without a word about the payment, such as from a proxy that gave up on the server.
+  if (!body) throw open();
   // The payment was sent, and nobody has said yet how it ended.
   if (paid.status === 402 && body.error === 'settlement_failed') throw new Error(`The test network didn’t confirm the payment in time, so it may still settle. Its ID is ${paid.headers.get('X-PQ402-TRANSACTION') ?? 'unknown'}.`);
   if (!paid.ok || !body.transaction || !body.receipt) throw new Error(`The payment didn’t settle (${body.error ?? `HTTP ${paid.status}`}). Run it again to start a new one.`);

@@ -51,7 +51,7 @@ function signedText({ signed, read }: { signed: boolean | null; read: number }):
 
 export function isAddress(value: string): boolean {
   try {
-    return base58Decode(value).length === 32;
+    return value.length <= 44 && base58Decode(value).length === 32;
   } catch {
     return false;
   }

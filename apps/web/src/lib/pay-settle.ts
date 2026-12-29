@@ -54,7 +54,7 @@ export const currentStatus = ({ value, lock }: LoadedCheckout) => statusOf(value
 // What is paid
 
 /** The order that a payment is for. The stored one decides, so a promo code that has changed since has no effect. */
-async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown): Promise<{ order: PricedOrder; digest: string; isBase: boolean; late: boolean }> {
+async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown): Promise<{ order: PricedOrder; digest: string; isBase: boolean; late: boolean; /** The wallet that has paid this discounted order. */ paidBy?: string | null }> {
   if (digest !== undefined && (typeof digest !== 'string' || !DIGEST.test(digest))) throw invalid('invalid_orderDigest', 'orderDigest must be 64 lowercase hex characters.');
   if (record.terms.mode === 'agent-credits' && credit !== undefined && !record.fulfillment) {
     // Everything that the order depends on is in the request.
@@ -72,10 +72,16 @@ async function orderFor(record: CheckoutRecord, digest: unknown, credit: unknown
     if (record.fulfillment) throw keyRequired();
     return { order: base, digest: baseDigest, isBase: true, late: false };
   }
-  const stored = parse<PricedOrder>((await orElse(read([payKeys.order(digest)]), storeDown))[0]);
-  if (!stored || stored.value.checkoutId !== record.id) throw new PayRefusal(410, 'order_expired', 'This order isn’t known any more. Ask for the terms again.');
-  return { order: stored.value, digest, isBase: false, late: Date.now() - Date.parse(stored.value.pricedAt) > PAY_KEEP.orderValid * 1000 };
+  const [text, paidBy] = await orElse(read([payKeys.order(digest), payKeys.discountPaid(digest)]), storeDown);
+  const stored = parse<PricedOrder>(text);
+  if (!stored || stored.value.checkoutId !== record.id) throw orderUnknown();
+  return { order: stored.value, digest, isBase: false, late: Date.now() - Date.parse(stored.value.pricedAt) > PAY_KEEP.orderValid * 1000, paidBy };
 }
+export const orderUnknown = () => new PayRefusal(410, 'order_expired', 'This order isn’t known any more. Ask for the terms again.');
+/** In place of a wallet, so no wallet can name the order again. */
+const BY_QR = 'qr';
+/** A discount belongs to whoever priced the order, and another wallet can read its digest in the receipt. */
+const isTaken = (paidBy: string | null | undefined, payer: string) => Boolean(paidBy) && paidBy !== payer;
 export const basePrice = (record: CheckoutRecord): PricedOrder => ({ checkoutId: record.id, order: buildOrder(record), customer: null, credit: null, pricedAt: new Date().toISOString() });
 
 export const keyRequired = () => new PayRefusal(400, 'fulfillment_key_required', 'This checkout includes instant access. Make an ML-KEM-768 key, send its public key as kemPublicKey without a payment, and pay the order in that answer. payCheckout in @pq402xyz/sdk 0.8.0 or later does this.');
@@ -174,11 +180,12 @@ export async function landedAfterAll(attempt: AttemptRecord, network: CheckoutRe
 }
 
 /** Null if something has changed since the checkout was read. */
-async function begin(checkout: LoadedCheckout, { order: priced, digest, late }: Awaited<ReturnType<typeof orderFor>>, payment: OfferedPayment, checked: CheckedPayment, resource: string, rpc: EdgenetRpc, passed: string | null): Promise<Stored<SentAttempt> | null> {
+async function begin(checkout: LoadedCheckout, { order: priced, digest, late, paidBy }: Awaited<ReturnType<typeof orderFor>>, payment: OfferedPayment, checked: CheckedPayment, resource: string, rpc: EdgenetRpc, passed: string | null): Promise<Stored<SentAttempt> | null> {
   const { value: record } = checkout;
   const { terms } = record;
   if (terms.requireQavviCapsule && checked.review === null) throw reviewRequired();
   if (terms.requireQavviCapsule && !checked.bound) throw digestRequired();
+  if (isTaken(paidBy, checked.payer)) throw orderUnknown();
   if (late) throw new PayRefusal(410, 'order_expired', 'This order was priced too long ago. Ask for the terms again.');
   const refusal = refusalFor(currentStatus(checkout));
   if (refusal) {
@@ -355,8 +362,9 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
   const delivery = attempt.fulfillment ? await deliver(attempt.fulfillment, order, id) : null;
 
   const claim = payKeys.claim(isMainnet(order.network) ? `mainnet:${transaction}` : transaction);
+  const discount = order.discount === '0' ? null : payKeys.discountPaid(digest);
   for (let i = 0; i < MAX_TRIES; i += 1) {
-    const [checkout, before, [holder]] = await orElse(Promise.all([loadCheckout(checkoutId), attemptText(transaction), read([claim])]), unknown);
+    const [checkout, before, [holder, paidBy = null]] = await orElse(Promise.all([loadCheckout(checkoutId), attemptText(transaction), read([claim, ...(discount ? [discount] : [])])]), unknown);
     // The attempt is kept for good, so this also holds after the claim has expired.
     if (before && (before.value.checkoutId !== checkoutId || before.value.authorizationHash !== attempt.authorizationHash)) throw usedElsewhere(transaction);
     if (before?.value.state === 'settled') return before.value;
@@ -369,7 +377,7 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
     // Without the checkout, which is only possible long after it expired, the payment is still recorded.
     const next = checkout && settleCheckout(checkout.value, checkout.lock?.value ?? null, attempts, id);
     const webhook = checkout?.value.terms.webhookUrl ? pendingWebhook(eventIdOf(id)) : null;
-    const payment: PaymentRecord = { v: 1, id, account, checkoutId, orderId, duplicate: Boolean(next?.duplicate || qr?.value.receiptId), settledAt, credit: attempt.credit, webhook };
+    const payment: PaymentRecord = { v: 1, id, account, checkoutId, orderId, duplicate: Boolean(next?.duplicate || qr?.value.receiptId || isTaken(paidBy, attempt.payer)), settledAt, credit: attempt.credit, webhook };
     const checkoutReceipt: CheckoutReceipt = { id, order, receipt };
     const at = score();
     const changes: Change[] = [
@@ -380,6 +388,8 @@ export async function record(attempt: SentAttempt, amount: string, qr: Stored<Qr
       // Whoever was paid once can always look at it again, so nothing that this needs expires any more.
       { key: payKeys.account(account), from: ANY, to: ACCOUNT },
       taken,
+      // The first one stays. A QR code's transaction can be copied from the chain, so its payer hasn't shown that they priced the order.
+      ...(discount ? [{ key: discount, from: paidBy, to: paidBy ?? (qr ? BY_QR : attempt.payer), ttl: PAY_KEEP.order }] : []),
       ...also,
       ...(attempt.customer || orderId !== null ? [{ key: payKeys.customer(id), from: ANY, to: JSON.stringify(attempt.customer ?? { details: {}, salt: checkout?.value.salt }), ttl: PAY_KEEP.customer }] : []),
       ...(checkout && next ? [{ key: payKeys.checkout(checkoutId), from: checkout.text, to: next.record === checkout.value ? checkout.text : JSON.stringify(next.record), ttl: undefined }] : []),

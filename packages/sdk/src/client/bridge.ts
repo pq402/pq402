@@ -1,5 +1,4 @@
-import { base58Decode } from "../base58.js";
-import { bytesToBase64, randomBytes, trimEndChar } from "../bytes.js";
+import { bytesToBase64, randomBytes } from "../bytes.js";
 import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
 import { checkBridgeInstructions, type BridgeInspection } from "../bridge/instructions.js";
 import {
@@ -8,28 +7,27 @@ import {
   DEFAULT_COMPUTE_UNIT_PRICE,
   digestBridgeTransaction,
   isMainnetWallet,
-  sleep,
   type MainnetRpc,
   type MainnetWallet,
 } from "../bridge/mainnet.js";
-import { decodeReceiptKey } from "../bridge/trust.js";
 import { assertOwnFulfillment, orderFromTerms } from "../checkout/order.js";
-import { paymentRecipients } from "../checkout/splits.js";
+import { isPaymentAmount, paymentRecipients } from "../checkout/splits.js";
 import type { UnlockKey } from "../checkout/types.js";
-import { ASSET_SOL, ASSET_USDC, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE, U64_MAX } from "../constants.js";
+import { ASSET_SOL, ASSET_USDC, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
-import type { FacilitatorStatus } from "../facilitator/core.js";
 import { evidenceChallenge, qavviReviewChallenge, qavviReviewDigest } from "../qavvi/binding.js";
 import { checkQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
-import { RpcError } from "../solana/rpc.js";
+import { isBlockhash, RpcError, sleep, type SignatureStatus } from "../solana/rpc.js";
 import { X402_VERSION, type PaymentRequirements } from "../x402/types.js";
-import { callJson, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
+import { readFacilitator, sendPayment, type PaymentResponse, type PreparedPayment } from "./pay.js";
 import { PaymentLimitError, readTerms, usableOffers } from "./payment.js";
 import { isUnclear } from "./unclear.js";
 import { isSecureUrl } from "./url.js";
 
 /** Longer than the minute or so in which a transaction can land, so one that lands is never too late. */
 const AUTHORIZATION_MS = 600_000;
+/** How far the buyer's clock may be behind. The rest of the ten minutes is for the transfer to land. */
+const MAX_CLOCK_LAG_MS = 300_000;
 const FINALITY_TIMEOUT_MS = 180_000;
 const PREFLIGHT_FAILURE = -32002;
 const SUBMIT_ATTEMPTS = 5;
@@ -144,9 +142,9 @@ export class BridgePaymentError extends Error {
   readonly payment: PreparedBridgePayment;
   constructor(message: string, paid: "yes" | "no" | "unknown", payment: PreparedBridgePayment) {
     super(message);
-    this.name = "BridgePaymentError";
     this.paid = paid;
     this.payment = payment;
+    this.name = "BridgePaymentError";
   }
 }
 
@@ -158,7 +156,7 @@ function chooseTerms(accepts: PaymentRequirements[], { maxLamports = 0n, maxUsdc
   };
   const offers = usableOffers(accepts.filter((item) => item?.network === NETWORK_MAINNET_BRIDGE && [ASSET_SOL, ASSET_USDC].includes(item.asset)));
   if (offers.length === 0) throw new Error("The server doesn't accept Bridge Mode payments in SOL or USDC");
-  if (offers.some((item) => !/^[1-9][0-9]{0,19}$/.test(item.amount) || BigInt(item.amount) > U64_MAX)) {
+  if (offers.some((item) => !isPaymentAmount(item.amount))) {
     throw new Error("The server's price is not a positive whole number");
   }
   const affordable = offers.find((item) => BigInt(item.amount) <= limits[item.asset]![0]);
@@ -208,18 +206,16 @@ export async function prepareBridgePayment(
     throw new Error("The seller takes only payments with a review by the optional @qavvi/capsules, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
   }
 
-  const api = trimEndChar(options.api ?? PQ402_API_BASE, "/");
-  if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
-  const status = (await callJson(options.fetch ?? fetch, `${api}/status`)).body as Partial<FacilitatorStatus> & {
-    replayProtection?: { ready?: boolean };
-  };
-  const receiptKey = decodeReceiptKey(status.receiptPublicKey);
-  if (!receiptKey) throw new Error(`${api}/status has no receipt key`);
+  const { api, status, receiptKey } = await readFacilitator(options.api ?? PQ402_API_BASE, options.fetch ?? fetch);
   if (status.receiptPublicKey !== terms.extra?.receiptPublicKey) {
     throw new Error(`The server doesn't use the facilitator at ${api}`);
   }
   if (!status.modes?.includes(NETWORK_MAINNET_BRIDGE) || status.replayProtection?.ready === false) {
     throw new Error("The facilitator can't check Mainnet payments now. Try again later");
+  }
+  // The facilitator compares the time of the block with `expiresAt`, which comes from this clock. Without its time, this is NaN and never too much.
+  if (Date.parse(status.startedAt!) + status.uptimeSeconds! * 1000 - Date.now() > MAX_CLOCK_LAG_MS) {
+    throw new Error("This device's clock and the facilitator's differ. This one is over 5 minutes behind, so nothing was signed. Check it and try again");
   }
   const { blockhash, lastValidBlockHeight } = byServer ? termsBlockhash(terms) : await latestBlockhash(options.rpc);
 
@@ -358,13 +354,7 @@ function isServerSubmit(terms: PaymentRequirements): boolean {
 /** A wrong blockhash costs nothing: the transfer then can't land. */
 function termsBlockhash({ extra }: PaymentRequirements): { blockhash: string; lastValidBlockHeight: number } {
   const { recentBlockhash: blockhash, lastValidBlockHeight } = extra ?? {};
-  let length = 0;
-  try {
-    if (typeof blockhash === "string" && blockhash.length <= 44) length = base58Decode(blockhash).length;
-  } catch {
-    // Reported below.
-  }
-  if (length !== 32 || !Number.isSafeInteger(lastValidBlockHeight)) throw new Error("The payment terms have no valid recent blockhash");
+  if (!isBlockhash(blockhash, lastValidBlockHeight)) throw new Error("The payment terms have no valid recent blockhash");
   return { blockhash: blockhash as string, lastValidBlockHeight: lastValidBlockHeight as number };
 }
 
@@ -377,34 +367,55 @@ async function latestBlockhash(rpc: MainnetRpc | undefined): Promise<{ blockhash
 /**
  * Sends the transfer and waits until it is finalized. Sending it again is safe: it is the same
  * transaction, which can land only once. Throws a `BridgePaymentError` that says whether money moved.
+ * An earlier call may have sent it, so if the server refuses it, this waits, for a minute or more,
+ * until it is found or can't land anymore.
  */
 export async function broadcastBridgePayment(payment: PreparedBridgePayment, rpc: MainnetRpc): Promise<void> {
+  return broadcast(payment, rpc);
+}
+
+/** `first` only if this payment can't have been sent before. A refusal then settles it at once. */
+async function broadcast(payment: PreparedBridgePayment, rpc: MainnetRpc, first?: boolean): Promise<void> {
   const fail = (message: string, paid: "no" | "unknown") => new BridgePaymentError(message, paid, payment);
+  let refused = "";
+  let processed = false;
   try {
     await rpc.sendTransaction(payment.signedTransaction);
   } catch (error) {
-    // Only a failed simulation guarantees that this call sent nothing. An earlier call may have, so look for it.
+    // Only a failed simulation guarantees that this call sent nothing.
     if (error instanceof RpcError && error.code === PREFLIGHT_FAILURE) {
-      const seen = await rpc.getSignatureStatus(payment.transaction).catch(() => "unknown");
-      if (!seen) throw fail(`Not paid. Mainnet refused the transfer: ${error.message}`, "no");
+      refused = `. Mainnet refused it: ${error.message}`;
+      // Then it is on the chain, whatever a server that lags behind says next.
+      processed = /already.*processed/i.test(error.message);
+      if (first && !processed && !(await rpc.getSignatureStatus(payment.transaction).catch(() => "unknown"))) throw fail(`Not paid. Mainnet refused the transfer: ${error.message}`, "no");
     }
   }
   const deadline = Date.now() + FINALITY_TIMEOUT_MS;
   let missing = 0;
+  /** A finalized slot in which the transaction could no longer land. */
+  let expired: number | undefined;
   while (Date.now() < deadline) {
     try {
-      // In this order: a transaction that is still missing after its last valid block can't land anymore.
-      const height = await rpc.getFinalizedBlockHeight();
-      const status = await rpc.getSignatureStatus(payment.transaction);
+      // In this order: whoever has seen that slot and doesn't know the transaction now never will.
+      // A proxy may refuse this method. Then a transfer that landed can still be found, but a missing one is never called expired.
+      const epoch = await rpc.call<{ absoluteSlot: number; blockHeight: number } | null>("getEpochInfo", [{ commitment: "finalized" }]).catch(() => null);
+      if (epoch?.absoluteSlot && epoch.blockHeight > payment.lastValidBlockHeight) expired ??= epoch.absoluteSlot;
+      const { context, value } = await rpc.call<{ context: { slot: number }; value: Array<SignatureStatus | null> }>("getSignatureStatuses", [
+        [payment.transaction],
+        { searchTransactionHistory: true },
+      ]);
+      const status = value[0];
+      processed ||= !!status;
       if (status?.confirmationStatus === "finalized") {
         if (!status.err) return;
         throw fail("Not paid. The transfer failed on Mainnet. Only the network fee was charged", "no");
       }
       if (!status) {
-        // One server behind a shared RPC address can lag, so a single look isn't enough to say it is gone.
-        missing = height > payment.lastValidBlockHeight ? missing + 1 : 0;
-        if (missing >= 3) throw fail("Not paid. The transfer didn't land in time and no longer can", "no");
-        if (missing === 0) await rpc.sendTransaction(payment.signedTransaction, true);
+        // Another server may have answered this, and it can lag. Only one that has reached the slot counts.
+        if (!processed && context.slot >= expired!) missing += 1;
+        if (missing >= 3) throw fail(`Not paid. The transfer didn't land in time and no longer can${refused}`, "no");
+        // What the server refused isn't forced on it.
+        if (expired === undefined && !refused) await rpc.sendTransaction(payment.signedTransaction, true);
       }
     } catch (error) {
       if (error instanceof BridgePaymentError) throw error;
@@ -418,16 +429,30 @@ export async function broadcastBridgePayment(payment: PreparedBridgePayment, rpc
 /**
  * Requests a URL and, if it asks for a Bridge Mode payment, pays with real SOL or USDC and requests it
  * again. Pays at most once. A paid request is a POST whose body is the payment, so `init` can't have one.
+ * Aborting `init.signal` stops the payment until it is sent, and afterwards only the wait for an answer.
  */
 export async function bridgeFetch(url: string | URL, init: RequestInit | undefined, options: BridgePaymentOptions): Promise<BridgeResult> {
   const fetchImpl = options.fetch ?? fetch;
   if (init?.body) throw new Error("A paid request carries the payment as its body, so it can't have another");
   const first = await fetchImpl(url, init);
   if (first.status !== 402) return { response: first, payment: null, receipt: null, receiptProblem: null };
-  const payment = await prepareBridgePayment(url, first, options);
+  const signal = init?.signal ?? undefined;
+  const payment = await prepareBridgePayment(url, first, {
+    ...options,
+    async beforeSign(request) {
+      await options.beforeSign?.(request);
+      signal?.throwIfAborted();
+    },
+  });
+  const checkAborted = () => {
+    if (signal?.aborted) throw new BridgePaymentError("Not paid. Cancelled before anything was sent", "no", payment);
+  };
+  checkAborted();
   await options.onSigned?.(payment);
+  checkAborted();
   const byServer = isServerSubmit(payment.terms);
-  if (!byServer) await broadcastBridgePayment(payment, needed(options.rpc));
+  // Without `rpc`, such a payment was refused before it was signed.
+  if (!byServer) await broadcast(payment, options.rpc!, true);
 
   // Showing the same proof again isn't a second payment. Neither is sending the same signed transaction again: it can land only once.
   const attempts = byServer ? SERVER_ATTEMPTS : SUBMIT_ATTEMPTS;
@@ -441,14 +466,15 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
         method: init?.method,
         headers: init?.headers,
         fetch: fetchImpl,
-        signal: init?.signal ?? undefined,
+        credentials: init?.credentials,
+        signal,
       });
     } catch (error) {
       problem = (error as Error).message;
       if (!byServer) throw new BridgePaymentError(`Paid, but the server didn't answer: ${problem}`, "yes", payment);
     }
     if (result && (result.receipt || !(await isUnclear(result.response, byServer)))) return { ...result, payment };
-    const last = attempt === attempts || Date.now() > deadline || init?.signal?.aborted;
+    const last = attempt === attempts || Date.now() > deadline || signal?.aborted;
     if (last && !byServer) return { ...result!, payment };
     // Not awaited: the payment is sent, so a body that won't close must not stop this.
     void result?.response.body?.cancel().catch(() => undefined);
@@ -463,9 +489,4 @@ export async function bridgeFetch(url: string | URL, init: RequestInit | undefin
     }
     await sleep(pollMs);
   }
-}
-
-function needed(rpc: MainnetRpc | undefined): MainnetRpc {
-  if (!rpc) throw new Error("Bridge Mode needs `rpc` here");
-  return rpc;
 }

@@ -1,4 +1,5 @@
-import { bytesToHex, bytesToUtf8, concatBytes, equalBytes, utf8ToBytes } from "../bytes.js";
+import { bytesToHex, bytesToUtf8, concatBytes, equalBytes, readUint, utf8ToBytes } from "../bytes.js";
+import { isDigest } from "../checks.js";
 import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
 import { blake3Hash } from "../crypto/hash.js";
 import {
@@ -64,7 +65,7 @@ export function inspectBridgeTransaction(transaction: Uint8Array): BridgeInspect
     if (program === MEMO_PROGRAM && names.length === 0) {
       const text = bytesToUtf8(data);
       const hash = text.slice(MEMO_PREFIX.length);
-      if (text.startsWith(MEMO_PREFIX) && data.length === MEMO_PREFIX.length + 64 && /^[0-9a-f]{64}$/.test(hash)) return { type: "memo", authorizationHash: hash };
+      if (text.startsWith(MEMO_PREFIX) && data.length === MEMO_PREFIX.length + 64 && isDigest(hash)) return { type: "memo", authorizationHash: hash };
     }
     throw new Error("The transaction has an instruction that a PQ402 payment never has");
   });
@@ -112,10 +113,4 @@ export function checkBridgeInstructions(
     // Another kind of transaction, or terms that no transaction fits.
   }
   return { ok: false, reason: "unexpected_transaction_contents" };
-}
-
-function readUint(data: Uint8Array, offset: number, length: number): bigint {
-  let value = 0n;
-  for (let i = length - 1; i >= 0; i -= 1) value = (value << 8n) | BigInt(data[offset + i]!);
-  return value;
 }

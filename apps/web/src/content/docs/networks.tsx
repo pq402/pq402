@@ -37,7 +37,7 @@ export default <>
   <ul>
     <li><strong>Minimum amount.</strong> An address that has never held SOL can’t receive less than 890,880 lamports. A smaller payment is refused with <code>settlement_failed</code>. Set a higher price or fund the address first.</li>
     <li><strong>Size.</strong> A payment to a separate recipient is 7,664 bytes, under the network’s limit of 8,192. The two signatures take 7,468 of them.</li>
-    <li><strong>Waiting time.</strong> The facilitator waits about 20 seconds for <code>confirmed</code>. After that you get <code>settlement_failed</code> with the transaction ID. The payment may still land, so look it up first.</li>
+    <li><strong>Waiting time.</strong> The facilitator waits about 20 seconds for <code>confirmed</code>, or longer if the network answers slowly. After that you get <code>settlement_failed</code> with the transaction ID. The payment may still land, so look it up first.</li>
     <li><strong>Payment lifetime.</strong> A signed payment is good while its blockhash is recent. <code>maxTimeoutSeconds</code> in the terms is only advice.</li>
     <li><strong>Spending limit.</strong> The SDK’s client pays at most 0.01 SOL for a request unless you set <code>maxLamports</code>.</li>
     <li><strong>RPC server.</strong> <code>https://edgenet.solana.com</code></li>

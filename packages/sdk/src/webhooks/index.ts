@@ -76,7 +76,7 @@ export interface VerifySettlementWebhookInput {
   now?: () => number;
   /**
    * Whether this event was already received. Called only after the signature has passed. Record and check the ID in
-   * one atomic step, and keep it for longer than twice the tolerance.
+   * one atomic step, and keep it for good: an event can be sent again much later with a new signature.
    */
   seen?: (eventId: string, timestamp: number) => boolean | Promise<boolean>;
 }

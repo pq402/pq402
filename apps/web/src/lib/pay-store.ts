@@ -9,6 +9,8 @@ export const payKeys = {
   checkout: (id: string) => `${PREFIX}checkout:${id}`,
   /** A priced order, by its digest. */
   order: (digest: string) => `${PREFIX}order:${digest}`,
+  /** Which wallet was the first to pay a discounted order, by its digest. The receipt makes that digest public. */
+  discountPaid: (digest: string) => `${PREFIX}discount-paid:${digest}`,
   /** One payment on its way, by its transaction. */
   attempt: (transaction: string) => `${PREFIX}attempt:${transaction}`,
   /** That a checkout's payment was refused and called free, so it is never sent. */
@@ -195,16 +197,16 @@ export async function trimIndex(key: string, keep: number, ttl: number): Promise
   if (set && set.size > keep) for (const [member] of [...set].sort((a, b) => a[1] - b[1]).slice(0, set.size - keep)) set.delete(member);
 }
 
-/** Counts one use in a fixed window. False once `limit` is exceeded. */
-export async function countUse(name: string, limit: number, windowSeconds: number): Promise<boolean> {
+/** Counts one use in a fixed window. False once `limit` is exceeded. With 0 it counts nothing, and says if one more would be allowed. */
+export async function countUse(name: string, limit: number, windowSeconds: number, uses: 0 | 1 = 1): Promise<boolean> {
   const key = payKeys.rate(`${name}:${Math.floor(Date.now() / 1000 / windowSeconds)}`);
   if (usesRedis()) {
     await redis(['SET', key, '0', 'EX', String(windowSeconds), 'NX']);
-    const used = await redis(['INCR', key]);
+    const used = await redis(['INCRBY', key, String(uses)]);
     if (!Number.isInteger(used)) strange();
-    return (used as number) <= limit;
+    return (used as number) - uses < limit;
   }
-  const used = Number(held(key) ?? '0') + 1;
-  memory.values.set(key, { value: String(used), until: Date.now() + windowSeconds * 1000 });
-  return used <= limit;
+  const used = Number(held(key) ?? '0');
+  memory.values.set(key, { value: String(used + uses), until: Date.now() + windowSeconds * 1000 });
+  return used < limit;
 }

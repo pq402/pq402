@@ -1,10 +1,10 @@
 import {
-  ASSET_SOL, base58Encode, base64ToBytes, computeTransactionId, createFacilitator, findSystemTransfer, parseTransactionV2, SCHEME_EXACT, transactionIndexKey, X402_VERSION,
+  ASSET_SOL, base58Encode, base64ToBytes, computeTransactionId, createFacilitator, findSystemTransfer, parseTransactionV2, RpcError, SCHEME_EXACT, transactionIndexKey, X402_VERSION,
   type EdgenetRpc, type Facilitator, type PaymentPayload, type PaymentStore, type SettleResult, type SignatureStatus,
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { recordSettlement } from './feed';
-import { claimDeposit, releaseDeposit } from './session-store';
+import { claimDeposit, type DepositHolder } from './session-store';
 
 /** The address that receives deposits is the one whose key signs refunds, whatever `payTo` the other routes use. */
 export const holderAddress = (facilitator: Facilitator) => base58Encode(facilitator.keys.mldsa44.address);
@@ -36,29 +36,25 @@ const envelope = (facilitator: Facilitator, paymentPayload: PaymentPayload, amou
   paymentRequirements: { scheme: SCHEME_EXACT, network: facilitator.network, amount, asset: ASSET_SOL, payTo: facilitator.payTo, maxTimeoutSeconds: 60 },
 });
 
-export type Settlement = { result: SettleResult; /** True when this attempt sent nothing, and neither did an earlier one. */ nothingSent: boolean };
+/** `claim` is null when the deposit wasn't reserved, or when the store didn't say. */
+export type Settlement = { result: SettleResult; claim: Awaited<ReturnType<typeof claimDeposit>> | null };
 
 /** Settles through the same facilitator code as every payment. The deposit is reserved under the session's ID before it is sent. */
-export async function settleDeposit(paymentPayload: PaymentPayload, cap: string, sessionId: string): Promise<Settlement> {
-  let first = false, released = false, taken = false;
+export async function settleDeposit(paymentPayload: PaymentPayload, cap: string, sessionId: string, seen: DepositHolder): Promise<Settlement> {
+  let claim: Settlement['claim'] = null;
   const facilitator = depositFacilitator({
     // An earlier attempt of this same session may have claimed it. Sending the identical transaction again is safe.
     claim: async (transaction) => {
-      const claim = await claimDeposit(transaction, sessionId);
-      first = claim === 'claimed';
-      taken = claim === 'other';
-      return !taken;
+      claim = await claimDeposit(transaction, sessionId, seen);
+      return claim === 'claimed' || claim === 'ours';
     },
-    release: async (transaction) => {
-      if (!first) return;
-      released = true;
-      await releaseDeposit(transaction);
-    },
+    // The claim stays, even if this attempt sent nothing: another attempt of this session may have. See `claimDeposit`.
+    release: async () => {},
   });
   const request = envelope(facilitator, paymentPayload, cap);
   const result = await facilitator.settle(request);
   await recordSettlement(request, result);
-  return { result, nothingSent: released || taken || result.transaction === '' || result.errorReason === 'payment_store_unavailable' };
+  return { result, claim };
 }
 
 /** Looks under both forms of the ID. Throws when Edgenet can't be asked, so "not found" always means that it answered. */
@@ -74,4 +70,43 @@ export async function isRecent(rpc: EdgenetRpc, blockhash: string): Promise<bool
   const { value } = await rpc.call<{ value: unknown }>('isBlockhashValid', [blockhash, { commitment: 'confirmed' }]);
   if (typeof value !== 'boolean') throw new Error('Unexpected answer');
   return value;
+}
+
+/** How far the clocks of this server and the network may differ. */
+const CLOCK_MARGIN_MS = 60_000;
+/**
+ * True only if a deposit that was reserved at `claimedAt` never landed and never will, whoever sent it.
+ *
+ * A server that lags doesn't know a new blockhash or a new transaction, so "invalid" and "not found" alone prove nothing. Here
+ * the finalized block that no longer accepts the blockhash has to be later than the reservation, when the blockhash was valid.
+ * And the server that doesn't find the transaction has to have got at least as far as that block.
+ */
+export async function isLost(rpc: EdgenetRpc, { transaction, blockhash }: CheckedDeposit, claimedAt: number | null): Promise<boolean> {
+  if (claimedAt === null) return false;
+  let method = '';
+  const ask = <T>(name: string, params: unknown[]) => { method = name; return rpc.call<T>(name, params); };
+  const slotOf = (answer: { context: { slot: number } }) => { if (!Number.isSafeInteger(answer.context.slot)) throw new Error('Unexpected answer'); return answer.context.slot; };
+  try {
+    const validity = await ask<{ context: { slot: number }; value: unknown }>('isBlockhashValid', [blockhash, { commitment: 'finalized' }]);
+    if (typeof validity.value !== 'boolean') throw new Error('Unexpected answer');
+    if (validity.value) return false;
+    const slot = slotOf(validity), seconds = await ask<unknown>('getBlockTime', [slot]);
+    if (typeof seconds !== 'number') throw new Error('Unexpected answer');
+    if (seconds * 1000 < claimedAt + CLOCK_MARGIN_MS) return false;
+    const found = await ask<{ context: { slot: number }; value: unknown[] }>('getSignatureStatuses', [[transaction, transactionIndexKey(transaction)], { searchTransactionHistory: true }]);
+    if (found.value.length !== 2) throw new Error('Unexpected answer');
+    return slotOf(found) >= slot && found.value.every((status) => status === null);
+  } catch (error) {
+    // The message of an error can have the address of the RPC server, with its key.
+    const code = error instanceof RpcError && Number.isSafeInteger(error.code) ? ` (${error.code})` : '';
+    console.warn(`[pq402] A session's deposit stays unconfirmed, because ${method} failed${code}.`);
+    return false;
+  }
+}
+
+/** Whether the payer's account can pay the deposit. Solana lets it keep nothing, or at least the minimum balance. */
+export async function canPay(rpc: EdgenetRpc, { payer, lamports }: CheckedDeposit): Promise<boolean> {
+  const left = (await rpc.getBalance(payer)) - lamports;
+  if (left <= 0n) return left === 0n;
+  return left >= BigInt(await rpc.call<number>('getMinimumBalanceForRentExemption', [0]));
 }

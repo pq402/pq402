@@ -1,5 +1,6 @@
 import type { BridgeInstruction, BridgeReviewRequest, CheckoutNetwork, CheckoutOrder, CheckoutReceipt, CustomerDetails, EncryptedResponse, Fulfillment, PaymentRequired, PaymentRequirements, PreparedPayment, PublicFulfillment, QavviVerdict, SignedBridgeAuthorization, SignedSessionOpen, UnlockKey } from '@pq402xyz/sdk';
 import { site } from '@/config/site';
+import { ANSWER_MS, fetchInTime, inTime } from './in-time';
 import { loadSdk, newAgent, requestFaucet } from './live-payment';
 import { EDGENET, MAINNET, shareAmounts } from './pay-client';
 import { keepUnlockKey, save, type CreditKey, type PrivateDetails, type SavedPayment, type SentPayment } from './pay-client-store';
@@ -11,12 +12,13 @@ type Sdk = Awaited<ReturnType<typeof loadSdk>>;
 export class CheckoutError extends Error {
   constructor(readonly code: string, message: string, readonly charged: false | 'unknown' = false, readonly retryAfter = 0) { super(message); this.name = 'CheckoutError'; }
 }
+const MAYBE_PAID = 'The payment may have gone through, so check it before you pay again.';
 const OFFLINE = 'Couldn’t reach PQ402. Check your connection and try again.';
 
 /** An error in words. Once a payment was `sent`, an unexpected error says nothing about whether it went through. */
 export function explain(error: unknown, sent = false): string {
   if (error instanceof CheckoutError || error instanceof WalletError) return error.message;
-  if (sent) return 'PQ402 couldn’t read the answer. The payment may have gone through, so check it before you pay again.';
+  if (sent) return `PQ402 couldn’t read the answer. ${MAYBE_PAID}`;
   return error instanceof Error && error.message ? `${error.message.replace(/\.$/, '')}. Nothing was sent.` : 'Something went wrong, and you haven’t paid. Try again.';
 }
 
@@ -26,21 +28,24 @@ async function refusal(response: Response, sent = false): Promise<CheckoutError>
   const wait = Number(response.headers.get('retry-after')) || 0;
   // Once a payment was sent, only an explicit answer means that it wasn't taken.
   const charged = sent && body?.charged !== false ? 'unknown' : false;
-  const message = typeof body?.message === 'string' ? body.message
-    : charged ? `PQ402 answered with an error (HTTP ${response.status}). The payment may have gone through, so check it before you pay again.`
+  const said = typeof body?.message === 'string' ? body.message : '';
+  // The server's words are about the request. The buyer has to know about the payment too.
+  const message = charged ? (response.status === 429 ? `Too many requests, so PQ402 can’t check the payment right now. ${MAYBE_PAID}`
+    : /may have gone through|before you pay again/.test(said) ? said : `${said || `PQ402 answered with an error (HTTP ${response.status}).`} ${MAYBE_PAID}`)
+    : said ? said
       : response.status === 429 ? `Too many requests. Try again in ${wait || 60} seconds.` : `PQ402 couldn’t complete the request (HTTP ${response.status}). Try again.`;
   return new CheckoutError(code, message, charged, wait);
 }
 
 /** Calls PQ402's own API from its own page. The token goes in a header, never in the address. */
-export async function api<T>(path: string, { body, token }: { body?: unknown; token?: string } = {}): Promise<T> {
+export async function api<T>(path: string, { body, token, ms }: { body?: unknown; token?: string; ms?: number } = {}): Promise<T> {
   let response: Response;
   try {
-    response = await fetch(`/api/v1${path}`, {
+    response = await fetchInTime(`/api/v1${path}`, {
       method: body === undefined ? 'GET' : 'POST', cache: 'no-store',
       headers: { ...(body !== undefined && { 'content-type': 'application/json' }), ...(token && { authorization: `Bearer ${token}` }) },
       body: body === undefined ? undefined : JSON.stringify(body),
-    });
+    }, ms);
   } catch { throw new CheckoutError('offline', OFFLINE); }
   if (!response.ok) throw await refusal(response);
   return (await response.json()) as T;
@@ -50,7 +55,7 @@ export async function api<T>(path: string, { body, token }: { body?: unknown; to
 export async function receiptKey(sdk: Sdk): Promise<{ key: string; published: boolean }> {
   if (window.location.hostname === site.domain) return { key: (await import('./receipt-key')).PQ402_RECEIPT_KEY, published: true };
   // While the test network is down this answers 503, with the key all the same.
-  const response = await fetch('/api/v1/status', { cache: 'no-store' }).catch(() => { throw new CheckoutError('offline', OFFLINE); });
+  const response = await fetchInTime('/api/v1/status', { cache: 'no-store' }).catch(() => { throw new CheckoutError('offline', OFFLINE); });
   const { receiptPublicKey } = ((await response.json().catch(() => null)) ?? {}) as { receiptPublicKey?: string };
   if (!sdk.decodeReceiptKey(receiptPublicKey)) throw new CheckoutError('no_receipt_key', 'PQ402 didn’t name its receipt key.');
   return { key: receiptPublicKey!, published: sdk.receiptKeyFingerprint(receiptPublicKey!) === sdk.HOSTED_RECEIPT_KEY };
@@ -77,7 +82,7 @@ async function getTerms(id: string, network: CheckoutNetwork, { unlocks, ...inpu
   }
   let response: Response;
   try {
-    response = await fetch(`/api/v1/pay/${id}`, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, kemPublicKey }) });
+    response = await fetchInTime(`/api/v1/pay/${id}`, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, kemPublicKey }) });
   } catch { throw new CheckoutError('offline', OFFLINE); }
   if (response.status !== 402) throw await refusal(response);
   const required = (await response.json().catch(() => null)) as PaymentRequired | null;
@@ -227,12 +232,15 @@ const reviewFailed = (required: boolean) => new CheckoutError('review_failed', `
 /** Loaded only when a review is wanted. If it can't run here, the payment stops before anything is signed. */
 async function loadReview(required: boolean) {
   let review: ReturnType<typeof import('@pq402xyz/sdk/qavvi').createQavviBridgeReview>;
-  try { review = (await import('@pq402xyz/sdk/qavvi')).createQavviBridgeReview(); } catch {
+  try { review = (await inTime(import('@pq402xyz/sdk/qavvi'))).createQavviBridgeReview(); } catch {
     throw new CheckoutError('review_unavailable', `The review can’t run in this browser. Nothing was signed. ${required ? 'This seller requires it, so use the code under “Pay with an agent”.' : 'Turn the review off to pay without it.'}`);
   }
-  return async (request: BridgeReviewRequest) => { try { return await review(request); } catch { throw reviewFailed(required); } };
+  return async (request: BridgeReviewRequest) => { try { return await inTime(review(request)); } catch { throw reviewFailed(required); } };
 }
 
+const REST_MS = 10_000;
+const PENDING_MS = 3_000;
+const PENDING_FOR_MS = 120_000;
 export interface Paid { receipt: CheckoutReceipt; redirectUrl: string | null; envelope?: EncryptedResponse }
 
 /** Sends a signed payment, or sends the same one again. Saved first, so a reload finds it. */
@@ -242,18 +250,30 @@ export async function submit(id: string, sent: Sent): Promise<Paid> {
   const sdk = await loadSdk();
   const key = sdk.decodeReceiptKey(sent.payment.receiptKey);
   if (!key) throw new CheckoutError('invalid_saved_payment', 'The payment saved in this tab can’t be read. It may have gone through, so ask the seller before you pay again.', 'unknown');
+  // One limit for the whole answer. The SDK's own ends with the headers.
+  const stop = new AbortController();
+  const timer = setTimeout(() => stop.abort(), ANSWER_MS);
+  try { return await read(id, sent, sdk, key, stop.signal); } finally { clearTimeout(timer); stop.abort(); }
+}
+async function read(id: string, sent: Sent, sdk: Sdk, receiptKey: Uint8Array, signal: AbortSignal): Promise<Paid> {
   let answer;
   try {
     // The payment names its public address. The request goes to the same path on this host.
-    answer = await sdk.sendPayment({ ...sent.payment, receiptKey: key }, { fetch: (_, init) => fetch(`/api/v1/pay/${id}`, { ...init, cache: 'no-store' }) });
-  } catch { throw new CheckoutError('no_answer', 'PQ402 didn’t answer. The payment may have gone through, so check it before you pay again.', 'unknown'); }
+    answer = await sdk.sendPayment({ ...sent.payment, receiptKey }, { fetch: (_, init) => fetch(`/api/v1/pay/${id}`, { ...init, signal, cache: 'no-store' }) });
+  } catch { throw new CheckoutError('no_answer', `PQ402 didn’t answer. ${MAYBE_PAID}`, 'unknown'); }
   if (!answer.receipt) throw await refusal(answer.response, true);
   if (answer.receiptProblem) throw new CheckoutError('invalid_receipt', 'The receipt that came back doesn’t match this payment. Check the payment, or ask the seller before you pay again.', 'unknown');
-  const body = (await answer.response.json().catch(() => null)) as { redirectUrl?: unknown; fulfillment?: EncryptedResponse } | null;
+  // The receipt has proved the payment, so the rest isn't waited for as long.
+  const body = (await inTime(answer.response.json(), REST_MS).catch(() => null)) as { redirectUrl?: unknown; fulfillment?: EncryptedResponse } | null;
   return { receipt: { id: answer.receipt.hash, order: sent.order, receipt: answer.receipt }, redirectUrl: typeof body?.redirectUrl === 'string' ? body.redirectUrl : null, ...(body?.fulfillment && { envelope: body.fulfillment }) };
 }
 /** Whether to ask again without being told to. It is safe: the same payment can land only once, whatever the answer was. */
-export const isPending = (error: CheckoutError) => error.charged === 'unknown' && !error.code.startsWith('invalid_');
+const isPending = (error: CheckoutError) => error.charged === 'unknown' && !error.code.startsWith('invalid_');
+/** How long until the page asks again, or null once it has asked for so long that the buyer should know. `waited` is the time since the first request. */
+export function askAgainIn(error: CheckoutError, waited: number): number | null {
+  const wait = Math.max(PENDING_MS, error.retryAfter * 1_000);
+  return isPending(error) && waited + wait < PENDING_FOR_MS ? wait : null;
+}
 
 /** A receipt that arrived without this tab's own payment, such as from a phone. Checked like any other. */
 export async function getReceipt(receiptId: string, expected: { order: CheckoutOrder } | null): Promise<CheckoutReceipt> {
@@ -280,7 +300,7 @@ export async function requestQr(id: string, input: OrderInput, shown: Shown): Pr
     nonce: sdk.bytesToBase64(sdk.randomBytes(16)), expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
   }, sdk.generateMlDsa65Keypair());
   const qr = await api<QrAttempt>(`/pay/${id}/qr`, { body: { orderDigest: sdk.orderDigest(order), authorization } });
-  if (!/^qa_[1-9A-HJ-NP-Za-km-z]{16}$/.test(qr.attemptId) || !qr.url.startsWith(`solana:${encodeURIComponent(`${window.location.origin}/api/v1/pay/qr/`)}`)) throw new CheckoutError('invalid_answer', 'PQ402 didn’t return a QR code. Nothing was charged. Try again.');
+  if (!/^qa_[1-9A-HJ-NP-Za-km-z]{16}$/.test(qr.attemptId) || !qr.url.startsWith(`solana:${encodeURIComponent(`${window.location.origin}/api/v1/pay/qr/`)}`)) throw new CheckoutError('invalid_answer', 'PQ402 didn’t return a QR code. Try again.');
   return { saved: { v: 1, state: 'qr', at: Date.now(), attemptId: qr.attemptId, order, details: quote.details, ...(quote.unlockKey && { unlockKey: quote.unlockKey }) }, qr };
 }
 

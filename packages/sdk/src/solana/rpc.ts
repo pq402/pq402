@@ -1,17 +1,20 @@
 import { EDGENET_RPC_URL } from "../constants.js";
+import { base58Decode } from "../base58.js";
 import { bytesToBase64 } from "../bytes.js";
 import { transactionIndexKey } from "./txid.js";
 
 const RPC_TIMEOUT_MS = 20_000;
+/** After this long, `confirm` ends with the next status request that fails, so a node that hangs can't hold it for all attempts. */
+const FAILING_LIMIT_MS = 19_000;
 
 export class RpcError extends Error {
   code?: number;
   data?: unknown;
   constructor(message: string, code?: number, data?: unknown) {
     super(message);
-    this.name = "RpcError";
     this.code = code;
     this.data = data;
+    this.name = "RpcError";
   }
 }
 
@@ -27,6 +30,15 @@ export interface LatestBlockhash {
   lastValidBlockHeight: number;
 }
 
+/** Whether this is 32 bytes in base58, with a block height. */
+export function isBlockhash(blockhash: unknown, height: unknown): boolean {
+  try {
+    return typeof blockhash === "string" && blockhash.length <= 44 && base58Decode(blockhash).length === 32 && Number.isSafeInteger(height) && (height as number) >= 0;
+  } catch {
+    return false;
+  }
+}
+
 export interface SignatureStatus {
   slot: number;
   confirmations: number | null;
@@ -40,10 +52,10 @@ export class EdgenetRpc {
   private readonly timeoutMs: number;
 
   constructor(options: RpcClientOptions = {}) {
-    this.timeoutMs = options.timeoutMs ?? RPC_TIMEOUT_MS;
     this.url = options.url ?? EDGENET_RPC_URL;
     // Browsers throw "Illegal invocation" if their own fetch is called as a method of another object.
     this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
+    this.timeoutMs = options.timeoutMs ?? RPC_TIMEOUT_MS;
   }
 
   async call<T>(method: string, params: unknown[] = []): Promise<T> {
@@ -76,11 +88,13 @@ export class EdgenetRpc {
     return this.call("getSlot", [{ commitment: "confirmed" }]);
   }
 
+  /** Throws if the server's answer isn't a blockhash. */
   async getLatestBlockhash(): Promise<LatestBlockhash> {
-    const result = await this.call<{ value: LatestBlockhash }>("getLatestBlockhash", [
+    const { value } = await this.call<{ value: LatestBlockhash }>("getLatestBlockhash", [
       { commitment: "confirmed" },
     ]);
-    return result.value;
+    if (!isBlockhash(value?.blockhash, value?.lastValidBlockHeight)) throw new RpcError("The RPC server gave an invalid blockhash");
+    return value;
   }
 
   async getBalance(address: string): Promise<bigint> {
@@ -110,12 +124,17 @@ export class EdgenetRpc {
     return result.value[0] ?? null;
   }
 
+  /** Polls until the transaction is confirmed. A status request that fails says nothing about the transaction, so it only uses up an attempt. */
   async confirm(txIdHex: string, attempts = 40, delayMs = 500): Promise<SignatureStatus> {
     const indexKey = /^[0-9a-f]{64}$/i.test(txIdHex) ? transactionIndexKey(txIdHex) : null;
+    const startedAt = Date.now();
     for (let i = 0; i < attempts; i += 1) {
-      const status =
-        (await this.getSignatureStatus(txIdHex)) ??
-        (indexKey ? await this.getSignatureStatus(indexKey) : null);
+      const status = await this.getSignatureStatus(txIdHex)
+        .then((found) => found ?? (indexKey ? this.getSignatureStatus(indexKey) : null))
+        .catch(() => {
+          if (Date.now() - startedAt > FAILING_LIMIT_MS) i = attempts;
+          return null;
+        });
       if (status?.err) throw new RpcError(`Transaction failed: ${JSON.stringify(status.err)}`);
       if (status && (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")) {
         return status;
@@ -133,6 +152,6 @@ export class EdgenetRpc {
   }
 }
 
-function sleep(ms: number): Promise<void> {
+export function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }

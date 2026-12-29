@@ -6,6 +6,7 @@ import {
 import { json, withCors } from './cors';
 import { getFacilitator } from './facilitator';
 import type { PaidEndpoint } from './paid-endpoints';
+import { publicUrl } from './public-origin';
 import { clientIp, paidRateLimiter, rateLimitExceeded } from './rate-limit';
 
 export const MAX_BODY_BYTES = 65_536;
@@ -61,7 +62,11 @@ export function paidRoute<Input>(endpoint: PaidEndpoint, parse: (value: unknown)
     const facilitator = getFacilitator();
     const paywall = createPaywall({ priceLamports: endpoint.lamports, description: endpoint.name, facilitator });
     const { payment, fields } = readPayment(request, body as Fields);
-    const unpaid = async (reason?: string) => withCors(await nameByAddress(await paywall(bare(request), nothing), reason), request);
+    const unpaid = async (reason?: string) => {
+      const response = await paywall(bare(request), nothing);
+      // Anything else, such as a 414 for a long URL, has no terms.
+      return withCors(response.status === 402 ? await nameByAddress(response, reason) : response, request);
+    };
     if (!payment) return unpaid();
 
     let input: Input;
@@ -123,7 +128,7 @@ const nothing = () => new Response(null, { status: 500 });
 
 /** The same URL, which the terms and the receipt name, with only the payment inside. */
 const bare = (request: Request, payment?: PaymentPayload) =>
-  new Request(request.url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payment ? { paymentPayload: payment } : {}) });
+  new Request(publicUrl(request), { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payment ? { paymentPayload: payment } : {}) });
 
 /** A payment arrives in the header, as `paymentPayload` in the body, or as the whole body, as it can at any PQ402 paywall. */
 function readPayment(request: Request, body: Fields): { payment: PaymentPayload | null; fields: Fields } {

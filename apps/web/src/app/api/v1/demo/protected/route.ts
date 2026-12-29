@@ -2,6 +2,7 @@ import { nextPaywall } from "@pq402xyz/sdk";
 import { DEMO_DESCRIPTION } from "@/lib/discovery";
 import { demoPriceLamports, getFacilitator } from "@/lib/facilitator";
 import { json, optionsResponse, withCors } from "@/lib/cors";
+import { publicOrigin } from "@/lib/public-origin";
 import { clientIp, protectedRateLimiter, rateLimitExceeded } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -18,6 +19,7 @@ async function handleProtected(request: Request) {
     const limitedResponse = rateLimitExceeded(limited.retryAfterSeconds);
     return json(limitedResponse.body, 429, limitedResponse.headers, request);
   }
+  const origin = publicOrigin();
   const handler = nextPaywall(
     async (_request, context) =>
       Response.json({
@@ -32,6 +34,7 @@ async function handleProtected(request: Request) {
       priceLamports: demoPriceLamports(),
       description: DEMO_DESCRIPTION,
       facilitator: getFacilitator(),
+      ...(origin !== null && { origin }),
     },
   );
   return withCors(await handler(request), request);

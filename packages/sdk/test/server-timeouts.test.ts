@@ -390,11 +390,15 @@ describe.each(stalls)("a Redis server that is %s", (how) => {
     const paywall = createPaywall({ priceLamports: 1_000_000n, payTo: seller, facilitator: own });
     const { required, paymentPayload, id } = await edgenetPayment((init) => paywall(new Request("https://shop.test/a", init), () => new Response("sold")));
     const request: FacilitatorRequest = { x402Version: 2, paymentPayload, paymentRequirements: required.accepts[0]! };
-    const first = await endsAt(REDIS_LIMIT, own.settle(request), () => commands.length === 1);
+    const work = own.settle(request);
+    await until(() => commands.length === 1);
+    vi.advanceTimersByTime(REDIS_LIMIT);
+    // Then it asks once whose claim it is, for 3 seconds.
+    const first = await endsAt(3_000, work, () => commands.length === 2);
     expect(first).toMatchObject({ success: false, errorReason: "payment_store_unavailable", transaction: id });
     stuck = false;
     expect(await own.settle(request)).toMatchObject({ success: false, errorReason: "transaction_replayed" });
-    expect(commands).toEqual(["SET", "SET"]);
+    expect(commands).toEqual(["SET", "GET", "SET", "GET"]);
     expect(rpc.sent).toHaveLength(0);
   });
 });

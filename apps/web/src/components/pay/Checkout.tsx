@@ -1,11 +1,11 @@
 'use client';
-import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useEffectEvent, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import type { CheckoutOrder, PublicCheckout } from '@pq402xyz/sdk';
 import { connectEmbed, type EmbedLink } from '@/lib/pay-embed';
-import { EDGENET, EDGENET_LABEL, formatAmount, formatPercent, MAINNET_LABEL, MAINNET_NOTICE, NOT_VERIFIED, safeUrl, shareAmounts, UNLOCK_KINDS } from '@/lib/pay-client';
-import { api, CheckoutError, explain, getQuote, getReceipt, isPending, mainnetSteps, orderInput, prepareEdgenet, prepareMainnet, REVIEW_HASH, submit, type OrderInput, type ReviewShown, type Shown, type Step } from '@/lib/pay-client-flow';
-import { canSave, dropUnlockKey, forget, keptUnlockKey, readSaved, save, type SavedPayment } from '@/lib/pay-client-store';
-import { isFramed, openingFrame, readResult, reportResult } from '@/lib/pay-client-window';
+import { EDGENET, EDGENET_LABEL, formatAmount, formatPercent, MAINNET, MAINNET_LABEL, MAINNET_NOTICE, NOT_VERIFIED, safeUrl, shareAmounts, UNLOCK_KINDS } from '@/lib/pay-client';
+import { api, askAgainIn, CheckoutError, explain, getQuote, getReceipt, mainnetSteps, orderInput, prepareEdgenet, prepareMainnet, REVIEW_HASH, submit, type OrderInput, type ReviewShown, type Shown, type Step } from '@/lib/pay-client-flow';
+import { canSave, dropCode, dropUnlockKey, forget, forgetOnly, forgetWindow, keepCode, keptUnlockKey, newWindowName, readCodes, readSaved, readWindow, save, saveWindow, type OpenedWindow, type SavedCode, type SavedPayment } from '@/lib/pay-client-store';
+import { askWindow, connectFrame, hasLeft, isFramed, openingFrame, readOpen, readQr, readResult, readSent, type FrameLink } from '@/lib/pay-client-window';
 import { connectWallet, watchWallets, walletIcon, type StandardWallet } from '@/lib/wallet-standard';
 import { loadSdk } from '@/lib/live-payment';
 import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
@@ -13,7 +13,7 @@ import { Mark, Wordmark } from '../ui';
 import { TestNetworkNotice } from '../tools/TestNetworkNotice';
 import { AgentPay } from './CheckoutAgent';
 import { Done } from './CheckoutDone';
-import { QrPay } from './CheckoutQr';
+import { QrCode, QrStart, type Code } from './CheckoutQr';
 import { Field } from './fields';
 import { ReviewSummary } from './ReviewSummary';
 import page from '../page.module.css';
@@ -32,11 +32,13 @@ const STEP_TEXT: Record<Step, string> = {
   wallet: 'Create a temporary ML-DSA-44 wallet', funds: 'Fund it with test SOL', order: 'Confirm the order',
   review: 'Check every instruction and review the terms', sign: 'Sign the payment', settle: 'Settle the payment and verify the receipt',
 };
-const PENDING_TRIES = 30;
-const PENDING_MS = 3_000;
+/** A payment that began in time still counts after the session has expired, so the page keeps watching it. */
+export const shownStatus = (status: string, expired: boolean, underWay: boolean) => (expired && status === 'open' && !underWay ? 'expired' : status);
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 /** Whether the panel takes the focus: when work starts, and when it ends in any way. */
 export const focusesPanel = (from: Phase['kind'], to: Phase['kind']) => from !== to && (from === 'working' || to === 'working');
+/** What was kept or sent says nothing about how the code is now. */
+const unseen = (code: SavedCode): Code => ({ ...code, qr: undefined, waived: false, clear: false });
 const warm = () => { loadSdk().catch(() => {}); };
 
 /**
@@ -53,14 +55,25 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   const [customer, setCustomer] = useState({ email: '', reference: '' });
   const [missing, setMissing] = useState<{ email?: string; reference?: string }>({});
   const [expired, setExpired] = useState(false);
-  /** A code from before a reload, or one that is being paid. Then nothing else can be paid here. */
-  const [phone, setPhone] = useState(false);
+  /** Another window may be paying this checkout. */
+  const [windowOpen, setWindowOpen] = useState(false);
+  /** Every QR code that a phone may still pay: this page's own, also from before a reload, and those of the window it opened. */
+  const [codes, setCodes] = useState<Code[]>([]);
+  /** A window was opened before this frame was loaded again, so nobody here knows how it ended. */
+  const [doubt, setDoubt] = useState(false);
+  /** The window looks at its own codes while it is open. */
+  const watched = codes.filter((one) => one.qr || !windowOpen);
+  /** A code may be paid already. Then nothing else can be paid here. */
+  const pending = watched.some((one) => !one.clear);
+  /** Receipts that this page has shown. A code that turns out to be one of them isn't news. */
+  const receipts = useRef(new Set<string>());
   /** The buyer's own choice, off by default. What the seller requires comes on top. */
   const [chosen, setChosen] = useState(false);
   /** This browser keeps nothing, so a reload would forget a payment that may have gone through. */
   const [forgetful, setForgetful] = useState(false);
   const lock = useRef(false);
   const link = useRef<EmbedLink | null>(null);
+  const frame = useRef<FrameLink | null>(null);
   const panel = useRef<HTMLDivElement>(null);
 
   const view = preview ? initial : checkout;
@@ -70,7 +83,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
   const money = (units: string | bigint) => formatAmount(units, asset, network);
   const total = promo?.order.total ?? view.subtotal;
   const shown: Shown = { total, payTo: view.payTo, splits: view.splits, unlocks: view.fulfillment };
-  const status = expired && view.status === 'open' ? 'expired' : view.status;
+  const status = shownStatus(view.status, expired, windowOpen || codes.length > 0 || doubt);
   const payable = status === 'active' || status === 'open';
   const busy = phase.kind === 'working';
   const review = network !== EDGENET && (view.requireQavviCapsule || chosen);
@@ -82,15 +95,20 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     if (next) setCheckout(next);
   }, [initial.kind, initial.id]);
 
+  /** Nobody looks at the codes while something else is on the page, so what the last look found doesn't count after that. */
+  const lookAgain = useCallback(() => setCodes((all) => all.map((one) => ({ ...one, clear: false }))), []);
   const paid = useCallback((record: Extract<SavedPayment, { state: 'paid' }>, ms: number | null) => {
     save(initial.id, record);
     setPhase({ kind: 'paid', paid: record, ms });
+    receipts.current.add(record.receipt.id);
+    lookAgain();
     link.current?.busy(false);
     link.current?.success(record.receipt);
-    const frame = openingFrame();
-    if (frame) reportResult(frame, initial.id, record.receipt.id, window.location.origin);
+    forgetWindow(initial.id);
+    setDoubt(false);
+    frame.current?.paid(record.receipt.id);
     requestAnimationFrame(() => { panel.current?.focus({ preventScroll: true }); if (embed) panel.current?.scrollIntoView({ block: 'nearest' }); });
-  }, [initial.id, embed]);
+  }, [initial.id, embed, lookAgain]);
 
   // What this tab was doing before a reload comes back first.
   useEffect(() => {
@@ -99,10 +117,13 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     setForgetful(!canSave());
     if (window.location.hash === REVIEW_HASH) setChosen(true);
     const saved = readSaved(initial.id);
-    if (saved?.state === 'paid') setPhase({ kind: 'paid', paid: saved, ms: null });
+    if (saved?.state === 'paid') { receipts.current.add(saved.receipt.id); setPhase({ kind: 'paid', paid: saved, ms: null }); }
     if (saved?.state === 'sent') setPhase({ kind: 'unknown', sent: saved, reloaded: true, message: 'This page was reloaded after your payment was signed. It may have gone through.' });
-    if (saved?.state === 'qr') setPhone(true);
-    return () => { link.current?.stop(); link.current = null; };
+    const kept = readCodes(initial.id);
+    setCodes(kept.map(unseen));
+    if (isFramed()) setDoubt(readWindow(initial.id)?.open ?? false);
+    else frame.current = connectFrame(initial.id, saved, kept);
+    return () => { link.current?.stop(); link.current = null; frame.current?.stop(); frame.current = null; };
   }, [preview, embed, initial.id]);
 
   useEffect(() => {
@@ -163,7 +184,9 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
 
   async function finish(sent: Sent, started: number | null) {
     link.current?.busy(true);
-    for (let attempt = 1; ; attempt++) {
+    const from = performance.now();
+    frame.current?.sent(sent);
+    for (;;) {
       try {
         const done = await submit(initial.id, sent);
         paid({ v: 1, state: 'paid', at: Date.now(), receipt: done.receipt, redirectUrl: done.redirectUrl ?? view.redirectUrl ?? view.successUrl, credit: sent.credit, details: sent.details, ...(sent.unlockKey && { unlockKey: sent.unlockKey }), ...(done.envelope && { envelope: done.envelope }), ...(sent.review && { review: sent.review }) }, started === null ? null : performance.now() - started);
@@ -172,13 +195,15 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         const error = caught instanceof CheckoutError ? caught : new CheckoutError('unexpected', explain(caught, true), 'unknown');
         if (error.charged === false) {
           forget(initial.id);
+          frame.current?.sent(null);
           if (sent.unlockKey) dropUnlockKey(sent.unlockKey);
           link.current?.busy(false);
           setPhase({ kind: 'ready', problem: error.message });
           void refresh();
           return;
         }
-        if (isPending(error) && attempt < PENDING_TRIES) { await sleep(Math.max(PENDING_MS, error.retryAfter * 1_000)); continue; }
+        const wait = askAgainIn(error, performance.now() - from);
+        if (wait !== null) { await sleep(wait); continue; }
         setPhase({ kind: 'unknown', sent, message: error.message });
         if (network === EDGENET) recheckTestNetwork();
         return;
@@ -191,6 +216,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     const input = readOrder();
     if (!input) return;
     lock.current = true;
+    lookAgain();
     const started = performance.now();
     const onStep = (step: Step) => setPhase((now) => ({ kind: 'working', step, steps, wallet, ...(now.kind === 'working' && now.review && { review: now.review }) }));
     onStep(steps[0]!);
@@ -219,10 +245,18 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     setPhase({ kind: 'working', step: 'settle', steps: ['settle'] });
     try { await finish(sent, null); } finally { lock.current = false; }
   }
-  const qrPaid = useCallback(async (receiptId: string, record: Extract<SavedPayment, { state: 'qr' }>) => {
+  const endCode = (attemptId: string, problem: string) => {
+    dropCode(initial.id, attemptId);
+    frame.current?.ended(attemptId);
+    setCodes((all) => all.filter((one) => one.attemptId !== attemptId));
+    if (problem) setPhase((now) => (now.kind === 'ready' ? { kind: 'ready', problem } : now));
+  };
+  async function codePaid(receiptId: string, record: Code) {
+    if (receipts.current.has(receiptId)) { endCode(record.attemptId, ''); return; }
     const receipt = await getReceipt(receiptId, record);
+    endCode(record.attemptId, '');
     paid({ v: 1, state: 'paid', at: Date.now(), receipt, redirectUrl: initial.redirectUrl ?? initial.successUrl, credit: null, details: record.details, ...(record.unlockKey && { unlockKey: record.unlockKey }) }, null);
-  }, [paid, initial.redirectUrl, initial.successUrl]);
+  }
 
   /** Paid in the window that this frame opened, or, for a session, anywhere else. */
   const paidElsewhere = useCallback(async (receiptId: string) => {
@@ -232,13 +266,18 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
     const unlockKey = receipt.order.fulfillmentKey ? keptUnlockKey(receipt.order.fulfillmentKey) : null;
     paid({ v: 1, state: 'paid', at: Date.now(), receipt, redirectUrl: initial.redirectUrl ?? initial.successUrl, credit: null, details: null, ...(unlockKey && { unlockKey }) }, null);
   }, [paid, initial.id, initial.redirectUrl, initial.successUrl]);
-  const setAway = useCallback((away: boolean) => link.current?.busy(away), []);
+  const setAway = useCallback((away: boolean) => { setWindowOpen(away); link.current?.busy(away); if (away) lookAgain(); }, [lookAgain]);
+  const windowCode = useCallback((code: SavedCode) => {
+    keepCode(initial.id, code);
+    setCodes((all) => (all.some((one) => one.attemptId === code.attemptId) ? all : [...all, unseen(code)]));
+  }, [initial.id]);
 
-  const qr = <QrPay checkout={view} preview={preview} readOrder={() => readOrder()} shown={shown} onPaid={qrPaid} onPending={setPhone} />;
+  const showCode = (one: Code) => <QrCode key={one.attemptId} attempt={one} onPaid={codePaid} onEnd={(problem) => endCode(one.attemptId, problem)}
+    onChange={(change) => setCodes((all) => all.map((other) => (other.attemptId === one.attemptId ? { ...other, ...change } : other)))} />;
   const locked = busy || phase.kind === 'unknown';
   let content: ReactNode;
   if (phase.kind === 'paid') {
-    content = <Done record={phase.paid} ms={phase.ms} embed={embed} back={!preview && openingFrame() !== null} merchantName={view.merchantName} again={view.kind === 'link' && view.status === 'active' ? () => { forget(initial.id); setPromo(null); setCode(''); setPhase({ kind: 'ready' }); } : undefined} />;
+    content = <Done record={phase.paid} ms={phase.ms} embed={embed} back={!preview && openingFrame() !== null} merchantName={view.merchantName} again={view.kind === 'link' && view.status === 'active' ? () => { forget(initial.id); frame.current?.reset(); setPromo(null); setCode(''); setPhase({ kind: 'ready' }); } : undefined} />;
   } else if (phase.kind === 'working') {
     content = <Working phase={phase} amount={money(total)} />;
   } else if (phase.kind === 'unknown') {
@@ -249,18 +288,17 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
         <p>You can check it as often as you like. It can’t charge you twice.</p>
         {off && <TestNetworkNotice brief>{testNetwork === 'ended' ? 'PQ402 can’t confirm this payment without the network. It’s still kept here, and test SOL has no value.' : 'Your signed payment is kept here. Check it again when the network answers.'}</TestNetworkNotice>}
         <div className={page.actions}><button type="button" className={page.button} onClick={() => void checkAgain(phase.sent)}>Check payment</button></div>
-        <dl className={css.facts}><div><dt>Transaction</dt><dd><code>{phase.sent.payment.transaction}</code></dd></div></dl>
-        <p className={css.small}>Keep this tab open. The signed payment is stored only here.</p>
+        <dl className={css.facts}><div><dt>Transaction</dt><dd><a href={transactionHref(phase.sent.payment.transaction, network)} target="_blank" rel="noopener"><code>{phase.sent.payment.transaction}</code><span className="sr-only"> (opens a new tab)</span></a></dd></div></dl>
+        <p className={css.small}>Keep this tab open until you see your receipt. If you close it, you may not be able to check the payment here.</p>
       </div>
     );
-  } else if (phone && view.kind === 'session' && !payable) {
-    content = <div className={css.method}>{qr}</div>;
-  } else if (!payable) {
-    content = <Blocked view={view} status={status} embed={embed} />;
   } else {
+    // An earlier payment may have landed, also when nothing can be paid now. So what may still be paid is watched in both cases, and any doubt about it comes first.
+    // Both share one place for the window that was opened. A second one would start without it, and offer everything while it is still open.
+    const asking = watched.some((one) => one.qr && !one.clear) || (!pending && (doubt || windowOpen) && status !== 'paid');
     content = (
       <>
-        {(view.customerFields.email || view.customerFields.reference) && (
+        {payable && (view.customerFields.email || view.customerFields.reference) && (
           <div className={css.customer}>
             {view.customerFields.email && <Field id={`${id}email`} label="Email" type="email" inputMode="email" autoComplete="email" maxLength={254} optional={view.customerFields.email === 'optional'} value={customer.email} error={missing.email}
               onChange={(email) => { setCustomer({ ...customer, email }); setMissing({}); }} />}
@@ -269,20 +307,25 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
             <p className={css.small}>Shared with the seller. PQ402 deletes it 90 days after you pay, and the public receipt has only a salted hash.</p>
           </div>
         )}
-        <Tabs id={id} human={network === EDGENET ? (
+        {/* Above both ways to pay, because the buyer has to see it before either. */}
+        {watched.some((one) => !one.qr) && <div className={css.method}>{watched.filter((one) => !one.qr).map(showCode)}</div>}
+        {/* While something may be paying already, there is no second way to pay next to it. */}
+        {(payable || network !== EDGENET) && <Tabs id={id} hidden={!payable && !asking} alone={!payable || windowOpen || doubt || pending} human={network === EDGENET ? (
           <div className={css.method}>
             {off && !preview && <TestNetworkNotice brief>You haven’t paid.</TestNetworkNotice>}
             <button type="button" className={css.pay} aria-disabled={preview || off} onPointerEnter={preview ? undefined : warm} onFocus={preview ? undefined : warm} onClick={() => void payEdgenet()}>Pay {money(total)}</button>
             <p className={css.small}>One click creates a temporary ML-DSA-44 wallet in this tab, funds it with free test SOL and settles the payment.</p>
           </div>
         ) : (
-          <MainnetPay preview={preview} view={view} paused={phone} total={money(total)} pay={(wallet) => void payMainnet(wallet)} review={review} onReview={setChosen} onAway={setAway} onPaid={paidElsewhere}>
+          <MainnetPay preview={preview} view={view} paused={pending} blocked={!payable} paid={status === 'paid'} doubt={doubt} total={money(total)} pay={(wallet) => void payMainnet(wallet)} review={review} onReview={setChosen} onAway={setAway} onDoubt={setDoubt} onQr={windowCode} onPaid={paidElsewhere} onLeft={(sent) => void checkAgain(sent)}>
             {/* A phone wallet can’t give a review. The code stays loaded, so a payment that is under way is still noticed. */}
-            {!view.requireQavviCapsule && <div hidden={chosen && !phone}><div className={css.method}>{qr}</div></div>}
+            {watched.filter((one) => one.qr).map((one) => <div key={one.attemptId} hidden={one.clear && (!payable || chosen || windowOpen || doubt || pending)}>{showCode(one)}</div>)}
+            {payable && !view.requireQavviCapsule && <div hidden={chosen || windowOpen || doubt || pending || codes.some((one) => one.qr)}><div className={css.method}><QrStart checkout={view} preview={preview} readOrder={() => readOrder()} shown={shown} onCode={(saved, image) => { frame.current?.qr(saved); setCodes((all) => [...all, { ...saved, qr: image, clear: true }]); }} /></div></div>}
           </MainnetPay>
-        )} agent={<AgentPay checkout={view} preview={preview} />} />
-        {view.fulfillment && <p className={css.small}>Your purchase opens in this browser right after the payment, encrypted to a key that this browser makes.</p>}
-        {phase.problem && <p className={page.error} role="alert">{phase.problem}</p>}
+        )} agent={payable && <AgentPay checkout={view} preview={preview} />} />}
+        {!payable && !pending && <Blocked view={view} status={status} embed={embed} />}
+        {payable && view.fulfillment && <p className={css.small}>Your purchase opens in this browser right after the payment, encrypted to a key that this browser makes.</p>}
+        {payable && phase.problem && <p className={page.error} role="alert">{phase.problem}</p>}
       </>
     );
   }
@@ -365,8 +408,10 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
 
 const Shield = () => <svg viewBox="0 0 16 16" aria-hidden><path d="M8 1.5 13.5 4v4c0 3.2-2.3 5.4-5.5 6.5C4.8 13.4 2.5 11.2 2.5 8V4ZM5.6 8l1.7 1.7 3.2-3.3" /></svg>;
 
-function Tabs({ id, human, agent }: { id: string; human: ReactNode; agent: ReactNode }) {
-  const [active, setActive] = useState(0);
+/** `alone` leaves only the first panel. Both stay loaded, because the first one may be watching a payment. For the same reason `hidden` unloads nothing. */
+function Tabs({ id, hidden, alone, human, agent }: { id: string; hidden: boolean; alone: boolean; human: ReactNode; agent: ReactNode }) {
+  const [chosen, setActive] = useState(0);
+  const active = alone ? 0 : chosen;
   const list = useRef<HTMLDivElement>(null);
   function move(event: KeyboardEvent) {
     const next = { ArrowRight: 1 - active, ArrowLeft: 1 - active, Home: 0, End: 1 }[event.key];
@@ -376,11 +421,11 @@ function Tabs({ id, human, agent }: { id: string; human: ReactNode; agent: React
     list.current?.querySelectorAll('button')[next]?.focus();
   }
   return (
-    <div className={css.tabs}>
-      <div ref={list} role="tablist" aria-label="How to pay" onKeyDown={move}>
+    <div className={hidden ? undefined : css.tabs} hidden={hidden}>
+      {!alone && <div ref={list} role="tablist" aria-label="How to pay" onKeyDown={move}>
         {['Pay here', 'Pay with an agent'].map((text, i) => <button key={text} id={`${id}tab${i}`} type="button" role="tab" aria-selected={active === i} aria-controls={`${id}panel${i}`} tabIndex={active === i ? 0 : -1} onClick={() => setActive(i)}>{text}</button>)}
-      </div>
-      {[human, agent].map((content, i) => <div key={i} id={`${id}panel${i}`} role="tabpanel" aria-labelledby={`${id}tab${i}`} hidden={active !== i}>{content}</div>)}
+      </div>}
+      {[human, agent].map((content, i) => <div key={i} id={`${id}panel${i}`} role={alone ? undefined : 'tabpanel'} aria-labelledby={alone ? undefined : `${id}tab${i}`} hidden={active !== i}>{content}</div>)}
     </div>
   );
 }
@@ -388,8 +433,8 @@ function Tabs({ id, human, agent }: { id: string; human: ReactNode; agent: React
 /** Keeps the names of the signature schemes on one line. */
 const unbroken = (text: string) => text.split(/(ML-DSA-\d+)/).map((part, i) => (i % 2 ? <span key={i} className={css.name}>{part}</span> : part));
 
-interface MainnetProps { preview: boolean; view: PublicCheckout; paused: boolean; total: string; pay: (wallet: StandardWallet) => void; /** Whether this payment gets one, and how the buyer changes that. */ review: boolean; onReview: (on: boolean) => void; onAway: (away: boolean) => void; onPaid: (receiptId: string) => Promise<void>; children: ReactNode }
-function MainnetPay({ preview, view, paused, total, pay, review, onReview, onAway, onPaid, children }: MainnetProps) {
+interface MainnetProps { preview: boolean; view: PublicCheckout; paused: boolean; /** Nothing can be paid now, but what was opened before may still report a payment. */ blocked: boolean; paid: boolean; total: string; pay: (wallet: StandardWallet) => void; /** Whether this payment gets one, and how the buyer changes that. */ review: boolean; onReview: (on: boolean) => void; onAway: (away: boolean) => void; /** A window from before a reload, of which nothing is known. */ doubt: boolean; onDoubt: (doubt: boolean) => void; /** The window shows a QR code. */ onQr: (code: SavedCode) => void; onPaid: (receiptId: string) => Promise<void>; /** The window was closed, or went to another page, before it knew how its payment ended. */ onLeft: (sent: Sent) => void; children: ReactNode }
+function MainnetPay({ preview, view, paused, blocked, paid, total, pay, review, onReview, onAway, doubt, onDoubt, onQr, onPaid, onLeft, children }: MainnetProps) {
   const id = useId();
   const [wallets, setWallets] = useState<StandardWallet[] | null>(null);
   // Known only in the browser. Until then there is nothing to click.
@@ -400,22 +445,24 @@ function MainnetPay({ preview, view, paused, total, pay, review, onReview, onAwa
     setFramed(inside);
     return inside ? undefined : watchWallets(setWallets);
   }, [preview]);
+  const offered = !paused && !blocked;
   return (
     <div className={css.method}>
-      {!paused && (
+      {offered && !doubt && (
         <div className={css.option}>
           <label><input type="checkbox" checked={review} disabled={preview || view.requireQavviCapsule} aria-describedby={`${id}review`} onChange={(e) => onReview(e.target.checked)} /><span>Review this payment before signing</span></label>
           <p id={`${id}review`} className={css.small}>{view.requireQavviCapsule ? 'The seller requires this. ' : ''}Optional integration with @qavvi/capsules, a separate project. The payment terms go to qavvi.xyz, encrypted, and are reviewed through a stand-in transfer. PQ402 compares every instruction of the transaction with the order. If either check fails, nothing is signed.</p>
         </div>
       )}
       {preview && <button type="button" className={css.pay} aria-disabled>Pay {total} with your wallet</button>}
-      {!paused && framed === true && <NewWindow view={view} total={total} review={review} onAway={onAway} onPaid={onPaid} />}
-      {!paused && framed === false && wallets?.map((wallet, i) => {
+      {/* It stays loaded, because the window it opened may still report a payment. */}
+      {framed === true && !paid && <div hidden={paused}><NewWindow view={view} total={total} review={review} onAway={onAway} doubt={doubt} onDoubt={onDoubt} onQr={onQr} onPaid={onPaid} onLeft={onLeft} /></div>}
+      {offered && framed === false && wallets?.map((wallet, i) => {
         const icon = walletIcon(wallet);
         return <button key={i} type="button" className={css.pay} onPointerEnter={warm} onFocus={warm} onClick={() => pay(wallet)}>{icon && <i aria-hidden style={{ backgroundImage: `url("${icon}")` }} />}<span>Pay with {wallet.name.slice(0, 40)}</span></button>;
       })}
-      {!paused && wallets?.length === 0 && <div className={css.none}><p>No Solana wallet was found in this browser. Install or open one, then reload this page.</p></div>}
-      {(preview || (!paused && Boolean(wallets?.length))) && <p className={css.small}>Your wallet shows the transfer before you sign. PQ402 then checks the signed transaction and sends it to Mainnet.</p>}
+      {offered && wallets?.length === 0 && <div className={css.none}><p>No Solana wallet was found in this browser. Install or open one, then reload this page.</p></div>}
+      {(preview || (offered && Boolean(wallets?.length))) && <p className={css.small}>Your wallet shows the transfer before you sign. PQ402 then checks the signed transaction and sends it to Mainnet.</p>}
       {children}
     </div>
   );
@@ -423,46 +470,123 @@ function MainnetPay({ preview, view, paused, total, pay, review, onReview, onAwa
 
 const WATCH_MS = 3_000;
 /** The only way from a frame to a browser wallet. The window that opens is an ordinary checkout, and reports back when it is paid. */
-function NewWindow({ view, total, review, onAway, onPaid }: Pick<MainnetProps, 'view' | 'total' | 'review' | 'onAway' | 'onPaid'>) {
+function NewWindow({ view, total, review, onAway, doubt, onDoubt, onQr, onPaid, onLeft }: Pick<MainnetProps, 'view' | 'total' | 'review' | 'onAway' | 'doubt' | 'onDoubt' | 'onQr' | 'onPaid' | 'onLeft'>) {
   const [away, setAway] = useState(false);
   const [problem, setProblem] = useState('');
   const opened = useRef<Window | null>(null);
+  /** All that were opened here. One that went to another page can come back to the checkout and pay after all. */
+  const windows = useRef<Window[]>([]);
+  const sent = useRef<Sent | null>(null);
+  const ended = useRef(false);
+  /** Whether the window has said what it knows. One that was found again may close before it does. */
+  const heard = useRef(true);
+  const [missing, setMissing] = useState(false);
+  /** Kept for the case that this frame is loaded again. */
+  const note = (change: Partial<OpenedWindow>) => {
+    const before = readWindow(view.id);
+    if (before) saveWindow(view.id, { ...before, ...change });
+  };
+  /** Both at once, so that the page has no moment without a window or a doubt. It would stop watching then. */
+  const known = () => { onAway(true); onDoubt(false); };
+  const follow = useEffectEvent((one: Window) => { opened.current = one; note({ open: true }); setAway(true); known(); });
+  const showsCode = useEffectEvent((code: SavedCode) => onQr(code));
+  const isGone = useEffectEvent(() => {
+    setAway(false);
+    if (sent.current) { note({ open: false }); ended.current = true; onLeft(sent.current); }
+    else if (heard.current) note({ open: false });
+    else { setMissing(true); onDoubt(true); }
+  });
+  const finish = useEffectEvent(async (receiptId: string) => {
+    if (ended.current) return;
+    ended.current = true;
+    try { await onPaid(receiptId); } catch (error) { ended.current = false; setProblem(`${explain(error, true)} Look at the receipt in the other window.`); }
+  });
   const href = `/pay/${view.id}${review ? REVIEW_HASH : ''}`;
   useEffect(() => { onAway(away); }, [away, onAway]);
   useEffect(() => {
-    if (!away) return;
-    let done = false;
-    const finish = async (receiptId: string) => {
-      if (done) return;
-      done = true;
-      try { await onPaid(receiptId); } catch (error) { done = false; setProblem(`${explain(error, true)} Look at the receipt in the other window.`); }
-    };
     const onMessage = (event: MessageEvent) => {
-      const receiptId = readResult(event, opened.current, view.id, window.location.origin);
+      const from = windows.current.find((one) => one === event.source);
+      if (!from) return;
+      if (readOpen(event, from, view.id, window.location.origin)) {
+        heard.current = true;
+        // It went to another page and has come back.
+        if (!opened.current || opened.current === from || hasLeft(opened.current, view.id, window.location.origin)) follow(from);
+      }
+      const code = readQr(event, from, view.id, window.location.origin);
+      if (code) { follow(from); showsCode(code); }
+      const receiptId = readResult(event, from, view.id, window.location.origin);
       if (receiptId) void finish(receiptId);
+      const payment = readSent(event, from, view.id, window.location.origin);
+      if (payment) {
+        follow(from);
+        sent.current = payment;
+        // This frame may be reloaded too, and then it must not ask for money again.
+        save(view.id, payment);
+      } else if (payment === null && from === opened.current) {
+        sent.current = null;
+        forgetOnly(view.id, 'sent');
+      }
     };
     window.addEventListener('message', onMessage);
+    return () => window.removeEventListener('message', onMessage);
+  }, [view.id]);
+  useEffect(() => {
+    if (!away && !(doubt && view.kind === 'session')) return;
+    let stopped = false;
+    const gone = () => opened.current !== null && hasLeft(opened.current, view.id, window.location.origin);
     const timer = setInterval(async () => {
-      const closed = opened.current?.closed;
+      const before = gone();
       // A session is paid once, so its status says it even if the window couldn't.
       if (view.kind === 'session') {
-        const body = await api<{ session: PublicCheckout }>(`/checkout/sessions/${view.id}`).catch(() => null);
+        const body = await api<{ session: PublicCheckout }>(`/checkout/sessions/${view.id}`, { ms: 10_000 }).catch(() => null);
+        if (stopped) return;
         if (body?.session.receiptId) { await finish(body.session.receiptId); return; }
       }
-      if (closed && !done) setAway(false);
+      if (!before || !gone() || ended.current) return;
+      isGone();
     }, WATCH_MS);
-    return () => { window.removeEventListener('message', onMessage); clearInterval(timer); };
-  }, [away, view.id, view.kind, onPaid]);
+    return () => { stopped = true; clearInterval(timer); };
+  }, [away, doubt, view.id, view.kind]);
+  /** By its name. Without an address, a window that is there stays as it is, and an empty one opens if it isn't. */
+  function goBack() {
+    const name = readWindow(view.id)?.name;
+    let found = name ? window.open('', name) : null;
+    try { if (found?.location.href === 'about:blank') { found.close(); found = null; } } catch { /* It shows another site. */ }
+    if (!found || hasLeft(found, view.id, window.location.origin)) { setMissing(true); return; }
+    windows.current.push(found);
+    opened.current = found;
+    heard.current = false; ended.current = false;
+    setMissing(false); setProblem(''); setAway(true); known();
+    found.focus();
+    askWindow(found, view.id, window.location.origin);
+  }
+  if (doubt && !away) return (
+    <div className={css.none}>
+      <p role="status">{missing ? 'That window is closed or doesn’t show this checkout any more, so this page can’t tell whether you paid there.' : 'You opened a payment window earlier, and this page can’t tell whether you paid there.'} If you approved a payment, don’t pay again. Your wallet shows it if you did.</p>
+      <div className={page.actions}>
+        {!missing && <button type="button" className={page.button} onClick={goBack}>Go back to that window</button>}
+        <button type="button" className={page.button} data-quiet onClick={() => { note({ open: false }); setMissing(false); onDoubt(false); }}>I didn’t pay there</button>
+      </div>
+    </div>
+  );
   return (
     <div className={css.none}>
       <p role="status">{away ? 'Finish the payment in the other window. This page updates when you have paid.' : 'Browser wallets open in their own window, so you can check the address before you pay.'}</p>
       <a className={page.button} href={href} target="_blank" rel="noopener" onClick={(event) => {
         if (event.metaKey || event.ctrlKey || event.shiftKey) return;
+        // It may be paying already, so there is never a second one next to it. One that shows another page can't pay.
+        if (opened.current && !hasLeft(opened.current, view.id, window.location.origin)) { event.preventDefault(); opened.current.focus(); return; }
+        if (sent.current) { event.preventDefault(); onLeft(sent.current); return; }
         // With `opener`, which the link itself leaves out. If the browser refuses, the link still works.
-        const next = window.open(href, '_blank');
+        const name = newWindowName();
+        const next = window.open(href, name);
         if (!next) return;
         event.preventDefault();
         opened.current = next;
+        windows.current.push(next);
+        ended.current = false;
+        heard.current = true;
+        saveWindow(view.id, { name, open: true });
         setProblem('');
         setAway(true);
       }}>{away ? 'Open the window again' : `Pay ${total} in a new window`}</a>
@@ -485,13 +609,16 @@ function Working({ phase, amount }: { phase: Extract<Phase, { kind: 'working' }>
   );
 }
 
+/** Where the buyer can look the payment up without PQ402. */
+const transactionHref = (transaction: string, network: string) => (network === MAINNET ? `https://solscan.io/tx/${encodeURIComponent(transaction)}` : `/inspector?tx=${encodeURIComponent(transaction)}`);
+
 /** Shown before the wallet is asked, and for as long as the payment is open. The buyer can go on. */
 export const ForgetfulNotice = () => <p className={page.error} role="note">This browser can’t save your payment. Keep this tab open until you see your receipt. If you reload or close it after you sign, ask the seller before you pay again.</p>;
 
 const BLOCKED: Record<string, [title: string, text: string]> = {
-  paused: ['This link is paused', 'The seller has paused payments. Nothing was charged.'],
+  paused: ['This link is paused', 'The seller has paused payments. If you already paid, don’t pay again: your payment still counts.'],
   expired: ['This checkout has expired', 'Ask the seller for a new one. If you already paid, your receipt is still valid.'],
-  replaced: ['There is a newer checkout for this order', 'Go back to the seller and use the new one.'],
+  replaced: ['There is a newer checkout for this order', 'Go back to the seller and use the new one. If you already paid here, ask the seller before you pay again.'],
   processing: ['A payment is being confirmed', 'This order may already be paid, so don’t pay again. This page updates when the result is in.'],
   paid: ['This order is paid', 'The payment has settled, so there is nothing left to pay.'],
 };

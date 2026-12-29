@@ -189,7 +189,8 @@ describe("a payment that goes wrong", () => {
   it("never repeats a payment with an unknown outcome, and keeps it counted", async () => {
     policy = async (body, pass) => { if (!isPayment(body)) return pass(); await pass(); throw new TypeError("fetch failed"); };
     const engine = await audited();
-    expect(paymentsOf(engine)[0]).toMatchObject({ state: "unknown" });
+    // Its ID is known before it is sent, so it can be looked up.
+    expect(paymentsOf(engine)[0]).toMatchObject({ state: "unknown", transaction: expect.stringMatching(/^[0-9a-f]{64}$/) });
     expect(paid).toHaveLength(1);
     expect(engine.getState().session).toMatchObject({ spent: "2000000", remaining: "8000000" });
     expect(last(engine)).toMatchObject({ by: "preset", text: expect.stringMatching(/may still settle/) });

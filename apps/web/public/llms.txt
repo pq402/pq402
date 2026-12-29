@@ -80,7 +80,11 @@ export const GET = handler;
 export const POST = handler;
 ```
 
-`withPq402Paywall` does the same for servers that use web-standard requests, and `expressPaywall` for Express.
+`withPq402Paywall` does the same for servers that use web-standard requests. For Express, put `paywall(options)` from `@pq402xyz/sdk/express` on the route itself: `app.all("/report", paywall(options), handler)`. With `app.use`, it would also charge for paths below the route that don't exist.
+
+In a Next.js app with a `basePath`, pass the same `basePath` to the paywall and to `requireReceipt` (from 0.10.2). Otherwise the terms name another URL than the buyer called.
+
+A paid URL can have up to 2,048 characters, percent-encoded and with its query. From 0.10.2, a longer one is refused with 414 `url_too_long` before a price is shown or a payment is read. In older versions, a URL from about 4,000 characters can be charged although the buyer can't read the answer.
 
 ## Sell with Checkout Links
 

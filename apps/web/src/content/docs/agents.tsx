@@ -40,6 +40,7 @@ export default <>
 
   <H2 id="fetch">Use it as fetch</H2>
   <p>If your agent runs code rather than tools, <code>createPq402Fetch</code> takes the same limits and works like <code>fetch</code>. A failure throws a <code>Pq402AgentError</code>, whose <code>paid</code> says whether money may have moved.</p>
+  <p>If the seller answers a payment with an error and no valid receipt, that is <code>payment_outcome_unknown</code> too, with the payment in <code>payment</code> and the seller’s <code>Response</code> in <code>cause</code>. SDK 0.10.1 and earlier return that answer like any other, so there, check <code>paid</code> in <code>onPayment</code> before you try again. A 2xx answer without a valid receipt is still returned, and <code>onPayment</code> reports it as <code>unknown</code>.</p>
   <Block title="agent.mts" code={sample.agentFetch} />
 
   <H2 id="limits">Limits and options</H2>
@@ -71,7 +72,7 @@ export default <>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode is in beta and hasn’t been independently audited. Payments are final, so start with small limits.</p>
 
   <H2 id="custom">Write your own tool</H2>
-  <p>To control the definition and the result yourself, build on <code>createPq402Client</code>. It pays any 402 up to <code>maxLamports</code> for each request, 0.01 SOL by default, and has no total budget. Check the host before you call it.</p>
+  <p>To control the definition and the result yourself, build on <code>preparePayment</code> and <code>sendPayment</code>. The transaction ID is known before anything is sent, so the tool can report it even if the answer is lost. <code>maxLamports</code> limits each request, and there is no total budget. Check the host first.</p>
   <Block title="paid-fetch.ts" code={code.agentTool} />
 
   <H2 id="prompt">Keep the agent safe</H2>
@@ -116,7 +117,7 @@ export default <>
   <Note kind="warning" title="What the certificate doesn’t limit">
     <p>This endpoint enforces the limit, not Solana. The agent’s key isn’t limited on-chain. It can still sign a new payment without the certificate and send it elsewhere, so keep the wallet’s balance low. If a payment from the certified agent is refused for its time, scope or amount, PQ402’s facilitator blocks that same payment on its other routes too.</p>
   </Note>
-  <p>If the lookup fails, nothing is charged. If a settlement’s outcome is unknown, the answer is a 402 with <code>reservationHeld: true</code>, and the amount stays counted against the total.</p>
+  <p>If the lookup fails, nothing is charged. If a settlement’s outcome is unknown, the answer is a 402 with <code>reservationHeld: true</code>, and the amount stays counted against the total. The code above then gives the transaction ID and says that the outcome is unknown, as it does if the answer is lost.</p>
 
   <H2 id="errors">Error codes</H2>
   <p><code>Pq402AgentError</code> and the tool’s result use these codes.</p>
@@ -129,6 +130,7 @@ export default <>
     <Field name="request_failed" type="not paid">The server didn’t answer the first request.</Field>
     <Field name="body_not_supported" type="not paid">The request has a body, so it can’t carry a payment.</Field>
     <Field name="unsupported_terms" type="not paid">The server asks for a kind of payment that isn’t supported, or its offer for the test network can’t be used. Mainnet is then not tried instead.</Field>
+    <Field name="checkout_needs_more" type="not paid">A PQ402 checkout needs more than a payment: buyer details, a delivery key, a credit session or a review. Nothing was signed. Pay it on its page, or with <a href="/docs/sdk#pay-checkout"><code>payCheckout</code></a>. SDK 0.10.1 and earlier sign and send a payment that the checkout refuses.</Field>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>

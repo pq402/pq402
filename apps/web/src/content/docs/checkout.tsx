@@ -152,6 +152,7 @@ export default <>
   <ul>
     <li>An account can have 1,000 links. Use sessions for single orders.</li>
     <li>You can create 600 checkouts an hour, and 20 new merchant accounts an hour from one address. Past that, you get <code>creation_limit</code> with <code>retryAfterSeconds</code>.</li>
+    <li>After 20 wrong promo codes in an hour, an address can’t use codes on that checkout until the hour is over. It gets <code>rate_limited</code>, and can still pay without a code.</li>
     <li>A link that nobody has paid is deleted after 365 days without use. An unpaid session is deleted after 30 days. Receipts are kept.</li>
   </ul>
   <Note kind="warning" title="Real money"><p>PQ402 is in beta and hasn’t been independently audited. Start on the test network, then follow the <a href="/docs/go-live">go-live checklist</a>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p></Note>

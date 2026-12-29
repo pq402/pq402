@@ -1,5 +1,6 @@
 import { chat, chatError, chatStatus, type Answer } from "@/lib/agent-chat";
 import { json, optionsResponse } from "@/lib/cors";
+import { publicOrigin } from "@/lib/public-origin";
 import { agentChatRateLimiter, clientIp, networkOf } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -34,12 +35,12 @@ export async function POST(request: Request) {
   return send(await chat(body, ip));
 }
 
-/** Each answer costs PQ402 money, so another site's page can't ask for one. Browsers send Origin with every POST. */
+/** Each answer costs PQ402 money, so another site's page can't ask for one. Browsers send Origin with every POST. A proxy can change Host, so the address that is set counts too. */
 function sameOrigin(request: Request): boolean {
   const origin = request.headers.get("origin");
   const host = request.headers.get("host") ?? new URL(request.url).host;
   try {
-    return origin !== null && new URL(origin).host === host;
+    return origin !== null && (new URL(origin).host === host || origin === publicOrigin());
   } catch {
     return false;
   }

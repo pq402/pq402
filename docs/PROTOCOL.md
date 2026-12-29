@@ -68,6 +68,10 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 
 **Why payments go in the body.** As a base64 header, one payment is about 20 KB, more than Node.js accepts by default. The client sends `PAYMENT-SIGNATURE: body` and puts `{ "paymentPayload": … }` in a JSON body whenever the encoded payment is over 6,000 characters. A `GET` becomes a `POST`, so a paid route has to accept both. The payment replaces any body the original request had.
 
+### How long a paid URL can be
+
+The SDK's paywalls sell a URL of up to 2,048 characters. They count it as `resource.url` names it: percent-encoded, with its query and the seller's public origin. A backslash counts as two, because JSON doubles it. A longer URL gets 414 `url_too_long` before any terms go out or a payment is read. If a Mainnet buyer has already paid, because the terms came from a version without this limit, the buyer should contact the seller and not pay again. The receipt repeats the URL in `X-PQ402-RECEIPT`, and Node.js reads at most 16 KiB of headers by default, so a buyer couldn't read the paid answer for a much longer one.
+
 ## The challenge: `PaymentRequired`
 
 ```json
@@ -158,13 +162,17 @@ Step 7 is what makes it safe for the facilitator to co-sign.
 
 1. Verifies again. It never relies on an earlier `/verify`.
 2. Co-signs slot 0 and computes the transaction ID.
-3. Reserves the ID for 24 hours with an atomic claim. If the store can't be reached, it stops.
+3. Reserves the ID for 24 hours with an atomic claim, which holds a random ID of this attempt. If the store's answer is lost or says that the ID is taken, it reads the claim back once, and goes on only if the claim is its own. If the store can't be reached, it stops.
 4. Asks the chain whether the ID has already landed.
 5. Writes down a hash of the terms, tied to this claim. If the store can't keep it, it stops and frees the ID.
-6. Sends the transaction and waits for `confirmed`.
+6. Sends the transaction, once, and waits for `confirmed`. A status request that fails is asked again until the attempts run out. If the answer to sending is lost, it asks for the status too, and counts the payment only if its slot is later than the one before sending. It stops at once if the node refuses the transaction or it failed on the chain.
 7. Signs the receipt, keeps what is needed to [return it again](#when-a-receipt-is-lost), and answers. If keeping it fails, the payment still counts as settled.
 
 A payment that certainly wasn't sent is released, so it can be tried again. If the store can't release it, it stays used until its claim ends, and its repeat gets `transaction_replayed`. If it might have been sent, the claim stays.
+
+A facilitator with `autoAirdrop` asks the faucet for test SOL when it has less than 0.02 SOL. If the faucet fails, the payment goes on as long as the balance covers its fees.
+
+In Bridge Mode, `/settle` sends nothing. It checks the transfer on Mainnet, then claims its signature in the same way, for at least two days, and signs the receipt.
 
 The network fee is 10,000 lamports: 5,000 for each signature. The facilitator pays it.
 
@@ -193,7 +201,7 @@ From 0.10.0. A payment settles once, and its repeat gets `transaction_replayed` 
 ```
 
 - **It settles nothing.** It never claims, co-signs or sends a payment. The answer has no `success`, so code that waits for a settlement can't take it for one. **Don't deliver again for a recovered receipt.** The paywalls of the SDK never call this route.
-- **It needs the whole payment.** The request goes through the same signature checks as `/verify`, and every term has to be the one that was settled: network, amount, asset, `payTo`, splits, order, URL and authorization. In Bridge Mode that includes the ML-DSA-65 authorization, which isn't on the chain. The public Mainnet signature alone gets nothing, and no answer says what a payment was for. A request that doesn't match gets the same `receipt_not_found` as a payment that was never settled.
+- **It needs the whole payment.** The request goes through the same signature checks as `/verify`, and every term has to be the one that was settled: network, amount, asset, `payTo`, splits, order, URL and authorization. In Bridge Mode that includes the ML-DSA-65 authorization, which isn't on the chain. The public Mainnet signature alone gets nothing, and no answer says what a payment was for. A request that doesn't match gets the same `receipt_not_found` as a payment that was never settled. The one exception is a checkout or paid Mainnet API whose saved receipt can't be read, as described below.
 - **On Edgenet, the signed transaction is public** once it lands. Someone who copies it and knows the exact URL and terms, or guesses them, can get its receipt. They can also try out whether it paid for a certain URL. A URL that nobody can guess prevents that.
 - **`reissued: false`** is the first receipt, byte for byte. With `reissued: true`, the facilitator had stopped before it kept the receipt, so it looked the payment up on the chain and signed another. Its `settledAt` is the time when the facilitator took the payment on Edgenet, or the time of the block on Mainnet, never the time of the request.
 - **`settlement_unknown`** means that the chain couldn't say, or doesn't show the payment yet. Ask again later, and don't pay again. The facilitator doesn't send the transaction again.
@@ -201,13 +209,15 @@ From 0.10.0. A payment settles once, and its repeat gets `transaction_replayed` 
 - **Only the settlement that sent the payment counts.** On Edgenet, a signed transaction names no URL, so it can be offered for one thing, given up, and then pay for another. The record names the claim it was written under. The facilitator signs again only if the transaction's block isn't more than an hour older than the record, only while that claim stands after the chain has confirmed the payment, and only if it can save the receipt in place of the record it read.
 - **A claim of version 0.9.2 names no terms.** On Mainnet, its receipt can be signed again if the price was exactly the amount that the payer signed. If the price was lower, the answer is `receipt_not_found`.
 
-What is kept, under the transaction ID: a hash of the terms, the time, a random ID of the claim on Edgenet, and the receipt's signature and time. In Bridge Mode, the hash includes the authorization's `nonce`, and the signature is hidden with it, so whoever reads the store can't test guesses of the URL, unless the client left out the nonce or used a predictable one. On Edgenet nothing is secret, and they can. In Bridge Mode also the paying wallet, the amount and the hashes of the message, which are public on Mainnet. The URL, order, recipient and authorization aren't kept. The facilitator puts the receipt together from the request, and checks the signature with its own receipt key before it answers. After you change that key, receipts signed with the old one can't be recovered: the answer is `receipt_unreadable`.
+What is kept, under the transaction ID: a hash of the terms, the time, a random ID of the claim, and the receipt's signature and time. In Bridge Mode, the hash includes the authorization's `nonce`, and the signature is hidden with it, so whoever reads the store can't test guesses of the URL, unless the client left out the nonce or used a predictable one. On Edgenet nothing is secret, and they can. In Bridge Mode also the paying wallet, the amount and the hashes of the message, which are public on Mainnet. The URL, order, recipient and authorization aren't kept. The facilitator puts the receipt together from the request, and checks the signature with its own receipt key before it answers. After you change that key, receipts signed with the old one can't be recovered: the answer is `receipt_unreadable`.
 
 **A record lasts as long as the claim:** 24 hours on Edgenet, and 48 hours on Mainnet, or 7 days on pq402.com. While the claim holds, a repeat is refused, and that is when a lost receipt is missed. A receipt that had to be signed again is kept for that long from then on.
 
-In the SDK, `recoverReceipt(payment)` asks for the receipt of a `PreparedPayment` and checks it. It asks the facilitator that the payment was prepared with, which the payer chose. A facilitator that you run has `facilitator.recoverReceipt(request)`. `MemoryPaymentStore` and `RedisRestPaymentStore` keep records. All facilitators with the same keys have to share one store, and it must never evict keys to free memory (`noeviction` in Redis). A claim that is evicted lets its payment be used again. A store of your own that has only `claim` and `release` still works. Then `receiptRecovery` in `/status` is `false`, and recovery answers `recovery_unavailable`. If a store of your own keeps records, its `claim` has to keep the `holder` that it gets. If it ignores that, `receiptRecovery` is still `true` and saved receipts come back, but an Edgenet receipt that was never saved can't be signed again.
+In the SDK, `recoverReceipt(payment)` asks for the receipt of a `PreparedPayment` and checks it. It asks the facilitator that the payment was prepared with, which the payer chose. A facilitator that you run has `facilitator.recoverReceipt(request)`. `MemoryPaymentStore` and `RedisRestPaymentStore` keep records. All facilitators with the same keys have to share one store, and it must never evict keys to free memory (`noeviction` in Redis). A claim that is evicted lets its payment be used again. A store of your own that has only `claim` and `release` still works. Then `receiptRecovery` in `/status` is `false`, and recovery answers `recovery_unavailable`. If a store of your own keeps records, its `claim` has to keep the `holder` that it gets. If it ignores that, `receiptRecovery` is still `true` and saved receipts come back, but an Edgenet receipt that was never saved can't be signed again. The holder is new for each attempt. In Bridge Mode it is `terms:`, the hash of the terms, `:` and 32 random hex characters. Claims of 0.10.1 and earlier end after the hash, and recovery accepts both.
 
-[PQ402 Pay](#pay-a-checkout), [paid APIs on Mainnet](#paid-apis-on-mainnet) and [sessions](#when-an-answer-is-lost) have their own way: there, send the identical request again.
+**[PQ402 Pay](#pay-a-checkout) and [paid APIs on Mainnet](#paid-apis-on-mainnet)** keep whole receipts themselves. If the facilitator finds nothing, the site's `/settle/recover` looks there too, with the same checks: every term has to be the same, the order's digest included, and on Mainnet also the authorization. The answer has the first receipt, and never the order's text, what was bought or details of the buyer. The receipt has to be signed with the current receipt key. While the saved receipt can't be read, a request with the right order digest gets `payment_store_unavailable`, even if another term is different, because the terms can't be compared. These receipts have no time limit, and `reissued` is always `false`. A payment that was sent but isn't final gets `settlement_unknown`. Recovery doesn't finish it, so to get everything that was bought, or to finish the payment, send the identical request to the checkout or API again.
+
+[Sessions](#when-an-answer-is-lost) have only their own way: send the identical request again.
 
 ## The receipt
 
@@ -236,7 +246,7 @@ The signed bytes are:
 "pq402-delivery-receipt-v1" || 0x00 || canonical_json(fields)
 ```
 
-`canonical_json` is JSON with object keys sorted and no spaces. [The test vectors](../spec/README.md) define escaping and sort order exactly. The signature is ML-DSA-65 with the context string `pq402-archival-receipt`. `hash` is the BLAKE3 hash of the same bytes.
+`canonical_json` is JSON with object keys sorted and no spaces. [The test vectors](../spec/README.md) define escaping and sort order exactly. A number that isn't finite, such as `1e999`, can't be signed. The signature is ML-DSA-65 with the context string `pq402-archival-receipt`. `hash` is the BLAKE3 hash of the same bytes.
 
 To check one, call `verifyDeliveryReceipt(receipt, facilitatorKey)`. **Always pass the key.** Without it, the function only shows that the receipt matches the key inside it, which anyone could have made.
 
@@ -246,7 +256,7 @@ What a receipt proves: this facilitator saw this payment confirmed. What it does
 - On Edgenet, the exact amount sent. `amount` is the price, and a payer [may send more](#whether-a-payment-may-exceed-the-price). In Bridge Mode, `amount` is what the transfer sent.
 - The `resource`, beyond the word of whoever called `/settle`. The SDK's paywalls fill it in themselves and ignore what the payer wrote.
 
-`verifyReceipt(receipt, options)`, from 0.8.0, has PQ402's key built in and makes no network call. It also refuses JSON in which a name comes twice, base64 in any but its standard form, and a payment that doesn't match the options. With `payTo` and a split payment, the amounts count only that address's share.
+`verifyReceipt(receipt, options)`, from 0.8.0, has PQ402's key built in and makes no network call. It also refuses JSON in which a name comes twice, also inside the base64 of the header, base64 in any but its standard form, and a payment that doesn't match the options. With `payTo` and a split payment, the amounts count only that address's share.
 
 ## Access by receipt
 
@@ -287,7 +297,7 @@ The server, all offline:
 4. Checks that the proof's key is the payer's, by the table above, and then its signature.
 5. Claims the nonce in one step. A second use is refused, and if the store fails, nobody gets in.
 
-The server takes the origin in `url` from its settings, never from the `Host` header. Otherwise another site could pass on a proof that a buyer made for it. The proof doesn't cover the request's body.
+The server takes the origin in `url` from its settings, never from the `Host` header. Otherwise another site could pass on a proof that a buyer made for it. If a framework or proxy takes a prefix off the path, as Next.js does with `basePath`, the server has to put it back with the option `basePath`. The proof doesn't cover the request's body.
 
 ## Encrypted responses
 
@@ -367,7 +377,13 @@ The work is done before the voucher is accepted, so a failed lookup costs nothin
 
 ### When an answer is lost
 
-Every refusal has `charged`. `false` means that this request cost nothing. `"unknown"` means that the server can't tell: **send the identical request again.** The same deposit, voucher or close never counts twice. `createSessionClient` does this itself.
+Every refusal has `charged`. `false` means that this request cost nothing. `"unknown"` means that the server can't tell: **send the identical request again.** The one exception is `deposit_already_used`, below. The same deposit, voucher or close never counts twice. `createSessionClient` does this itself.
+
+A deposit belongs to the first session that tries to settle it, for a day, even if that attempt fails. Send the identical request to try again. If the deposit never reached the network, the answer is `deposit_unconfirmed` at first. About two minutes later it is `deposit_expired`, and then nothing was paid. The API takes a new deposit at any time, but the old one may still be paid until then. `createSessionClient` signs a new one only after a refusal with `charged: false`, but not after a rate limit. Otherwise its next `open()` sends the same deposit again.
+
+`deposit_already_used` has `charged: "unknown"` when the deposit is on the chain and no claim is left to say who used it. Sending it again gets the same answer. Look the transaction up before you sign another. The error of `createSessionClient` names the transaction, and every later `open()` of that client sends the same deposit and gets the same error. To give the deposit up, make a new client.
+
+A deposit that `/sessions/open` refused with `invalid_expiry`, `deposit_expired` or `deposit_not_settled` can't be used on another route for five minutes.
 
 ### Refunds
 
@@ -437,7 +453,7 @@ The signed bytes are `"pq402-settlement-webhook-v1" || 0x00 || id || 0x00 || tim
 
 - Get the sender's key once, over a channel you trust. A key that comes with the webhook proves nothing.
 - A timestamp more than 300 seconds from now is refused, unless you set `toleranceSeconds`.
-- Within that window, a copied webhook is still valid. Pass `seen` to refuse an event ID you already have, and keep the IDs for longer than twice the tolerance.
+- Within that window, a copied webhook is still valid. Pass `seen` to refuse an event ID you already have, and keep the IDs for good: an event can be sent again much later with a new signature.
 - When you send an event again, keep its ID and sign it with a new timestamp.
 
 ### One signature over the body
@@ -508,6 +524,8 @@ sequenceDiagram
 ```
 
 The signed bytes are `"pq402-bridge-auth-v1" || 0x00 || canonical_json(fields)`, signed with ML-DSA-65 and the context string `pq402-mainnet-bridge`. `hash` is BLAKE3 of the same bytes. `asset` is `SOL`, with `amount` in lamports, or `USDC`, with `amount` in millionths of a USDC. USDC is the mint `EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v`.
+
+`expiresAt` is a real date and a time with its zone: `Z`, or an offset such as `+01:00`. The SDK writes UTC. Without a transfer, an authorization with anything else, such as `2026-12-24T22:00:00` or February 30, gets `authorization_expired`.
 
 ### The transaction
 
@@ -596,7 +614,7 @@ The receipt has the network `solana-mainnet-bridge`, the Mainnet signature as `t
 
 - It pays on Mainnet only through `bridgeFetch` or `prepareBridgePayment`. The ordinary client refuses Bridge Mode terms.
 - `maxLamports` and `maxUsdc` are separate, and have no default. Without a limit, that asset is refused. Network fees come on top.
-- Before anything is signed, it checks that the terms name the URL it requested, that the seller uses the facilitator it trusts, and that this facilitator can check Mainnet now.
+- Before anything is signed, it checks that the terms name the URL it requested, that the seller uses the facilitator it trusts, and that this facilitator can check Mainnet now. It also compares its own clock with the facilitator's, and refuses if its own is more than 5 minutes behind. The facilitator's time is `startedAt` plus `uptimeSeconds` in `/status`. If those are missing, it doesn't compare.
 - `review` runs next, if there is one, and returns the [review digest](#an-optional-review-digest) for the authorization. Then `beforeSign` gets the terms, the authorization and the unsigned transaction. If either throws, nothing is signed.
 - After the wallet signs, it checks that the transfer and memo are unchanged. Only then does it send the transaction.
 - With `review` or `bindTransaction: true`, it puts the [digest of the exact transaction](#the-digest-of-the-exact-transaction) into the authorization, and then no byte may change. Without a review this is off by default, because some browser wallets add instructions of their own.
@@ -648,7 +666,7 @@ customerCommitment = SHA-256("pq402-checkout-customer-v1" || 0x00 || salt || can
 
 An order with [instant access](#instant-access) has two more fields, always both: `fulfillmentKey` and `fulfillmentCommitment`. Without it they are absent, and the document is the same as before.
 
-`details` can hold `email`, `reference` and `orderId`. Whoever has the salt can prove the details, and nobody else can guess them.
+`details` can hold `email`, `reference` and `orderId`. Whoever has the salt can prove the details, and nobody else can guess them. An order with a discount always has a commitment, to `{}` if there are no details, so it is a new document each time it is priced.
 
 The facilitator signs the digest that the seller's requirements name. It never sees the document, so a receipt shows that a payment was made for this order. It doesn't show that the wallet's owner agreed to sell it.
 
@@ -699,11 +717,11 @@ A **link** (`pl_…`) can be paid any number of times. A **session** (`cs_…`) 
 
 ### Pay a checkout
 
-1. `POST /pay/<id>` with `{ "promoCode"?, "customer"?, "credit"?, "kemPublicKey"? }`. The answer is 402 with one offer, for exactly this order: `extra.order`, `extra.orderDigest`, `extra.recentBlockhash` and `extra.lastValidBlockHeight`. With customer details, `extra.customerSalt` opens the commitment. It is left out when the session has an `orderId`, which it would let others guess. The server computes every amount, so a client never sends a price.
+1. `POST /pay/<id>` with `{ "promoCode"?, "customer"?, "credit"?, "kemPublicKey"? }`. The answer is 402 with one offer, for exactly this order: `extra.order`, `extra.orderDigest`, `extra.recentBlockhash` and `extra.lastValidBlockHeight`. With customer details or a promo code, `extra.customerSalt` opens the commitment. It is left out when the session has an `orderId`, which it would let others guess. The server computes every amount, so a client never sends a price.
 2. Check the order, build the payment and sign it.
 3. `POST /pay/<id>` with `{ "orderDigest", "paymentPayload" }`. PQ402 checks the payment, writes it down, sends it, waits and answers 200 with `{ ok, id, order, receipt, repeated }`, and `customerSalt` and `redirectUrl` if there are any.
 
-**If the answer is lost, send the identical request again.** It gives the same receipt, never a second charge. An order can be paid for 15 minutes after it was priced. A session waits for one payment at a time, and takes another only once the first can no longer land. If two payments for one order land anyway, both get a receipt, and the seller sees `duplicate: true` on the second and should send it back.
+**If the answer is lost, send the identical request again.** It gives the same receipt, never a second charge. An order can be paid for 15 minutes after it was priced. Once an order with a discount is paid, another wallet has to ask for terms of its own. If its transfer has landed anyway, it is a `duplicate`. A session waits for one payment at a time, and takes another only once the first can no longer land. If two payments for one order land anyway, both get a receipt, and the seller sees `duplicate: true` on the second and should send it back.
 
 A plain `GET`, as other x402 clients send it, works if the checkout needs no customer details, review, credit or key.
 
@@ -813,8 +831,8 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 
 | Code | Meaning |
 |---|---|
-| `transaction_replayed` | Already used. Sign a new payment |
-| `payment_store_unavailable` | The replay store failed. The facilitator sent nothing. The payment can still be marked as used, and then its repeat gets `transaction_replayed` |
+| `transaction_replayed` | Already used, or refused by [`/sessions/open`](#when-an-answer-is-lost) in the last five minutes. Sign a new payment, unless an earlier answer was lost or a Mainnet transfer has moved the money: then [get the receipt](#when-a-receipt-is-lost) |
+| `payment_store_unavailable` | The replay store failed. The facilitator sent nothing. Send the same payment again. It can still be marked as used, if the claim was made late or couldn't be read back, and then its repeat gets `transaction_replayed`. On Edgenet, sign a new one then. On Mainnet the money has moved, so don't pay again: [get the receipt](#when-a-receipt-is-lost) or contact the seller |
 | `settlement_failed` | Refused by the chain, or not confirmed. It may still land, so look up the transaction ID before paying again |
 
 `settlement_failed` covers cases that the code doesn't tell apart:
@@ -843,7 +861,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 
 | Code | Meaning |
 |---|---|
-| `invalid_payload` | Malformed or inconsistent request. `invalidMessage` says why |
+| `invalid_payload` | Malformed or inconsistent request, such as an `amount` that isn't a string, unless a Mainnet transfer was already sent. `invalidMessage` says why |
 | `invalid_json` | The hosted API couldn't read the body |
 | `unsupported_network` | Not a network PQ402 knows |
 | `unsupported_asset` | Not SOL, or in Bridge Mode not SOL or USDC |
@@ -864,7 +882,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `order_mismatch` | A bridge authorization for another [order](#orders), or for none |
 | `bridge_transfer_unconfirmed` | A valid authorization, but no Mainnet transaction, or this facilitator doesn't check them |
 | `pay_to_mismatch`, `asset_mismatch` | A bridge authorization for other terms, or a `payTo` that Mainnet can't spend from |
-| `resource_mismatch` | A bridge authorization for another URL |
+| `resource_mismatch` | A bridge authorization for another URL, or it names none |
 | `qavvi_verdict_mismatch` | The authorization's [`qavviVerdict`](#what-the-review-said) doesn't fit the payment, or the transaction has anything but the reviewed instructions |
 | `transaction_digest_mismatch` | The transaction isn't, byte for byte, the one that the authorization names with [`transactionDigest`](#the-digest-of-the-exact-transaction) |
 | `transaction_not_finalized` | Mainnet hasn't finalized the transaction, or doesn't know it. Send the same payment again shortly |
@@ -888,9 +906,9 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 | `invalid_kem_public_key` | `kemPublicKey` isn't an ML-KEM-768 public key in base64 |
 | `invalid_deposit` | The payment fails [verify](#from-verify). `reason` says why |
 | `deposit_mismatch` | The open request names another deposit or amount |
-| `deposit_not_settled`, `deposit_expired`, `deposit_failed` | The test network refused the deposit, its blockhash is too old, or it failed on-chain. Nothing was paid |
-| `deposit_already_used` | It paid for something else, or was sent outside this session |
-| `deposit_unconfirmed` | Not confirmed yet. Send the identical request again |
+| `deposit_not_settled`, `deposit_expired`, `deposit_failed` | The wallet can't pay the deposit, its blockhash is too old, or it failed on-chain. Nothing was paid |
+| `deposit_already_used` | It paid for something else, belongs to another session, was sent outside this one, or settled more than a day ago without its session being stored |
+| `deposit_unconfirmed` | Not confirmed yet, or not sent. [Send the identical request again](#when-an-answer-is-lost) |
 | `network_mismatch`, `facilitator_mismatch`, `session_mismatch`, `endpoint_mismatch`, `request_mismatch` | Signed for something else |
 | `invalid_signature` | Not signed by this session's key |
 | `unknown_endpoint`, `invalid_input` | No such endpoint, or a wrong input for it |
@@ -967,8 +985,10 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 |---|---|
 | 502 `facilitator_unreachable` | No clear answer from the facilitator, or none in time. The payment may have settled, so look it up before paying again. If it was `/settle`, or `/verify` on Mainnet, `X-PQ402-TRANSACTION` has the buyer's transaction |
 | 500 `handler_failed` | Next.js only: your handler threw after the payment settled. The answer has the receipt |
-| 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall |
-| 413 `payment_too_large`, 400 `invalid_request` | Express only: the body is too long or can't be read |
+| 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall, so it read no payment. A Mainnet buyer may have paid already, and should contact the seller and not pay again |
+| 413 `payment_too_large` | Express only: the body is over 102,400 bytes, so the paywall read no payment. A Mainnet buyer who has already paid should contact the seller and not pay again |
+| 400 `invalid_request` | Express only: the address or method is invalid |
+| 414 `url_too_long` | Every paywall: the [URL](#how-long-a-paid-url-can-be) is over 2,048 characters. The paywall showed no price and read no payment |
 
 A paywall waits up to 90 seconds for each answer from a remote facilitator. Unless `/verify` says `isValid: true`, nothing is settled. `/settle` has to say `success: true`, or `success: false` with an `errorReason`. After anything else, the result is unknown. In Bridge Mode the buyer has usually paid before `/verify`, so there it has to say `isValid: true`, or `isValid: false` with an `invalidReason`, and anything else is unknown too. Then the handler doesn't run, and the paywall doesn't ask again.
 
@@ -1001,6 +1021,7 @@ On Mainnet the buyer has already sent the transfer when a server answers 403. Te
 | 403 `payer_not_provable` | The receipt names no key that could prove who paid |
 | 400 `invalid_request` | The path isn't in its normalized form |
 | 503 `nonce_store_unavailable` | The nonce couldn't be recorded |
+| 431, without JSON | The HTTP server refused the headers as too large before `requireReceipt` ran. A Bridge receipt and its proof take about 13 to 15 KB, and 2.7 bytes more for each character of the paid URL. Node.js accepts 16 KB unless it is started with `--max-http-header-size=32768` |
 
 `verifyReceipt` gives the reasons of `verifyDeliveryReceipt` and `verifyCheckoutReceipt`, and also `receipt_too_large`, `network_mismatch`, `asset_mismatch`, `pay_to_mismatch`, `insufficient_amount`, `amount_mismatch`, `resource_mismatch`, `order_required` (a checkout's ID can be checked only with its order), `checkout_mismatch`, `receipt_too_old` or `receipt_in_future`.
 
@@ -1008,7 +1029,7 @@ On Mainnet the buyer has already sent the transfer when a server answers 403. Te
 
 `Pq402AgentError` and the tool's result use these codes. `paid` says whether money moved.
 
-- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `mainnet_not_enabled`, `over_call_limit`.
+- **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `checkout_needs_more`, `mainnet_not_enabled`, `over_call_limit`.
 - **Refused before anything was sent:** `over_budget`. On Edgenet and the local simulator, the payment has been signed on your computer by then, but the seller never gets it. On Mainnet, the ML-DSA-65 authorization has been signed, but the wallet hasn't signed the transfer.
 - **Failed without a payment:** `request_failed`, `payment_not_made`.
 - **After a payment was sent:** `payment_outcome_unknown`, which still counts against the budget, and `paid_without_answer`.

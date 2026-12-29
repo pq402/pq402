@@ -329,7 +329,7 @@ describe("limits", () => {
     vi.stubEnv("PQ402_AGENT_VISITOR_DAILY_USD", "0.4");
     const cheap = fake();
     for (let n = 0; n < 10; n++) expect((await send(cheap.model, { text: "Hi" })).status).toBe(200);
-    const known = fake(...Array.from({ length: 5 }, () => new Anthropic.APIError(500, undefined, "x", new Headers())));
+    const known = fake(...Array.from({ length: 5 }, () => new Anthropic.APIError(429, undefined, "x", new Headers())));
     for (let n = 0; n < 5; n++) expect((await send(known.model, { text: "Hi" })).error).toBe("service_unavailable");
     const unknown = fake(...Array.from({ length: 5 }, () => new Anthropic.APIConnectionTimeoutError()));
     const seen: string[] = [];
@@ -337,14 +337,56 @@ describe("limits", () => {
     expect(seen[0]).toBe("service_unavailable");
     expect(seen.at(-1)).toBe("daily_limit");
   });
-  it("stops one visitor at a tenth of the day, and leaves the rest to others", async () => {
+  it.each([[400, "invalid_request_error", 0], [401, "authentication_error", 0], [402, "billing_error", 0], [403, "permission_error", 0], [404, "not_found_error", 0], [413, null, 0], [429, "rate_limit_error", 0], [529, "overloaded_error", 0],
+    [408, "timeout_error", 1], [429, "timeout_error", 1], [500, "timeout_error", 1], [504, "timeout_error", 1], [504, null, 1], [524, null, 1], [500, "api_error", 0.5], [502, null, 0.5], [503, "overloaded_error", 0.5]] as const)("after status %s with %s, counts nothing, something or everything: %s", async (status, type, share) => {
+    const { model } = fake(new Anthropic.APIError(status, undefined, "x", new Headers(), type));
+    expect((await send(model, { text: "Hi" })).error).toBe("service_unavailable");
+    const spent = await spentOn(new Date().toISOString().slice(0, 10));
+    // The most one first call can cost is about $0.10.
+    if (share === 0) expect(spent).toBe(0);
+    else if (share === 1) expect(spent).toBeGreaterThan(80_000);
+    else { expect(spent).toBeGreaterThan(10_000); expect(spent).toBeLessThan(20_000); }
+  });
+  const failing = () => new Anthropic.APIError(500, undefined, "x", new Headers(), "api_error");
+  it("lets an ordinary visitor go on after ten server errors", async () => {
+    // About what three messages and a purchase cost without a cache.
+    const usual = (...content: unknown[]) => message(content, content.length > 1 ? "tool_use" : "end_turn", { usage: usage(2_500, 350) });
+    const words = text("The slot is 1000 and the fees are low. ".repeat(8));
+    const { model } = fake(usual(thinking, call("t1")), usual(words), usual(words), usual(words), ...Array.from({ length: 10 }, failing), usual(words));
+    const { conversation } = (await send(model, { text: "What is the slot?" })).reply;
+    expect((await send(model, { conversation, results: [paid("t1")] })).status).toBe(200);
+    for (let n = 0; n < 2; n++) expect((await send(model, { conversation, text: "And what does that mean for the fees?" })).status).toBe(200);
+    for (let n = 0; n < 10; n++) expect((await send(model, { conversation, text: "Tell me more." })).error).toBe("service_unavailable");
+    expect((await send(model, { conversation, text: "Tell me more." })).status).toBe(200);
+  });
+  it("still stops at both limits when every call is billed and then fails", async () => {
+    let asked = 0;
+    const model: AskModel = async () => { asked += 1; throw failing(); };
+    const errors = async (ip: string) => { const seen: string[] = []; for (let n = 0; n < 25; n++) seen.push((await send(model, { text: "Hi" }, ip)).error); return seen; };
+    expect((await errors("1.1.1.1")).at(-1)).toBe("daily_limit");
+    expect(asked).toBeGreaterThan(10);
+    expect(asked).toBeLessThan(25);
+    for (let n = 0; n < 25; n++) await errors(`2.2.2.${n}`);
+    const before = asked;
+    expect((await send(model, { text: "Hi" }, "3.3.3.3")).error).toBe("daily_limit");
+    expect(asked).toBe(before);
+    expect(await spentOn(new Date().toISOString().slice(0, 10))).toBeLessThanOrEqual(5_000_000);
+  });
+  it("replaces dashes, and isn’t slowed down by a long run of spaces", async () => {
+    const words = `One — two—three  —\nfour${" ".repeat(100_000)}five — — six —`;
+    const { model } = fake(message([text(words)]));
+    const start = performance.now();
+    expect((await send(model, { text: "Hi" })).reply.text).toBe(`One, two, three, four${" ".repeat(100_000)}five, , six,`);
+    expect(performance.now() - start).toBeLessThan(1_000);
+  });
+  it("stops one visitor at a twentieth of the day, and leaves the rest to others", async () => {
     // $0.20 for each call.
     const dear = () => message([text("Long.")], "end_turn", { usage: usage(40_000, 2_000) });
     const { model, asked } = fake(...Array.from({ length: 20 }, dear));
     const seenErrors: string[] = [];
     for (let n = 0; n < 6; n++) seenErrors.push((await send(model, { text: "Hi" })).error);
-    expect(seenErrors).toEqual([undefined, undefined, undefined, "daily_limit", "daily_limit", "daily_limit"]);
-    expect(asked).toHaveLength(3);
+    expect(seenErrors).toEqual([undefined, undefined, "daily_limit", "daily_limit", "daily_limit", "daily_limit"]);
+    expect(asked).toHaveLength(2);
     expect((await send(model, { text: "Hi" }, "2.2.2.2")).status).toBe(200);
   });
   it("counts a visitor’s calls in flight, so sending many at once doesn’t help", async () => {
@@ -354,8 +396,8 @@ describe("limits", () => {
     const all = Array.from({ length: 25 }, () => send(slow, { text: "Hi" }));
     const early = await Promise.race([Promise.all(all), new Promise((resolve) => setTimeout(resolve, 50))]);
     expect(early).toBeUndefined();
-    // Each reserves about $0.10, and a call starts only while the others stay below $0.50.
-    expect(running).toBe(6);
+    // Each reserves about $0.10, and a call starts only while the others stay below $0.25.
+    expect(running).toBe(3);
     for (const done of finish) done();
     // The others wait, and go on as soon as the first ones have cost little.
     const more = setInterval(() => { for (const done of finish.splice(0)) done(); }, 20);

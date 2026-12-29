@@ -2,12 +2,11 @@ import { RpcError, type EdgenetRpc } from '@pq402xyz/sdk';
 import { mainnetRpc, type Rpc } from './exposure';
 import { getFacilitator } from './facilitator';
 import { Unavailable } from './paid';
+import { whole } from './whole';
 
 export const SNAPSHOT_CACHE_MS = 5_000;
 /** What Solana answers to getHealth when a node has fallen behind. */
 const NODE_UNHEALTHY = -32005;
-
-const whole = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
 
 type Fee = { slot: number; prioritizationFee: number };
 
@@ -59,6 +58,7 @@ async function readEdgenet(rpc: EdgenetRpc) {
       rpc.getSlot(),
       rpc.getVersion(),
     ]);
+    if (!whole(slot)) throw new Error('Unexpected slot');
     return { network: 'solana-edgenet', label: 'Solana Edgenet · Test SOL', health, slot, solanaCore: version['solana-core'] };
   } catch { throw new Unavailable('edgenet_unavailable'); }
 }
@@ -71,12 +71,14 @@ export const NO_EDGENET = 'Solana’s test network couldn’t be read, so its fi
 const EDGENET_MS = 4_000;
 
 async function read(edgenetOptional: boolean): Promise<Snapshot> {
+  // When it was asked for, so a slow answer never looks newer than it is.
+  const readAt = new Date().toISOString();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const test = readEdgenet(getFacilitator().rpc);
   const late = new Promise<null>((resolve) => { if (edgenetOptional) timer = setTimeout(() => resolve(null), EDGENET_MS); });
   try {
     const [mainnet, edgenet] = await Promise.all([readMainnet(mainnetRpc), edgenetOptional ? Promise.race([test.catch(() => null), late]) : test]);
-    return { readAt: new Date().toISOString(), sharedForSeconds: SNAPSHOT_CACHE_MS / 1000, mainnet, edgenet, ...(edgenet === null && { note: NO_EDGENET }) };
+    return { readAt, sharedForSeconds: SNAPSHOT_CACHE_MS / 1000, mainnet, edgenet, ...(edgenet === null && { note: NO_EDGENET }) };
   } finally { clearTimeout(timer); }
 }
 
@@ -84,7 +86,7 @@ type Saved = { until: number; result: Promise<Snapshot> };
 /** Kept apart, so that nobody who needs both networks gets a reading of one. */
 const saved = new Map<boolean, Saved>();
 
-/** Buyers within a few seconds of each other share one reading. `readAt` says when it was taken. A failure isn't kept. */
+/** Buyers within a few seconds of each other share one reading. `readAt` says when it was asked for. A failure isn't kept. */
 export function snapshot({ edgenetOptional = false } = {}): Promise<Snapshot> {
   const known = saved.get(edgenetOptional);
   if (known && Date.now() < known.until) return known.result;

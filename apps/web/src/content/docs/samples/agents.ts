@@ -134,8 +134,8 @@ export function signLimits(agentPublicKey: string) {
 }`;
 
 export const policyPay = `import {
-  agentFromKeypair, createPaymentPayload, deriveMlDsa44Keypair, hexToBytes,
-  NETWORK_EDGENET_PQ, PQ402_API_BASE, readTerms,
+  agentFromKeypair, base64ToBytes, computeTransactionId, createPaymentPayload, deriveMlDsa44Keypair,
+  hexToBytes, NETWORK_EDGENET_PQ, PQ402_API_BASE, readTerms,
 } from "@pq402xyz/sdk";
 
 const agent = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
@@ -157,12 +157,19 @@ export async function buyEpoch(certificate: object) {
   if (requirements?.amount !== order.amount) throw new Error("The terms don't match the order");
 
   const paymentPayload = await createPaymentPayload({ required, requirements, keys: { agent } });
-  const response = await send({ ...order, certificate, paymentPayload });
-  const answer = await response.json();
+  const { transaction } = paymentPayload.payload as { transaction: string };
+  const id = computeTransactionId(base64ToBytes(transaction));
+
+  // From here on, the payment may go through even if its answer is lost.
+  const response = await send({ ...order, certificate, paymentPayload }).catch(() => null);
+  const answer = await response?.json().catch(() => null);
+  if (response?.ok && answer) return answer; // data, receipt, checks, and session with what is left
   // 403: a limit refused it, and the facilitator didn't co-sign.
-  if (response.status === 403) throw new Error(\`\${answer.error}: \${answer.message}\`);
-  if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
-  return answer; // data, receipt, checks, and session with what is left
+  const refused = response?.status === 403 && answer && answer.error !== "payment_already_used";
+  if (refused || answer?.reservationHeld === false) {
+    throw new Error(\`Not paid. \${answer.error}: \${answer.message ?? "it wasn't settled"}\`);
+  }
+  throw new Error(\`Outcome unknown. Don't pay again. Look up transaction \${id}\`);
 }`;
 
 export const sessionEncrypted = `import { createSessionClient, type TxV2Signer } from "@pq402xyz/sdk";
@@ -317,7 +324,7 @@ npx @pq402xyz/sdk verify receipt.json --min-amount 1000 --asset SOL \\
   --resource https://pq402.com/api/v1/demo/protected`;
 
 export const receiptCargo = `[dependencies]
-pq402-wire = "0.10.1"
+pq402-wire = "0.10.2"
 base64 = "0.22"
 hex = "0.4"
 serde_json = "1"`;

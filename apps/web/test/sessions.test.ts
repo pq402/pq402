@@ -6,10 +6,11 @@ import {
 } from "@pq402xyz/sdk";
 import { resetRateLimiters, sessionCallRateLimiter } from "../src/lib/rate-limit";
 import { SESSION_ENDPOINTS } from "../src/lib/session-rules";
-import { CREATE_SCRIPT, PAYMENT_PREFIX, SWAP_SCRIPT } from "../src/lib/session-store";
+import { CREATE_SCRIPT, HOLDER_SCRIPT, PAYMENT_PREFIX, SWAP_SCRIPT } from "../src/lib/session-store";
 
 const seed = (n: number) => new Uint8Array(32).fill(n);
 /** Stands in for the network only. Every signature and check below is real. */
+const EPOCH = { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10 };
 class StubChain extends EdgenetRpc {
   sent: string[] = [];
   landed = new Map<string, SignatureStatus>();
@@ -17,9 +18,16 @@ class StubChain extends EdgenetRpc {
   onSend: ((land: () => void) => void) | null = null;
   height = 1000;
   valid = true;
+  /** The blockhash has expired, but no finalized block says so yet. */
+  notFinal = false;
+  /** Seconds that the server behind the finalized block, and slots that the one behind the lookups, are late. */
+  late = { seconds: 0, slots: 0 };
   balance = 1_000_000_000n;
   down = false;
   epochError = false;
+  /** How long the epoch takes to arrive, on the mocked clock. */
+  epochMs = 0;
+  epoch: object = EPOCH;
   override async getLatestBlockhash() { this.check(); return { blockhash: base58Encode(crypto.getRandomValues(new Uint8Array(32))), lastValidBlockHeight: this.height + 150 }; }
   override async getBalance() { this.check(); return this.balance; }
   override async getSignatureStatus(id: string) { this.check(); return this.landed.get(id) ?? null; }
@@ -36,13 +44,16 @@ class StubChain extends EdgenetRpc {
     if (!status) throw new RpcError("https://rpc.example/?key=secret timed out");
     return status;
   }
-  override async call<T>(method: string): Promise<T> {
+  override async call<T>(method: string, params: unknown[] = []): Promise<T> {
     this.check();
-    if (method === "isBlockhashValid") return { value: this.valid } as T;
+    if (method === "isBlockhashValid") return { context: { slot: 500 }, value: this.valid || (this.notFinal && (params[1] as { commitment: string }).commitment === "finalized") } as T;
+    if (method === "getBlockTime") { expect(params).toEqual([500]); return (Math.floor(Date.now() / 1000) - this.late.seconds) as T; }
+    if (method === "getSignatureStatuses") return { context: { slot: 500 - this.late.slots }, value: await Promise.all((params[0] as string[]).map((id) => this.getSignatureStatus(id))) } as T;
     if (method === "getBlockHeight") return this.height as T;
     if (method === "getMinimumBalanceForRentExemption") return 890_880 as T;
     if (this.epochError) throw new Error("https://rpc.example/?key=secret");
-    return { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10 } as T;
+    if (this.epochMs) vi.setSystemTime(Date.now() + this.epochMs);
+    return this.epoch as T;
   }
   private check() { if (this.down) throw new Error("https://rpc.example/?key=secret"); }
 }
@@ -103,18 +114,26 @@ const fastTimers = () => vi.stubGlobal("setTimeout", ((run: () => void) => { que
 
 /** A Redis that knows only the commands and the two scripts used here. It checks how they are called, not the Lua itself. */
 function stubRedis() {
-  const data = new Map<string, string>();
+  const data = new Map<string, string>(), ends = new Map<string, number>();
   const state = { data, fail: null as null | ((command: string[]) => boolean), late: null as null | ((command: string[]) => boolean) };
   const run = ([name, ...args]: string[]): unknown => {
+    for (const [one, end] of ends) if (end <= Date.now()) { data.delete(one); ends.delete(one); }
     if (name === "GET") return data.get(args[0]!) ?? null;
     if (name === "MGET") return args.map((one) => data.get(one) ?? null);
+    if (name === "TTL") return !data.has(args[0]!) ? -2 : ends.has(args[0]!) ? Math.ceil((ends.get(args[0]!)! - Date.now()) / 1000) : -1;
     if (name === "DEL") return Number(data.delete(args[0]!));
-    if (name === "SET") { expect(args.slice(2, 4)).toEqual(["NX", "EX"]); if (data.has(args[0]!)) return null; data.set(args[0]!, args[1]!); return "OK"; }
+    if (name === "SET") { expect(args.slice(2, 4)).toEqual(["NX", "EX"]); if (data.has(args[0]!)) return null; data.set(args[0]!, args[1]!); ends.set(args[0]!, Date.now() + Number(args[4]) * 1000); return "OK"; }
     if (name === "EVAL" && args[0] === CREATE_SCRIPT) {
       const [, count, a, b, terms, text, ttl] = args as [string, string, string, string, string, string, string];
       expect([count, Number(ttl) > 86_400_000 * 7]).toEqual(["2", true]);
       if (data.has(b)) return 0;
       data.set(a, terms); data.set(b, text); return 1;
+    }
+    if (name === "EVAL" && args[0] === HOLDER_SCRIPT) {
+      const [, count, one, before, after, ttl] = args as [string, string, string, string, string, string];
+      expect([count, args.length]).toEqual(["1", 6]);
+      if ((data.get(one) ?? "") !== before) return 0;
+      data.set(one, after); ends.set(one, Date.now() + Number(ttl) * 1000); return 1;
     }
     if (name === "EVAL" && args[0] === SWAP_SCRIPT) {
       const [, count, one, before, after] = args as [string, string, string, string, string];
@@ -253,13 +272,19 @@ describe("POST /api/v1/sessions/open", () => {
     expect(chain.sent).toHaveLength(1);
   });
 
-  it("frees a deposit that Edgenet refused before it was sent", async () => {
+  it("refuses a deposit that the wallet can't pay before it is reserved, and takes it once the wallet can", async () => {
     const paymentPayload = await deposit();
     const request = { open: signOpen(paymentPayload), paymentPayload };
-    chain.onSend = () => { throw new RpcError("Transaction simulation failed", -32002); };
-    expect(await read(post("open", request))).toMatchObject({ status: 402, error: "deposit_not_settled", charged: false });
-    chain.onSend = null;
+    // Too little, and enough but leaving less than an account may hold.
+    for (const balance of [BigInt(CAP) - 1n, BigInt(CAP) + 1n, BigInt(CAP) + 890_879n]) {
+      chain.balance = balance;
+      expect(await read(post("open", request))).toMatchObject({ status: 402, error: "deposit_not_settled", charged: false, transaction: idOf(paymentPayload) });
+    }
+    expect(chain.sent).toEqual([]);
+    chain.balance = BigInt(CAP);
     expect((await read(post("open", request))).status).toBe(200);
+    chain.balance = BigInt(CAP) + 890_880n;
+    await opened();
   });
 
   it("settles nothing without a store or without Edgenet", async () => {
@@ -279,6 +304,237 @@ describe("POST /api/v1/sessions/open", () => {
     const header = encodeHeaderJson(await deposit());
     expect((await post("open", {}, { "PAYMENT-SIGNATURE": header, "X-PAYMENT": header })).status).toBe(402);
     expect(chain.sent).toEqual([]);
+  });
+});
+
+describe.each(["memory", "redis"] as const)("a deposit that several requests settle, with the %s store", (kind) => {
+  let store: ReturnType<typeof stubRedis> | null;
+  beforeEach(() => { store = kind === "redis" ? stubRedis() : null; });
+  const holderOf = async (id: string) => (store ? (store.data.get(PAYMENT_PREFIX + id) ?? null) : payments.claimHolder(id));
+  const until = (ready: () => boolean) => vi.waitFor(() => expect(ready()).toBe(true), { timeout: 5000, interval: 2 });
+  /** Holds back the first call of `method` that comes when `when` is true. `free` lets it go on, and `fail` makes it fail. */
+  function hold(method: "getSignatureStatus" | "getBalance" | "sendTransaction", when: () => boolean | Promise<boolean> = () => true) {
+    const target = chain as unknown as Record<string, (...args: unknown[]) => Promise<unknown>>, real = target[method]!.bind(chain);
+    const gate = { held: false, free: () => {}, fail: () => {} };
+    target[method] = async (...args) => {
+      if (!gate.held && (await when()) && !gate.held) {
+        gate.held = true;
+        await new Promise<void>((resolve, reject) => { gate.free = resolve; gate.fail = () => reject(new Error("RPC 503")); });
+      }
+      return real(...args);
+    };
+    return gate;
+  }
+  /** Sent transactions land only when the test says so. */
+  function slowChain() {
+    chain.onSend = () => undefined;
+    chain.confirm = async (id) => { await until(() => chain.landed.has(id)); return chain.landed.get(id)!; };
+  }
+
+  it("keeps it for the session when the request that reserved it fails and an identical one has sent it", async () => {
+    const paymentPayload = await deposit(), id = idOf(paymentPayload);
+    const mine = { open: signOpen(paymentPayload), paymentPayload };
+    const theirs = { open: signOpen(paymentPayload, {}, stranger), paymentPayload };
+    slowChain();
+    const gate = hold("getSignatureStatus", async () => (await holderOf(id)) !== null);
+    const first = read(post("open", mine));
+    await until(() => gate.held);
+    const second = read(post("open", mine));
+    await until(() => chain.sent.length === 1);
+    gate.fail();
+    expect(await first).toMatchObject({ status: 503, error: "deposit_unconfirmed", charged: "unknown", transaction: id });
+    expect(await holderOf(id)).not.toBeNull();
+    expect(await read(post("open", theirs))).toMatchObject({ status: 409, error: "deposit_already_used", charged: false });
+    chain.land(id);
+    const session = await second;
+    expect([session.status, chain.sent]).toEqual([200, [id]]);
+    expect(await read(post("open", mine))).toMatchObject({ status: 200, repeated: true, session: { id: session.session.id } });
+    expect(await read(post("open", theirs))).toMatchObject({ status: 409, error: "deposit_already_used" });
+  });
+
+  it("never says that nothing was paid when an identical request sent the deposit after this one looked", async () => {
+    const cases: [string, "getSignatureStatus" | "getBalance", () => void][] = [
+      ["landed", "getSignatureStatus", () => undefined],
+      ["expired", "getSignatureStatus", () => { chain.landed.clear(); chain.valid = false; }],
+      ["spent", "getBalance", () => { chain.balance = 0n; }],
+    ];
+    for (const [name, method, after] of cases) {
+      const paymentPayload = await deposit(), id = idOf(paymentPayload);
+      const mine = { open: signOpen(paymentPayload), paymentPayload };
+      const gate = hold(method);
+      const slow = read(post("open", mine));
+      await until(() => gate.held);
+      // The other request pays, and loses the session before it is stored.
+      if (store) store.fail = (command) => command[1] === CREATE_SCRIPT; else vi.setSystemTime(Date.now());
+      const other = await read(post("open", mine));
+      expect([name, other.status]).toEqual([name, store ? 503 : 200]);
+      if (store) store.fail = null;
+      expect(await holderOf(id)).not.toBeNull();
+      after();
+      gate.free();
+      expect([name, await slow]).toMatchObject([name, { status: 503, error: "deposit_unconfirmed", charged: "unknown" }]);
+      chain.valid = true; chain.balance = 1_000_000_000n;
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops a slow request from settling the deposit after a repeat was told that nothing was paid", async () => {
+    const cases: [string, () => void, object][] = [
+      ["expiry", () => { vi.setSystemTime(Date.now() + 6000); }, { status: 400, error: "invalid_expiry" }],
+      ["blockhash", () => { chain.valid = false; }, { status: 409, error: "deposit_expired" }],
+      ["funds", () => { chain.balance = 0n; }, { status: 402, error: "deposit_not_settled" }],
+    ];
+    // The second round starts from what the first refusal left.
+    for (const [name, before, refusal] of cases) for (const round of [1, 2]) {
+      chain.sent = []; resetRateLimiters();
+      const paymentPayload = await deposit();
+      const request = { open: signOpen(paymentPayload, { expiresAt: new Date(Date.now() + 65_000).toISOString() }), paymentPayload };
+      if (round === 2) {
+        chain.balance = 0n;
+        expect((await read(post("open", request))).status).toBe(402);
+        chain.balance = 1_000_000_000n;
+      }
+      const gate = hold("getBalance"), balance = chain.balance;
+      const slow = read(post("open", request));
+      await until(() => gate.held);
+      before();
+      expect([name, await read(post("open", request))]).toMatchObject([name, { ...refusal, charged: false }]);
+      chain.valid = true; chain.balance = balance;
+      gate.free();
+      expect([name, await slow]).toMatchObject([name, { status: 503, error: "deposit_unconfirmed" }]);
+      expect([name, chain.sent]).toEqual([name, []]);
+      // A request that begins later can still settle it, unless the session would be too short by now.
+      expect([name, (await read(post("open", request))).status]).toEqual([name, name === "expiry" ? 400 : 200]);
+      vi.useRealTimers();
+    }
+  });
+
+  it("stops one that was held up before it looked who has the deposit", async () => {
+    const paymentPayload = await deposit(), request = { open: signOpen(paymentPayload), paymentPayload };
+    let free = () => {}, held = false;
+    const wait = new Promise<void>((resolve) => { free = resolve; });
+    // The first thing it reads after it began.
+    if (store) {
+      const real = globalThis.fetch;
+      vi.stubGlobal("fetch", async (url: string, init: RequestInit) => { if (!held) { held = true; await wait; } return real(url, init); });
+    } else {
+      const real = payments.claimHolder.bind(payments);
+      payments.claimHolder = async (id) => { if (!held) { held = true; await wait; } return real(id); };
+    }
+    const slow = read(post("open", request));
+    await until(() => held);
+    vi.setSystemTime(Date.now() + 5);
+    chain.balance = 0n;
+    expect(await read(post("open", request))).toMatchObject({ status: 402, error: "deposit_not_settled", charged: false });
+    chain.balance = 1_000_000_000n;
+    // As late as a request can be.
+    vi.setSystemTime(Date.now() + 90_000);
+    free();
+    expect(await slow).toMatchObject({ status: 503, error: "deposit_unconfirmed" });
+    expect(chain.sent).toEqual([]);
+    expect((await read(post("open", request))).status).toBe(200);
+  });
+
+  it("gives the deposit to one of two sessions that ask for it at once, and tells the other", async () => {
+    const paymentPayload = await deposit(), id = idOf(paymentPayload);
+    const gate = hold("getBalance");
+    const slow = read(post("open", { open: signOpen(paymentPayload, {}, stranger), paymentPayload }));
+    await until(() => gate.held);
+    expect((await read(post("open", { open: signOpen(paymentPayload), paymentPayload }))).status).toBe(200);
+    gate.free();
+    expect(await slow).toMatchObject({ status: 409, error: "deposit_already_used", charged: false });
+    expect(chain.sent).toEqual([id]);
+  });
+
+  it("stores no session if the claim is another's by the time the deposit has settled", async () => {
+    const paymentPayload = await deposit(), id = idOf(paymentPayload);
+    const request = { open: signOpen(paymentPayload), paymentPayload };
+    const confirm = chain.confirm.bind(chain);
+    // What a server of an earlier version can do: give the claim back, so that another request takes it.
+    chain.confirm = async (one) => {
+      if (store) store.data.set(PAYMENT_PREFIX + id, "session:other"); else { await payments.release(id); await payments.claim(id, 60, "session:other"); }
+      return confirm(one);
+    };
+    expect(await read(post("open", request))).toMatchObject({ status: 503, error: "deposit_unconfirmed", charged: "unknown" });
+    // Given back, and taken by nobody.
+    const next = await deposit();
+    chain.confirm = async (one) => { if (store) store.data.delete(PAYMENT_PREFIX + one); else await payments.release(one); return confirm(one); };
+    expect((await read(post("open", { open: signOpen(next), paymentPayload: next }))).status).toBe(200);
+    expect(await holderOf(idOf(next))).toMatch(/^session:/);
+  });
+
+  it("doesn't say that a deposit on the chain cost nothing when no claim says who used it", async () => {
+    const paymentPayload = await deposit();
+    chain.land(idOf(paymentPayload));
+    expect(await read(post("open", { open: signOpen(paymentPayload), paymentPayload }))).toMatchObject({ status: 409, error: "deposit_already_used", charged: "unknown" });
+  });
+
+  it("lets the session try again after its deposit failed before it was sent", async () => {
+    const paymentPayload = await deposit(), id = idOf(paymentPayload);
+    const request = { open: signOpen(paymentPayload), paymentPayload };
+    chain.onSend = () => { chain.sent.pop(); throw new RpcError("Transaction simulation failed", -32002); };
+    expect(await read(post("open", request))).toMatchObject({ status: 503, error: "deposit_unconfirmed", charged: "unknown" });
+    // A new deposit doesn't have to wait for the old one.
+    chain.onSend = null;
+    await opened();
+    expect((await read(post("open", request))).status).toBe(200);
+    expect(chain.sent.filter((one) => one === id)).toHaveLength(1);
+  });
+
+  it("says that nothing was paid once a reserved deposit can't land any more, and not before", async () => {
+    const paymentPayload = await deposit(), id = idOf(paymentPayload);
+    const request = { open: signOpen(paymentPayload), paymentPayload };
+    const unknown = { status: 503, error: "deposit_unconfirmed", charged: "unknown" };
+    chain.onSend = () => { throw new RpcError("Transaction simulation failed", -32002); };
+    expect(await read(post("open", request))).toMatchObject(unknown);
+    // Too early: a server that lags would also call a new blockhash invalid.
+    chain.valid = false;
+    expect(await read(post("open", request))).toMatchObject(unknown);
+    vi.setSystemTime(Date.now() + 125_000);
+    chain.notFinal = true;
+    expect(await read(post("open", request))).toMatchObject(unknown);
+    chain.notFinal = false;
+    // An answer that doesn't come is worth a line in the log, without the address of the RPC server.
+    const log = vi.spyOn(console, "warn").mockImplementation(() => undefined), rpc = chain.call.bind(chain);
+    for (const [method, problem, text] of [["getBlockTime", new RpcError("https://rpc.example/?key=secret", -32004), "getBlockTime failed (-32004)"], ["getSignatureStatuses", new Error("https://rpc.example/?key=secret"), "getSignatureStatuses failed."], ["getBlockTime", null, "getBlockTime failed."]] as const) {
+      chain.call = async <T,>(name: string, params?: unknown[]) => { if (name !== method) return rpc<T>(name, params); if (problem) throw problem; return null as T; };
+      expect(await read(post("open", request))).toMatchObject(unknown);
+      expect(log.mock.lastCall).toEqual([expect.stringContaining(text)]);
+    }
+    expect(JSON.stringify(log.mock.calls)).not.toContain("secret");
+    chain.call = rpc;
+    log.mockClear();
+    // Servers that lag: one that may not know the blockhash yet, and one that may not know the transaction yet.
+    chain.late = { seconds: 100, slots: 0 };
+    expect(await read(post("open", request))).toMatchObject(unknown);
+    chain.late = { seconds: 0, slots: 1 };
+    expect(await read(post("open", request))).toMatchObject(unknown);
+    chain.late = { seconds: 0, slots: 0 };
+    // It landed just before the end, and the first lookup was too early to see it.
+    const lookup = chain.getSignatureStatus.bind(chain);
+    let looks = 0;
+    chain.getSignatureStatus = async (one) => { if ((looks += 1) === 3) chain.land(id); return lookup(one); };
+    expect(await read(post("open", request))).toMatchObject(unknown);
+    chain.getSignatureStatus = lookup;
+    chain.landed.clear();
+    expect(await read(post("open", request))).toMatchObject({ status: 409, error: "deposit_expired", charged: false });
+    expect(log).not.toHaveBeenCalled();
+    log.mockRestore();
+    // Also for another session: the deposit stays with the first one.
+    expect(await read(post("open", { open: signOpen(paymentPayload, {}, stranger), paymentPayload }))).toMatchObject({ status: 409, error: "deposit_already_used" });
+    chain.valid = true; chain.onSend = null;
+    vi.useRealTimers();
+    await opened();
+  });
+
+  it("finishes a session whose request stopped after it reserved the deposit", async () => {
+    const paymentPayload = await deposit(), id = idOf(paymentPayload);
+    const request = { open: signOpen(paymentPayload), paymentPayload };
+    const gate = hold("getSignatureStatus", async () => (await holderOf(id)) !== null);
+    void post("open", request);
+    await until(() => gate.held);
+    expect((await read(post("open", request))).status).toBe(200);
+    expect(chain.sent).toEqual([id]);
   });
 });
 
@@ -367,6 +623,26 @@ describe("POST /api/v1/sessions/call", () => {
     expect(JSON.stringify(failed)).not.toContain("secret");
     chain.epochError = false;
     expect(await call(signed)).toMatchObject({ status: 200, repeated: false, session: { spent: "10000" } });
+  });
+
+  it.each([["absoluteSlot", -1], ["absoluteSlot", "9"], ["blockHeight", 1.5], ["epoch", null], ["slotIndex", 2 ** 53], ["slotsInEpoch", undefined]])("sells no reading whose %s is %s", async (field, value) => {
+    const session = await opened(), signed = voucher(session, 1, SLOT);
+    chain.epoch = { ...EPOCH, [field]: value };
+    expect(await call(signed)).toMatchObject({ status: 503, error: "resource_unavailable", charged: false });
+    chain.epoch = EPOCH;
+    expect(await call(signed)).toMatchObject({ status: 200, repeated: false, session: { spent: "10000" } });
+  });
+
+  it("dates a reading from when it was asked for, and sells none that arrives too old", async () => {
+    const session = await opened(), signed = voucher(session, 1, SLOT), asked = Date.now();
+    vi.setSystemTime(asked);
+    chain.epochMs = 6_001;
+    expect(await call(signed)).toMatchObject({ status: 503, error: "resource_unavailable", charged: false });
+    chain.epochMs = 3_000;
+    const second = Date.now();
+    const slow = await call(signed);
+    expect(slow).toMatchObject({ status: 200, repeated: false, result: { readAt: new Date(second).toISOString(), ageMs: 3_000 } });
+    expect(second).toBe(asked + 6_001);
   });
 
   it("stops at the expiry", async () => {

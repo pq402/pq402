@@ -1,3 +1,4 @@
+import { inspect } from "node:util";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
   agentFromKeypair,
@@ -8,6 +9,7 @@ import {
   createCheckoutSession,
   createFacilitator,
   createPaymentLink,
+  createUnlockKey,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   encodeHeaderJson,
@@ -19,9 +21,13 @@ import {
   NETWORK_MAINNET_BRIDGE,
   orderDigest,
   payCheckout,
+  sendPayment,
   sessionIdOf,
+  sessionRequestHash,
+  signSessionVoucher,
   verifyCheckoutReceipt,
   verifySessionOpen,
+  verifySessionVoucher,
   type CheckoutOrder,
   type Facilitator,
   type FacilitatorRequest,
@@ -250,6 +256,55 @@ describe("payCheckout", () => {
     expect(receipt.fields.order).toBe(orderDigest(order));
     expect(bodies.map((body) => Boolean(body.credit))).toEqual([false, true, false]);
   });
+
+  it("keeps the key to credit that was paid for when the outcome is unknown", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"], shouldAdvanceTime: true, advanceTimeDelta: 500 });
+    let lost = true;
+    const { fetch } = world({
+      mode: "agent-credits",
+      onPaid: () => {
+        if (!lost) return;
+        // Past the time in which it sends again.
+        vi.setSystemTime(Date.now() + 200_000);
+        return new Response("", { status: 504 });
+      },
+    });
+    const printed = (["log", "info", "warn", "error", "debug"] as const).map((name) => vi.spyOn(console, name));
+    const onSigned = vi.fn();
+    const error = await failure(payCheckout(ID, { api: API, fetch, signer, onSigned }));
+    expect(error).toMatchObject({ code: "outcome_unknown", paid: "unknown", unlockKey: null });
+    expect(onSigned).toHaveBeenCalledExactlyOnceWith(error.payment, undefined, error.credit);
+    for (const spy of printed) { expect(spy).not.toHaveBeenCalled(); spy.mockRestore(); }
+
+    // Loggers copy what is enumerable. The keys are read by name, also after payCheckout has set them.
+    const { secretKey } = error.credit!.key;
+    const unlockKey = createUnlockKey(ID);
+    error.unlockKey = unlockKey;
+    expect(error.unlockKey).toBe(unlockKey);
+    expect(Object.keys(error).sort()).toEqual(["code", "name", "paid", "payment", "status"]);
+    const depth = { depth: Infinity, maxArrayLength: Infinity, maxStringLength: Infinity };
+    for (const text of [JSON.stringify(error), JSON.stringify({ ...error }), inspect(error, depth)]) {
+      for (const secret of [unlockKey.seed, bytesToBase64(secretKey), JSON.stringify(secretKey).slice(1, 200), [...secretKey.slice(0, 12)].join(", "), "unlockKey", "secretKey"]) expect(text).not.toContain(secret);
+    }
+
+    // The same payment again shows that the credit was bought, and the key that was kept spends it.
+    lost = false;
+    const { receipt } = await sendPayment(error.payment!, { method: "POST", fetch });
+    const { open, key } = error.credit!;
+    expect(receipt!.fields).toMatchObject({ amount: TOTAL, transaction: open.fields.depositTransaction });
+    expect(edgenet.sent).toHaveLength(1);
+    expect(verifySessionOpen(open, { network: NETWORK_EDGENET_PQ, facilitator: seller })).toEqual({ valid: true });
+    const spend = { network: NETWORK_EDGENET_PQ, sessionId: sessionIdOf(open.fields), facilitator: seller, endpoint: "report" } as const;
+    const voucher = signSessionVoucher({ ...spend, nonce: 1, amount: "10", requestHash: sessionRequestHash("report", {}) }, key);
+    expect(verifySessionVoucher(voucher, { ...spend, input: {}, publicKey: open.fields.sessionPublicKey })).toEqual({ valid: true });
+
+    // Without onSigned too, and with a key of the buyer's own.
+    lost = true;
+    const creditKey = deriveMlDsa65Keypair(fill(30));
+    expect((await failure(payCheckout(ID, { api: API, fetch, signer, creditKey }))).credit!.key).toBe(creditKey);
+    const other = world({ onPaid: () => Response.json({ error: "nope" }, { status: 400 }) });
+    expect((await failure(payCheckout(ID, { api: API, fetch: other.fetch, signer }))).credit).toBeNull();
+  }, 10_000);
 
   it.each([
     ["another checkout's order", (terms: PaymentRequirements) => rebind(terms, { checkoutId: "pl_1111111111111111" }), "another checkout"],

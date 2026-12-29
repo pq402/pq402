@@ -23,7 +23,7 @@ import {
   type PaymentRequirements,
 } from "../x402/types.js";
 import { PAYMENT_TIMEOUT_MS } from "./in-time.js";
-import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, usableOffers, type EdgenetSignRequest } from "./payment.js";
+import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readJson, readTerms, selectRequirement, usableOffers, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
 export interface PreparePaymentOptions {
@@ -98,11 +98,7 @@ export async function prepareWithSigner(
   assertWithinLimit(terms, options.maxLamports);
 
   // The seller also sends a receipt key, but a dishonest seller would send its own.
-  const api = trimEndChar(options.api ?? (local ? `${target.origin}/api/v1` : PQ402_API_BASE), "/");
-  if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
-  const status = (await callJson(fetchImpl, `${api}/status`)).body as Partial<FacilitatorStatus>;
-  const receiptKey = decodeReceiptKey(status.receiptPublicKey);
-  if (!receiptKey) throw new Error(`${api}/status has no receipt key`);
+  const { api, status, receiptKey } = await readFacilitator(options.api ?? (local ? `${target.origin}/api/v1` : PQ402_API_BASE), fetchImpl);
   if (status.facilitator?.address !== terms.extra?.feePayer) {
     throw new Error(`The server doesn't use the facilitator at ${api}`);
   }
@@ -130,6 +126,16 @@ export async function prepareWithSigner(
   return { payment: claimed(payment, signer), signer };
 }
 
+/** What the facilitator that the payer trusts says about itself. */
+export async function readFacilitator(base: string, fetchImpl: typeof fetch) {
+  const api = trimEndChar(base, "/");
+  if (!isSecureUrl(new URL(api))) throw new Error("The facilitator needs https, except on localhost");
+  const status = (await callJson(fetchImpl, `${api}/status`)).body as Partial<FacilitatorStatus> & { replayProtection?: { ready?: boolean } };
+  const receiptKey = decodeReceiptKey(status.receiptPublicKey);
+  if (!receiptKey) throw new Error(`${api}/status has no receipt key`);
+  return { api, status, receiptKey };
+}
+
 /** Signs which order the payment is for, if that order has instant access. */
 export function claimed(payment: PreparedPayment, { secretKey }: TxV2Signer): PreparedPayment {
   const { order, orderDigest } = (payment.terms.extra ?? {}) as { order?: CheckoutOrder; orderDigest?: string };
@@ -144,7 +150,7 @@ export function claimed(payment: PreparedPayment, { secretKey }: TxV2Signer): Pr
  */
 export async function sendPayment(
   payment: PreparedPayment,
-  options: { method?: string; headers?: HeadersInit; fetch?: typeof fetch; signal?: AbortSignal } = {},
+  options: { method?: string; headers?: HeadersInit; fetch?: typeof fetch; signal?: AbortSignal; credentials?: RequestCredentials } = {},
 ): Promise<PaymentResponse> {
   const method = (options.method ?? "GET").toUpperCase();
   const headers = new Headers(options.headers);
@@ -160,6 +166,7 @@ export async function sendPayment(
     headers,
     body: JSON.stringify({ ...(orderDigest !== undefined && { orderDigest }), fulfillmentClaim: payment.fulfillmentClaim, paymentPayload: payment.payload }),
     redirect: "manual",
+    credentials: options.credentials,
     signal: options.signal ? AbortSignal.any([options.signal, timeout.signal]) : timeout.signal,
   }).finally(() => clearTimeout(timer));
   const receipt = readReceipt(response);
@@ -188,7 +195,7 @@ export async function callJson(
       ? {}
       : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(post) }),
   });
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await readJson(response).catch(() => null);
   if (typeof body !== "object" || body === null) {
     throw new Error(`${url} did not answer with JSON (HTTP ${response.status})`);
   }

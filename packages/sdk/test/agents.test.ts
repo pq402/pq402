@@ -80,6 +80,92 @@ describe("createPq402Fetch", () => {
     }
   });
 
+  it("doesn't pay again when the caller tries again after an error answer", async () => {
+    const url = `${simulator.origin}/protected`;
+    for (const status of [500, 402, 302]) {
+      let sent = 0;
+      const pay = createPq402Fetch(base({
+        budget: 10_000n,
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          if (String(input) !== url || !init?.body) return response;
+          sent += 1;
+          expect(response.status).toBe(200); // It settled, and the seller fails afterwards.
+          return new Response("later", { status });
+        },
+      }));
+      // The usual way to try again: an error status is repeated, and an exception isn't.
+      const retrying = async () => {
+        for (let attempt = 0; attempt < 4; attempt += 1) if ((await pay(url)).ok) return;
+      };
+      const error = await failure(retrying());
+      expect(sent).toBe(1);
+      expect(error).toBeInstanceOf(Pq402AgentError);
+      expect(error).toMatchObject({ code: "payment_outcome_unknown", paid: "unknown", payment: { paid: "unknown", amount: "1000", transaction: expect.stringMatching(/^[0-9a-f]{64}$/) } });
+      const answer = error.cause as Response;
+      expect([answer.status, await answer.text()]).toEqual([status, "later"]);
+      expect(reserved(pay)).toBe("1000");
+    }
+  });
+
+  it("returns an error answer whose receipt proves the payment, and a good answer without a receipt", async () => {
+    const url = `${simulator.origin}/protected`;
+    for (const [status, keep, paid] of [[500, true, "yes"], [200, false, "unknown"]] as const) {
+      const payments: AgentPayment[] = [];
+      const pay = createPq402Fetch(base({
+        onPayment: (payment) => payments.push(payment),
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          return String(input) === url && init?.body ? new Response("body", { status, headers: keep ? response.headers : {} }) : response;
+        },
+      }));
+      expect((await pay(url)).status).toBe(status);
+      expect(payments).toMatchObject([{ paid }]);
+    }
+  });
+
+  it.each([
+    ["customer_required"], ["fulfillment_key_required"], ["credit_required"], ["qavvi_review_required"],
+  ])("signs nothing for a checkout that answers %s", async (error) => {
+    const url = `${simulator.origin}/protected`;
+    const asked: string[] = [];
+    const pay = (offers: number, extra: object) => createPq402Fetch(base({
+      fetch: async (input, init) => {
+        asked.push(String(input));
+        const response = await fetch(input, init);
+        if (String(input) !== url || init?.body) return response;
+        const terms = await response.json() as { accepts: Array<{ extra: object }> };
+        const accepts = Array.from({ length: offers }, () => ({ ...terms.accepts[0]!, extra: { ...terms.accepts[0]!.extra, ...extra } }));
+        return Response.json({ ...terms, error, accepts }, { status: 402 });
+      },
+    }));
+    const checkout = { checkoutId: "pl_abcdefghijkmnopq" };
+    const refused = pay(1, checkout);
+    expect(await failure(refused(url))).toMatchObject({ code: "checkout_needs_more", paid: "no", payment: null, cause: error });
+    expect(asked).toEqual([url]);
+    expect(reserved(refused)).toBe("0");
+    // On Mainnet it makes no offer at all.
+    expect(await failure(pay(0, {})(url))).toMatchObject({ code: "checkout_needs_more", paid: "no", cause: error });
+    // Another seller may use the same codes, or offer several ways to pay.
+    expect((await pay(1, {})(url)).status).toBe(200);
+    expect((await pay(2, checkout)(url)).status).toBe(200);
+  });
+
+  it.each([[undefined], ["PAYMENT-SIGNATURE header is required"], ["something_new"]])("pays another seller's offer that has a checkoutId of its own, with the error %s", async (error) => {
+    const url = `${simulator.origin}/protected`;
+    const pay = createPq402Fetch(base({
+      fetch: async (input, init) => {
+        const response = await fetch(input, init);
+        if (String(input) !== url || init?.body) return response;
+        const terms = await response.json() as { accepts: Array<{ extra: object }> };
+        const accepts = terms.accepts.map((offer) => ({ ...offer, extra: { ...offer.extra, checkoutId: "cart-42" } }));
+        return Response.json({ ...terms, error, accepts }, { status: 402 });
+      },
+    }));
+    expect((await pay(url)).status).toBe(200);
+    expect(reserved(pay)).toBe("1000");
+  });
+
   it("frees nothing and spends nothing if it is cancelled before paying", async () => {
     const abort = new AbortController();
     const pay = createPq402Fetch(base({

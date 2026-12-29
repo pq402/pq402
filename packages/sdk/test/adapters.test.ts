@@ -81,6 +81,12 @@ function expectReceipt(response: Response): SignedDeliveryReceipt {
 
 type Kind = "ok" | "throws" | "stream";
 /** Each framework with the same three routes. `ran` counts how often the paid handler was reached. */
+/** A Mainnet buyer may have paid already, so it can't say that nothing was charged. */
+const UNREADABLE = {
+  error: "payment_body_unreadable",
+  message: "Something read the request body before the paywall could. No payment was read. If you already paid, contact the seller.",
+};
+
 const ran = vi.fn();
 const streamOf = () =>
   new ReadableStream({
@@ -294,7 +300,7 @@ describe("Hono details", () => {
     app.all("/report", () => new Response("paid"));
     const response = await pay(async (path, init) => app.fetch(new Request(`https://shop.test${path}`, init)));
     expect(response.status).toBe(500);
-    expect(await response.json()).toMatchObject({ error: "payment_body_unreadable" });
+    expect(await response.json()).toEqual(UNREADABLE);
     expect(rpc.sent).toHaveLength(0);
   });
 
@@ -352,9 +358,9 @@ describe("Express details", () => {
     const send = await listen(app);
     const init = await proof(await send("/report"));
     const long = await send("/report", { ...init, body: JSON.stringify({ pad: "x".repeat(200_000) }) });
-    expect([long.status, await long.json()]).toMatchObject([413, { error: "payment_too_large" }]);
+    expect([long.status, await long.json()]).toEqual([413, { error: "payment_too_large", message: "The request body is too long to be a payment. No payment was read. If you already paid, contact the seller." }]);
     const drained = await send("/drained/report", init);
-    expect([drained.status, await drained.json()]).toMatchObject([500, { error: "payment_body_unreadable" }]);
+    expect([drained.status, await drained.json()]).toEqual([500, UNREADABLE]);
     expect(rpc.sent).toHaveLength(0);
   });
 

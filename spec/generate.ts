@@ -10,6 +10,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { ml_dsa44 } from "@noble/post-quantum/ml-dsa.js";
 import {
   attachSignature,
+  blake3Hash,
   bridgeAuthorizationBytes,
   buildBridgeTransaction,
   base58Encode,
@@ -372,12 +373,33 @@ const bridgeAuthorization = signBridgeAuthorization(
   { deterministic: true },
 );
 
+/** Signed, but with a time that isn't one moment for everybody. */
+function authorizationUntil(expiresAt: string) {
+  const { publicKey, secretKey } = deriveMlDsa65Keypair(fill(11));
+  const fields = { ...bridgeAuthorization.fields, expiresAt };
+  const message = bridgeAuthorizationBytes(fields);
+  const signature = bytesToBase64(signMlDsa65(message, secretKey, { context: utf8ToBytes("pq402-mainnet-bridge"), deterministic: true }));
+  return { fields, signature, publicKey: bytesToBase64(publicKey), hash: bytesToHex(blake3Hash(message)) };
+}
+const bridgeRequest = (authorization: typeof bridgeAuthorization): FacilitatorRequest => ({
+  x402Version: 2,
+  paymentPayload: { x402Version: 2, accepted: bridgeTerms, payload: { mode: NETWORK_MAINNET_BRIDGE, authorization } },
+  paymentRequirements: bridgeTerms,
+});
+
 const invalidPayments = [
   { name: "price-one-over-u64", request: request(signedByPayer(paymentMessage(U64_MAX)), { amount: (U64_MAX + 1n).toString() }), reason: "insufficient_amount" },
   // Equal to 1,000 for anyone who keeps only the low 64 bits of the price.
   { name: "price-wraps-around-u64", request: request(exact, { amount: (U64_MAX + 1_001n).toString() }), reason: "insufficient_amount" },
   { name: "price-has-21-digits", request: request(exact, { amount: "1".padEnd(21, "0") }), reason: "invalid_payload" },
   { name: "price-is-not-whole", request: request(exact, { amount: "999.5" }), reason: "invalid_payload" },
+  // The payment itself is right, but no receipt with a number in it verifies.
+  { name: "price-is-a-json-number", request: request(exact, { amount: 1_000 as unknown as string }), reason: "invalid_payload" },
+  {
+    name: "resource-url-is-a-number",
+    request: { ...exactRequest, paymentPayload: { ...exactRequest.paymentPayload, resource: { url: 7 as unknown as string } } },
+    reason: "invalid_payload",
+  },
   { name: "one-lamport-below-the-price", request: request(signedByPayer(paymentMessage(999n))), reason: "insufficient_amount" },
   {
     name: "payer-lowers-the-price-in-accepted",
@@ -432,13 +454,11 @@ const invalidPayments = [
   },
   {
     name: "bridge-authorization-is-not-a-payment",
-    request: {
-      x402Version: 2,
-      paymentPayload: { x402Version: 2, accepted: bridgeTerms, payload: { mode: NETWORK_MAINNET_BRIDGE, authorization: bridgeAuthorization } },
-      paymentRequirements: bridgeTerms,
-    },
+    request: bridgeRequest(bridgeAuthorization),
     reason: "bridge_transfer_unconfirmed",
   },
+  { name: "bridge-authorization-without-a-time-zone", request: bridgeRequest(authorizationUntil("2099-01-01T00:00:00.000")), reason: "authorization_expired" },
+  { name: "bridge-authorization-until-february-30", request: bridgeRequest(authorizationUntil("2099-02-30T00:00:00.000Z")), reason: "authorization_expired" },
 ];
 
 const replays = [

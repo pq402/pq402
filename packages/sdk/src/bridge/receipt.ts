@@ -1,4 +1,4 @@
-import { base64ToBytes, bytesToBase64 } from "../bytes.js";
+import { base64ToBytes, bytesToBase64, equalBytes } from "../bytes.js";
 import { BRIDGE_RECEIPT_DOMAIN, RECEIPT_CONTEXT } from "../constants.js";
 import { signMlDsa65, verifyMlDsa65, type MlDsaKeypair } from "../crypto/mldsa.js";
 import type { SplitPayment } from "../checkout/types.js";
@@ -76,7 +76,7 @@ export function verifyDeliveryReceipt(
 ): { valid: boolean; reason?: string } {
   try {
     const publicKey = base64ToBytes(receipt.publicKey);
-    if (expectedPublicKey && !bytesEqual(publicKey, expectedPublicKey)) {
+    if (expectedPublicKey && !equalBytes(publicKey, expectedPublicKey)) {
       return { valid: false, reason: "facilitator_key_mismatch" };
     }
     const signature = base64ToBytes(receipt.signature);
@@ -89,11 +89,4 @@ export function verifyDeliveryReceipt(
   } catch {
     return { valid: false, reason: "invalid_receipt" };
   }
-}
-
-function bytesEqual(a: Uint8Array, b: Uint8Array): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i += 1) diff |= a[i]! ^ b[i]!;
-  return diff === 0;
 }

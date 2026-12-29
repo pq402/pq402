@@ -1,6 +1,7 @@
 import type { MlDsaKeypair, PaymentPayload, PaymentRequired, PaymentRequirements, PreparedPayment, SignedBridgeAuthorization } from '@pq402xyz/sdk';
 import { MAINNET_TOOLS, type ConnectedWallet, type MainnetAsset, type MainnetStage, type Signed, type ToolName } from './agent-chat-rules';
 import type { Bought } from './agent-policy-client';
+import { fetchInTime } from './in-time';
 import { loadSdk } from './live-payment';
 import { checkPriorityFee, MAX_PRIORITY_FEE_LAMPORTS, readInstructions } from './mainnet-fee';
 import { formatDecimal, MAINNET } from './pay-client';
@@ -232,7 +233,7 @@ function walletStop(error: unknown, name: string): Stop {
 /** Nothing has been sent while this runs, so whatever ends it costs nothing. */
 async function prepare(order: MainnetOrder, url: string, price: number, enter: (stage: MainnetStage) => void, add: (signed: Signed) => void): Promise<{ sdk: Sdk; payment: PreparedPayment; signMs: number }> {
   const { asset, limit, wallet, authorizationKey, signal } = order;
-  const [sdk, answer] = await Promise.all([loadSdk(), fetch(url, { cache: 'no-store', redirect: 'error', signal }).catch(() => { throw new Stop('failed', OFFLINE); })]);
+  const [sdk, answer] = await Promise.all([loadSdk(), fetchInTime(url, { cache: 'no-store', redirect: 'error', signal }).catch(() => { throw new Stop('failed', OFFLINE); })]);
   if (answer.status !== 402) {
     const { text } = await refusalText(answer);
     throw new Stop('failed', text ?? `PQ402 couldn’t name a price (HTTP ${answer.status}), so nothing was paid. Try again.`);
@@ -296,13 +297,14 @@ async function prepare(order: MainnetOrder, url: string, price: number, enter: (
 }
 
 /** Sends the payment once and reads the answer. From here only a receipt for exactly this payment, or PQ402's word that nothing moved, ends the doubt. */
-async function claim(sdk: Sdk, proof: MainnetProof, again: boolean, signed: Signed[], enter: (stage: MainnetStage) => void, add: (signed: Signed) => void): Promise<MainnetOutcome> {
+async function claim(sdk: Sdk, proof: MainnetProof, again: boolean, signed: Signed[], onAnswer: () => void, enter: (stage: MainnetStage) => void, add: (signed: Signed) => void): Promise<MainnetOutcome> {
   const unknown = (reason: string): MainnetOutcome => ({ kind: 'unknown', reason, signed, proof });
   const receiptKey = sdk.decodeReceiptKey(proof.receiptKey);
   if (!receiptKey) return unknown('The saved payment can’t be read, so it can’t be checked here. Look up its transaction before you pay again.');
   const { response, receipt, receiptProblem } = await sdk.sendPayment({ ...proof, receiptKey }, {
     fetch: async (input, init) => {
       const answer = await fetch(input, { ...init, cache: 'no-store' });
+      onAnswer();
       if (answer.ok) enter('receipt');
       return answer;
     },
@@ -337,14 +339,12 @@ async function settle(sdk: Sdk, proof: MainnetProof, again: boolean, signed: Sig
   let timer: ReturnType<typeof setTimeout> | undefined;
   let late: (error: Error) => void = () => undefined;
   const tooLate = new Promise<never>((_, reject) => { late = reject; });
-  const enter = (stage: MainnetStage) => {
-    if (over || signal?.aborted) return;
-    if (stage === 'receipt') timer = setTimeout(() => late(new Error('No answer')), BODY_MS);
-    report(onStage, stage);
-  };
+  // The rest of a refusal can stay away like the rest of a receipt.
+  const onAnswer = () => { if (!over) timer = setTimeout(() => late(new Error('No answer')), BODY_MS); };
+  const enter = (stage: MainnetStage) => { if (!over && !signal?.aborted) report(onStage, stage); };
   const add = (item: Signed) => { if (!over) { signed.push(item); report(onSigned, item); } };
   try {
-    const work = claim(sdk, proof, again, signed, enter, add);
+    const work = claim(sdk, proof, again, signed, onAnswer, enter, add);
     void work.catch(() => undefined).then(onEnd);
     const outcome = await orAborted(Promise.race([work, tooLate]), signal);
     // Only here, where somebody gets the outcome. An answer that comes after the visitor left changes nothing, so it can still be claimed.

@@ -108,10 +108,10 @@ function micros(text: string): number {
   return Number.isFinite(value) && value > 0 ? Math.floor(value * 1_000_000) : 0;
 }
 const dailyCap = () => micros(process.env.PQ402_AGENT_DAILY_USD?.trim() || '5');
-/** A tenth of the daily cap unless it's set. */
+/** A twentieth of the daily cap unless it's set. At the default prices that is a few conversations, and it takes about twenty visitors to use up a day. */
 function visitorCap(): number {
   const text = process.env.PQ402_AGENT_VISITOR_DAILY_USD?.trim();
-  return text ? micros(text) : Math.ceil(dailyCap() / 10);
+  return text ? micros(text) : Math.ceil(dailyCap() / 20);
 }
 export const chatAvailable = () => apiKey() !== null && Object.hasOwn(MODELS, modelName()) && dailyCap() > 0 && visitorCap() > 0 && hasStore();
 
@@ -363,6 +363,17 @@ function worstCost(request: ModelRequest): number {
   const prices = fallback ? [price, priceOf(fallback)!] : [price];
   return Math.ceil(prices.reduce((sum, each) => sum + tokens * each.input * CACHE_WRITE + MAX_TOKENS * each.output, 0));
 }
+/** About as many as an answer here has, thinking included. */
+const TYPICAL_OUTPUT = 300;
+/**
+ * What a call is taken to have cost when the server failed: one answer of the usual length from the first model, with nothing read from
+ * the cache. English has about four bytes for each token, and the API adds a few hundred tokens for the tools.
+ */
+function failedCost(request: ModelRequest): number {
+  const { price } = MODELS[request.model]!;
+  return Math.ceil((Buffer.byteLength(JSON.stringify(request)) / 4 + 500) * price.input * CACHE_WRITE + TYPICAL_OUTPUT * price.output);
+}
+
 type Usage = { input_tokens: number; output_tokens: number; cache_creation_input_tokens: number | null; cache_read_input_tokens: number | null };
 /** Null when it can't be told, and then the whole reservation stays. */
 export function actualCost({ model, usage }: Pick<ModelMessage, 'model' | 'usage'>): number | null {
@@ -417,6 +428,21 @@ function neverSent(error: unknown): boolean {
   return false;
 }
 
+/**
+ * Statuses that, as Anthropic describes them, turn a request away, so no model should have run. Its docs don't say outright that these are
+ * free. They do say that a fallback model's own 429 or 529 isn't returned, so those are about the first one.
+ */
+const TURNED_AWAY: readonly unknown[] = [400, 401, 402, 403, 404, 413, 429, 529];
+/** What to count for a call that failed. `amount` is the most it can have cost. */
+function costOfFailure(error: unknown, request: ModelRequest, amount: number): number {
+  if (neverSent(error)) return 0;
+  // After a timeout or a lost connection the answer may have been complete, so everything counts.
+  if (!(error instanceof Anthropic.APIError) || typeof error.status !== 'number' || error.type === 'timeout_error' || error.status === 504 || error.status === 524) return amount;
+  if (TURNED_AWAY.includes(error.status)) return 0;
+  // Another server error can follow a first answer that was billed. The worst case for each would let a short outage close the chat for the day.
+  return error.status >= 500 ? Math.min(failedCost(request), amount) : amount;
+}
+
 /** Sets the worst case aside, asks, then counts what the call cost. */
 async function ask(conversation: Conversation, ip: string, deadline: number, waitMs: number, model: AskModel): Promise<ModelMessage> {
   const request = buildRequest(conversation);
@@ -426,9 +452,7 @@ async function ask(conversation: Conversation, ip: string, deadline: number, wai
   try {
     message = await model(request, deadline - Date.now());
   } catch (error) {
-    // An error status isn't billed. After a lost connection or a timeout the cost is unknown, so it counts as the most it can have been.
-    const free = (error instanceof Anthropic.APIError && typeof error.status === 'number') || neverSent(error);
-    await settle(free ? 0 : amount);
+    await settle(costOfFailure(error, request, amount));
     throw new Stop('service_unavailable');
   }
   await settle(actualCost(message) ?? amount);
@@ -452,7 +476,7 @@ export async function chatStatus(): Promise<ChatStatus> {
 export const resetChatStatus = () => { lastRead = null; };
 
 const say = (content: ModelMessage['content']) =>
-  content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('').replace(/\s*—\s*/g, ', ').trim();
+  content.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('').split('—').map((part) => part.trim()).join(', ').trim();
 
 /** Runs until the model has words or a call for the browser. Usually that is one model call. */
 async function converse(conversation: Conversation, ip: string, waitMs: number, model: AskModel): Promise<string> {

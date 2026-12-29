@@ -1,3 +1,4 @@
+import { createPublicKey, verify } from 'node:crypto';
 import {
   ASSET_USDC, base58Decode, base58Encode, base64ToBytes, canonicalJson, checkSignedBridgeTransaction, computeTransactionId, createFacilitator, NETWORK_EDGENET_PQ,
   NETWORK_MAINNET_BRIDGE, parseTransactionV2, PAY_TO_SPLITS, RpcError, SCHEME_EXACT, SCHEME_EXACT_SPLIT, transactionIndexKey, USDC_MINT, usdcAccount, verifyBridgeAuthorization, verifyFulfillmentClaim, X402_VERSION,
@@ -292,13 +293,44 @@ function readSendError(error: unknown): Sent {
 }
 /** The chain's message itself isn't passed on: it could name the RPC server. */
 function sendProblem(message: string): string {
-  if (/insufficient|no record of a prior credit|custom program error: 0x1\b/i.test(message)) return 'insufficient_funds';
+  // The second is the SDK's own text for "insufficient funds for rent".
+  if (/insufficient|network's minimum|no record of a prior credit|custom program error: 0x1\b/i.test(message)) return 'insufficient_funds';
   return /blockhash not found|BlockhashNotFound/i.test(message) ? 'blockhash_not_found' : 'transaction_refused';
 }
 
 /** The most that the network lists at once, and how many of those are looked at in one go, from each end. */
 const MAX_LISTED = 1_000;
 const FROM_EACH_END = 20;
+/**
+ * The bytes behind a signature, which are the same at every commitment level. Whether the transaction is final, or failed, isn't kept.
+ * Codes share them, because one transaction can name the references of many.
+ */
+const keptBytes = new Map<string, Uint8Array>();
+const KEPT_MAX = 10_000;
+/** Only what the first signer really signed is kept, so a damaged answer can't hide a payment. */
+function keep(signature: string, bytes: Uint8Array): void {
+  try {
+    const message = bytes.subarray(1 + 64 * bytes[0]!);
+    // Three bytes of header and the number of accounts, after a version if there is one.
+    const start = message[0]! & 0x80 ? 5 : 4;
+    const key = createPublicKey({ format: 'jwk', key: { kty: 'OKP', crv: 'Ed25519', x: Buffer.from(message.subarray(start, start + 32)).toString('base64url') } });
+    if (bytes.length > 1_232 || base58Encode(bytes.subarray(1, 65)) !== signature || !verify(null, message, key, base58Decode(signature))) return;
+  } catch { return; }
+  keptBytes.set(signature, bytes);
+  if (keptBytes.size > KEPT_MAX) keptBytes.delete(keptBytes.keys().next().value!);
+}
+type Landed = { transaction: [string, string]; meta: { err: unknown } | null } | null;
+/** Requests that come at the same time share one answer, but only if they have seen the same level. */
+const asked = new Map<string, Promise<Landed>>();
+function transactionOf(rpc: EdgenetRpc, signature: string, level = ''): Promise<Landed> {
+  const key = `${signature}:${level}`;
+  let answer = asked.get(key);
+  if (!answer) {
+    answer = rpc.call<Landed>('getTransaction', [signature, { encoding: 'base64', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]).finally(() => asked.delete(key));
+    asked.set(key, answer);
+  }
+  return answer;
+}
 
 /**
  * Finds the finalized payment that has this address in it, and checks what it says. For QR codes, where the wallet sends the transaction.
@@ -309,24 +341,38 @@ export async function findByReference(rpc: EdgenetRpc, reference: string, order:
   const found = await rpc.call<Array<{ signature: string; err: unknown; confirmationStatus?: string; blockTime?: number | null }>>('getSignaturesForAddress', [reference, { limit: MAX_LISTED, commitment: 'confirmed' }]);
   if (!Array.isArray(found)) throw new Error('Unexpected answer');
   const open = found.filter(({ signature }) => !known.includes(signature)).reverse();
-  let seen = found.length >= MAX_LISTED || open.length > 2 * FROM_EACH_END, failed = false;
-  for (const { signature, err, confirmationStatus, blockTime } of open.filter((_, i) => i < FROM_EACH_END || i >= open.length - FROM_EACH_END)) {
-    const landed = await rpc.call<{ transaction: [string, string]; meta: { err: unknown } | null } | null>('getTransaction', [signature, { encoding: 'base64', commitment: 'confirmed', maxSupportedTransactionVersion: 0 }]);
-    if (!landed?.meta) { seen = true; continue; }
-    if (!Array.isArray(landed.transaction)) continue;
-    // Only the transaction with this authorization and exactly these transfers is the payment.
-    const checked = checkSignedBridgeTransaction(base64ToBytes(landed.transaction[0]), {
+  // Only the transaction with this authorization and exactly these transfers is the payment.
+  const payerOf = (bytes: Uint8Array, signature: string): string | null => {
+    const checked = checkSignedBridgeTransaction(bytes, {
       payTo: order.payTo, asset: order.asset, authorizationHash, amount: BigInt(order.total), ...(order.splits && { splits: order.splits }),
     });
-    if ('reason' in checked || checked.transaction !== signature) continue;
+    return 'reason' in checked || checked.transaction !== signature ? null : checked.payer;
+  };
+  let seen = found.length >= MAX_LISTED || open.length > 2 * FROM_EACH_END, failed = false;
+  for (const { signature, err, confirmationStatus, blockTime } of open.filter((_, i) => i < FROM_EACH_END || i >= open.length - FROM_EACH_END)) {
     const final = confirmationStatus === 'finalized';
-    if (err || landed.meta.err !== null) {
+    const kept = keptBytes.get(signature);
+    let payer = kept && payerOf(kept, signature);
+    if (payer === null) continue;
+    // The list has just said how it stands. Only before it counts as paid is a known one asked for again.
+    if (payer === undefined || (final && !err)) {
+      const landed = await transactionOf(rpc, signature, confirmationStatus);
+      if (!landed?.meta) { seen = true; continue; }
+      if (!Array.isArray(landed.transaction)) continue;
+      const bytes = base64ToBytes(landed.transaction[0]);
+      if (!kept) keep(signature, bytes);
+      payer = payerOf(bytes, signature);
+      if (payer === null) continue;
+      // One of the two answers is from before the other, so neither counts yet.
+      if (!err && landed.meta.err !== null) { seen = true; continue; }
+    }
+    if (err) {
       // A failure counts only from the wallet that got the transaction, and only since the last was handed out.
-      if (checked.payer !== handedTo.account || (blockTime ?? 0) * 1000 < handedTo.since) continue;
+      if (payer !== handedTo.account || (blockTime ?? 0) * 1000 < handedTo.since) continue;
       if (final) failed = true; else seen = true;
       continue;
     }
-    if (final) return { transaction: signature, payer: checked.payer };
+    if (final) return { transaction: signature, payer };
     seen = true;
   }
   return seen ? 'seen' : failed ? 'failed' : 'none';

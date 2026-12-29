@@ -1,4 +1,5 @@
 import type { PaymentPayload, SignedSessionOpen, SignedSessionStatement } from '@pq402xyz/sdk';
+import { fetchInTime } from './in-time';
 import { loadSdk } from './live-payment';
 
 /**
@@ -115,6 +116,6 @@ export function recoverAbandoned(): Promise<Recovery[]> {
   })().finally(() => { sweeping = null; }));
 }
 const post: Send = async (path, body) => {
-  const response = await fetch(`/api/v1${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetchInTime(`/api/v1${path}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   return { status: response.status, body: (await response.json()) as Record<string, unknown> };
 };

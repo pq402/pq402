@@ -1,4 +1,5 @@
 import { base58Decode } from "./base58.js";
+import { utf8ToBytes } from "./bytes.js";
 
 export const EDGENET_RPC_URL = "https://edgenet.solana.com";
 export const PQ402_ORIGIN = "https://pq402.com";
@@ -69,17 +70,17 @@ export const HEADER_PQ402_TRANSACTION = "X-PQ402-TRANSACTION";
 export const BRIDGE_AUTH_DOMAIN = "pq402-bridge-auth-v1";
 export const BRIDGE_TRANSACTION_DOMAIN = "pq402-bridge-transaction-v1";
 export const BRIDGE_RECEIPT_DOMAIN = "pq402-delivery-receipt-v1";
-export const BRIDGE_CONTEXT = utf8("pq402-mainnet-bridge");
-export const RECEIPT_CONTEXT = utf8("pq402-archival-receipt");
+export const BRIDGE_CONTEXT = utf8ToBytes("pq402-mainnet-bridge");
+export const RECEIPT_CONTEXT = utf8ToBytes("pq402-archival-receipt");
 export const QAVVI_REVIEW_DOMAIN = "pq402-qavvi-review-v1";
 export const QAVVI_POLICY_DOMAIN = "pq402-qavvi-policy-v1";
 export const QAVVI_VERDICT_DOMAIN = "pq402-qavvi-verdict-v1";
 export const QAVVI_EDGENET_DOMAIN = "pq402-qavvi-edgenet-v1";
 export const MAINNET_GENESIS_HASH = "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d";
 export const WEBHOOK_DOMAIN = "pq402-settlement-webhook-v1";
-export const WEBHOOK_CONTEXT = utf8("pq402-settlement-webhook");
+export const WEBHOOK_CONTEXT = utf8ToBytes("pq402-settlement-webhook");
 export const PQ402_WEBHOOK_DOMAIN = "pq402-webhook-v1";
-export const PQ402_WEBHOOK_CONTEXT = utf8("pq402-webhook");
+export const PQ402_WEBHOOK_CONTEXT = utf8ToBytes("pq402-webhook");
 
 /** The most a client pays for one request unless `maxLamports` says otherwise: 0.01 SOL. */
 export const DEFAULT_MAX_LAMPORTS = 10_000_000n;
@@ -89,7 +90,3 @@ export const LAMPORTS_PER_SOL = 1_000_000_000n;
 export const AIRDROP_LAMPORTS_DEFAULT = 1_000_000_000;
 export const AIRDROP_LAMPORTS_MAX = 1_000_000_000_000;
 export const SIGNATURE_FEE_LAMPORTS = 5_000n;
-
-function utf8(value: string): Uint8Array {
-  return new TextEncoder().encode(value);
-}

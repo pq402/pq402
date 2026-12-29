@@ -1,6 +1,7 @@
 import type { PaymentRequired, SignedDeliveryReceipt, TxV2Signer } from '@pq402xyz/sdk';
 import { AGENT_POLICY_PATH, formatSol, LAMPORTS, type Certificate, type Endpoint, type EndpointInput, type PolicyCheck, type Session } from './agent-policy-rules';
 import type { Signed } from './agent-chat-rules';
+import { fetchInTime } from './in-time';
 import { loadSdk, requestFaucet } from './live-payment';
 import { paymentSigned } from './quantum-proof';
 
@@ -20,7 +21,7 @@ export type Readback = { after: string | null; found: boolean | null };
 /** Tells the server's clock from an answer's Date header, so a wrong clock on this computer doesn't spoil a certificate. */
 export async function serverNow(): Promise<number> {
   try {
-    const time = Date.parse((await fetch('/api/v1/supported', { cache: 'no-store' })).headers.get('date') ?? '');
+    const time = Date.parse((await fetchInTime('/api/v1/supported', { cache: 'no-store' }, 10_000)).headers.get('date') ?? '');
     return Number.isFinite(time) ? time : Date.now();
   } catch { return Date.now(); }
 }
@@ -58,9 +59,9 @@ export async function askPrice({ endpoint, amount, input }: Order): Promise<Paym
 
 /**
  * Signs the payment the terms ask for and sends it with the certificate. The server decides what happens. `signal` stops it only until it is sent.
- * `onSigned` gets the agent's signature just before that.
+ * `onSigned` gets the agent's signature and the transaction's ID just before that.
  */
-export async function payWithCertificate({ endpoint, amount, input }: Order, required: PaymentRequired, agent: TxV2Signer, certificate: Certificate, signal?: AbortSignal, onSigned?: (signed: Signed) => void): Promise<Reply> {
+export async function payWithCertificate({ endpoint, amount, input }: Order, required: PaymentRequired, agent: TxV2Signer, certificate: Certificate, signal?: AbortSignal, onSigned?: (signed: Signed, transaction: string) => void): Promise<Reply> {
   const sdk = await loadSdk();
   const requirements = required.accepts?.find((item) => item.network === sdk.NETWORK_EDGENET_PQ);
   if (!requirements || requirements.amount !== String(amount)) throw new RunError('The terms don’t match the request, so nothing was paid.', 'not_paid');
@@ -73,7 +74,7 @@ export async function payWithCertificate({ endpoint, amount, input }: Order, req
 
   signal?.throwIfAborted();
   // Showing the signature must never decide whether the payment goes out. Only a reset does, and the page can do that from here.
-  try { onSigned?.(paymentSigned(sdk, wire, agent.publicKey, signMs)); } catch { /* It isn't shown. */ }
+  try { onSigned?.(paymentSigned(sdk, wire, agent.publicKey, signMs), transaction); } catch { /* It isn't shown. */ }
   signal?.throwIfAborted();
   // From here the payment has left the page, so an error is `unknown` unless the server's own answer proves that nothing moved.
   const started = performance.now();
@@ -101,7 +102,7 @@ export async function payWithCertificate({ endpoint, amount, input }: Order, req
   } catch { throw unknown(); }
 }
 
-const send = (body: unknown) => fetch(AGENT_POLICY_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+const send = (body: unknown) => fetchInTime(AGENT_POLICY_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
 /**
  * `outcome` says whether money may have moved. `unknown` means that a signed payment was sent and nothing proves it stopped,

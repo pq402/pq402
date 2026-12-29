@@ -1,6 +1,6 @@
 {
   "name": "@pq402xyz/mcp",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "mcpName": "io.github.pq402-core/pq402",
   "description": "MCP server for PQ402. Lets Claude, Cursor and other AI apps pay HTTP 402 requests under a limit, with post-quantum signatures on the Solana test network.",
   "homepage": "https://pq402.com",
@@ -43,7 +43,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.3",
-    "@pq402xyz/sdk": "^0.10.1",
+    "@pq402xyz/sdk": "^0.10.2",
     "zod": "4.6.7"
   },
   "peerDependencies": {

@@ -103,8 +103,8 @@ export function PaymentCard({ payment, newest = true, build, busy, earlier, onRe
   const { call, network, state, bought, reason, signed } = payment;
   const steps = stepsOf(payment);
   const done = state === 'settled' ? bought : undefined;
-  // One that was sent to Mainnet can be looked up before its result is known.
-  const id = done?.transaction ?? (network === 'mainnet' && (state === 'paying' || state === 'unknown') ? payment.transaction : undefined);
+  // One that was sent can be looked up before its result is known.
+  const id = done?.transaction ?? (state === 'unknown' || (network === 'mainnet' && state === 'paying') ? payment.transaction : undefined);
   const transaction = id && link(() => transactionUrl(id, network));
   const receipt = done && link(() => `${VERIFY_PATH}#receipt=${encodeReceipt(done.receipt)}`);
   const result = earlier ? `Earlier payment, ${RESULT[state].toLowerCase()}` : RESULT[state];

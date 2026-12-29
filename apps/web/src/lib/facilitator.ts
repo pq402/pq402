@@ -1,6 +1,7 @@
 import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 import { PAY_KEEP } from "./pay-rules";
+import { publicOrigin } from "./public-origin";
 
 const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator; __pq402Payments?: PaymentStore };
 
@@ -76,8 +77,9 @@ export function getFacilitator(): Facilitator {
     const mainnetUrl = process.env.PQ402_MAINNET_RPC_URL?.trim();
     // Real money needs a record of used payments that every server shares, and an RPC server of our own choice.
     const mainnetRpc = store && mainnetUrl ? new MainnetRpc({ url: mainnetUrl, timeoutMs: 5_000 }) : undefined;
+    const origin = publicOrigin();
     const payments = (globalState.__pq402Payments = store ?? new MemoryPaymentStore());
-    const facilitator = facilitatorWith({ store: payments, mainnetRpc });
+    const facilitator = facilitatorWith({ store: payments, mainnetRpc, ...(origin !== null && { apiBase: `${origin}/api/v1` }) });
     // Every route settles through this one method, so the public feed misses nothing and holds only real settlements.
     const settle = facilitator.settle.bind(facilitator);
     facilitator.settle = async (request) => {

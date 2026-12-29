@@ -54,12 +54,12 @@ export default <>
 
   <H2 id="self-host">Turn it on for your own server</H2>
   <p>The chat is off until the server has a key for the Claude API. Add these to the settings in <code>apps/web/.env.local</code> or your host.</p>
-  <Block title=".env.local" lang="bash" code={'ANTHROPIC_API_KEY=\nPQ402_AGENT_MODEL=claude-opus-5-6\nPQ402_AGENT_DAILY_USD=5\nPQ402_AGENT_VISITOR_DAILY_USD=0.5'} />
+  <Block title=".env.local" lang="bash" code={'ANTHROPIC_API_KEY=\nPQ402_AGENT_MODEL=claude-opus-5-6\nPQ402_AGENT_DAILY_USD=5\nPQ402_AGENT_VISITOR_DAILY_USD=0.25'} />
   <Fields>
     <Field name="ANTHROPIC_API_KEY" type="secret" required>From the <a href="https://platform.claude.com">Claude Console</a>. It stays on the server. Without it, only preset tasks run.</Field>
     <Field name="PQ402_AGENT_MODEL" type="default claude-opus-5-6">The Claude model that answers. A smaller model costs less.</Field>
-    <Field name="PQ402_AGENT_DAILY_USD" type="default 5">The most the chat may spend on the model in one UTC day. After that, only preset tasks run until midnight UTC.</Field>
-    <Field name="PQ402_AGENT_VISITOR_DAILY_USD" type="default a tenth of the daily limit">The most one visitor may cost in that day. It’s checked before each call to the model, so the last call can go slightly over.</Field>
+    <Field name="PQ402_AGENT_DAILY_USD" type="default 5">The most the chat may spend on the model in one UTC day. After that, only preset tasks run until midnight UTC. A call that fails on Anthropic’s side is counted at an estimate, so the bill can be higher.</Field>
+    <Field name="PQ402_AGENT_VISITOR_DAILY_USD" type="default a twentieth of the daily limit">The most one visitor may cost in that day. It’s checked before each call to the model, so the last call can go slightly over.</Field>
   </Fields>
   <p>You pay Anthropic for what your visitors use, so set a spending limit in the Console too. With more than one server, connect the Redis store: it holds the conversations and the day’s total.</p>
 

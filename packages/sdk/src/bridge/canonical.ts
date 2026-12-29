@@ -1,6 +1,7 @@
 import { bytesToHex, concatBytes, utf8ToBytes } from "../bytes.js";
 import { blake3Hash } from "../crypto/hash.js";
 
+/** Throws on a number that isn't finite, such as `1e999` in JSON, because JSON.stringify would write null. */
 export function canonicalJson(value: unknown): string {
   return JSON.stringify(sortValue(value));
 }
@@ -16,6 +17,7 @@ function sortValue(value: unknown): unknown {
     for (const [key, nested] of entries) out[key] = sortValue(nested);
     return out;
   }
+  if (typeof value === "number" && !Number.isFinite(value)) throw new Error("Not a finite number");
   return value;
 }
 

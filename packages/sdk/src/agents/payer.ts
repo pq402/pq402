@@ -16,6 +16,7 @@ import {
   usableOffers,
   type BridgePaymentOptions,
   type EdgenetSignRequest,
+  type PaymentRequired,
   type PaymentResponse,
   type PreparedPayment,
   type SignedDeliveryReceipt,
@@ -98,6 +99,7 @@ const MESSAGES = {
   request_failed: "The server didn't answer. Nothing was paid.",
   body_not_supported: "A paid request carries the payment as its body, so it can't have another. Nothing was paid.",
   unsupported_terms: "The server asks for a kind of payment that isn't supported, or its offer for the test network can't be used. Nothing was paid.",
+  checkout_needs_more: "This checkout needs more than a payment: buyer details, a delivery key, a credit session or a review. Nothing was paid. A person can pay it on its page, or code with payCheckout.",
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
@@ -115,10 +117,10 @@ export class Pq402AgentError extends Error {
   readonly payment: AgentPayment | null;
   constructor(code: AgentErrorCode, options: { cause?: unknown; payment?: AgentPayment; paid?: "yes" | "unknown" } = {}) {
     super(MESSAGES[code], { cause: options.cause });
-    this.name = "Pq402AgentError";
     this.code = code;
     this.paid = options.paid ?? "no";
     this.payment = options.payment ?? null;
+    this.name = "Pq402AgentError";
   }
 }
 
@@ -148,6 +150,20 @@ class Budget {
     const { asset, network, limit, reserved } = this;
     return { asset, network, limit: String(limit), reserved: String(reserved), remaining: String(limit - reserved) };
   }
+}
+
+const REVIEW_REQUIRED = "qavvi_review_required";
+const CHECKOUT_NEEDS = ["customer_required", "fulfillment_key_required", "credit_required", REVIEW_REQUIRED];
+
+/** Why a PQ402 checkout can't be paid with a payment alone, or undefined. It would refuse one after it was signed and sent. */
+function checkoutNeeds({ accepts, error }: PaymentRequired, canReview: boolean): string | undefined {
+  const [offer] = accepts;
+  const { checkoutId, orderDigest, requireQavviCapsule } = offer?.extra ?? {};
+  if (offer && (accepts.length > 1 || typeof checkoutId !== "string")) return undefined;
+  // It makes no offer if an older client could lose real money. Another seller may have a checkoutId too, but not these codes.
+  if (orderDigest === undefined && CHECKOUT_NEEDS.includes(error!)) return error;
+  // With splits, it offers its final terms although it needs a review.
+  return requireQavviCapsule === true && !canReview ? REVIEW_REQUIRED : undefined;
 }
 
 const MAX_REDIRECTS = 3;
@@ -336,6 +352,8 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       const [required, networks] = await readTerms(asked.answer.clone()).then((terms) => [terms, usableOffers(terms.accepts).map((item) => item.network)] as const).catch((cause: unknown) => {
         throw new Pq402AgentError("unsupported_terms", { cause });
       });
+      const needs = checkoutNeeds(required, Boolean(mainnet?.review));
+      if (needs) throw new Pq402AgentError("checkout_needs_more", { cause: needs });
       const isTest = (network: unknown) => network === NETWORK_EDGENET_PQ || (network === NETWORK_LOCAL_SIM && isLoopback(asked.url));
       if (networks.some(isTest)) return payTest(asked);
       // A broken offer of test money is no reason to pay with real money.

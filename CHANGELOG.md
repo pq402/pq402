@@ -4,6 +4,115 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.10.2] - 2026-12-29
+
+Fixes for payments whose answer is lost or unclear, for sellers and buyers. Update if you use the SDK's paywalls, run your own facilitator, or pay with the SDK, the `pq402` command or the MCP server. Read "Check before you update" first, because a few of these changes can need one in your code. The Rust crate has no code changes.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Check before you update
+
+#### If you sell
+
+- **Paid URLs can have at most 2,048 characters.** Every paywall refuses a longer one with 414 `url_too_long`, before any terms go out or a payment is read. The URL counts percent-encoded and with your `origin`, and a backslash counts twice. If you sell longer URLs, shorten them first. A Mainnet buyer who got the terms from the old version and has paid gets the 414 too, and has to contact you. The reason: the receipt repeats the URL in a header, and from about 4,000 characters the headers of the paid answer passed the 16 KB that Node.js reads by default. The payment settled, and the buyer couldn't read the answer.
+- **A `payTo` that isn't a Solana address is an error that names it,** also on the test network and the simulator. `PQ402_PAY_TO` is checked too, if it is used. `withPaywall` throws on the first request, and the others when they are created. Before, `createPaywall` and the longer wrappers showed a price that nobody could pay, for example with `YOUR_SOLANA_ADDRESS` left in.
+- **If you copied the Express example, put the paywall on the route itself:** `app.all("/report", paywall(options), handler)`. With `app.use`, as the example had it, it also charged for paths below `/report` that don't exist, and the buyer got a 404.
+- **`settlement_failed` has one of four fixed texts in `errorMessage`:** `Insufficient funds`, `Blockhash not found`, `An account would hold less than the network's minimum. The recipient's address may be new` or `The network didn't accept or confirm the payment`. Before, it was the RPC server's own text.
+- **PQ402 Pay:** in the webhook and the dashboard, `customer` is `{ salt }` for a payment with a promo code and no buyer details. Before, it was `null`. Sessions with an `orderId` already had this. Look for `customer.email`, not only for `customer`.
+
+#### If you run your own facilitator
+
+- **`getStatus()` and `GET /status` give only the origin of the RPC server in `rpcUrl`,** without a path, query, user name or password. A `local-sim` facilitator still gives the whole address, because paywalls on the same computer read blockhashes from it. If your RPC address holds a key, replace that key after you update.
+- **Amounts and URLs have to be text.** `/verify` and `/settle` refuse others with `invalid_payload` before anything is sent. A Mainnet transfer that was already sent is still settled.
+- **`expiresAt` needs a real date and a time zone,** such as `2026-12-24T22:00:00Z` or an offset like `+01:00`. `signBridgeAuthorization` throws without them, and `/verify` answers `authorization_expired` before a transfer is sent. The SDK's clients always wrote this form.
+
+#### If you pay, or test locally
+
+- **`createPq402Fetch` throws `payment_outcome_unknown`** if the seller answers a payment without a 2xx status and without a valid receipt. The error has the payment, and the seller's `Response` in `cause`. Before, that answer was returned like any other, so code that tries again after an error status could pay again within its budget. A 2xx answer is returned as before, and `createPq402Tool` hasn't changed in this.
+- **Agent sessions:** `open` signs a second deposit only if the server said that the first one wasn't paid. After any other refusal, such as `deposit_already_used` with `charged: "unknown"`, the error names the transaction, and `open` sends the same deposit again. A rate limit keeps the deposit too, as it already did. In 0.10.1, the next `open` signed a new one after any other refusal. To give a deposit up, look its transaction up, then make a new client.
+- **`CheckoutError.unlockKey` and the new `credit` are not enumerable,** so loggers don't save them. `JSON.stringify` and a spread leave them out too: read and save them by name.
+- **`pq402 pay --json` keeps content that isn't UTF-8,** such as an image, or text in Latin-1. It is in `bodyBase64`, and `body` is null, so scripts that read `body` should also check `bodyBase64`. Before, those bytes were replaced, and the exit code was still 0.
+- **`pq402 dev` can be called by web pages on `localhost`, `127.0.0.1` and `[::1]`,** over http or https and on any port. Pages from anywhere else get 403 `invalid_origin`. Requests without an `Origin` work as before.
+- **TypeScript:** `PQ402ErrorCode` has the new code `url_too_long`, and `AgentErrorCode` has `checkout_needs_more`. Code that lists every code needs them.
+
+### Added
+
+- **`basePath`** in every paywall and `requireReceipt`, for a Next.js app with a `basePath`, or a proxy that takes a prefix off the path. Next.js leaves it out of the URL that a route sees, so the terms and the receipt named another URL than the buyer called. PQ402's client then refused to pay on Mainnet, and `requireReceipt` refused every proof. Without the option, nothing changes.
+
+### Fixed
+
+#### Paywalls
+
+- **413 `payment_too_large` and 500 `payment_body_unreadable` no longer say that nothing was charged.** The paywall read no payment, but a Mainnet buyer may have paid already. Both now say so, and tell that buyer to contact the seller. The codes are the same.
+- **`expressPaywall` sends the bytes of a `Response`.** Before, it read every body as text, which changed images, PDFs and other binary content. It also sends every cookie of a `Response`, not only the last one.
+- **`expressPaywall` works with a handler that answers through `res`,** such as with `res.json()`. The receipt and the transaction ID are set before the handler runs, so its own answer and an error page have them too. Before, such an answer went out without them, and Express then got an error. For new Express code, use `paywall` from `@pq402xyz/sdk/express`.
+- **`getLatestBlockhash()` checks the RPC server's answer.** `EdgenetRpc` and `MainnetRpc` throw unless the blockhash is 32 bytes in base58 and the block height is a whole number. A paywall whose server gives a bad one sends its 402 answer without a blockhash, as it does when the server is down, and the client asks its own.
+
+#### Your own facilitator
+
+- **A lost answer from the payment store no longer uses a payment up.** If `claim` fails or says that the payment is taken, the facilitator reads the claim back and goes on only if it is its own. A Mainnet claim has a random part for this, as Edgenet claims already do, so two servers or two requests can't both take one for theirs. Before, a buyer whose Mainnet transfer had landed got `payment_store_unavailable`, and then `transaction_replayed`. It can still happen if the claim can't be read either, or takes effect only after that. This needs a store that keeps the `holder`, as `RedisRestPaymentStore` does.
+- Receipt recovery accepts Mainnet claims of 0.10.1 and earlier, and new ones. Those versions can't use a new claim whose receipt was never saved, and answer `receipt_not_found` for it. Saved receipts work in all of them.
+- **One failed status request no longer ends an Edgenet settlement.** `EdgenetRpc.confirm` keeps asking until its attempts run out, or until a request fails after 19 seconds. If the answer to `sendTransaction` is lost, the facilitator asks for the status instead of giving up. It never sends again, and it doesn't count a transaction that landed before. A transaction that failed on the chain, or that the node refused, still ends it at once.
+- **A faucet that refuses no longer stops payments** while the facilitator's balance covers the fees. This is for a facilitator with `autoAirdrop`.
+- `facilitator.settle` and `recoverReceipt` answer with a refusal, and no longer throw, when `network` isn't text or, on Edgenet, when `resource.url` is nested too deep. `verifySessionVoucher` answers `request_mismatch` for an input that is nested too deep to hash.
+
+#### Paying on Mainnet
+
+- **`bridgeFetch`, `prepareBridgePayment` and `payCheckout` check the clock before a payment is signed.** If this device's clock is more than 5 minutes behind the facilitator's, they refuse and say that the two clocks differ, because an authorization expires 10 minutes after it is made. The facilitator's time comes from `startedAt` and `uptimeSeconds` in `/status`. If they are missing, nothing is compared.
+- **Aborting `init.signal` stops a `bridgeFetch` payment until it is sent.** The wallet isn't asked, or, if it has already signed, a `BridgePaymentError` says `paid: "no"`.
+- **`broadcastBridgePayment` keeps looking a transaction up when the RPC server refuses it,** because an earlier call may have sent it.
+  - If the server says that it was already processed and it is never found, `paid` is `"unknown"`.
+  - After another refusal, such as an expired blockhash, `paid` is `"no"` only if the transaction failed on Mainnet or can no longer land. That can take a minute or more to show. A lookup counts only if the server that answers it has reached a slot in which the transaction could no longer land, and a transaction that was seen once is never `"no"` for being missing.
+  - It doesn't send a refused transaction again. For an old saved payment, use an RPC server with the full history.
+  - If the RPC server or a proxy refuses `getEpochInfo`, a transaction that landed is still found, and a missing one stays `"unknown"`.
+  - In `bridgeFetch`, a refused first broadcast still gives `"no"` at once.
+- `bridgeFetch` sends `init.credentials` with the paid request too, and `sendPayment` takes `credentials`.
+
+#### Paying from code, agents and checkouts
+
+- If the paid request of `createPq402Client` or `pq402Fetch` fails, the error says that the payment may have gone through and names the transaction ID. The original error is its `cause`, and it keeps that error's `name`, such as `AbortError`. If the `signal` is aborted before the payment is signed, nothing is signed.
+- **A limit that isn't a number is refused:** `NaN`, as `Number()` makes of an unset variable, or text such as `"abc"`. This covers `createPq402Client`, `preparePayment`, `assertWithinLimit` and sessions, and `createQavviEdgenetGuard` when it is made. `undefined` still means the default of 0.01 SOL.
+- **Clients stop waiting for payment terms that never end.** If the terms are in the body of a 402, it has 30 seconds to finish. Nothing is signed by then, and `pq402 pay` and the MCP server say "Not paid". The MCP server also gives the first answer 30 seconds in all, because many clients give up after 60, which was its limit before.
+- **The agent tools don't sign a payment that a PQ402 checkout can't take.** `createPq402Fetch` and `createPq402Tool` answer `checkout_needs_more` if a checkout needs buyer details, a delivery key, a credit session or a review, also if the checkout splits its price. `cause` has the checkout's own code. With `mainnet.review`, a split checkout that needs only a review is paid as before. Before, they signed and sent a payment that was refused, and its amount stayed reserved.
+- **Agent tools:** with a raised `maxResponseBytes`, an answer that came in more than about 100,000 pieces was reported as `request_failed` although it had been paid for. Now it is returned.
+- **Agent sessions:** `call` copies its input when it is called. Before, a change to the object while a call was waiting or being repeated could change what was sent and charged, or stop the session from working.
+- **Agent sessions:** a rate limit or `session_closed` that follows a call with an unknown outcome no longer makes the client forget that call. After a rate limit it is sent again with the same voucher, and `close` accepts its charge. A call that was only ever rate limited is still dropped.
+- **Agent credits:** `payCheckout` passes `credit`, with the key that spends it, to `onSigned` as a third argument, and `CheckoutError` has it as `credit`. Before, a new key was lost if the outcome stayed unknown. Keep it secret.
+- **Checkout button and `embed.js`:** the checkout stays open while a payment is being confirmed, also after a second Escape in Chromium. Before, it closed and `onSuccess` didn't run. "Close anyway" still closes it.
+- The React checkout button works in browsers without `URL.canParse`, such as Safari 16. Before, a click did nothing.
+- **TypeScript:** `/next`, `/hono`, `/express`, `/agents`, `/react` and `/qavvi` now compile in TypeScript 5 projects with `"module": "commonjs"`. The types also compile on TypeScript 5.0 to 5.6 without `skipLibCheck`.
+
+#### The `pq402` command and the MCP server
+
+- **`pq402 pay` and the MCP server don't sign a payment that a PQ402 checkout can't take.** They stop if a checkout needs buyer details, unlocks content, sells agent credits, asks for a review or takes a Mainnet payment, and say what is missing and how to pay it: on its page, or with `payCheckout`. Before, on Edgenet, they signed and sent a payment for the first three kinds. It was refused, and they said that you may have paid. Mainnet checkouts, the only ones that can ask for a review, were already refused before signing, but the message didn't say how to pay them.
+- Given the page of a checkout that they can pay, such as `https://pq402.com/pay/pl_…`, both name its API address, and `pq402 pay` exits with 4. Before, they said that no payment was asked for, and `pq402 pay` exited with 0.
+- **`pq402 pay` finishes a payment if the reader of standard error stops early,** as in `2>&1 | head -1`. Before, it could end with exit code 1 after the payment was sent, without saving the receipt.
+- **`pq402 pay` checks `--receipt` better before it pays.** An empty value, a path that ends in a slash and a link that leads nowhere are refused with exit code 2. Before, it paid and then lost the receipt. If saving still fails, the receipt is printed to standard error or, with `--json`, is in the output.
+- `pq402 pay --json` gives up with exit code 1 if a URL that asks for no payment doesn't finish its answer within two minutes. It takes at most 256 MB of any body, and less if the body needs many escapes in JSON, such as control characters. If a longer one was paid for, `body` is null, the exit code is 5 and the output still has the receipt.
+- `pq402 pay -H` refuses a header without a colon. Before, it dropped the last letter, sent the rest as the header's name, and paid.
+- `pq402 verify` refuses a receipt that is nested more than 16 levels deep.
+
+#### pq402.com, and the site on your own server
+
+- **Hosted API:** `POST /settle/recover` also finds receipts of PQ402 Pay checkouts and paid Mainnet APIs. Before, it answered `receipt_not_found` for them, so `recoverReceipt`, the CLI and the MCP server couldn't get a receipt that existed. It still needs the same payment and terms, and it returns the receipt alone.
+- **Hosted API:** a session's deposit belongs to the first session that tries to settle it, for a day, and is settled once. `/sessions/open` now says that nothing was paid only after it has checked for an identical request. A deposit that never reached the network gets `deposit_unconfirmed` first, and `deposit_expired` after about two minutes. If a deposit is on the chain and nothing says any more who used it, `deposit_already_used` has `charged: "unknown"`: look the transaction up before you sign another.
+- **Site on your own server:** `PQ402_PUBLIC_URL` sets the address in payment links, `/status`, and the terms and receipts of every paid route, sessions and the MCP endpoint included. `/agent` takes messages from pages at that address too. Before, payment links, checkouts and paid Mainnet APIs named `localhost` or `https://pq402.com`, `/status` named `https://pq402.com`, and the other paid routes used the request's own address. Without the setting, nothing changes.
+
+#### Docs
+
+- Keep the event IDs of webhooks for good, because an event can be sent again much later with a new signature.
+- The docs now give the right header size for access by receipt on Mainnet: about 13 KB, or 15 KB for a split payment with a review, and more with a long URL. Start Node.js with `--max-http-header-size=32768` for such routes.
+- The samples for an agent's own tool and for owner-signed limits give the transaction ID and say that the outcome is unknown if a payment's answer is lost or unclear.
+- The docs say what a buyer sees on Deno, whose `fetch` can repeat a paid request by itself if the answer is lost.
+- The specification says how the SDK orders names that are whole numbers.
+
+### Changed
+
+- **Stricter input:** `verifyReceipt` reads base64 as strictly as JSON, so a name may come only once in an object. `canonicalJson` throws on a number that isn't finite, which JSON can't write.
+- **`base58Decode` has a limit.** It throws for more than 11,188 characters, which is 8,192 bytes, the longest transaction. Addresses and blockhashes are refused by their length before they are decoded.
+- Clients refuse 402 terms that are nested more than 64 levels deep, before anything is signed. `callJson`, and the checkout and session clients, stop reading refusals and other short answers after 4 MiB. Paid results can still have any length.
+- The npm package holds its TypeScript types once instead of twice, which makes it smaller. ES modules read them from the CommonJS files. The types themselves are the same.
+
 ## [0.10.1] - 2026-12-29
 
 Security fixes for sellers. Update if you use the SDK's paywalls or run your own facilitator. Clients also stop waiting for answers that never end, and no longer call an unclear payment unpaid.
@@ -317,6 +426,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.10.2]: https://github.com/pq402/pq402/releases/tag/v0.10.2
 [0.10.1]: https://github.com/pq402/pq402/releases/tag/v0.10.1
 [0.10.0]: https://github.com/pq402/pq402/releases/tag/v0.10.0
 [0.9.2]: https://github.com/pq402/pq402/releases/tag/v0.9.2

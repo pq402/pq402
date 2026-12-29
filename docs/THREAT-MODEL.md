@@ -29,10 +29,13 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Change any byte of a signed message | The signature fails | `docs.test.ts` changes every byte in turn |
 | Add an instruction that drains the facilitator | `unexpected_transaction_contents` | `security.test.ts` |
 | Pay once, use it twice at the same time | One request wins, also across servers that share a store | `security.test.ts` |
-| Reuse a payment later or on another server | Refused, because the chain is checked too | `security.test.ts` |
+| Reuse a payment later or on another server | Refused, because the chain is checked too. Servers that take payments at the same moment need a shared store: the chain alone can't tell whose request sent the transaction | `security.test.ts` |
 | Take the replay store down, or make it hang | Payments stop. Nothing is sent, and a claim that may have been made isn't freed | `security.test.ts`, `server-timeouts.test.ts` |
+| Lose the store's answer to a claim, with other requests for the same payment running | At most one goes on: the one whose random ID is in the claim. If that can't be read, none does | `settlement-recovery.test.ts`, `settlement-interleaving.test.ts` |
 | Use receipt recovery to get a second delivery | `/settle` still answers `transaction_replayed`, and a recovered receipt isn't an answer that a paywall accepts | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
 | Ask for someone's receipt with only the public transaction ID, or with other terms | Refused, without a word about what was bought | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
+| Use receipt recovery to learn what a checkout sold, or to be delivered twice | It hands out the receipt alone, to a request with the same payment, terms and order digest, and on Mainnet the same authorization. It writes nothing. A request with another term gets the answer for a payment that was never made, unless it names the right order while the saved receipt can't be read: then it learns that there was a payment | `pay-recover.test.ts` |
+| Forge the Host header to get payment links with another address | `PQ402_PUBLIC_URL` decides if it is set. Otherwise only the site's own names and local addresses count | `public-origin.test.ts` |
 | Give up a payment, use its transaction for something else, and recover a receipt for the first terms | Refused, also after the first claim has expired. A record counts only while the claim it was written under stands, checked after the chain has confirmed the payment, and only if the payment's block isn't more than an hour older than the record | `settlement-recovery.test.ts`, `settlement-interleaving.test.ts`, `settle-recover.test.ts` |
 | Stop the facilitator between the claim and the receipt | The payment stays used and is never sent twice. Recovery asks the chain, or answers `settlement_unknown` | `settlement-recovery.test.ts` |
 | Ask a client for a huge price | `PaymentLimitError` before anything is signed. The default limit is 0.01 SOL | `limits.test.ts` |
@@ -149,7 +152,7 @@ What it doesn't do:
 
 | Who | What they can do | What they can't |
 |---|---|---|
-| **Anyone with a checkout's link** | Read what it says, and pay it | See payments, customers, the webhook, promo codes or order IDs |
+| **Anyone with a checkout's link** | Read what it says, pay it, and try promo codes | See payments, customers, the webhook, the list of promo codes or order IDs |
 | **Anyone with a receipt's link** | Read the order, the paying wallet and the transaction, for good | Read customer details, or what the payment unlocked. The order holds only salted hashes |
 | **Anyone who knows a wallet** | List its links and payments, without invoices or receipts | See more than that. The payments are public on the network anyway |
 | **Whoever gets a merchant token** | Read the account's payments, customer details and order IDs, pause links, replace what a checkout unlocks, create checkouts and send webhooks again | Read what a checkout unlocks, move money, or change where an existing checkout pays |
@@ -158,6 +161,7 @@ What it doesn't do:
 - **Sellers aren't verified.** Anyone can create a checkout with any name, and one that pays somebody else's wallet. A page on pq402.com is no recommendation. Buyers should know who they are paying, and there is no refund.
 - **A signed webhook proves that PQ402 sent it, not that the checkout is yours.** Anyone can create one with your URL, any `orderId` and a price of their own. Match `checkoutId` with the checkouts that you created before you deliver.
 - **`onSuccess` is for the interface only.** Whoever uses the browser can call it with anything. Deliver after the signed webhook, or after your server has verified the receipt.
+- **A promo code can be guessed.** After 20 wrong ones in an hour, a visitor can't use codes on that checkout until the hour is over. Visitors are told apart by IP address, or by /64 network with IPv6. Others aren't affected unless they share that address, so someone with many addresses gets more tries. Use a long, random code if a discount isn't for everyone.
 - **An order in a receipt shows what the payment was for.** It doesn't show that the wallet's owner agreed to sell it.
 - **An order can still be paid twice**, for example if a phone sends an old transaction late. Both payments get a receipt, and the seller sees `duplicate`. The same flag marks a payment for a session that a newer one had replaced, because its price may be an old one, and the order stays open. Never deliver for a `duplicate`. Only the seller can send the second one back.
 - **A lost answer is not a failed payment.** The identical request can be sent again and lands at most once. A client that signs a new payment instead can pay twice.
@@ -200,7 +204,7 @@ What it doesn't do:
 
 ## Known limits
 
-1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand.
+1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand. The same goes for a Mainnet transfer whose claim was made late, or while the store could neither answer nor be read.
 2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands. Only `@pq402xyz/sdk/next` then answers with the receipt.
 3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. Keep only what an agent may spend in its wallet.
 4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. On a network with real money, this would need its own defense.

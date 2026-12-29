@@ -38,13 +38,14 @@ export default <>
   <H2 id="tools">Tools</H2>
   <H3 id="pay">pq402_pay_edgenet</H3>
   <p>Requests a URL with GET. If it answers 402, the tool pays once, checks the receipt and returns the content. If the URL asks for no payment, only its status comes back.</p>
+  <p>For a <a href="/docs/checkout">PQ402 checkout</a>, use its API address, such as <code>https://pq402.com/api/v1/pay/pl_…</code>. Given its page, the tool names that address and pays nothing. A checkout that needs buyer details, unlocks content, sells agent credits or takes real money is paid on its page, or with <a href="/docs/sdk#pay-checkout"><code>payCheckout</code></a>.</p>
   <Fields title="Input">
     <Field name="url" type="string" required>An https URL without a login, or http on localhost. At most 4,096 characters.</Field>
     <Field name="maxLamports" type="integer">Refuse a higher price. It can only lower your <code>PQ402_MAX_LAMPORTS</code>.</Field>
     <Field name="from" type="string">The address of a wallet made by <code>pq402_keygen</code>, with test SOL in it. A new wallet is empty, and paying from it fails. Without this field, a temporary wallet is funded from the faucet.</Field>
   </Fields>
   <Fields title="Result">
-    <Field name="outcome" type="string"><code>paid</code>: the receipt proves it. <code>no_payment</code>: the URL asked for none. <code>unproven</code>: the payment was sent and may have gone through. <code>blocked</code>: the <a href="#guard">optional guard</a> stopped it before signing.</Field>
+    <Field name="outcome" type="string"><code>paid</code>: the receipt proves it. <code>no_payment</code>: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. <code>unproven</code>: the payment was sent and may have gone through. <code>blocked</code>: the <a href="#guard">optional guard</a> stopped it before signing.</Field>
     <Field name="payment" type="object | null">The transaction ID, network, amount in lamports, payer and recipient. <code>simulated</code> is true on a local simulator.</Field>
     <Field name="receipt" type="object | null">The full signed receipt, or null if it doesn’t prove this payment. <code>receiptProblem</code> says why.</Field>
     <Field name="untrustedBody" type="string | null">What the seller returned, cut to 4,000 characters.</Field>

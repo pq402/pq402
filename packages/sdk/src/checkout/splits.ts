@@ -15,7 +15,7 @@ function isShares(value: unknown): value is SplitShare[] {
   return valid && new Set(shares.map((item) => item.payTo)).size === shares.length && shares.reduce((sum, item) => sum + item.bps, 0) === FULL;
 }
 
-function isAddress(value: unknown): value is string {
+export function isAddress(value: unknown): value is string {
   if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
   try {
     return base58Decode(value).length === 32;

@@ -87,6 +87,17 @@ describe("session messages", () => {
     expect(sessionRequestHash("txv2/size", input)).toBe("21823318a74034d12a06253a1d146bbcf64d28893646e69b1e0a7b6d2c8e29b2");
   });
 
+  it("never sign or accept an input that JSON would change to null", () => {
+    // What a server reads from the text {"limit":1e999}.
+    const endless = JSON.parse('{"limit":1e999}') as object;
+    for (const value of [endless, { list: [NaN] }]) expect(() => sessionRequestHash("txv2/size", value)).toThrow("Not a finite number");
+    const voucher = signSessionVoucher(voucherFields({ requestHash: sessionRequestHash("txv2/size", { limit: null }) }), key);
+    expect(verifySessionVoucher(voucher, { ...expected, input: { limit: null } }).valid).toBe(true);
+    expect(verifySessionVoucher(voucher, { ...expected, input: endless }).reason).toBe("request_mismatch");
+    // Fixed, because older clients and servers hash the same: big numbers as JavaScript rounds them, and whole numbers as names first.
+    expect(sessionRequestHash("txv2/size", { id: 2 ** 60, 10: 1, 9: 2, "!": 3 })).toBe("3f8b01bc4a2befbb7b97e0bdc85593567a44bdf8db0ee99f921be0f5452b70d3");
+  });
+
   it("refuse changed fields and signatures", () => {
     const voucher = signSessionVoucher(voucherFields(), key);
     expect(verifySessionVoucher({ ...voucher, fields: { ...voucher.fields, amount: "10001" } }, expected).reason).toBe("invalid_signature");
@@ -356,6 +367,70 @@ describe("createSessionClient", () => {
     await expect(flaky.call("txv2/size", input)).rejects.toMatchObject({ code: "outcome_unknown" });
   });
 
+  it("sends the input as it was when the call was made", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    const sent = () => to.seen.filter(({ path }) => path === "call").map(({ body }) => [body.input, (body.voucher as SignedSessionVoucher).fields.requestHash]);
+    const as = (signers: number) => [{ list: [{ signers }] }, sessionRequestHash("txv2/size", { list: [{ signers }] })];
+    const mine = { list: [{ signers: 1 }] };
+    const first = session.call("txv2/size", mine);
+    mine.list[0]!.signers = 2;
+    await Promise.all([first, session.call("txv2/size", mine)]);
+    expect(sent()).toEqual([as(1), as(2)]);
+    // Also while its outcome is unknown.
+    to.lose = 4;
+    await expect(session.call("txv2/size", mine)).rejects.toMatchObject({ code: "outcome_unknown" });
+    mine.list[0]!.signers = 3;
+    expect(await session.call("txv2/size", mine)).toMatchObject({ result: { nonce: 4 } });
+    expect(sent().slice(2)).toEqual([as(2), as(2), as(2), as(2), as(2), as(3)]);
+    const loop: Record<string, unknown> = {};
+    loop.self = loop;
+    await expect(session.call("txv2/size", loop)).rejects.toThrow("circular");
+  });
+
+  it("remembers a call with an unknown outcome through a rate limit", async () => {
+    const limit = { status: 429, body: { ok: false, error: "rate_limited", charged: false } };
+    const unclear = async () => {
+      const to = server(), session = client(to);
+      await session.open({ cap: 1_000_000 });
+      to.lose = 4;
+      await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "outcome_unknown" });
+      to.refuse = limit;
+      for (const next of [input, { signers: 1 }]) await expect(session.call("txv2/size", next)).rejects.toMatchObject({ code: "rate_limited" });
+      to.refuse = null;
+      return session;
+    };
+    const session = await unclear();
+    expect(await session.call("txv2/size", { signers: 1 }, { encrypt: true })).toMatchObject({ result: { nonce: 2 } });
+    expect(session.state).toMatchObject({ spent: 20_000n, calls: 2 });
+    expect((await (await unclear()).close()).statement.fields.spent).toBe("10000");
+  });
+
+  it("remembers a call with an unknown outcome when the session turns out to be closed", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    to.lose = 4;
+    await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "outcome_unknown" });
+    // The server closes the session, and that answer is lost too.
+    to.lose = 4;
+    await expect(session.close()).rejects.toMatchObject({ code: "outcome_unknown" });
+    to.refuse = { status: 410, body: { ok: false, error: "session_closed", charged: false } };
+    for (const next of [input, { signers: 1 }]) await expect(session.call("txv2/size", next)).rejects.toMatchObject({ code: "session_closed" });
+    to.refuse = null;
+    expect((await session.close()).statement.fields.spent).toBe("10000");
+  });
+
+  it("drops a call that was only ever rate limited", async () => {
+    const to = server(), session = client(to);
+    await session.open({ cap: 1_000_000 });
+    to.refuse = { status: 429, body: { ok: false, error: "rate_limited", charged: false } };
+    for (let i = 0; i < 2; i += 1) await expect(session.call("txv2/size", input)).rejects.toMatchObject({ code: "rate_limited" });
+    to.refuse = null;
+    expect(await session.call("txv2/size", { signers: 1 })).toMatchObject({ result: { nonce: 1 }, repeated: false });
+    expect(to.seen.at(-1)!.body.input).toEqual({ signers: 1 });
+    expect(session.state).toMatchObject({ spent: 10_000n, calls: 1 });
+  });
+
   it("sends the same deposit again after an unknown outcome, never a second one", async () => {
     const to = server(), session = client(to);
     to.lose = 4;
@@ -366,6 +441,39 @@ describe("createSessionClient", () => {
     expect(paid).toHaveLength(5);
     expect(new Set(paid.map(({ body }) => JSON.stringify(body))).size).toBe(1);
     await expect(session.open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "already_open" });
+  });
+
+  it("signs a second deposit only if the server says that the first wasn't paid", async () => {
+    const to = server(), session = client(to);
+    const deposits = () => to.seen.filter(({ body }) => body.open).map(({ body }) => (body.open as SignedSessionOpen).fields.depositTransaction);
+    const refuseDeposit = (status: number, body: object) => {
+      const { fetch } = to;
+      return client(to, { fetch: (async (url: string, init: RequestInit) => {
+        const answer = await fetch(url, init);
+        return JSON.parse(String(init.body)).open ? Response.json({ ok: false, ...body }, { status }) : answer;
+      }) as unknown as typeof globalThis.fetch });
+    };
+    for (const body of [{ error: "deposit_already_used", message: "This deposit has already been used.", charged: "unknown" }, { error: "deposit_already_used" }]) {
+      to.seen.length = 0;
+      const unclear = refuseDeposit(409, body);
+      for (let i = 0; i < 2; i += 1) {
+        const error = (await unclear.open({ cap: 1_000_000 }).catch((reason: unknown) => reason)) as SessionError;
+        expect(error).toMatchObject({ code: "deposit_already_used", status: 409 });
+        expect(error.message).toContain(deposits()[0]);
+        expect(error.message).toContain("make a new client");
+      }
+      await expect(unclear.open({ cap: 2_000_000 })).rejects.toMatchObject({ code: "outcome_unknown" });
+      expect([deposits().length, new Set(deposits()).size]).toEqual([2, 1]);
+    }
+    // A new client gives it up.
+    to.seen.length = 0;
+    await session.open({ cap: 1_000_000 });
+    expect(deposits()).toHaveLength(1);
+
+    to.seen.length = 0;
+    const clear = refuseDeposit(409, { error: "deposit_expired", message: "Too old.", charged: false });
+    for (let i = 0; i < 2; i += 1) await expect(clear.open({ cap: 1_000_000 })).rejects.toMatchObject({ code: "deposit_expired", message: "Too old." });
+    expect(to.seen.filter(({ body }) => !body.open)).toHaveLength(2);
   });
 
   it("refuses bad terms before it signs", async () => {

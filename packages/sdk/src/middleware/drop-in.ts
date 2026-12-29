@@ -58,6 +58,11 @@ export interface PQ402Options {
   mimeType?: string;
   /** This server's public origin, such as `https://example.com`. Set it behind a proxy that changes the address. */
   origin?: string;
+  /**
+   * The start of the path, if your framework or proxy takes it out before the request gets here. In Next.js, the `basePath`
+   * of `next.config`, such as `/shop`. Then the terms and the receipt name the URL that buyers call.
+   */
+  basePath?: string;
   fetch?: typeof fetch;
 }
 
@@ -73,7 +78,8 @@ export type PQ402ErrorCode =
   | "qavvi_review_required"
   | "qavvi_verdict_mismatch"
   | "receipt_not_verified"
-  | "transaction_digest_required";
+  | "transaction_digest_required"
+  | "url_too_long";
 
 /** A payment whose receipt was checked against the facilitator's key, the transaction that the buyer sent, and your price, address and URL. */
 export interface VerifiedPayment extends Payment {
@@ -94,7 +100,7 @@ export class PQ402OptionsError extends Error {
 
 const KNOWN: Record<keyof PQ402Options, true> = {
   price: true, asset: true, recipient: true, network: true, facilitatorUrl: true, receiptKey: true,
-  requireQavvi: true, description: true, mimeType: true, origin: true, fetch: true,
+  requireQavvi: true, description: true, mimeType: true, origin: true, basePath: true, fetch: true,
 };
 const DECIMALS = { [ASSET_SOL]: 9, [ASSET_USDC]: 6 } as const;
 const U64_MAX = 2n ** 64n - 1n;

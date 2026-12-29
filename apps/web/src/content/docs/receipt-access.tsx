@@ -30,6 +30,7 @@ export default <>
   <p><code>origin</code>, <code>payTo</code>, <code>network</code>, <code>asset</code> and <code>minAmount</code> are required, so a missing setting can’t open the route.</p>
   <Fields>
     <Field name="origin" type="string" required>Your server’s public origin, as buyers see it. It is never taken from the <code>Host</code> header. Otherwise another site could pass on a proof that a buyer made for it.</Field>
+    <Field name="basePath" type="string">The <code>basePath</code> of your <code>next.config</code>, such as <code>/shop</code>, or a prefix that your proxy takes off the path. Without it, every proof fails. Needs SDK 0.10.2 or later. See <a href="/docs/paywalls#base-path">Next.js with a basePath</a>.</Field>
     <Field name="payTo" type="string" required>Your address. PQ402 signs receipts for every seller, so this is what makes it a payment to you.</Field>
     <Field name="network" type="string" required><code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> or <code>local-sim</code>. Test SOL has no value.</Field>
     <Field name="asset" type="string" required><code>SOL</code> or <code>USDC</code>.</Field>
@@ -61,13 +62,14 @@ export default <>
     ['403', <code key="e">not_the_payer</code>, 'Sign with the key that paid.'],
     ['403', <code key="e">payer_not_provable</code>, 'This receipt names no key that could prove who paid.'],
     ['400', <code key="e">invalid_request</code>, <>The path isn’t in its normalized form, for example <code>/a/../b</code>.</>],
+    ['431', 'None', <>The headers are too large for the server, which refused them before <code>requireReceipt</code> ran. Node.js sends no JSON with it. Sellers: <a href="#pitfalls">allow room for headers</a>.</>],
     ['503', <code key="e">nonce_store_unavailable</code>, 'Used proofs can’t be checked now. Try again later with a new proof.'],
   ]} />
 
   <H2 id="pitfalls">Pitfalls</H2>
   <ul>
     <li><strong>Set <code>minAmount</code> to the price.</strong> On Mainnet and on the test network, whoever pays can choose the <code>resource</code> that the receipt names. A buyer can pay you a small amount and name another of your URLs.</li>
-    <li><strong>Allow room for headers.</strong> The receipt and the proof take about 11 KB on the test network and up to 14.5 KB on Mainnet. A facilitator of your own adds 2.6 KB for its key. Node.js accepts 16 KB in all, so with cookies or your own facilitator, start it with <code>node --max-http-header-size=32768</code>.</li>
+    <li><strong>Allow room for headers.</strong> The receipt and the proof take about 11 KB on the test network. On Mainnet they take about 13 KB, or 15 KB for a split payment with a review. Each character of the URL that was paid for adds about 1.3 bytes on the test network and 2.7 on Mainnet, and a facilitator of your own adds 2.6 KB for its key. Node.js accepts 16 KB in all. For every route that takes Mainnet receipts, and for any with cookies or your own facilitator, start it with <code>node --max-http-header-size=32768</code>. A proxy in front needs the same room.</li>
     <li><strong>Repeated visits.</strong> You can check the receipt once and then set your own session cookie.</li>
     <li><strong>Put CORS middleware first.</strong> For calls from another site, allow the headers <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-RECEIPT-PROOF</code>. <code>OPTIONS</code> requests get an empty 204 answer and never reach your handler.</li>
     <li><strong>Refuse redirects.</strong> The buyer’s request should set <code>redirect: &quot;error&quot;</code>, so the proof goes only to your server.</li>

@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import ts from "typescript";
 
 const esm = await import("@pq402xyz/sdk");
 const cjs = createRequire(import.meta.url)("@pq402xyz/sdk");
@@ -41,6 +42,29 @@ for (const [path, ...names] of [["next", "PQ402OptionsError", "requireReceipt", 
     // The React button needs nothing from the library.
     assert.ok((path === "react" || code.includes(`./index${extension}`)) && !code.includes("@noble/"), `${path}${extension} carries its own copy of the library`);
   }
+}
+
+// Every path in package.json is there. The types of the ES modules come from the CommonJS ones, so both formats have the same.
+const { exports: entries } = JSON.parse(readFileSync(new URL("../packages/sdk/package.json", import.meta.url), "utf8"));
+for (const { import: module, require: common } of Object.values(entries)) {
+  for (const path of [...Object.values(module), ...Object.values(common)]) assert.ok(existsSync(new URL(`../packages/sdk/${path}`, import.meta.url)), `${path} is missing`);
+  const name = common.default.replace("./dist/", "./");
+  assert.equal(readFileSync(new URL(`../packages/sdk/${module.types}`, import.meta.url), "utf8"), `export * from "${name}";\n`);
+}
+
+// TypeScript finds every subpath with "module": "commonjs" too, where versions before 6 don't read `exports`.
+const probe = fileURLToPath(new URL("../types-probe.ts", import.meta.url));
+const imports = Object.keys(entries).map((path, i) => `import * as m${i} from "@pq402xyz/sdk${path.slice(1)}";\nexport const n${i}: 0 extends 1 & typeof m${i} ? never : object = m${i};`).join("\n");
+const options = { module: ts.ModuleKind.CommonJS, moduleResolution: ts.ModuleResolutionKind.Node10, target: ts.ScriptTarget.ES2022, strict: true, noEmit: true, types: ["node"] };
+const host = ts.createCompilerHost(options);
+const { fileExists, getSourceFile } = host;
+host.fileExists = (file) => file === probe || fileExists(file);
+host.getSourceFile = (file, ...rest) => (file === probe ? ts.createSourceFile(file, imports, options.target) : getSourceFile(file, ...rest));
+const problems = ts.getPreEmitDiagnostics(ts.createProgram([probe], options, host));
+assert.deepEqual(problems.map(({ messageText }) => ts.flattenDiagnosticMessageText(messageText, "\n")), [], "The types don't compile in a CommonJS project");
+// Before 5.7, Uint8Array takes no type argument.
+for (const file of readdirSync(new URL("../packages/sdk/dist/", import.meta.url)).filter((name) => /\.d\.c?ts$/.test(name))) {
+  assert.ok(!readFileSync(new URL(`../packages/sdk/dist/${file}`, import.meta.url), "utf8").includes("Uint8Array<"), `${file} doesn't compile before TypeScript 5.7`);
 }
 
 // The Qavvi module loads without its optional peer, and says what is missing only when it is used.

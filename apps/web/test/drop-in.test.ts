@@ -111,15 +111,15 @@ describe('the three-line examples on /pay', () => {
       required.accepts[0]!.extra!.recentBlockhash = sdk.base58Encode(fill(9));
       const paymentPayload = await sdk.createPaymentPayload({ required, requirements: required.accepts[0]!, keys: { agent } });
       const pay = () => send(new Request(url, { method: 'POST', headers: { [sdk.HEADER_PAYMENT_SIGNATURE]: 'body', 'content-type': 'application/json' }, body: JSON.stringify({ paymentPayload }) }));
-      const refuse = vi.spyOn(rpc, 'sendTransaction').mockRejectedValue(new sdk.RpcError(`insufficient funds for rent\u009b31m\n${'x'.repeat(5_000)}`, -32002));
+      const refuse = vi.spyOn(rpc, 'sendTransaction').mockRejectedValue(new sdk.RpcError(`insufficient funds for rent at https://rpc.example/key-part`, -32002));
       const refused = await pay();
       const { payload } = paymentPayload as { payload: { transaction: string } };
       expect([refused.status, (await refused.clone().json()).error]).toEqual([402, 'settlement_failed']);
       expect(await refused.text()).not.toContain('insufficient funds');
       expect(warn).toHaveBeenCalledTimes(1);
       const line = warn.mock.calls[0]!.join(' ');
-      expect(line).toContain('insufficient funds for rent?31m');
-      expect(line).toMatch(/^[ -~]{1,700}$/);
+      expect(line).toContain('"errorMessage":"An account would hold less than the network\'s minimum. The recipient\'s address may be new"');
+      expect(line).not.toContain('rpc.example');
       expect(line).not.toContain(payload.transaction.slice(0, 40));
       // The same payment settles once the cause is gone, so a refusal alone never proves that it can't.
       refuse.mockRestore();
@@ -131,12 +131,17 @@ describe('the three-line examples on /pay', () => {
       vi.stubGlobal('fetch', ((input, init) => (String(input).endsWith('/settle') ? settle() : inner(input, init))) satisfies typeof fetch);
       expect((await pay()).status).toBe(502);
       expect(warn.mock.calls[1]!.join(' ')).toBe('No answer, may have settled: {"error":"TypeError: fetch failed"}');
+      // Another facilitator can send any text.
+      settle = async () => Response.json({ success: false, errorReason: 'settlement_failed', errorMessage: `no funds\u009b31m\n${'x'.repeat(5_000)}`, transaction: '' });
+      await pay();
+      expect(warn.mock.lastCall!.join(' ')).toMatch(/^Not settled: [ -~]*no funds\?31m[ -~]*$/);
+      expect(warn.mock.lastCall!.join(' ').length).toBeLessThan(700);
       for (const body of ['<h1>Bad gateway</h1>', '{"error":"busy"}', '{"success":false}', '{"success":false,"errorReason":5}', 'null']) {
         settle = async () => new Response(body, { status: 503 });
         await pay();
         expect(warn.mock.lastCall!.join(' '), body).toBe('Unclear answer, may have settled: {"status":503}');
       }
-      expect(warn).toHaveBeenCalledTimes(7);
+      expect(warn).toHaveBeenCalledTimes(8);
       vi.stubGlobal('fetch', inner);
       warn.mockRestore();
     });
@@ -147,7 +152,12 @@ describe('the three-line examples on /pay', () => {
     it('in Express', async () => {
       const server = createServer((run(files.express) as { app: RequestListener }).app);
       await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
-      try { await buy(`http://127.0.0.1:${(server.address() as AddressInfo).port}/report`, (request) => realFetch(request)); } finally { server.closeAllConnections(); server.close(); }
+      const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/report`;
+      try {
+        await buy(url, (request) => realFetch(request));
+        // Nothing is there, so nothing may have a price.
+        expect((await realFetch(`${url}/typo`)).status).toBe(404);
+      } finally { server.closeAllConnections(); server.close(); }
     });
   });
 

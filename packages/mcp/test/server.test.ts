@@ -518,6 +518,104 @@ describe("pq402_pay_edgenet", () => {
     expect(logs).toHaveLength(1);
   });
 
+  describe("a PQ402 checkout", () => {
+    const id = "cs_abcdefghijkmnopq";
+    const page = `https://shop.test/pay/${id}`;
+    const endpoint = `https://shop.test/api/v1/pay/${id}`;
+    const checkout = (error?: string, resource = endpoint): typeof fetch => async (input, init) => {
+      const { pathname } = new URL(new Request(input, init).url);
+      if (pathname.startsWith("/pay/")) return new Response("a page");
+      if (!pathname.startsWith("/api/v1/pay/")) return viaBackend(input, init);
+      const terms = decodeHeaderJson<{ accepts: Array<{ extra: object }> }>((await viaBackend(SHOP)).headers.get("PAYMENT-REQUIRED")!);
+      const accepts = terms.accepts.map((offer) => ({ ...offer, extra: { ...offer.extra, checkoutId: id, ...(!error && { orderDigest: "0".repeat(64) }) } }));
+      return Response.json({ ...terms, error, accepts, resource: { url: resource } }, { status: 402 });
+    };
+    const payAt = async (url: string, fetchImpl: typeof fetch) => call(await connect({}, fetchImpl), "pq402_pay_edgenet", { url });
+
+    it.each([
+      ["customer_required", "details from the buyer"],
+      ["fulfillment_key_required", "a key to encrypt what it delivers"],
+      ["credit_required", "a signed session for its agent credits"],
+      ["qavvi_review_required", "a review by the optional @qavvi/capsules"],
+      ["something_new", "more than a payment"],
+    ])("isn't paid if it answers %s, and the message says how to pay it", async (error, needs) => {
+      const result = await payAt(endpoint, checkout(error));
+      expect(result.isError).toBe(true);
+      expect(result.text).toMatch(new RegExp(`^Not paid\\. This checkout needs ${needs}, .* in a browser at ${page}, or with payCheckout from @pq402xyz/sdk$`));
+      expect(backend.requests).toEqual([`GET ${SHOP}`]);
+      expect(logs).toEqual([]);
+    });
+
+    it("isn't seen at an address that no checkout has", async () => {
+      const seller: typeof fetch = async (input, init) => {
+        const request = new Request(input, init);
+        const response = await viaBackend(request);
+        if (request.url !== SHOP || request.method !== "GET") return response;
+        const terms = decodeHeaderJson<{ accepts: Array<{ extra: object }> }>(response.headers.get("PAYMENT-REQUIRED")!);
+        return Response.json({ ...terms, accepts: terms.accepts.map((offer) => ({ ...offer, extra: { ...offer.extra, checkoutId: "order-77" } })) }, { status: 402 });
+      };
+      expect((await payAt(SHOP, seller)).data.outcome).toBe("paid");
+      const tool = "https://shop.test/api/v1/paid/mainnet/solana-snapshot?address=x";
+      const mainnet = { x402Version: 2, resource: { url: tool }, accepts: [{ scheme: "exact", network: "solana-mainnet-bridge", amount: "1000", asset: "SOL", payTo: "11111111111111111111111111111111", extra: { checkoutId: "paid-solana-snapshot" } }] };
+      expect((await payAt(tool, answer(mainnet, 402))).text).toBe("Not paid. The server doesn't accept solana-edgenet-pq");
+      expect((await payAt(SHOP, answer({ x402Version: 2, error: "customer_required", accepts: [] }, 402))).text).toBe("Not paid. PaymentRequired.accepts is empty");
+    });
+
+    it("names the API address if it gets the page, only if the site has that checkout", async () => {
+      const result = await payAt(page, checkout());
+      expect(result).toMatchObject({ isError: true, data: { outcome: "no_payment", httpStatus: 200, payment: null } });
+      expect(result.text).toBe(`Not paid. This is the page of a PQ402 checkout. To pay it, use its API address: ${endpoint}`);
+      const buyer = await payAt(page, checkout("customer_required"));
+      expect(buyer.text).toContain(`needs details from the buyer, which this tool can't send. Pay it in a browser at ${page}, or with payCheckout`);
+      const elsewhere: string[] = [];
+      for (const other of [
+        checkout(undefined, "https://shop.test/api/v1/pay/cs_another"),
+        async (input) => {
+          elsewhere.push(String(input));
+          return String(input) === page ? new Response("a page") : new Response(null, { status: 302, headers: { location: "http://localhost/secret" } });
+        },
+      ] satisfies Array<typeof fetch>) {
+        const plain = await payAt(page, other);
+        expect(plain.isError).toBe(false);
+        expect(plain.text).toMatch(/^HTTP 200\. No payment was asked for/);
+      }
+      expect(elsewhere).toEqual([page, endpoint]);
+    });
+  });
+
+  it("names the transaction even if the seller's reason can't be printed", async () => {
+    backend.tamper = () => new Response(null, { status: 402, headers: { "PAYMENT-REQUIRED": encodeHeaderJson({ error: { toString: 1, valueOf: 1 } }) } });
+    const { text, data } = await pay({ url: SHOP });
+    expect(data.outcome).toBe("unproven");
+    expect(text).toContain(`saying "no reason given". It may have gone through. Don't pay again before looking up transaction ${backend.chain.landed[0]}.`);
+  });
+
+  it("gives up on a first answer that never comes or never ends, and says that nothing was paid", async () => {
+    const limit = AbortSignal.timeout.bind(AbortSignal);
+    const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation(() => limit(20));
+    const aborted = (init?: RequestInit) => new Promise<never>((_, reject) => init?.signal?.addEventListener("abort", () => reject(init.signal!.reason as Error)));
+    const never: typeof fetch = async (_, init) => aborted(init);
+    const stalled: typeof fetch = async (_, init) => new Response(new ReadableStream({ start: (out) => void aborted(init).catch((error: unknown) => out.error(error)) }), { status: 402 });
+    for (const fetchImpl of [never, stalled]) {
+      const { isError, text } = await call(await connect({}, fetchImpl), "pq402_pay_edgenet", { url: SHOP });
+      expect(isError).toBe(true);
+      expect(text).toBe("Not paid. The seller didn't answer within 30 seconds. Nothing was signed, so you can try again");
+    }
+    // Many clients give up after 60 seconds, and would never see the message.
+    expect(limits.mock.calls).toEqual([[30_000], [30_000]]);
+    expect(logs).toEqual([]);
+  });
+
+  it("doesn't take the seller's word that a sent payment cost nothing", async () => {
+    backend.tamper = () => Response.json({ ok: false, error: "link_paused", charged: false }, { status: 400 });
+    const { isError, text, data } = await pay({ url: SHOP });
+    expect(isError).toBe(true);
+    expect(data).toMatchObject({ outcome: "unproven", httpStatus: 400 });
+    expect(backend.chain.landed).toHaveLength(1);
+    expect(text).toContain(`It may have gone through. Don't pay again before looking up transaction ${backend.chain.landed[0]}.`);
+    expect(data.untrustedBody).toContain('"charged":false');
+  });
+
   it("says to name the simulator when a local server isn't one", async () => {
     backend = makeBackend("local-sim");
     backend.status = () => ({ error: "not_found" });

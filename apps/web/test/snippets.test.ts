@@ -20,6 +20,7 @@ it("every documentation snippet type-checks", () => {
     "@hono/node-server": [resolve(dir, "../../../../examples/hono-paywall/node_modules/@hono/node-server")],
     "hono/cors": [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono/dist/middleware/cors/index.d.ts")],
     express: [resolve(dir, "../../../../examples/express-paywall/node_modules/@types/express")],
+    fastify: [resolve(dir, "../../../../tests/node_modules/fastify")],
   } };
   const host = ts.createCompilerHost(options);
   const { fileExists, readFile } = host;

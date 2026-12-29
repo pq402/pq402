@@ -1,6 +1,7 @@
 import type { PaymentRequired } from '@pq402xyz/sdk';
 import { resolveAllowOrigin, withCors } from './cors';
 import { ERRORS, LEGACY_VERSIONS, MCP_MAX_BYTES, MCP_TOOLS, MCP_VERSION, META, type McpTool } from './mcp-rules';
+import { publicUrl } from './public-origin';
 import { clientIp, sessionCallRateLimiter, sessionOpenRateLimiter, type RateLimitResult } from './rate-limit';
 import { SessionRefusal } from './session';
 import { isObject, readText, sessionCall, type Fields } from './session-http';
@@ -142,7 +143,7 @@ async function callTool(request: Request, message: Message): Promise<Fields> {
  * signature would have nobody who can ask for the rest back. So a payment sent in x402's own field isn't settled.
  */
 async function terms(request: Request, tool: McpTool, paidHere: boolean): Promise<PaymentRequired> {
-  const { origin } = new URL(request.url), { endpoint, lamports } = tool._meta[META.price]!;
+  const { origin } = new URL(publicUrl(request)), { endpoint, lamports } = tool._meta[META.price]!;
   const [openUrl, closeUrl] = ['open', 'close'].map((step) => `${origin}/api/v1/sessions/${step}`) as [string, string];
   const required = await depositTerms(openUrl);
   return {

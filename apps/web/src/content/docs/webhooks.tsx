@@ -54,7 +54,7 @@ export default <>
     <Field name="qavviVerdict" type="object">Only if the receipt has one. It comes from the payer’s optional review. PQ402 checked that it fits the payment, not the review itself.</Field>
     <Field name="data.orderId" type="string | null">Your own order ID.</Field>
     <Field name="data.duplicate" type="boolean">Don’t deliver if it is true.</Field>
-    <Field name="data.customer" type="object | null">The email address and reference that you asked for, with the salt of their hash.</Field>
+    <Field name="data.customer" type="object | null">The email address and reference that you asked for, with the salt of their hash. With a promo code or an <code>orderId</code>, it can hold only the salt.</Field>
     <Field name="data.order" type="object">The exact order: line items, subtotal, discount and total. The receipt names its hash.</Field>
     <Field name="data.credit" type="object | null">Only for <a href="/docs/sessions#credits">agent credits</a>: the buyer’s signed session.</Field>
   </Fields>
@@ -74,6 +74,8 @@ export default <>
     [<code key="p">host_not_found</code>, 'The host name didn’t resolve.'],
     [<code key="p">host_not_public</code>, 'The host resolves to a private address.'],
   ]} />
+  <H3 id="no-event">If no event arrives</H3>
+  <p>If the buyer leaves before the payment is final, its event can wait until PQ402 Pay is used again. When a session has had no event for a few minutes, read it with <a href="/docs/sdk#get-checkout"><code>getCheckout</code></a>. Reading a session also lets PQ402 finish a few waiting payments, the oldest first, and send their events. It happens after the answer, so if the status isn’t <code>paid</code> yet, read it again a little later. Reading a link doesn’t do this.</p>
   <Note title="Allow large headers"><p>Each event has two ML-DSA-65 signatures, about 9 KB of headers together. Node.js accepts 16 KB by default. If your server or proxy accepts only 8 KB in total, raise that limit.</p></Note>
 
   <H2 id="verification">Verify the signature</H2>
@@ -119,7 +121,7 @@ export default <>
     <Step title="Sign what you send"><p>Send the same string that you signed.</p><Block title="notify.ts" code={code.webhookSend} /></Step>
     <Step title="Verify what you receive"><Block title="app/api/webhook/route.ts" code={code.tabWebhooks} /></Step>
   </Steps>
-  <p><code>signSettlementWebhook</code> makes a random <code>eventId</code> unless you pass one of 1 to 128 letters, digits or <code>._:-</code>. When you send an event again, sign it with the same <code>eventId</code>. Keep used IDs for longer than twice the tolerance, which is 10 minutes by default. For the single-signature format, use <code>signPQ402Webhook</code> with a JSON body that has an <code>eventId</code>.</p>
+  <p><code>signSettlementWebhook</code> makes a random <code>eventId</code> unless you pass one of 1 to 128 letters, digits or <code>._:-</code>. When you send an event again, sign it with the same <code>eventId</code>. Receivers should keep used IDs for good, because an event can be sent again much later with a new signature. For the single-signature format, use <code>signPQ402Webhook</code> with a JSON body that has an <code>eventId</code>.</p>
 
   <H2 id="next">Next steps</H2>
   <Cards>

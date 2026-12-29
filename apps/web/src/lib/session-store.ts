@@ -1,4 +1,4 @@
-import type { SessionLedger, SessionNetwork, SignedSessionStatement } from '@pq402xyz/sdk';
+import type { SessionLedger, SessionNetwork, SettlementStore, SignedSessionStatement } from '@pq402xyz/sdk';
 import { paymentStore } from './facilitator';
 import { redis, redisConfig } from './redis';
 import { SESSION_LIMITS } from './session-rules';
@@ -59,9 +59,16 @@ if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end
 redis.call('SET', KEYS[1], ARGV[2], 'KEEPTTL')
 return 1`;
 
+/** Compare and swap for who holds a deposit. An empty text stands for nobody. */
+export const HOLDER_SCRIPT = `
+if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
+redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3])
+return 1`;
+
 type Entry = { until: number; terms: string; state: string };
-const shared = globalThis as typeof globalThis & { __pq402Sessions?: Map<string, Entry>; __pq402Deposits?: Map<string, { until: number; id: string }> };
+const shared = globalThis as typeof globalThis & { __pq402Sessions?: Map<string, Entry>; __pq402Deposits?: Map<string, { until: number; text: string }> };
 const memory = (shared.__pq402Sessions ??= new Map());
+/** Who holds a deposit is in the payment store, as in Redis. This has the same text for deposits of sessions, and when it ends. */
 const deposits = (shared.__pq402Deposits ??= new Map());
 function prune(): void {
   const now = Date.now();
@@ -119,39 +126,83 @@ export async function swapState({ terms: { id }, text }: StoredSession, next: Se
 }
 
 const owner = (id: string) => `session:${id}`;
+/** Left by a refusal that said nothing was paid, with the time. It holds the deposit for nobody. */
+const REFUSED = 'session-refused:';
+/** Longer than a request can run on pq402.com, so the mark outlives the requests that it has to stop. */
+const REFUSED_SECONDS = 300;
+
+/** `text` is what the store holds, or null. A deposit can be reserved only while that is still what it holds. */
+export type DepositHolder = { who: 'ours' | 'other' | 'none'; text: string | null; /** When a refusal was given. */ refusedAt: number | null };
 
 /** Who has reserved a deposit: this session, someone else, or nobody. */
-export async function depositHolder(transaction: string, id: string): Promise<'ours' | 'other' | 'none'> {
+export async function depositHolder(transaction: string, id: string): Promise<DepositHolder> {
+  let text: unknown;
   if (usesRedis()) {
-    const held = await redis(['GET', PAYMENT_PREFIX + transaction]);
-    return held === null ? 'none' : held === owner(id) ? 'ours' : 'other';
+    text = await redis(['GET', PAYMENT_PREFIX + transaction]);
+    if (text !== null && typeof text !== 'string') throw new Error('The store gave an unexpected answer');
+  } else {
+    text = await (paymentStore() as SettlementStore).claimHolder(transaction);
   }
+  const held = text as string | null;
+  if (held?.startsWith(REFUSED)) return { who: 'none', text: held, refusedAt: Number(held.slice(REFUSED.length).split(':')[0]) };
+  return { who: held === owner(id) ? 'ours' : held === null ? 'none' : 'other', text: held, refusedAt: null };
+}
+
+/** In one step: if the store still holds `from` for the deposit, it holds `to` from now on. */
+async function swapHolder(transaction: string, from: string | null, to: string, seconds: number): Promise<boolean> {
+  if (usesRedis()) return changed(await redis(['EVAL', HOLDER_SCRIPT, '1', PAYMENT_PREFIX + transaction, from ?? '', to, String(seconds)]));
   prune();
-  const held = deposits.get(transaction);
-  return !held ? 'none' : held.id === id ? 'ours' : 'other';
+  const store = paymentStore() as SettlementStore, entry = { until: Date.now() + seconds * 1000, text: to };
+  if (from === null) {
+    if (!(await store.claim(transaction, seconds, to))) return false;
+    deposits.set(transaction, entry);
+    return true;
+  }
+  if (deposits.get(transaction)?.text !== from) return false;
+  // Nothing else runs until the `await`, so this is one step too.
+  deposits.set(transaction, entry);
+  await Promise.all([store.release(transaction), store.claim(transaction, seconds, to)]);
+  return true;
 }
 
 /**
  * Reserves a deposit under this session's name in one step, before it is sent. That name is what later tells
  * "this session paid it, but storing the session failed" from "this payment bought something else".
+ * `seen` is what the store held when the request began. If a refusal has been given since, this answers `changed`.
+ *
+ * A claim is never given back. Another request of the same session may have passed as `ours` and be about to send the deposit,
+ * and nothing here can tell. The session itself doesn't need it back, because its repeats pass as `ours` too.
  */
-export async function claimDeposit(transaction: string, id: string): Promise<'claimed' | 'ours' | 'other'> {
-  if (usesRedis()) {
-    if ((await redis(['SET', PAYMENT_PREFIX + transaction, owner(id), 'NX', 'EX', String(DEPOSIT_CLAIM_SECONDS)])) === 'OK') return 'claimed';
-    return (await depositHolder(transaction, id)) === 'ours' ? 'ours' : 'other';
-  }
-  const held = await depositHolder(transaction, id);
-  if (held !== 'none') return held;
-  if (!(await paymentStore().claim(transaction, DEPOSIT_CLAIM_SECONDS))) return (await depositHolder(transaction, id)) === 'ours' ? 'ours' : 'other';
-  deposits.set(transaction, { until: Date.now() + DEPOSIT_CLAIM_SECONDS * 1000, id });
-  return 'claimed';
+export async function claimDeposit(transaction: string, id: string, seen: DepositHolder): Promise<'claimed' | 'ours' | 'other' | 'changed'> {
+  if (seen.who === 'none' && (await swapHolder(transaction, seen.text, owner(id), DEPOSIT_CLAIM_SECONDS))) return 'claimed';
+  const { who } = await depositHolder(transaction, id);
+  return who === 'none' ? 'changed' : who;
 }
 
-/** Only for the request that made the claim, and only when the deposit was certainly not sent. */
-export async function releaseDeposit(transaction: string): Promise<void> {
-  if (usesRedis()) { await redis(['DEL', PAYMENT_PREFIX + transaction]); return; }
-  deposits.delete(transaction);
-  await paymentStore().release(transaction);
+/**
+ * Before a refusal says that nothing was paid. True if nobody has reserved the deposit since `seen`.
+ *
+ * A request that looked who holds the deposit before this can't reserve it any more, because the store now holds something else.
+ * One that looks later compares the time of the refusal with its own start, and stops if it began first. Two kinds can still
+ * reserve it: a request that begins after the refusal, even if the client sent it earlier, and one that began just before it on a
+ * server whose clock is ahead. The first is what lets the session try again.
+ */
+export async function refuseDeposit(transaction: string, seen: DepositHolder): Promise<boolean> {
+  return seen.who === 'none' && swapHolder(transaction, seen.text, `${REFUSED}${Date.now()}:${crypto.randomUUID()}`, REFUSED_SECONDS);
+}
+
+/** When a deposit was reserved, or null if it isn't. */
+export async function depositClaimedAt(transaction: string): Promise<number | null> {
+  let left: unknown;
+  if (usesRedis()) {
+    left = await redis(['TTL', PAYMENT_PREFIX + transaction]);
+    if (!Number.isInteger(left)) throw new Error('The store gave an unexpected answer');
+  } else {
+    prune();
+    const held = deposits.get(transaction);
+    left = held ? (held.until - Date.now()) / 1000 : -2;
+  }
+  return (left as number) < 0 ? null : Date.now() - (DEPOSIT_CLAIM_SECONDS - (left as number)) * 1000;
 }
 
 export const refundableUntil = (expiresAt: string, now: number) =>

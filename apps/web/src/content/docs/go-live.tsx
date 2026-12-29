@@ -46,7 +46,7 @@ export default <>
     <li><strong>Verify the webhook’s signature</strong> with the key you saved in your settings, not with one that comes in the request.</li>
     <li><strong>Match the checkout ID to your own records.</strong> Anyone can create a checkout that names your webhook URL and any order ID.</li>
     <li><strong>Handle repeats.</strong> The same event can arrive again with the same ID. If <code>duplicate</code> is <code>true</code>, don’t deliver. Send that payment back.</li>
-    <li><strong>Watch for missed webhooks.</strong> PQ402 sends each event once. If a delivery failed, resend it from the <a href="/pay/dashboard">Dashboard</a>.</li>
+    <li><strong>Watch for missed webhooks.</strong> PQ402 sends each event once. If a delivery failed, resend it from the <a href="/pay/dashboard">Dashboard</a>. If a session got no event at all, <a href="/docs/webhooks#no-event">read its status</a>.</li>
   </ul>
   <p>See <a href="/docs/webhooks">Webhooks</a> for the code.</p>
 

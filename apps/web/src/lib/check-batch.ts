@@ -1,7 +1,7 @@
 import { base58Decode, isOnCurve } from '@pq402xyz/sdk';
 import { reasons } from '@/content/check';
 import { BATCH_LIMIT } from './check-input';
-import { kindOf, parseAddress, verdictOf, type Account, type Chain, type Exposure, type Rpc, type Verdict } from './exposure';
+import { kindOf, parseAddress, READ_ACCOUNT, verdictOf, type Account, type Chain, type Exposure, type Rpc, type Verdict } from './exposure';
 import { gradeOf, RUBRIC_REF, type Grade } from './risk-grade';
 
 /** Room for 25 addresses with generous spacing. */
@@ -94,30 +94,20 @@ export function totalsOf(results: BatchRow[]): BatchResult['totals'] {
   return { addresses: results.length, grades, ungraded, unread, exposed, exposedLamports, complete: unread === 0 };
 }
 
-/** One byte of data for each account: a program or a large account could otherwise make the answer many megabytes. */
 async function readAccounts(addresses: string[], rpc: Rpc): Promise<(Chain | null)[]> {
-  const answer = await rpc('getMultipleAccounts', [addresses, { encoding: 'base64', dataSlice: { offset: TYPE_AT, length: 1 }, commitment: 'confirmed' }]).catch(() => null);
+  const answer = await rpc('getMultipleAccounts', [addresses, READ_ACCOUNT]).catch(() => null);
   const value = (answer as { value?: unknown } | null)?.value;
   // An answer of another length can't be matched to the addresses.
   if (!Array.isArray(value) || value.length !== addresses.length) return addresses.map(() => null);
   return value.map((account) => {
     if (account === null) return { lamports: 0, kind: 'none', history: null };
-    return isAccount(account) ? { lamports: account.lamports, kind: kindOf({ ...account, data: isMint(account) && { parsed: { type: 'mint' } } }), history: null } : null;
+    return isAccount(account) ? { lamports: account.lamports, kind: kindOf(account), history: null } : null;
   });
 }
 
-type Sliced = Account & { space?: unknown };
-function isAccount(value: unknown): value is Sliced {
-  const { lamports, owner, executable } = (value ?? {}) as Partial<Sliced>;
+function isAccount(value: unknown): value is Account {
+  const { lamports, owner, executable } = (value ?? {}) as Partial<Account>;
   return typeof lamports === 'number' && Number.isFinite(lamports) && lamports >= 0 && typeof owner === 'string' && typeof executable === 'boolean';
-}
-
-/** In both token programs a plain mint has 82 bytes. A Token-2022 mint with extensions says so in byte 165. A multisig, 355 bytes, has no such byte. */
-const TYPE_AT = 165, MINT_BYTES = 82, MULTISIG_BYTES = 355;
-function isMint({ space, data }: Sliced): boolean {
-  if (space === MINT_BYTES) return true;
-  const byte = Array.isArray(data) && typeof data[0] === 'string' ? Buffer.from(data[0], 'base64')[0] : undefined;
-  return space !== MULTISIG_BYTES && byte === 1;
 }
 
 /** Has any transaction named the address? One that fails or runs out of time is left out, so it stays unconfirmed. */

@@ -1,5 +1,6 @@
-import { base58Decode, base58Encode } from "../base58.js";
-import { base64ToBytes, bytesToBase64, bytesToUtf8, concatBytes } from "../bytes.js";
+import { base58Encode } from "../base58.js";
+import { base64ToBytes, bytesToBase64 } from "../bytes.js";
+import { isWholeNumber } from "../checks.js";
 import { ASSET_SOL, DEFAULT_MAX_LAMPORTS, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE } from "../constants.js";
 import { assertOwnFulfillment, orderFromTerms } from "../checkout/order.js";
 import { paymentRecipients } from "../checkout/splits.js";
@@ -7,6 +8,7 @@ import type { SplitPayment } from "../checkout/types.js";
 import type { MlDsaKeypair } from "../crypto/mldsa.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import {
+  addressBytes,
   attachSignature,
   buildDualSignedPaymentMessage,
   computeTransactionId,
@@ -18,6 +20,7 @@ import {
 import type { PaymentPayload, PaymentRequired, PaymentRequirements } from "../x402/types.js";
 import { HEADER_PAYMENT_REQUIRED, X402_VERSION } from "../x402/types.js";
 import { decodeHeaderJson } from "../x402/codec.js";
+import { inTime } from "./in-time.js";
 
 export interface ClientKeys {
   agent: TxV2Signer;
@@ -29,34 +32,48 @@ export function agentFromKeypair(keypair: MlDsaKeypair): TxV2Signer {
 
 /** Terms are about 5 KB. An unknown server chooses the length, so it needs a limit. */
 const MAX_TERMS_BYTES = 65_536;
+/** Nothing is signed yet, so giving up costs nothing. */
+const TERMS_TIMEOUT_MS = 30_000;
 
 /** Reads the terms of a 402 answer from its header or, without one, from its body. */
 export async function readTerms(response: Response): Promise<PaymentRequired> {
   try {
     const header = response.headers.get(HEADER_PAYMENT_REQUIRED);
     if (header) void response.body?.cancel().catch(() => undefined);
-    const required = header ? decodeHeaderJson<PaymentRequired>(header) : (JSON.parse(await readShortBody(response)) as PaymentRequired);
-    if (Array.isArray(required.accepts)) return required;
-  } catch {
+    const required = header ? decodeHeaderJson<PaymentRequired>(header) : (JSON.parse(await readShortBody(inTime(response, TERMS_TIMEOUT_MS))) as PaymentRequired);
+    if (Array.isArray(required.accepts) && isFlat(required)) return required;
+  } catch (error) {
+    if ((error as Error).name === "TimeoutError") throw error;
     // Reported below, with the same message as JSON of another shape.
   }
   throw new Error("The 402 answer has no payment terms that PQ402 understands");
 }
 
+/** Terms are sent back after signing, and JSON.stringify throws on deep nesting. That has to show before anything is signed. */
+export function isFlat(value: unknown, levels = 64): boolean {
+  return typeof value !== "object" || !value || (levels > 0 && Object.values(value).every((item) => isFlat(item, levels - 1)));
+}
+
+/** For an answer that can hold more than terms, but not a paid result. Far more than PQ402 sends, and little enough to parse. */
+export async function readJson(response: Response): Promise<unknown> {
+  return JSON.parse(await readShortBody(response, 4_194_304));
+}
+
 /** Throws if there is no body, or a longer one. */
-export async function readShortBody(response: Response | Request): Promise<string> {
+export async function readShortBody(response: Response | Request, limit = MAX_TERMS_BYTES): Promise<string> {
   const reader = response.body!.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let text = "";
   let size = 0;
   for (;;) {
     const { done, value } = await reader.read();
-    if (done) return bytesToUtf8(concatBytes(...chunks));
+    if (done) return text + decoder.decode();
     size += value.length;
-    if (size > MAX_TERMS_BYTES) {
+    if (size > limit) {
       void reader.cancel().catch(() => undefined);
       throw new Error("Too long");
     }
-    chunks.push(value);
+    text += decoder.decode(value, { stream: true });
   }
 }
 
@@ -102,10 +119,10 @@ export class PaymentLimitError extends Error {
   readonly unit: string;
   constructor(amount: bigint, maxLamports: bigint, unit = "lamports") {
     super(`The server asked for ${amount} ${unit}; the limit is ${maxLamports}`);
-    this.name = "PaymentLimitError";
     this.amount = amount;
     this.maxLamports = maxLamports;
     this.unit = unit;
+    this.name = "PaymentLimitError";
   }
 }
 
@@ -117,17 +134,12 @@ export function assertWithinLimit(
   if (requirements.asset !== ASSET_SOL && requirements.asset !== "lamports") {
     throw new Error(`Unsupported payment asset ${requirements.asset}`);
   }
-  if (!/^[0-9]{1,20}$/.test(String(requirements.amount))) {
+  if (!isWholeNumber(requirements.amount)) {
     throw new Error("The server's price is not a whole number of lamports");
   }
   const amount = BigInt(requirements.amount);
-  if (amount > maxLamports) throw new PaymentLimitError(amount, maxLamports);
-}
-
-function decodeAddress(value: string): Uint8Array {
-  const bytes = base58Decode(value);
-  if (bytes.length !== 32) throw new Error("Address must decode to 32 bytes");
-  return bytes;
+  // Not `amount > maxLamports`: that is false for NaN, and a limit that isn't a number has to refuse.
+  if (!(amount <= maxLamports)) throw new PaymentLimitError(amount, maxLamports);
 }
 
 /** What `beforeEdgenetSign` of an Edgenet payment gets: copies, so changing them doesn't change the payment. */
@@ -192,18 +204,18 @@ export async function createPaymentPayload(input: {
   }
 
   const built = buildDualSignedPaymentMessage({
-    feePayer: decodeAddress(feePayer),
+    feePayer: addressBytes(feePayer),
     payer: input.keys.agent.address,
-    payTo: decodeAddress(payTo),
+    payTo: addressBytes(payTo),
     lamports: BigInt(requirements.amount),
-    splits: splits?.map((share) => ({ payTo: decodeAddress(share.payTo), lamports: BigInt(share.amount) })),
+    splits: splits?.map((share) => ({ payTo: addressBytes(share.payTo), lamports: BigInt(share.amount) })),
     recentBlockhash: blockhash,
   });
 
   const feeSigner: TxV2Signer = {
     publicKey: base64ToBytes(feePayerPublicKey),
     bump: feePayerBump,
-    address: decodeAddress(feePayer),
+    address: addressBytes(feePayer),
   };
   const unsigned = serializeTransactionV2(
     built.message,

@@ -1,5 +1,6 @@
 'use client';
 import { useId, useState } from 'react';
+import { fetchInTime } from '@/lib/in-time';
 import { buildSignedPayment } from '@/lib/live-payment';
 import { endpoints, toCurl, type EndpointName } from '@/lib/playground';
 import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
@@ -34,7 +35,7 @@ export function PlaygroundTool() {
     setBusy('send'); setError(''); setReply(null);
     try {
       const start = performance.now();
-      const response = await fetch(`/api/v1/${name}`, post ? { method, headers: { 'content-type': 'application/json' }, body } : { cache: 'no-store' });
+      const response = await fetchInTime(`/api/v1/${name}`, post ? { method, headers: { 'content-type': 'application/json' }, body } : { cache: 'no-store' });
       const text = await response.text();
       const ms = Math.round(performance.now() - start);
       let pretty = text;

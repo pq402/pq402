@@ -75,51 +75,19 @@ export function base64ToBytes(value: string): Uint8Array {
   return out;
 }
 
-export function u16Le(value: number): Uint8Array {
-  const out = new Uint8Array(2);
-  out[0] = value & 0xff;
-  out[1] = (value >>> 8) & 0xff;
-  return out;
+/** The lowest `length` bytes of a number, the lowest first. */
+function toLe(value: bigint, length: number): Uint8Array {
+  return Uint8Array.from({ length }, (_, i) => Number((value >> BigInt(8 * i)) & 0xffn));
 }
 
-export function u32Le(value: number): Uint8Array {
-  const out = new Uint8Array(4);
-  out[0] = value & 0xff;
-  out[1] = (value >>> 8) & 0xff;
-  out[2] = (value >>> 16) & 0xff;
-  out[3] = (value >>> 24) & 0xff;
-  return out;
-}
+export const u16Le = (value: number) => toLe(BigInt(value >>> 0), 2);
+export const u32Le = (value: number) => toLe(BigInt(value >>> 0), 4);
+export const u64Le = (value: bigint) => toLe(value, 8);
 
-export function u64Le(value: bigint): Uint8Array {
-  const out = new Uint8Array(8);
-  let rest = value;
-  for (let i = 0; i < 8; i += 1) {
-    out[i] = Number(rest & 0xffn);
-    rest >>= 8n;
-  }
-  return out;
-}
-
-export function readU16Le(bytes: Uint8Array, offset: number): number {
-  return bytes[offset]! | (bytes[offset + 1]! << 8);
-}
-
-export function readU32Le(bytes: Uint8Array, offset: number): number {
-  return (
-    (bytes[offset]! |
-      (bytes[offset + 1]! << 8) |
-      (bytes[offset + 2]! << 16) |
-      (bytes[offset + 3]! << 24)) >>>
-    0
-  );
-}
-
-export function readU64Le(bytes: Uint8Array, offset: number): bigint {
+/** Reads `length` bytes as a number, the lowest first. A byte past the end counts as zero. */
+export function readUint(bytes: Uint8Array, offset: number, length: number): bigint {
   let value = 0n;
-  for (let i = 7; i >= 0; i -= 1) {
-    value = (value << 8n) | BigInt(bytes[offset + i]!);
-  }
+  for (let i = length - 1; i >= 0; i -= 1) value = (value << 8n) | BigInt(bytes[offset + i] ?? 0);
   return value;
 }
 
