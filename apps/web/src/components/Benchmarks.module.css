@@ -1,4 +1,6 @@
 .section { margin-inline: var(--space-margin); }
+.section[data-lead] { margin-block: 6.4rem 12rem; }
+.section[data-lead] dd { font-size: calc(68 * var(--t)); }
 .head { display: grid; gap: .7rem; }
 .figures { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); column-gap: var(--space-gap); margin-top: 4.8rem; }
 /* The figure is read second but shown first. */
@@ -16,6 +18,8 @@
   .figures dd { font-size: calc(50 * var(--t)); }
   .figures i { font-size: calc(15 * var(--t)); }
   .figures dt { font-size: calc(15 * var(--t)); }
+  .section[data-lead] { margin-block: 4.8rem 7.2rem; }
+  .section[data-lead] dd { font-size: calc(34 * var(--t)); }
   .foot { margin-top: 3.2rem; }
   .foot a { padding-block: max(1.4rem, 15px); margin-block: calc(-1 * max(1.4rem, 15px)); }
 }

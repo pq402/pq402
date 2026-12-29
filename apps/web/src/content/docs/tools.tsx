@@ -35,6 +35,7 @@ export default <>
     {tool(pages.inspector, 'Read a TransactionV2 byte by byte.')}
     {tool(pages.status, 'See live settlement status and recent payments.')}
     {tool(pages.quantum, 'Read what PQ402 signs and who holds the keys.')}
+    {tool(pages.challenges, 'See PQ402’s results in Solana’s ten post-quantum challenges.')}
   </Cards>
 
   <H2 id="elsewhere">Elsewhere</H2>

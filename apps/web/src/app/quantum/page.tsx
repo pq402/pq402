@@ -98,6 +98,7 @@ export default function Page() {
           <Prose>
             <p><Unbroken>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</Unbroken></p>
             <p>The web connection to pq402.com and the test network’s validators use their own cryptography. No signature scheme protects a stolen seed, so keep yours private.</p>
+            <p>PQ402 has also passed all ten of <a href="/quantum/challenges">Solana’s Quantum Readiness Challenges</a>, on the test network.</p>
           </Prose>
         </Row>
 

@@ -27,7 +27,7 @@ describe("footer", () => {
     expect(columns).toEqual([
       ["Product", ["Run an Agent", "Live Demo", "Checkout Links", "Wallet Check", "Pricing"]],
       ["Developers", ["Docs", "GitHub", "npm SDK", "crates.io"]],
-      ["Network", ["Live Feed", "Status", "Payment Proof", "Networks", "Agent Payments", "Discovery Files", "Security Model", "Optional @qavvi/capsules"]],
+      ["Network", ["Live Feed", "Status", "Payment Proof", "Networks", "Agent Payments", "Discovery Files", "Security Model", "Quantum Challenges", "Optional @qavvi/capsules"]],
     ]);
   });
   it.each(links.filter(({ href }) => href.startsWith("/") || href.startsWith("#")).map(({ href }) => href))("%s has a page, a route or a file, and its anchor", (href) => {

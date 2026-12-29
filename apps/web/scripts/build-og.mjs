@@ -14,7 +14,7 @@ const MARK = 'M392 257H632a95 95 0 0 1 95 95V540a95 95 0 0 1-95 95H406V750a17 17
 // Node runs the artwork's TypeScript as it is. It only needs the file endings that the site's imports leave out.
 registerHooks({ resolve: (name, context, next) => next(/^\.\.?\/[\w./-]+$/.test(name) && !/\.\w+$/.test(name) ? `${name}.ts` : name, context) });
 const load = (file) => import(pathToFileURL(path.join(WEB, 'src/components/dot-matrix', file)).href);
-const [{ dotPaths, inks, width: widthOf }, { hare, hareAt, STRETCHED }, { eye }, { plug }, { padlock }] = await Promise.all(['matrix.ts', 'art/hare-rig.ts', 'art/eye.ts', 'art/plug.ts', 'art/padlock.ts'].map(load));
+const [{ dotPaths, inks, width: widthOf }, { hare, hareAt, STRETCHED }, { eye }, { plug }, { padlock }, { flag }] = await Promise.all(['matrix.ts', 'art/hare-rig.ts', 'art/eye.ts', 'art/plug.ts', 'art/padlock.ts', 'art/flag.ts'].map(load));
 
 /**
  * The site's artwork, `x` and `y` cells from the top right corner, on a halftone field that grows from nothing where the text ends.
@@ -98,6 +98,7 @@ const cards = {
   check: { title: ['Your wallet’s', 'quantum', 'risk score'], sub: 'Graded A to F.<br>No wallet connection.', panel: 'dark', art: (move) => dots(eye, { pitch: 16, x: 1, y: 9, field: 'var(--pq-orange)', max: 0.5, gap: true, swap: { K: 'P' }, ...move }) },
   docs: { title: ['Build', 'post-quantum', 'payments'], sub: 'Docs for @pq402xyz/sdk.<br>Checkout, paywalls and agents.', panel: 'paper', art: (move) => dots(plug, { pitch: 15, x: -23, y: 13, field: 'var(--pq-orange)', max: 0.6, gap: true, swap: { W: 'P' }, ...move }) },
   quantum: { title: ['Why Solana', 'needs new', 'signatures'], sub: 'What a quantum computer could<br>do to Ed25519, and what resists it.', panel: 'orange', art: (move) => dots(flatten(padlock), { pitch: 9, x: 2, y: 2, field: 'var(--pq-deep)', max: 0.8, swap: { D: '.' }, ...move }) },
+  challenges: { title: ['Ten quantum', 'challenges', 'passed'], sub: 'Our results in Solana’s Quantum<br>Readiness Challenges.', panel: 'pale', art: (move) => dots(flag, { pitch: 32, x: 2, y: 5, field: 'var(--pq-orange)', max: 0.5, gap: true, ...move }) },
 };
 
 /** /network: the three planned holder tiers, one open bar for each million. Open, because none is active. */
@@ -190,6 +191,8 @@ const videos = {
     const light = (x, y) => (front[y]?.[x] ?? '.') === '.' ? 0 : Math.max(...[0.8, 5].map((at) => Math.exp(-((((x + y * 0.6) - (-22 + ((s - at) / 3.2) * 132)) / 7) ** 2))));
     return cards.quantum.art({ ...swell(s), motion: { light } });
   } },
+  // The flag stands still. Only the field behind it moves.
+  challenges: { art: (i) => cards.challenges.art({ ...swell(i / FPS), motion: {} }) },
 };
 
 /** The frames are drawn one above the other, a strip at a time, then cut up again by ffmpeg. */

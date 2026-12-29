@@ -8,6 +8,9 @@
 .table td:nth-child(3) { width: 21%; font-variant-numeric: tabular-nums; }
 .table b { display: block; font-family: var(--font-display); font-weight: var(--weight-heading); font-size: var(--type-subtitle-size); line-height: 1.1; letter-spacing: -.03em; color: var(--color-text); }
 .table small { display: block; margin-top: .5rem; font-size: max(calc(14 * var(--t)), 13px); color: var(--color-text-quiet); }
+/* The challenge table: each name links to its challenge. */
+.table[data-links] a { text-decoration: underline; text-decoration-color: var(--color-accent); text-decoration-thickness: 1px; text-underline-offset: .15em; }
+@media (hover: hover) { .table[data-links] a:hover { color: var(--color-accent-text); } }
 /* The trust table: three columns of sentences. */
 .table[data-even] tbody th { width: 22%; }
 .table[data-even] td:nth-child(n) { width: 26%; }

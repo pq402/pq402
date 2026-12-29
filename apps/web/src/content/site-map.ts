@@ -22,7 +22,7 @@ export const groups: NavGroup[] = [
     link('@pq402xyz/sdk on npm', NPM), link('pq402-wire on crates.io', CRATE), link('SDK on GitHub', GITHUB),
   ] },
   { title: 'Network', links: [
-    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Payment Proof', '/proof'), link('Security Model', '/quantum'), link('Roadmap', '/docs/roadmap'),
+    link('Status', '/status'), link('Live Feed', '/status#feed'), link('Payment Proof', '/proof'), link('Security Model', '/quantum'), link('Quantum Challenges', '/quantum/challenges'), link('Roadmap', '/docs/roadmap'),
   ] },
   { title: 'Pricing', href: '/#pricing', links: [] },
 ];
@@ -33,7 +33,7 @@ export const footer: NavGroup[] = [
   { title: 'Developers', links: [link('Docs', '/docs'), link('GitHub', GITHUB), link('npm SDK', NPM), link('crates.io', CRATE)] },
   { title: 'Network', links: [
     link('Live Feed', '/status#feed'), link('Status', '/status'), link('Payment Proof', '/proof'), link('Networks', '/docs/networks'), link('Agent Payments', '/docs/agents'), link('Discovery Files', '/docs/api#machine-readable'),
-    link('Security Model', '/quantum#trust'), link('Optional @qavvi/capsules', '/docs/review'),
+    link('Security Model', '/quantum#trust'), link('Quantum Challenges', '/quantum/challenges'), link('Optional @qavvi/capsules', '/docs/review'),
   ] },
 ];
 
@@ -56,6 +56,7 @@ export const pages = {
   status: { path: '/status', title: 'Status', description: 'Live PQ402 status: settlement on Mainnet and the test network, replay protection and response times.' },
   docs: { path: '/docs', title: 'Documentation', description: 'Add checkout links, API paywalls and agent payments to your product with @pq402xyz/sdk. Quickstarts, API reference and Mainnet Bridge Mode.' },
   quantum: { path: '/quantum', title: 'Security Model', description: 'How Solana is moving to post-quantum signatures, what PQ402 signs today, and who holds the keys in each mode.' },
+  challenges: { path: '/quantum/challenges', title: 'Quantum Readiness Challenges', description: 'PQ402’s results in Solana’s ten Quantum Readiness Challenges: every score and rank, a faster Falcon-512 check and an SLH-DSA verifier, on the test network.' },
   privacy: { path: '/privacy', title: 'Privacy', description: 'What pq402.com processes, how long it keeps it and what it never collects.' },
   terms: { path: '/terms', title: 'Terms', description: 'Terms for using pq402.com, the hosted API and the MIT-licensed SDK during the beta.' },
 } as const;
