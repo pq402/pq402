@@ -22,7 +22,7 @@ const roadmap: Milestone[] = [
   { state: 'done', when: 'August 2024', title: 'NIST standardizes ML-DSA', body: 'Published as FIPS 204' },
   { state: 'done', when: '17 December 2026', title: 'TransactionV2 accepted', body: 'SIMD-0759, merged for implementation in Solana 3.0' },
   { state: 'live', when: 'Since 17 December 2026', title: 'ML-DSA-44 signing on the test network', body: 'Where PQ402 settles native post-quantum payments' },
-  { state: 'expected', when: 'January 2027', title: '8,192-byte transactions on Mainnet', body: 'SIMD-0742. Already running on the test network' },
+  { state: 'expected', when: 'January 2027', title: '8,192-byte transactions on Mainnet', body: 'SIMD-0742. Already used on the test network' },
   { state: 'expected', when: 'February 2027', title: 'ML-DSA-44 signing on Mainnet', body: 'Solana 3.0. The feature gate is still to be assigned' },
 ];
 
@@ -43,7 +43,7 @@ export default function Page() {
         <Row title="How Solana’s signatures are changing">
           <Prose>
             <p>A signature is the only thing Solana asks for before it moves money from a wallet. Mainnet uses Ed25519 signatures, which today’s computers can’t forge. A large enough quantum computer could, by working out the secret key from the public one. No such machine is publicly known to exist.</p>
-            <p>Solana 3.0 adds ML-DSA, a signature standard designed to resist quantum attacks. Solana targets February 2027 for Mainnet, and its public test network runs the new signatures today. PQ402 lets you build and test with the new signatures now.</p>
+            <p>Solana 3.0 adds ML-DSA, a signature standard designed to resist quantum attacks. Solana first ran the new signatures on a public test network in December 2026, and targets February 2027 for Mainnet. PQ402 lets you build and test with the new signatures now.</p>
           </Prose>
         </Row>
 

@@ -3,7 +3,7 @@ import * as sample from '@/content/docs/samples/agents';
 import * as code from '@/content/snippets';
 
 export default <>
-  <p>A session replaces one transaction per call with one deposit and many signed vouchers. Your agent pays once, signs an ML-DSA-65 voucher for each call and gets the unspent balance back when it closes. Sessions run on the test network with test SOL and need SDK 0.7.0 or later.</p>
+  <p>A session replaces one transaction per call with one deposit and many signed vouchers. Your agent pays once, signs an ML-DSA-65 voucher for each call and gets the unspent balance back when it closes. Sessions run only on the test network, with test SOL, and need SDK 0.7.0 or later.</p>
   <Block title="session.mts" code={code.tabSessions} />
   <p>To try it without code, <a href="/agent#session">open a session in your browser</a>. The <a href="/sandbox">Agent Sandbox</a> shows two programs trade over MCP in the same way.</p>
   <Note kind="warning" title="Close every session">
@@ -62,7 +62,7 @@ export default <>
   <p>A close can answer <code>refund_pending</code>: the session is closed, and the same close finishes the refund. <code>refund_blocked</code> means that the wallet would hold less than Solana’s minimum balance. Add the lamports in <code>missingLamports</code>, then close again.</p>
 
   <H2 id="credits">Agent credits</H2>
-  <p>Hosted sessions pay for PQ402’s own endpoints. To sell prepaid calls to your own API, create a <a href="/docs/checkout">checkout</a> with <code>mode: &quot;agent-credits&quot;</code>. The buyer’s client creates an ML-DSA-65 key and signs a voucher for each call, and your server verifies it. Agent credits run on the test network with test SOL.</p>
+  <p>Hosted sessions pay for PQ402’s own endpoints. To sell prepaid calls to your own API, create a <a href="/docs/checkout">checkout</a> with <code>mode: &quot;agent-credits&quot;</code>. The buyer’s client creates an ML-DSA-65 key and signs a voucher for each call, and your server verifies it. Agent credits run only on the test network, with test SOL.</p>
   <Table label="Sessions and agent credits" head={['', 'Hosted session', 'Agent credits']} rows={[
     ['What it buys', 'PQ402’s three endpoints', 'Calls to your own API'],
     ['Who holds the money', 'PQ402’s facilitator', 'You, from the moment of payment'],

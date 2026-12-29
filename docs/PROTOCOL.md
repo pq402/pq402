@@ -2,7 +2,7 @@
 
 PQ402 settles a payment for an HTTP request with a Solana transaction that has no Ed25519 signer. On Mainnet, which can't run such a transaction yet, it adds post-quantum signatures around an ordinary one. This document describes the messages. [WIRE-FORMAT.md](WIRE-FORMAT.md) covers the transaction bytes, and [THREAT-MODEL.md](THREAT-MODEL.md) covers what the design does and doesn't protect.
 
-**Status:** beta, with no independent security audit. Native payments run on Solana Edgenet, a temporary test network whose SOL has no value. Bridge Mode moves real money.
+**Status:** beta, with no independent security audit. Native payments run only on Solana Edgenet, a temporary test network whose SOL has no value. Bridge Mode moves real money.
 
 > **Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Bridge Mode does not make a Mainnet wallet or transfer post-quantum.
 

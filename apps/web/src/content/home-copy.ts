@@ -152,7 +152,7 @@ export const home: HomeCopy = {
     lead: 'Custody, cryptography and the network your money moves on.',
     action: { label: 'Read the documentation', href: '/docs' },
     items: [
-      { question: 'Can I take real payments today?', answer: `Yes. Checkout links and API paywalls accept SOL and USDC on Mainnet, in beta. ${mainnet} Native post-quantum transfers run on the Solana test network with test SOL.` },
+      { question: 'Can I take real payments today?', answer: `Yes. Checkout links and API paywalls accept SOL and USDC on Mainnet, in beta. ${mainnet} Native post-quantum transfers run only on the Solana test network, with test SOL.` },
       { question: 'Who holds the money?', answer: 'Checkout and paywall payments go straight from the buyer’s wallet to the seller’s. Prepaid agent sessions work differently: PQ402 holds a deposit of test SOL until the session closes, then refunds what wasn’t spent.' },
       { question: 'Which cryptography does PQ402 use?', answer: 'ML-DSA, the signature standard NIST published as FIPS 204. ML-DSA-44 signs test network transactions, and ML-DSA-65 signs authorizations and receipts. Paid API answers can also be encrypted with ML-KEM-768. The TypeScript SDK runs on the open-source @noble/post-quantum library.' },
       { question: 'How does PQ402 work with x402 and HTTP 402?', answer: 'PQ402 keeps the x402 request flow: the server answers HTTP 402 with a price, and the client pays and retries. It adds TransactionV2, the Solana format that carries ML-DSA signatures, and a signed receipt. Buyers and sellers both use the PQ402 SDK.' },

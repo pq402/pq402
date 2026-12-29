@@ -30,7 +30,7 @@ export const trust = {
     { name: 'Test network payments', detail: 'Native TransactionV2', cells: [
       'You or your agent. Your wallet signs on your own device or server.',
       'The signed transaction, the price and the URL being paid for, if the client sends it.',
-      'The ML-DSA-65 receipt, offline. The transaction on the test network by its BLAKE3 ID, until the test network resets.',
+      'The ML-DSA-65 receipt, offline. The transaction on the test network by its BLAKE3 ID, until that network resets or ends.',
     ] },
     { name: 'Mainnet Bridge Mode', detail: 'Ed25519 transfer, ML-DSA-65 receipt', cells: [
       'You or your agent, for both the Mainnet wallet and the ML-DSA-65 authorization key.',

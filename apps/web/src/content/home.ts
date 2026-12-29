@@ -170,7 +170,7 @@ export const budget = {
   eyebrow: 'TransactionV2',
   title: 'A post-quantum signer needs 57 times the space. TransactionV2 makes room.',
   body: 'An Ed25519 signer takes 65 bytes in TransactionV2. An ML-DSA-44 signer takes 3,734, key included. A PQ402 payment carries two: the buyer, and the facilitator that pays the fee. Choose a limit to see what fits.',
-  note: 'One SOL transfer, measured in the TransactionV2 layout. Older limits are shown for scale. The test network runs the 8,192-byte limit today, and Mainnet runs 4,096.',
+  note: 'One SOL transfer, measured in the TransactionV2 layout. Older limits are shown for scale. The test network’s limit is 8,192 bytes, and Mainnet’s is 4,096 today.',
   more: link('Compare the signature schemes', '/quantum#schemes'),
 };
 

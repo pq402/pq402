@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for PQ402. It lets Claude, Cursor and other AI agents pay for HTTP requests with post-quantum Solana transactions, check the receipts, and see whether a Mainnet wallet exposes its public key.
 
-**Beta.** Payments run on Solana Edgenet, a temporary test network whose SOL has no value, or on a local simulator. It doesn't pay on Mainnet, and it has had no independent security audit.
+**Beta.** Payments run only on Solana Edgenet, a temporary test network whose SOL has no value, or on a local simulator. It doesn't pay on Mainnet, and it has had no independent security audit.
 
 Requires Node.js 20.19 or later.
 

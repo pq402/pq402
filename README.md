@@ -14,7 +14,7 @@
 
 [Website](https://pq402.com) · [Docs](https://pq402.com/docs) · [Examples](examples) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Changelog](CHANGELOG.md)
 
-> **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 run on Solana Edgenet, a temporary test network whose SOL has no value.
+> **Beta, with no independent security audit.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Transfers signed with ML-DSA-44 run only on Solana Edgenet, a temporary test network whose SOL has no value.
 
 **$PQPAY** contract address on Solana, also at [pq402.com/token](https://pq402.com/token):
 
@@ -127,7 +127,7 @@ It also has single-use checkouts for an order, splits between up to three wallet
 
 ## Build offline
 
-`pq402 dev` runs a facilitator and a simulated ledger on your computer. Nothing leaves it, so it keeps working if the test network is paused.
+`pq402 dev` runs a facilitator and a simulated ledger on your computer. Nothing leaves it, so it keeps working if the test network isn't running.
 
 ```bash
 npx @pq402xyz/sdk dev

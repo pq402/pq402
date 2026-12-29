@@ -372,7 +372,7 @@ it.each(["down", "ended"] as const)("while the test network is %s it offers no r
   const { LimitsTool } = await import("@/components/tools/LimitsTool");
   const page = renderToStaticMarkup(createElement(LimitsTool));
   vi.doUnmock("@/lib/test-network-client");
-  expect(page).toContain(network === "down" ? "isn’t answering" : "has ended");
+  expect(page).toContain(network === "down" ? "isn’t answering" : "due to end on 6 January 2027");
   expect(page).toContain("You can still set your rules here and copy the code.");
   expect(page).toContain('href="/docs/local"');
   expect(page).not.toMatch(/>Ready<|Edgenet|Solana Testnet|—/i);

@@ -97,7 +97,7 @@ export function InspectorTool() {
         {error && <p className={css.error} role="alert">{error}</p>}
         {mainnet && (
           <p className={css.error} role="alert">
-            This is a Mainnet transaction ID. The inspector reads TransactionV2, which runs on the test network today.{' '}
+            This is a Mainnet transaction ID. The inspector reads TransactionV2, which Mainnet doesn’t accept yet.{' '}
             <a className={tool.link} href={`https://explorer.solana.com/tx/${mainnet}`} target="_blank" rel="noopener">Open it in Solana Explorer<span className="sr-only"> (opens in a new tab)</span></a>
           </p>
         )}
