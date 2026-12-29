@@ -18,6 +18,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 - **Clients skip offers that they can't pay as asked.** x402 v2 forbids paying an offer with an unknown `extra.paymentFlow` or `extra.assetTransferMethod`, and the SDK looked at neither. Now it pays only `authorization` and `upfront`. It skips an offer with any other `paymentFlow`, such as `escrow`, or with any `assetTransferMethod`, and refuses before it signs if none is left. Terms that a checkout for agent credits sends after the signature are checked too, and then nothing is sent. This covers the Edgenet and Bridge Mode clients, checkouts, sessions, agent tools, `pq402 pay` and the MCP server. Offers without these fields work as before. PQ402's paywalls settle before the handler runs, which is `upfront`, but don't declare it yet.
 - `createPaymentPayload` refuses such terms too, and `usableOffers(accepts)` does the same check for code that picks an offer itself.
 
+### Changed
+
+- The SDK's CommonJS files no longer contain indentation and comments, which makes the npm package about 5 KB smaller. Names are unchanged, so stack traces stay readable. The ES modules and their source maps are the same as before.
+
 ## [0.10.0] - 2026-12-28
 
 A receipt whose answer was lost can be returned again. The Rust crate has no code changes.
