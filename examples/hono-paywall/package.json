@@ -13,9 +13,9 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@hono/node-server": "2.1.13",
+    "@hono/node-server": "2.2.0",
     "@pq402xyz/sdk": "^0.7.0 || ^0.8.0 || ^0.9.0 || ^0.10.0 || ^0.11.0",
-    "hono": "5.0.5"
+    "hono": "5.0.6"
   },
   "devDependencies": {
     "@types/node": "22.20.8",
