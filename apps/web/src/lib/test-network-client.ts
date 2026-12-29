@@ -9,6 +9,8 @@ import { isTestNetworkState, type TestNetworkState } from './test-network-rules'
  */
 export interface TestNetworkView { state: TestNetworkState; /** Whether Mainnet payments work right now, for the notice. */ mainnet: boolean }
 const UP: TestNetworkView = { state: 'up', mainnet: false };
+/** The view until the server has said something. It is compared by identity: a server that says `up` gives another object. */
+export const NOT_ASKED = UP;
 const EVERY_MS = 60_000;
 /** While it is gone, and for a minute after a tool failed, because the server needs a few checks to be sure. */
 const SOON_MS = 10_000;
@@ -28,7 +30,7 @@ export function readTestNetwork(body: unknown): void {
   const { testNetwork, modes } = (body ?? {}) as { testNetwork?: unknown; modes?: unknown };
   if (!isTestNetworkState(testNetwork)) return;
   const mainnet = Array.isArray(modes) && modes.includes('solana-mainnet-bridge');
-  if (view.state === testNetwork && view.mainnet === mainnet) return;
+  if (view !== NOT_ASKED && view.state === testNetwork && view.mainnet === mainnet) return;
   view = { state: testNetwork, mainnet };
   for (const listener of listeners) listener();
 }

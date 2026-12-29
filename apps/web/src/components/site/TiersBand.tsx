@@ -1,9 +1,13 @@
 import { DotArt } from '@/components/dot-matrix';
 import { meter } from '@/components/dot-matrix/art/meter';
 import { GITHUB } from '@/content/site-map';
+import { ByNetwork } from './ByNetwork';
 import site from './site.module.css';
 import css from './TiersBand.module.css';
 import { Whole } from './Whole';
+
+/** The hosted facilitator's fees were for the test network. On Mainnet, the buyer's wallet pays them. */
+const FEES = 'Test network fees paid by PQ402', RECEIPTS = 'Receipts signed with ML-DSA-65';
 
 /** The meters are drawings, not usage: a few dots, a share and the whole board. */
 const tiers = [
@@ -14,7 +18,7 @@ const tiers = [
   },
   {
     name: 'Hosted Facilitator', art: meter(24, 'P'), scope: 'For the fastest start', price: 'Free beta', featured: true,
-    points: ['No account or API key to call it', 'Test network fees paid by PQ402', 'SOL and USDC through Mainnet Bridge'],
+    points: ['No account or API key to call it', FEES, 'SOL and USDC through Mainnet Bridge'],
     action: { label: 'Create checkout link', href: '/pay' },
   },
   {
@@ -39,7 +43,7 @@ export function TiersBand() {
               <div className={css.meter}><div data-dot-fill><DotArt rows={tier.art} pitch={24} /></div></div>
               <p className={css.scope}>{tier.scope}</p>
               <p className={css.price}>{tier.price}</p>
-              <ul className={css.points}>{tier.points.map((point) => <li key={point}><span><Whole>{point}</Whole></span></li>)}</ul>
+              <ul className={css.points}>{tier.points.map((point) => <li key={point}><span>{point === FEES ? <ByNetwork up={<Whole>{FEES}</Whole>} ended={<Whole>{RECEIPTS}</Whole>} /> : <Whole>{point}</Whole>}</span></li>)}</ul>
               <a href={tier.action.href} className={`${site.button} ${tier.featured ? site.accent : ''}`}>{tier.action.label}</a>
             </article>
           ))}

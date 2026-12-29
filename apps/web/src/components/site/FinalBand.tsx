@@ -1,4 +1,5 @@
 import { HalftoneGradient } from '@/components/dot-matrix';
+import { ByNetwork } from './ByNetwork';
 import { Clock } from './Clock';
 import { DemoLink } from './DemoLink';
 import css from './FinalBand.module.css';
@@ -13,7 +14,7 @@ export function FinalBand() {
       <div className={`${site.container} ${css.grid}`}>
         <div className={css.text} data-rise>
           <h2 className={`${site.h2} ${css.title}`}><span>Give your <b className={site.pixel}>agent</b></span> <span>a way to pay</span></h2>
-          <p className={css.lead}>Set its limit, then pay from your wallet or with free test SOL.</p>
+          <p className={css.lead}><ByNetwork up="Set its limit, then pay from your wallet or with free test SOL." ended="Set its limit, then approve each payment in your own wallet." /></p>
           <div className={css.actions}>
             <DemoLink className={site.button}>Run an agent payment</DemoLink>
             <a href="/pay" className={`${site.button} ${site.outline}`}>Create checkout link</a>

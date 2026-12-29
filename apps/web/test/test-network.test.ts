@@ -345,8 +345,11 @@ describe("the agent while the test network is gone", () => {
   const task = (out: string) => /<button[^>]*>(?=<span>Read Solana right now)/.exec(out)![0];
   it.each(["down", "ended"] as const)("pauses the free try and keeps Mainnet when it is %s", async (state) => {
     const real = await html("mainnet", state);
-    expect(real).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Try it free/);
-    expect(real).toContain("The Solana test network");
+    // An outage passes, so the button stays and says why it is off. After the end there is nothing left to try.
+    if (state === "down") {
+      expect(real).toMatch(/<button[^>]*aria-disabled="true"[^>]*>Try it free/);
+      expect(real).toContain("The Solana test network");
+    } else expect(real).not.toMatch(/Try it free|test SOL/);
     expect(task(real)).toContain('aria-disabled="false"');
     const test = await html("test", state);
     expect(task(test)).toContain('aria-disabled="true"');
