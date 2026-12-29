@@ -33,3 +33,18 @@ export function inTime({ body }: Response, limitMs = PAYMENT_TIMEOUT_MS): Respon
     }),
   );
 }
+
+/**
+ * `AbortSignal.any` that holds on to what it follows. Node.js can otherwise collect a timeout, or the Request that a
+ * signal came from, while an answer is still being read. Then nothing ends that wait.
+ */
+export function follow(signals: AbortSignal[], from?: Request): AbortSignal {
+  return Object.assign(AbortSignal.any(signals), { follows: [signals, from] });
+}
+
+/** The signal that `fetch` would obey. Not the one of a new Request, which stops following the caller's once that Request is collected. */
+export function callerSignal(input: RequestInfo | URL, init?: RequestInit): AbortSignal | undefined {
+  if (init?.signal !== undefined || !(input instanceof Request)) return init?.signal ?? undefined;
+  // Older browsers have no `AbortSignal.any`, and `createPq402Client` needs it for nothing else.
+  return "any" in AbortSignal ? follow([input.signal], input) : input.signal;
+}

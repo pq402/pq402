@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { afterAll, beforeAll, expect, it, vi } from "vitest";
 import { createPq402Tool } from "../src/agents/index.js";
 import {
   agentFromKeypair,
@@ -39,6 +39,10 @@ const offer = (network: string): PaymentRequirements => ({
     ...(network === NETWORK_MAINNET_BRIDGE && { submit: "server", lastValidBlockHeight: 250 }),
   },
 });
+
+// A client asks the test network for a blockhash if the terms have none. The real network can end at any time.
+beforeAll(() => { vi.stubGlobal("fetch", async () => Response.json({ jsonrpc: "2.0", id: 1, result: { value: { blockhash: base58Encode(fill(5)), lastValidBlockHeight: 250 } } })); });
+afterAll(() => { vi.unstubAllGlobals(); });
 
 const SIGNING = "Stopped where it would sign";
 /** Runs a client against a seller that answers with `accepts`. Says which terms it was about to sign, or why it refused. */

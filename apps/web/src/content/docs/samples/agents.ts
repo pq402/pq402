@@ -13,7 +13,7 @@ const paidFetch = createPq402Fetch({
   signer: agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!))),
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
   onPayment: ({ transaction, amount, paid }) => console.log(transaction, amount, paid),
 });
 
@@ -31,7 +31,7 @@ export const agentAnthropic = `import { createPq402Tool } from "@pq402xyz/sdk/ag
 export const tool = createPq402Tool({
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
 });
 // In your request: tools: [tool.anthropic]
 
@@ -58,7 +58,7 @@ export const agentOpenai = `import { createPq402Tool } from "@pq402xyz/sdk/agent
 export const tool = createPq402Tool({
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
 });
 // In your request: tools: [tool.openai]
 
@@ -83,7 +83,7 @@ export const agentOpenaiChat = `import { createPq402Tool } from "@pq402xyz/sdk/a
 export const tool = createPq402Tool({
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
 });
 // In your request: tools: [tool.openaiChat]
 
@@ -101,6 +101,50 @@ export async function runTools(calls: ToolCall[]) {
     });
   }
   return results;
+}`;
+
+/** A spending policy in the agent's own program. */
+export const agentPolicy = `import { createPq402Tool, createSpendingPolicy } from "@pq402xyz/sdk/agents";
+
+export const policy = createSpendingPolicy({
+  test: {
+    perDay: { lamports: 10_000_000n }, // in any 24 hours, to everyone together
+    perSellerPerDay: { lamports: 5_000_000n },
+  },
+  expiresAt: "2027-12-31T00:00:00Z", // no payment from this time on
+  freezeAfter: 3, // blocked payments in a row
+});
+
+export const tool = createPq402Tool({
+  allowedOrigins: ["https://pq402.com"],
+  maxPerCall: 2_000_000n, // lamports of test SOL
+  budget: 1_000_000_000n, // in total until a restart, not per day
+  policy,
+});`;
+
+export const agentPolicyControl = `await policy.stop(); // blocks every payment that hasn't left yet
+console.log(await policy.status()); // the state, and what is used and left
+await policy.resume(); // ends a stop or a freeze`;
+
+export const agentPolicyStore = `import { readFile, rename, writeFile } from "node:fs/promises";
+import type { PolicyStore } from "@pq402xyz/sdk/agents";
+
+/** Keeps a policy in a file: always the same absolute path, used by one process at a time, where the model can't write. */
+export function fileStore(path: string): PolicyStore {
+  return {
+    async read() {
+      try {
+        return await readFile(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; // the first start
+        throw error;
+      }
+    },
+    async write(state) {
+      await writeFile(\`\${path}.new\`, state, { mode: 0o600 });
+      await rename(\`\${path}.new\`, path);
+    },
+  };
 }`;
 
 export const policySign = `import {
@@ -324,7 +368,7 @@ npx @pq402xyz/sdk verify receipt.json --min-amount 1000 --asset SOL \\
   --resource https://pq402.com/api/v1/demo/protected`;
 
 export const receiptCargo = `[dependencies]
-pq402-wire = "0.10.2"
+pq402-wire = "0.11.0"
 base64 = "0.22"
 hex = "0.4"
 serde_json = "1"`;
@@ -383,6 +427,23 @@ export const mcpSettings = `{
     }
   }
 }`;
+
+export const mcpSpendingRules = `{
+  "mcpServers": {
+    "pq402": {
+      "command": "npx",
+      "args": ["-y", "@pq402xyz/mcp"],
+      "env": {
+        "PQ402_MAX_LAMPORTS_PER_DAY": "10000000",
+        "PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY": "5000000",
+        "PQ402_FREEZE_AFTER": "3"
+      }
+    }
+  }
+}`;
+
+export const mcpStop = `npx -y @pq402xyz/mcp stop
+npx -y @pq402xyz/mcp resume`;
 
 export const mcpGuard = `{
   "mcpServers": {

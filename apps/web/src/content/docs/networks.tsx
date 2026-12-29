@@ -46,7 +46,7 @@ export default <>
   <Block title="Terminal" lang="bash" code={`curl https://pq402.com/api/v1/demo/faucet \\
   -H 'content-type: application/json' \\
   -d '{"address":"YOUR_TEST_ADDRESS"}'`} />
-  <Note kind="warning" title="The test network is temporary"><p>Test SOL has no value. Solana may end or reset the network at any time, and its transactions disappear when it does. The network’s own <a href="https://edgenet.solana.com/info.json">info.json</a> gives the current one 14 days from 23 December 2026, so it’s due to end around 6 January 2027. You can still verify an old receipt, but you can’t look up its transaction any more. Don’t keep anything there that you need, and never send Mainnet funds to a test wallet.</p></Note>
+  <Note kind="warning" title="The test network is temporary"><p>Test SOL has no value. Solana may end or reset the network at any time, and its transactions disappear when it does. The network’s own <a href="https://edgenet.solana.com/info.json">info.json</a> gave the one that started on 23 December 2026 a lifetime of 14 days, until about 6 January 2027. That date can change, and the <a href="/status">status page</a> shows whether a test network is running. When one ends, you can still verify an old receipt, but you can’t look up its transaction any more. To test payments without it, use the <a href="#local-sim">local simulator</a>. Don’t keep anything there that you need, and never send Mainnet funds to a test wallet.</p></Note>
 
   <H2 id="mainnet">Mainnet Bridge Mode</H2>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. A Bridge Mode payment is real money and final. PQ402 is in beta and hasn’t had an independent audit, so start with small amounts.</p>
@@ -66,7 +66,7 @@ export default <>
   <ul>
     <li>Every payment and receipt is labeled <code>local-sim</code>. A receipt proves no real payment.</li>
     <li>Clients accept these terms only from localhost, and the hosted facilitator refuses them.</li>
-    <li>It doesn’t model consensus, rent, other programs or confirmation times. A new address can receive any amount, unlike on the test network. Test there before you release.</li>
+    <li>It doesn’t model consensus, rent, other programs or confirmation times. A new address can receive any amount, unlike on the test network. While the test network is running, test there too before you release.</li>
   </ul>
   <p>See <a href="/docs/local">Local simulator</a> to test your own server.</p>
 

@@ -47,7 +47,8 @@ Use your own wallets and Edgenet test SOL, or run everything locally. Don't look
 
 | Version of `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire` | Gets security fixes |
 |---|---|
+| 0.11.x | Yes |
 | 0.10.x | Yes |
 | 0.9.x and earlier | No. Please upgrade |
 
-Fixes go into a new release, so use the latest 0.10.x. A range such as `^0.9.2` doesn't update to 0.10.x by itself, so change it in your `package.json`. The site and API at pq402.com always run the current code.
+Fixes go into new releases, so use the latest 0.11.x or 0.10.x. A range such as `^0.10.2` doesn't update to 0.11.x by itself, so change it in your `package.json`. The site and API at pq402.com always run the current code.

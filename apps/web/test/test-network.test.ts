@@ -1,4 +1,6 @@
 import { EdgenetRpc, MemoryPaymentStore, RpcError } from "@pq402xyz/sdk";
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { createElement, type FunctionComponent } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -225,6 +227,90 @@ describe("what the page shows", () => {
       import("@/components/Demo").then((m) => m.Demo), import("@/components/tools/StatusTool").then((m) => m.StatusTool),
     ]);
     for (const tool of tools) expect(renderToStaticMarkup(createElement(tool))).not.toMatch(/data-off|test network has ended|Tools that use test SOL|Still working/);
+  });
+});
+
+describe("looking up a transaction", () => {
+  const ID = "ab".repeat(32);
+  /** What PQ402's /status says, or null if PQ402 can't be reached, and what the test network answers. */
+  const world = (testNetwork: string | null, network: () => Response) => vi.stubGlobal("fetch", async (input: string) => {
+    if (input.startsWith("https://edgenet.solana.com")) return network();
+    if (input !== "/api/v1/status" || testNetwork === null) throw new TypeError("Failed to fetch");
+    return Response.json({ testNetwork, modes: [] }, { status: testNetwork === "up" ? 200 : 503 });
+  });
+  const gone = () => { throw new TypeError("Failed to fetch"); };
+  const failure = async (work: () => Promise<unknown>) => work().then(() => "", (error: Error) => error.message);
+
+  it.each([
+    ["ended", /^The Solana test network has ended, so transaction IDs can’t be looked up\. You can still check a receipt in the Receipt Verifier, or paste a transaction’s bytes/],
+    ["down", /^The Solana test network isn’t answering, .* Try again later\.$/],
+    ["up", /^The Solana test network didn’t answer\. Try again in a moment\.$/],
+  ])("says what is wrong when the network is %s, and doesn't blame the connection", async (state, expected) => {
+    vi.useRealTimers();
+    for (const network of [gone, () => new Response("Bad gateway", { status: 502 }), () => new Response("<html>"), () => Response.json({}), () => Response.json({ error: "gone" })]) {
+      world(state, network);
+      const { verifyInput, checkOnEdgenet, SAMPLE_RECEIPT } = await import("@/lib/verify-proof");
+      const { lookUp, lookUpLatest } = await import("@/lib/look-up");
+      const lookups = [() => verifyInput(ID), () => checkOnEdgenet(SAMPLE_RECEIPT), () => lookUp(ID), () => lookUpLatest("address")];
+      for (const work of lookups) {
+        const said = await failure(work);
+        expect(said).toMatch(expected);
+        expect(said).not.toMatch(/connection|edgenet|testnet|—/i);
+      }
+    }
+  });
+  it("mentions the connection only when PQ402 can't be reached either", async () => {
+    vi.useRealTimers();
+    world(null, gone);
+    const { lookUp } = await import("@/lib/look-up");
+    expect(await failure(() => lookUp(ID))).toContain("Check your connection");
+  });
+  it("passes on what the network answers, and doesn't ask PQ402", async () => {
+    vi.useRealTimers();
+    const { lookUp } = await import("@/lib/look-up");
+    world(null, () => Response.json({ error: { code: -32602, message: "Invalid param" } }));
+    expect(await failure(() => lookUp(ID))).toBe("The test network could not look that up: Invalid param");
+    world(null, () => new Response("", { status: 429 }));
+    expect(await failure(() => lookUp(ID))).toContain("could not look that up");
+    world(null, () => Response.json({ result: null }));
+    expect(await lookUp(ID)).toBeNull();
+  });
+  it("says that a reset can be why an ID is unknown", () => {
+    expect(readFileSync(resolve(import.meta.dirname, "../src/components/tools/InspectorTool.tsx"), "utf8")).toContain("Older transactions are gone if the network was reset.");
+  });
+  it("is what the inspector uses, also for the latest payment, whose address comes with a 503", () => {
+    const code = readFileSync(resolve(import.meta.dirname, "../src/components/tools/InspectorTool.tsx"), "utf8");
+    expect(code).toContain("chain.lookUp(read.id)");
+    expect(code).toContain("chain.lookUpLatest(address)");
+    expect(code).not.toContain("r.ok");
+  });
+});
+
+describe("the live feed", () => {
+  const items = [{ id: "ab".repeat(32), mode: "solana-edgenet-pq", bytes: 7664, asset: "SOL", settledAt: "2026-12-30T00:00:00Z", link: "/inspector?tx=1" }];
+  const html = async (state: string, listed: object[]) => {
+    vi.resetModules();
+    const client = await import("@/lib/test-network-client");
+    vi.doMock("@/lib/test-network-client", () => ({ ...client, useTestNetwork: () => ({ state, mainnet: true }) }));
+    vi.doMock("@/components/tools/use-live", () => ({ useLive: () => ({ data: { available: true, items: listed }, failed: false, refresh: async () => {} }) }));
+    const { LiveFeed } = await import("@/components/LiveFeed");
+    return renderToStaticMarkup(createElement(LiveFeed, { rows: 25 }));
+  };
+  afterEach(() => { vi.doUnmock("@/lib/test-network-client"); vi.doUnmock("@/components/tools/use-live"); });
+
+  it("says why its button is off, and what became of the payments in it", async () => {
+    const ended = await html("ended", items);
+    expect(ended).toContain("The test network has ended, so no new test payments can be made. Its payments below settled while it was running. They can’t be looked up any more.");
+    expect(ended).toContain('data-off="true"');
+    expect(await html("down", items)).toContain("The test network isn’t answering, so test payments are paused. Its payments below can’t be looked up right now.");
+  });
+  it("speaks of payments only if there are some, and doesn't ask for a first one", async () => {
+    const mainnet = [{ ...items[0], mode: "solana-mainnet-bridge", asset: "USDC" }];
+    for (const listed of [[], mainnet]) expect(await html("ended", listed)).not.toMatch(/payments below|Settle the first one/);
+  });
+  it("shows none of it while the network is up", async () => {
+    expect(await html("up", items)).not.toMatch(/has ended|isn’t answering/);
+    expect(await html("up", [])).toContain("Settle the first one");
   });
 });
 

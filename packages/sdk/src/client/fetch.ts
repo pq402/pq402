@@ -5,6 +5,7 @@ import { EdgenetRpc } from "../solana/rpc.js";
 import { computeTransactionId } from "../solana/txv2.js";
 import { NETWORK_LOCAL_SIM } from "../constants.js";
 import { assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type ClientKeys, type EdgenetSignRequest } from "./payment.js";
+import { callerSignal } from "./in-time.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
 export interface Pq402ClientOptions {
@@ -43,7 +44,9 @@ export function createPq402Client(options: Pq402ClientOptions): Pq402Client {
   const fetchImpl = options.fetch ?? fetch;
 
   const pqFetch: typeof fetch = async (input, init) => {
-    const first = await fetchImpl(input, init);
+    const signal = callerSignal(input, init);
+    const request = signal ? { ...init, signal } : init;
+    const first = await fetchImpl(input, request);
     if (first.status !== 402) return first;
 
     const resourceUrl =
@@ -64,13 +67,13 @@ export function createPq402Client(options: Pq402ClientOptions): Pq402Client {
       resourceUrl,
       async beforeEdgenetSign(request) {
         await options.beforeEdgenetSign?.(request);
-        (init?.signal === undefined && input instanceof Request ? input : init)?.signal?.throwIfAborted();
+        signal?.throwIfAborted();
       },
     });
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     const encoded = encodeHeaderJson(payload);
-    const paid: RequestInit = { ...init, headers, redirect: "manual" };
+    const paid: RequestInit = { ...request, headers, redirect: "manual" };
     // Dual ML-DSA-44 TransactionV2 payloads exceed common 16 KiB header limits.
     // Send the payment in the JSON body and mark the transport with PAYMENT-SIGNATURE: body.
     const inBody = encoded.length > 6000;

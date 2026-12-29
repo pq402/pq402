@@ -43,6 +43,8 @@ receipt   valid, signed by the facilitator for this payment
 {"ok":true,"resource":"pq402-demo","message":"Payment accepted. This is the PQ402 Edgenet demo resource.",…}
 ```
 
+The test network is temporary, and Solana can end or reset it at any time. If it isn't running, the command stops before it pays. The [local simulator](#build-offline) makes the same kind of payment on your computer, without a network and with simulated money.
+
 Charge for a route of your own:
 
 ```ts

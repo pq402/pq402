@@ -115,6 +115,43 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Sessions need the shared store.** If it is down, requests are refused with `charged: "unknown"`, and sending the same one again is safe. If it loses its data, open sessions and their refunds are lost.
 - **Rate limits count on each server instance**, so the real limit can be higher. The cap is the same on all of them.
 
+## Spending policies
+
+From 0.11.0. A [spending policy](../packages/sdk/README.md#add-a-spending-policy) limits what `createPq402Fetch` and `createPq402Tool` pay. **Its rules run in the agent's own program. The blockchain doesn't enforce them.** They protect against a model that is misled, a seller that charges again and again, and mistakes in your own code that uses these two functions.
+
+| Problem | Result |
+|---|---|
+| A seller charges again and again, or the model keeps buying | Refused at the limit for 24 hours, for this seller or for everyone together |
+| Requests run in parallel | Each amount is checked and held in one step, so they can't share the same money |
+| A seller asks for a network or an asset that you set no limit for | Refused, as soon as the policy has any daily limit |
+| You stop the policy while a payment is being prepared or reviewed | Refused. The policy is checked again as the last step before the payment can leave |
+| The process restarts | With a store, the amounts, a stop and a freeze are kept. Without one, all of them are forgotten |
+| The store can't be read or written, or its state is damaged | Every payment is refused. A person has to repair or delete a damaged state, and deleting it also forgets what was spent, a stop and a freeze. A running process refuses every payment once its state is gone, so restart it after deleting |
+| The store fails while a block or an unpaid hold is saved | The block may not count towards a freeze, and the held amount can count for up to 24 hours, or 48 after a restart. Neither lets more money out |
+| More than 1,000 payments at once, or to 1,000 different sellers, in 24 hours | Every further payment is refused until older ones no longer count |
+
+**What a policy doesn't protect against:**
+
+- **A stolen wallet key.** Whoever has the key can pay without the policy. The wallet's balance is the only limit then, so keep little in it.
+- **A model with shell access.** If it can read the key, change your code, or edit or delete the store, the rules don't hold. Run the agent where it can't.
+- **Two processes with one store.** Both can read the same state and pay, and together they overspend. Use one policy object in one process, and share it between your tools.
+- **A stop that couldn't be saved, or from another process.** `stop` throws if the store fails. Payments are then stopped only until a restart. Call it in the agent's own process: from another one with the same store, it only blocks payments that start later.
+- **A store that never answers.** New payments then wait for it, and none is made. Give a store on a network a timeout of its own. `read` has to return `null` only if there is no state yet, never because it failed: that would start the policy from zero.
+- **Payments that already left.** A stop, a freeze or an end date can't call them back. On Mainnet, your own `onSigned` hook gets the signed transfer before the last check. A stop there prevents the SDK's broadcast, but not one by your hook, so don't send it from there.
+- **Unknown outcomes.** If nothing proves whether a payment went through, its amount stays counted for 24 hours, so the policy may block money that was never spent. It is never paid again by itself. Look up its transaction.
+- **A process that ends during a payment.** With a store, a payment whose result was never saved counts for 48 hours from when it was held, not 24, because it could leave up to 24 hours after that. A payment that waits longer than 24 hours is refused.
+- **Other ways to pay.** `payCheckout`, `bridgeFetch`, `createPq402Client`, sessions and the `pq402` command don't use the policy.
+- **A seller with several origins.** Each allowed origin has its own limit as a seller. Only `perDay` covers them together.
+- **Several recipients.** A payment with splits counts as one total, for the origin that asked. The policy doesn't limit single recipients.
+- **Freezes on purpose, or avoided.** A seller or the model can cause a freeze by asking for too much. It can also avoid one, because a small payment that is sent resets the count. The daily limit protects the money. The freeze is an alarm.
+- **Network fees.** They come on top and aren't counted.
+- **Free test SOL.** On the test network without a `signer`, a temporary wallet asks the faucet before the policy is checked. That costs nothing, but it happens even if the payment is then refused.
+- **A wrong clock.** The 24 hours and the end date use the computer's clock. If it is set forward, old payments stop counting early. If it is set back, an end date comes later, and payments dated in the future still count.
+
+The MCP server can apply the same rules, set by the user in its settings. Its apps on one computer share one state, behind a lock. An app without the rules isn't limited, and an agent that can run commands or change files as the user can get around them.
+
+`resume` ends a stop or a freeze. It restores no money, and an expired policy stays expired. Never give it to a model. `status` lists only the limits you set, so an asset without one isn't in it.
+
 ## Webhooks
 
 - **A valid signature shows** that the holder of the key sent this body at this time. It doesn't show that the transaction is final: look it up if it matters.
@@ -206,7 +243,7 @@ What it doesn't do:
 
 1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand. The same goes for a Mainnet transfer whose claim was made late, or while the store could neither answer nor be read.
 2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands. Only `@pq402xyz/sdk/next` then answers with the receipt.
-3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. Keep only what an agent may spend in its wallet.
+3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. From 0.11.0, a [spending policy](#spending-policies) adds limits for 24 hours that a store can keep. Keep only what an agent may spend in its wallet.
 4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. On a network with real money, this would need its own defense.
 5. **Rate limits are counted on each server**, so the real limit can be higher than the published one.
 6. **`confirmed` isn't `finalized`.** This applies to Edgenet. In principle a confirmed transaction could still be dropped.

@@ -34,8 +34,8 @@
 .button.button[aria-disabled='true'] { background: var(--control-bg); color: var(--color-text-quiet); cursor: not-allowed; }
 @media (hover: hover) {
   .button:hover { background: var(--color-text); color: var(--color-surface); }
-  .button[data-quiet]:hover { background: var(--color-line); color: var(--color-text); }
-  .button[data-over]:hover { background: var(--color-text-long); }
+  .button[data-quiet]:not([aria-disabled='true']):hover { background: var(--color-line); color: var(--color-text); }
+  .button[data-over]:not([aria-disabled='true']):hover { background: var(--color-text-long); }
   .choices label:hover input:not(:checked, [aria-disabled='true']) + span { background: var(--color-line); }
   .keyActions > button:hover { text-decoration: underline; text-underline-offset: .2em; }
 }

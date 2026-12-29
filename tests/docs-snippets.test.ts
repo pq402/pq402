@@ -1,8 +1,9 @@
 import { once } from "node:events";
 import { createServer, type RequestListener, type Server } from "node:http";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -70,6 +71,7 @@ const modules: Record<string, () => unknown> = {
     ...nextAdapter,
     requireReceipt: (options: nextAdapter.RequireReceiptOptions, handler: () => Response) => nextAdapter.requireReceipt({ ...options, trustedKeys: receiptKey.publicKey }, handler),
   }),
+  "node:fs/promises": () => createRequire(import.meta.url)("node:fs/promises"),
   hono: () => from("hono-paywall")("hono"),
   "hono/cors": () => from("hono-paywall")("hono/cors"),
   "@hono/node-server": () => from("hono-paywall")("@hono/node-server"),
@@ -358,6 +360,46 @@ it("an agent's own tool names the transaction, also if its answer is lost or unc
   }
   expect(sent).toHaveLength(4);
   expect(await paidFetch({ url: "https://other.example/" })).toEqual({ error: "host_not_allowed" });
+});
+
+it("the spending policy pays until its limit, freezes, stops, and keeps all of it in the file after a restart", async () => {
+  const dir = mkdtempSync(resolve(tmpdir(), "pq402-docs-"));
+  try {
+    const { fileStore } = (await run(samples.agentPolicyStore)) as unknown as { fileStore: (path: string) => agents.PolicyStore };
+    const store = fileStore(resolve(dir, "policy.json"));
+    expect(await store.read()).toBeNull();
+    // What the page says to add for a restart.
+    const code = samples.agentPolicy.replace("  freezeAfter: 3,", "  store,\n  freezeAfter: 3,").replace("  policy,\n", "  policy,\n  signer,\n");
+    modules["test:own"] = () => ({ store, signer: wallet(2) });
+    const start = async () => (await run(`import { store, signer } from "test:own";\n${code}`)) as unknown as { policy: agents.SpendingPolicy; tool: agents.Pq402Tool };
+    const url = "https://pq402.com/api/v1/demo/protected";
+    const first = await start();
+    expect(await first.tool.execute({ url, method: "GET" })).toMatchObject({ ok: true, error: null });
+    const used = async (policy: agents.SpendingPolicy) => (await policy.status()).limits.map(({ seller, used }) => [seller, used]);
+    expect(await used(first.policy)).toEqual([[null, "1000"], ["https://pq402.com", "1000"]]);
+    await first.policy.stop();
+
+    const second = await start();
+    expect((await second.policy.status()).state).toBe("stopped");
+    expect((await second.tool.execute({ url, method: "GET" })).error?.code).toBe("policy_stopped");
+    // The three lines of the page, with this policy.
+    await run(`import { store } from "test:own";\n${samples.agentPolicy.replace("  freezeAfter: 3,", "  store,\n  freezeAfter: 3,")}\n${samples.agentPolicyControl}`);
+    expect(logged.at(-1)).toEqual([expect.objectContaining({ state: "stopped" })]);
+    const third = await start();
+    expect((await third.policy.status()).state).toBe("active");
+    expect(await used(third.policy)).toEqual([[null, "1000"], ["https://pq402.com", "1000"]]);
+    expect(edgenet.sent).toHaveLength(1);
+
+    const payment = { seller: "https://pq402.com", network: "test", asset: "SOL", amount: 5_000_000n } as const;
+    for (let i = 0; i < 3; i += 1) await expect(third.policy.reserve(payment)).rejects.toMatchObject({ code: "over_seller_limit" });
+    await expect(third.policy.reserve({ ...payment, amount: 1n })).rejects.toMatchObject({ code: "policy_frozen" });
+    await third.policy.resume();
+    // Real money has no limit in the example, so it is refused.
+    await expect(third.policy.reserve({ ...payment, network: "mainnet", amount: 1n })).rejects.toMatchObject({ code: "over_day_limit" });
+  } finally {
+    delete modules["test:own"];
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 it("owner-signed limits: buy, be refused, and learn that an outcome is unknown", async () => {

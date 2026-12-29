@@ -1,6 +1,7 @@
 import { access, constants, lstat, writeFile } from "node:fs/promises";
 import { dirname, sep } from "node:path";
 import { parseArgs } from "node:util";
+import { hold } from "../client/hold.js";
 import { inTime } from "../client/in-time.js";
 import { bytesToBase64, concatBytes, DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE, paymentRecipients, preparePayment, readTerms, recoverReceipt, refusalReason, sendPayment, type PaymentRequired } from "../index.js";
 import { apiBase, CliError, commonCauses, errorText, EXIT, parseUrl, printJson, rows, say, simulatorHint, solName, type Command, type Io } from "./io.js";
@@ -176,7 +177,7 @@ before paying again.`,
 
     const refuseCheckout = async () => {
       // preparePayment refuses a redirect, and names the new address.
-      const problem = first.redirected ? null : checkoutProblem(url, await readTerms(first.clone()));
+      const problem = first.redirected ? null : checkoutProblem(url, await readTerms(hold(first, first.clone())));
       if (problem) throw new Error(problem);
     };
     const payment = await refuseCheckout().then(() => preparePayment(url, first, {

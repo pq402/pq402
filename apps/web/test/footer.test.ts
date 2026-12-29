@@ -25,7 +25,7 @@ describe("footer", () => {
   it("has the three columns, in order", () => {
     const columns = [...html.matchAll(/<h2>(.*?)<\/h2><ul>(.*?)<\/ul>/g)].map(([, title, list]) => [title, [...list!.matchAll(/>([^<]+)<\/a>/g)].map(([, label]) => label!.replace("&amp;", "&"))]);
     expect(columns).toEqual([
-      ["Product", ["Run an Agent", "Live Demo", "Checkout Links", "Wallet Check", "Pricing"]],
+      ["Product", ["Run an Agent", "Spending Limits", "Live Demo", "Checkout Links", "Wallet Check", "Pricing"]],
       ["Developers", ["Docs", "GitHub", "npm SDK", "crates.io"]],
       ["Network", ["Live Feed", "Status", "Payment Proof", "Networks", "Agent Payments", "Discovery Files", "Security Model", "Quantum Challenges", "Optional @qavvi/capsules"]],
     ]);

@@ -20,7 +20,7 @@ export default <>
   <H2 id="walkthrough">Make a payment</H2>
   <Steps>
     <Step title="Ask your agent to pay">
-      <p>The URL answers HTTP 402 with a price of 1,000 lamports.</p>
+      <p>The URL answers HTTP 402 with a price of 1,000 lamports. If the test network isn’t running, start the <a href="#offline">local simulator</a> and ask for <code>http://localhost:4020/protected</code> instead.</p>
       <Block title="Prompt" lang="text" wrap code={code.mcpPrompt} />
     </Step>
     <Step title="The agent pays on the test network">
@@ -45,7 +45,7 @@ export default <>
     <Field name="from" type="string">The address of a wallet made by <code>pq402_keygen</code>, with test SOL in it. A new wallet is empty, and paying from it fails. Without this field, a temporary wallet is funded from the faucet.</Field>
   </Fields>
   <Fields title="Result">
-    <Field name="outcome" type="string"><code>paid</code>: the receipt proves it. <code>no_payment</code>: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. <code>unproven</code>: the payment was sent and may have gone through. <code>blocked</code>: the <a href="#guard">optional guard</a> stopped it before signing.</Field>
+    <Field name="outcome" type="string"><code>paid</code>: the receipt proves it. <code>no_payment</code>: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. <code>unproven</code>: the payment was sent and may have gone through. <code>blocked</code>: the <a href="#guard">optional guard</a> or your <a href="#spending-rules">spending rules</a> stopped it, and nothing was sent.</Field>
     <Field name="payment" type="object | null">The transaction ID, network, amount in lamports, payer and recipient. <code>simulated</code> is true on a local simulator.</Field>
     <Field name="receipt" type="object | null">The full signed receipt, or null if it doesn’t prove this payment. <code>receiptProblem</code> says why.</Field>
     <Field name="untrustedBody" type="string | null">What the seller returned, cut to 4,000 characters.</Field>
@@ -79,9 +79,29 @@ export default <>
     <Field name="PQ402_QAVVI_MAX_LAMPORTS" type="default PQ402_MAX_LAMPORTS">The most one payment can cost under that guard.</Field>
   </Fields>
 
+  <H2 id="spending-rules">Spending rules</H2>
+  <p>From 0.11.0, you can set limits for a day, an end date and a freeze, on top of <code>PQ402_MAX_LAMPORTS</code>. They are off until you set one, under <code>env</code> like the settings above.</p>
+  <Block title="claude_desktop_config.json" code={sample.mcpSpendingRules} />
+  <Fields>
+    <Field name="PQ402_MAX_LAMPORTS_PER_DAY">The most to pay in any 24 hours, to everyone together.</Field>
+    <Field name="PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY">The most to pay one seller in any 24 hours. A seller is the origin of the URL.</Field>
+    <Field name="PQ402_EXPIRES_AT">No payment is made from this time on. It needs a time zone, such as <code>2027-12-31T00:00:00Z</code>.</Field>
+    <Field name="PQ402_FREEZE_AFTER">Freezes all payments after this many blocked payments in a row.</Field>
+    <Field name="PQ402_POLICY_DIR" type="default ~/.pq402/policy">Where the state is kept, as an absolute path to a folder that only you can open. It survives a restart.</Field>
+  </Fields>
+  <p><strong>Check that your rules hold.</strong> At start, the server’s log lists them. A misspelled name is ignored. If your agent has no <code>pq402_policy_status</code> tool, no rules are active.</p>
+  <p>With a rule set, the server has two more tools: <code>pq402_policy_status</code> shows what is left, and <code>pq402_stop_payments</code> stops all payments. You can also stop them in a terminal. A stop works in every app that has rules and uses the same folder. Resume in a terminal: no tool can do it. If you set <code>PQ402_POLICY_DIR</code>, set it for these commands too.</p>
+  <Block title="Terminal" lang="bash" code={sample.mcpStop} />
+  <ul>
+    <li><strong>Apps on one computer share the state.</strong> Give each the same rules: an app without rules isn’t limited, counted or stopped.</li>
+    <li><strong>A stop can’t call back a payment that already left.</strong> Resuming doesn’t clear what was spent.</li>
+    <li><strong>If every payment is refused because another app is preparing one,</strong> a lock may be stuck. Quit every app that runs a PQ402 server, then delete the files in the folder whose names start with <code>lock</code>.</li>
+    <li><strong>The rules run in this server, not on the blockchain.</strong> Whoever has the wallet’s key can ignore them. So can an agent that can run commands or change files as you.</li>
+  </ul>
+
   <H2 id="security">Security</H2>
   <ul>
-    <li><strong>The cap applies to each payment, not to the total.</strong> The model can lower it but can’t raise it. Keep only what you can lose in a wallet.</li>
+    <li><strong>The cap applies to each payment, not to the total.</strong> The model can lower it but can’t raise it. For a total, set <a href="#spending-rules">spending rules</a>. Keep only what you can lose in a wallet.</li>
     <li><strong>Key files aren’t encrypted.</strong> Secret keys never appear in the chat, and other users can’t read the files. On Windows, the folder’s own permissions apply. An agent that can read your files can read them too.</li>
     <li><strong>A payment is never retried.</strong> If a receipt doesn’t arrive, the server asks the facilitator for it once. If the payment is still <code>unproven</code>, look up its transaction ID in the <a href="/verify">Receipt Verifier</a> before you pay again. If it shows no record, look again after two minutes, because the payment can still land.</li>
     <li><strong>A cancelled call may have paid.</strong> If you stop the tool or your app stops waiting, a payment that was already sent can still settle. Its transaction ID is in the server’s log.</li>

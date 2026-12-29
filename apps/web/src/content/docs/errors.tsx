@@ -468,6 +468,12 @@ export default <>
     ['mainnet_not_enabled', 'The server asks for real money', <>Set <code>mainnet</code> with limits if you want that.</>],
     ['over_call_limit', <>The price is above <code>maxPerCall</code></>, 'Raise the limit only if the price is right.'],
     ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget.'],
+    ['over_day_limit', <>The price is more than what is left of the <a href="/docs/agents#spending-policy">spending policy’s</a> limit for 24 hours, or the policy has no limit for this network and asset</>, 'Wait until earlier payments are 24 hours old, or set the missing limit.'],
+    ['over_seller_limit', 'The price is more than what is left for this seller in 24 hours', 'Wait, or use another seller.'],
+    ['policy_stopped', 'Someone stopped the policy', <>A person can call <code>resume</code>.</>],
+    ['policy_frozen', 'Too many payments in a row were blocked', <>A person should find out why, then call <code>resume</code>.</>],
+    ['policy_expired', 'The policy’s end date has passed', <>Create a policy with a later <code>expiresAt</code>.</>],
+    ['policy_unavailable', 'The policy’s store can’t be read or written, or its state is damaged', <>Read <code>cause</code>, then repair the store. Deleting a damaged state also forgets what was spent, a stop and a freeze. It can also mean that the payment waited more than 24 hours, or that the policy already counts about 1,000 separate payments.</>],
     ['request_failed', 'The server didn’t answer the first request', 'Try again.'],
     ['payment_not_made', 'The payment couldn’t be made', <>Read <code>cause</code>, then try again.</>],
   ])}

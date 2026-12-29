@@ -1031,6 +1031,7 @@ On Mainnet the buyer has already sent the transfer when a server answers 403. Te
 
 - **Refused before anything was signed:** `invalid_arguments`, `invalid_url`, `origin_not_allowed`, `method_not_allowed`, `body_not_supported`, `redirect_refused`, `unsupported_terms`, `checkout_needs_more`, `mainnet_not_enabled`, `over_call_limit`.
 - **Refused before anything was sent:** `over_budget`. On Edgenet and the local simulator, the payment has been signed on your computer by then, but the seller never gets it. On Mainnet, the ML-DSA-65 authorization has been signed, but the wallet hasn't signed the transfer.
+- **Refused by a spending policy, from 0.11.0:** `over_day_limit`, `over_seller_limit`, `policy_stopped`, `policy_frozen`, `policy_expired`, `policy_unavailable`. Nothing was sent. The policy checks the price before the wallet signs, and checks for a stop, a freeze and the end date again right before the payment is sent, so it can also refuse one that was signed. With a policy, `over_budget` comes before the wallet signs on every network.
 - **Failed without a payment:** `request_failed`, `payment_not_made`.
 - **After a payment was sent:** `payment_outcome_unknown`, which still counts against the budget, and `paid_without_answer`.
 

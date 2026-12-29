@@ -1,6 +1,7 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+  ASSET_SOL,
   isSecureUrl,
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
@@ -17,10 +18,12 @@ import {
   type PaymentResponse,
   type PreparedPayment,
 } from "@pq402xyz/sdk";
+import type { PolicyPayment } from "@pq402xyz/sdk/agents";
 import type { QavviEdgenetReview } from "@pq402xyz/sdk/qavvi";
 import { z } from "zod";
 import type { Context } from "../server.js";
 import { clean, cleanLines, errorText, paidTo, rows } from "../text.js";
+import { PolicyRefusal, type Hold } from "../policy.js";
 import { isAddress, readWallet } from "../wallet.js";
 
 /** Reads a transaction from Edgenet in the user's browser. */
@@ -36,7 +39,7 @@ const SEND_TIMEOUT_MS = 42_000;
 const outputSchema = z.object({
   outcome: z
     .enum(["no_payment", "paid", "unproven", "blocked"])
-    .describe("no_payment: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. blocked: the operator's guard stopped it before anything was signed. paid: the receipt proves it. unproven: sent, and it may have gone through"),
+    .describe("no_payment: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. blocked: the user's spending rules or the optional Qavvi guard stopped it, and nothing was paid. paid: the receipt proves it. unproven: sent, and it may have gone through"),
   httpStatus: z.number().nullable().describe("The seller's last answer, or null if there was none"),
   payment: z
     .object({
@@ -56,14 +59,14 @@ const outputSchema = z.object({
   bodyTruncated: z.boolean(),
   blocked: z
     .object({
-      code: z.string().describe("qavvi_policy_refused: outside the operator's policy. qavvi_review_failed: no review, for example because Qavvi couldn't be reached"),
+      code: z.string().describe("qavvi_policy_refused: outside the operator's policy. qavvi_review_failed: no review, for example because Qavvi couldn't be reached. Others are from the user's spending rules: policy_stopped, policy_frozen, policy_expired, policy_unavailable, over_day_limit, over_seller_limit"),
       reason: z.string().describe("The exact reason"),
       amount: z.string().nullable().describe("Lamports"),
-      maxLamports: z.string().describe("The guard's limit"),
-      signed: z.literal(false),
+      maxLamports: z.string().optional().describe("The Qavvi guard's limit"),
+      signed: z.boolean().describe("True if it was signed before it was stopped. It wasn't sent"),
     })
     .optional()
-    .describe("Only if the optional Qavvi guard stopped the payment"),
+    .describe("Only if the spending rules or the optional Qavvi guard stopped the payment"),
   qavviReview: z
     .object({
       reviewIds: z.array(z.string()),
@@ -151,7 +154,7 @@ class Blocked extends Error {
   }
 }
 
-export function registerPay(server: McpServer, { config, fetch, log, createGuard }: Context): void {
+export function registerPay(server: McpServer, { config, fetch, log, createGuard, policy }: Context): void {
   const { qavviMaxLamports } = config;
   /** Called with the exact transaction before it is signed. Whatever goes wrong in it, nothing is signed. */
   const guardWith = (onReview: (review: QavviEdgenetReview) => void) => async (request: EdgenetSignRequest) => {
@@ -187,7 +190,8 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
         "If a call times out, is cancelled or says unproven, it may have paid. Don't call this again for that URL: tell the user, who can look up the transaction ID at " +
         `${LOOKUP_PAGE} and decide. If it paid and no ID came back, the ID is in this server's log, which only the user can open. ` +
         "If the URL asks for no payment, only its status is returned." +
-        (qavviMaxLamports === undefined ? "" : ` The user has turned on the optional Qavvi guard: each payment is reviewed before it is signed, and one above ${qavviMaxLamports} lamports is blocked. Only the user can change that.`),
+        (qavviMaxLamports === undefined ? "" : ` The user has turned on the optional Qavvi guard: each payment is reviewed before it is signed, and one above ${qavviMaxLamports} lamports is blocked. Only the user can change that.`) +
+        (policy ? " The user has set spending rules, which pq402_policy_status shows. If they block a payment, don't try again: tell the user. Only a person can change them or resume payments." : ""),
       inputSchema: z.strictObject({
         url: z
           .string()
@@ -213,6 +217,11 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
     async ({ url, maxLamports = config.maxLamports, from }, { signal }) => {
       let payment: PreparedPayment;
       let review: QavviEdgenetReview | undefined;
+      let hold: Hold | undefined;
+      let signed = false;
+      let price: string | undefined;
+      const guard = qavviMaxLamports === undefined ? undefined : guardWith((passed) => void (review = passed));
+      const asked = (amount: bigint): PolicyPayment => ({ seller: new URL(url).origin, network: "test", asset: ASSET_SOL, amount });
       try {
         const signer = from === undefined ? undefined : await readWallet(config.keyDir, from);
         const limit = AbortSignal.timeout(FIRST_TIMEOUT_MS);
@@ -230,14 +239,27 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
           void first.body?.cancel().catch(() => undefined);
           throw new Error(missing);
         }
+        // Before the faucet is asked for test SOL that nobody could spend.
+        await policy?.assertActive();
         payment = await preparePayment(url, first, {
           api: config.api, signer, maxLamports: BigInt(maxLamports), fetch,
-          beforeEdgenetSign: qavviMaxLamports === undefined ? undefined : guardWith((passed) => void (review = passed)),
+          beforeEdgenetSign: async (request) => {
+            price = request.amount;
+            hold = await policy?.reserve(asked(BigInt(price)));
+            await guard?.(request);
+          },
         });
+        signed = true;
         // A client that gave up would never see the result.
         signal.throwIfAborted();
+        // The last step: nothing may wait between this and sending.
+        hold?.confirm();
       } catch (error) {
+        await hold?.release();
         if (error instanceof Blocked) return blocked(error.details);
+        if (error instanceof PolicyRefusal) return blocked({ code: error.code, reason: error.message, amount: price ?? null, signed });
+        // A lower limit that the model chose doesn't count, unless the user's own would refuse too.
+        if (error instanceof PaymentLimitError && error.amount > BigInt(config.maxLamports)) await policy?.refused(asked(error.amount));
         const problem = errorText(error);
         return { isError: true, content: [{ type: "text", text: `Not paid. ${problem}${simulatorHint(problem, new URL(url), config.api)}${limitHint(error, config.maxLamports)}` }] };
       }
@@ -247,7 +269,10 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
       const askUntil = recovered(AbortSignal.timeout(DEADLINE_MS));
       let answer: PaymentResponse;
       try {
-        answer = await sendPayment(payment, { fetch, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        const sending = sendPayment(payment, { fetch, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        // Ends the lock now, so that other apps can pay while this seller answers. It never rejects.
+        const counted = hold?.sent();
+        answer = await sending.finally(() => counted);
       } catch (error) {
         return withReview(await askUntil(payment, null, `no answer from the server (${errorText(error)})`, null), review);
       }
@@ -262,8 +287,14 @@ function blocked(details: NonNullable<Output["blocked"]>): CallToolResult {
     untrustedBody: null, bodyTruncated: false, blocked: details,
   };
   const text = [
-    `Blocked by the optional Qavvi guard. Nothing was signed, and nothing was paid. ${details.reason}`,
-    rows([["code", details.code], ["amount", `${clean(details.amount ?? "unknown")} lamports`], ["guard's limit", `${details.maxLamports} lamports. Only the user can change it`]]),
+    details.maxLamports === undefined
+      ? `Blocked by the user's spending rules. ${details.signed ? "Nothing was sent" : "Nothing was signed"}, and nothing was paid. ${details.reason}.`
+      : `Blocked by the optional Qavvi guard. Nothing was signed, and nothing was paid. ${details.reason}`,
+    rows([
+      ["code", details.code],
+      ["amount", details.amount === null ? "unknown" : `${clean(details.amount)} lamports`],
+      ...(details.maxLamports === undefined ? [] : [["guard's limit", `${details.maxLamports} lamports. Only the user can change it`] as [string, string]]),
+    ]),
   ].join("\n");
   return { isError: true, structuredContent: output, content: [{ type: "text", text }] };
 }

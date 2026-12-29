@@ -2,7 +2,8 @@ import {
   blake3Hash, bytesToHex, canonicalJson, checkQavviVerdict, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
   verifyQavviReviewBinding, verifyReceipt as checkReceipt, type CheckoutOrder, type QavviReviewProblem, type QavviVerdict, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from '@pq402xyz/sdk';
-import { fetchTransaction, inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
+import { inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
+import { lookUp } from './look-up';
 import { PQ402_RECEIPT_KEY } from './receipt-key';
 import { isTransactionId, jsonOf, parseReceiptInput } from './receipt-link';
 
@@ -162,7 +163,7 @@ async function chainChecks(id: string, lookup: Lookup): Promise<{ checks: Check[
 }
 
 /** Uses the network: Edgenet's copy of the transaction is fetched, then checked here. */
-export async function verifyTransaction(input: string, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
+export async function verifyTransaction(input: string, lookup: Lookup = lookUp): Promise<TransactionProof> {
   const id = input.trim().toLowerCase();
   if (!isTransactionId(id)) throw new Error('That is not a transaction ID. It should be 64 hex characters.');
   const { checks, inspection, missing } = await chainChecks(id, lookup);
@@ -171,7 +172,7 @@ export async function verifyTransaction(input: string, lookup: Lookup = fetchTra
 }
 
 /** Uses the network, and only when asked: compares an Edgenet receipt with the transaction it names. */
-export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
+export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: Lookup = lookUp): Promise<TransactionProof> {
   const id = fields.transaction.toLowerCase();
   if (!isTransactionId(id)) return { kind: 'transaction', ok: false, title: 'The test network does not match this receipt', checks: [{ label: 'Test network', state: 'fail', detail: 'The receipt does not name a valid transaction ID.' }] };
   const { checks, inspection, missing } = await chainChecks(id, lookup);

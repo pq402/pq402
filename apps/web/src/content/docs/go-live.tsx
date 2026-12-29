@@ -12,7 +12,7 @@ export default <>
 
   <H2 id="test-first">1. Finish on the test network</H2>
   <ul>
-    <li>Pay your own checkout or route on <a href="/docs/networks#edgenet">the test network</a>, not only in the simulator. The simulator has no minimum amounts and no waiting time.</li>
+    <li>Pay your own checkout or route on <a href="/docs/networks#edgenet">the test network</a>, not only in the simulator. The simulator has no minimum amounts and no waiting time. The test network is temporary. If it isn’t running, test a route in the <a href="/docs/local">local simulator</a> and make your first Mainnet payment a very small one.</li>
     <li>Send the same payment twice. A paywall has to refuse the second one with <code>transaction_replayed</code>. A checkout answers with the same receipt and charges nothing.</li>
     <li>Make your handler fail after a payment, and decide what the buyer sees. The payment stands, because the paywall settles before your code runs.</li>
     <li>If you use webhooks, send a test event after you create a link in <a href="/pay">Checkout Links</a>. Then give your handler the same payment event twice, and check that it delivers once.</li>

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Block, Card, Cards, Field, Fields, H2, H3, Note, Tab, Table, Tabs } from '@/components/docs/kit';
 import * as code from '@/content/snippets';
+import { agentPolicy } from './samples/agents';
 import * as sample from './samples/reference';
 
 const sig = (text: string) => <Block title="Signature" lang="ts" code={text} />;
@@ -9,7 +10,7 @@ const table = (label: string, head: string[], rows: [string, ReactNode][]) => <T
 const reasons = (label: string, list: string) => <p>{label} {names(list)}.</p>;
 
 export default <>
-  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.10.2 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
+  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.11.0 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
@@ -351,13 +352,14 @@ export default <>
     <Field name="openaiChat">The definition for OpenAI’s Chat Completions API.</Field>
     <Field name="execute(input, options?)" type="Promise<Pq402ToolResult>">Takes the model’s arguments, as JSON text or an object, and an optional <code>signal</code>. It reports failures in the result and never throws.</Field>
     <Field name="budget()" type="BudgetLine[]">What was spent or reserved, and what is left.</Field>
+    <Field name="policy()" type="Promise<PolicyStatus | null>">The status of the spending policy, or null without one. For your code, not for the model. From 0.11.0.</Field>
     <Field name="name" type="string">The tool’s name.</Field>
   </Fields>
   <p>A <code>Pq402ToolResult</code> has <code>ok</code>, <code>status</code>, <code>error</code>, <code>contentType</code>, <code>body</code>, <code>bodyTruncated</code>, <code>payment</code> and <code>budget</code>. The body is untrusted text from the server.</p>
 
   <H3 id="create-pq402-fetch">createPq402Fetch</H3>
   <p>A <code>fetch</code> that pays 402 answers by itself, only at the allowed origins and within a hard budget.</p>
-  {sig('function createPq402Fetch(options: Pq402FetchOptions): typeof fetch & { budget(): BudgetLine[] }')}
+  {sig('function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch')}
   <Block title="agent.mts" code={sample.agentFetch} />
   <Fields title="Options">
     <Field name="allowedOrigins" type="string[]" required>The only origins that may be requested, such as <code>https://api.example.com</code>. HTTPS, or HTTP to this computer. Redirects to any other origin are refused.</Field>
@@ -369,14 +371,34 @@ export default <>
     <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top.</Field>
+    <Field name="policy" type="SpendingPolicy">Rules from <a href="#create-spending-policy"><code>createSpendingPolicy</code></a>, on top of the limits above. From 0.11.0.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
-  <p><strong>Returns</strong> a <code>fetch</code> with <code>budget()</code>. <strong>Throws</strong> <code>Pq402AgentError</code> for each refusal or failure. That includes an answer without a 2xx status to a payment that no valid receipt proves, which SDK 0.10.1 and earlier return.</p>
+  <p><strong>Returns</strong> a <code>fetch</code> with <code>budget()</code> and, from 0.11.0, <code>policy()</code>, which gives the status of the spending policy, or null without one. <strong>Throws</strong> <code>Pq402AgentError</code> for each refusal or failure. That includes an answer without a 2xx status to a payment that no valid receipt proves, which SDK 0.10.1 and earlier return.</p>
   <Note kind="warning" title="The budget is in memory"><p>A new object, or a restart, starts from zero. A payment whose outcome is unknown stays reserved.</p></Note>
+
+  <H3 id="create-spending-policy">createSpendingPolicy</H3>
+  <p>Daily limits, an end date, a stop and an automatic freeze for the two functions above. From 0.11.0. The rules, a store and what a policy doesn’t cover are in <a href="/docs/agents#spending-policy">Set a spending policy</a>.</p>
+  {sig('function createSpendingPolicy(options: SpendingPolicyOptions): SpendingPolicy')}
+  <Block title="tool.ts" code={agentPolicy} />
+  <Fields title="Options">
+    <Field name="test" type="SpendingRules">Rules for test SOL: <code>perDay</code>, <code>perSellerPerDay</code> and <code>sellers</code>.</Field>
+    <Field name="mainnet" type="SpendingRules">The same for real money, in <code>lamports</code>, <code>usdc</code> or both.</Field>
+    <Field name="expiresAt" type="string | Date">No payment is made from this time on.</Field>
+    <Field name="freezeAfter" type="number">Freezes the policy after this many blocked payments in a row.</Field>
+    <Field name="store" type="PolicyStore">Keeps the state after a restart.</Field>
+    <Field name="onEvent" type="(event: PolicyEvent) => void">Called when a payment is blocked, and when the policy freezes, stops or resumes.</Field>
+  </Fields>
+  <Fields title="SpendingPolicy">
+    <Field name="stop()" type="Promise<void>">Blocks every payment that hasn’t left, at once. If the store can’t save that, it rejects, and this process stays stopped.</Field>
+    <Field name="resume()" type="Promise<void>">Ends a stop or a freeze. It restores no money. Never give it to a model.</Field>
+    <Field name="status()" type="Promise<PolicyStatus>">The state, the blocked payments in a row, and what is used and left of each limit you set.</Field>
+    <Field name="reserve(payment)" type="Promise<PolicyHold>">Checks a payment and holds its amount. The functions above call it, and <code>refused</code>, for you.</Field>
+  </Fields>
 
   <H3 id="pq402-agent-error">Pq402AgentError</H3>
   <p>Its <code>message</code> never quotes a server. The original error is in <code>cause</code>, or the <code>Response</code> if the seller answered a payment without proving it. <code>paid</code> is <code>no</code>, <code>yes</code> or <code>unknown</code>, and <code>payment</code> is an <code>AgentPayment</code> or <code>null</code>. Request the same URL again only if <code>paid</code> is <code>no</code>.</p>
-  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms checkout_needs_more mainnet_not_enabled over_call_limit over_budget payment_not_made payment_outcome_unknown paid_without_answer')}
+  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms checkout_needs_more mainnet_not_enabled over_call_limit over_budget over_day_limit over_seller_limit policy_stopped policy_frozen policy_expired policy_unavailable payment_not_made payment_outcome_unknown paid_without_answer')}
 
   <H2 id="sessions">Sessions</H2>
   <p>One deposit, then a signed voucher for each call. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit. PQ402’s facilitator holds the deposit and enforces the cap. Sessions use test SOL only. The guide is <a href="/docs/sessions">Sessions and credits</a>.</p>
@@ -918,6 +940,12 @@ export default <>
     ['PaywallContext', 'What a handler behind a paywall gets: settle and requirements'],
     ['PaywallOptions', 'The options of every paywall except withPQ402 and pq402Middleware'],
     ['PaywallVariables', 'Types c.get("payment") behind paywall (/hono)'],
+    ['PolicyBlock', 'Why a spending policy or another limit blocked a payment (/agents)'],
+    ['PolicyEvent', 'What the onEvent option of a policy gets (/agents)'],
+    ['PolicyHold', 'What reserve returns: confirm, release and sent (/agents)'],
+    ['PolicyPayment', 'The seller, network, asset and amount that a policy checks (/agents)'],
+    ['PolicyStatus', 'What status returns (/agents)'],
+    ['PolicyStore', 'Keeps a policy’s state: read and write (/agents)'],
     ['PQ402ErrorCode', 'The errors of withPQ402 and pq402Middleware that aren’t about the payment (/next, /hono, /express)'],
     ['PQ402Options', 'The options of withPQ402 and pq402Middleware (/next, /hono, /express)'],
     ['PQ402Variables', 'Types c.get("payment") behind pq402Middleware (/hono)'],
@@ -991,6 +1019,10 @@ export default <>
     ['SignedWebhook', 'What the webhook signers return: eventId, timestamp and headers'],
     ['SignPQ402WebhookInput', 'What signPQ402Webhook takes'],
     ['SignSettlementWebhookInput', 'What signSettlementWebhook takes'],
+    ['SpendingLimits', 'A daily limit of a policy, for lamports, for usdc or for both (/agents)'],
+    ['SpendingPolicy', 'What createSpendingPolicy returns (/agents)'],
+    ['SpendingPolicyOptions', 'The options of createSpendingPolicy (/agents)'],
+    ['SpendingRules', 'The daily limits of a policy on one network (/agents)'],
     ['SplitPayment', 'A recipient of a split, with its amount'],
     ['SplitShare', 'A recipient of a split and its basis points'],
     ['TxV2Signer', 'An ML-DSA-44 key pair with its Solana address'],

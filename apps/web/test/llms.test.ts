@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { expect, it } from "vitest";
+import * as samples from "@/content/docs/samples/agents";
 import * as snippets from "@/content/snippets";
 
 const root = resolve(import.meta.dirname, "../../..");
@@ -16,7 +17,20 @@ it("its code is the code on /docs, which is type-checked", () => {
   }
   expect(readFileSync(resolve(root, "packages/sdk/README.md"), "utf8")).toContain(snippets.pay);
   expect(readFileSync(resolve(root, "packages/sdk/README.md"), "utf8")).toContain(snippets.devDropIn);
+  for (const code of [samples.agentPolicy, samples.agentPolicyControl, samples.agentPolicyStore]) expect(readFileSync(resolve(root, "packages/sdk/README.md"), "utf8")).toContain(code);
   expect(readFileSync(resolve(root, "crates/pq402-wire/README.md"), "utf8")).toContain(text.match(/```rust\n([\s\S]*?)```/)![1]);
+});
+
+it("newcomers are sent to the simulator if the test network isn't running, in words that stay true when it ends", () => {
+  const read = (path: string) => readFileSync(resolve(root, path), "utf8");
+  for (const path of ["llms.txt", "README.md", "packages/sdk/README.md", "skills/pq402/SKILL.md"]) {
+    expect(read(path), path).toMatch(/can end or (be )?reset( it)? at any time/);
+    expect(read(path), path).toContain("npx @pq402xyz/sdk dev");
+  }
+  for (const path of ["llms.txt", "skills/pq402/SKILL.md"]) expect(read(path), path).toMatch(/Never switch to Mainnet/);
+  for (const page of ["quickstart", "networks", "paywalls", "agents", "mcp", "go-live"]) expect(read(`apps/web/src/content/docs/${page}.tsx`), page).toMatch(/(isn’t running|test payments without it|can’t get test SOL)[^]{0,120}local simulator|local simulator[^]{0,200}can’t get test SOL/);
+  // A date that Solana can move is never given as certain.
+  for (const page of ["quickstart", "networks"]) expect(read(`apps/web/src/content/docs/${page}.tsx`), page).not.toMatch(/due to end/);
 });
 
 it("lists every API route, and only files that exist", () => {

@@ -33,13 +33,21 @@ export function readTestNetwork(body: unknown): void {
   for (const listener of listeners) listener();
 }
 
+/** What the server says right now, or null if it can't be reached. While the network is gone this is a 503, with the same body. */
+export async function askTestNetwork(): Promise<TestNetworkState | null> {
+  try {
+    const body = (await (await fetchInTime('/api/v1/status', { cache: 'no-store' }, ANSWER_MS)).json()) as { testNetwork?: unknown } | null;
+    readTestNetwork(body);
+    return isTestNetworkState(body?.testNetwork) ? body.testNetwork : 'up';
+  } catch { return null; }
+}
+
 async function ask(): Promise<void> {
   if (asking) return;
   asking = true;
   clearTimeout(timer);
   askedAt = Date.now();
-  // While the network is gone this is a 503, with the same body.
-  try { readTestNetwork(await (await fetchInTime('/api/v1/status', { cache: 'no-store' }, ANSWER_MS)).json()); } catch { /* Nothing new is known. */ }
+  await askTestNetwork();
   asking = false;
   plan();
 }

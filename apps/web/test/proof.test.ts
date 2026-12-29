@@ -88,6 +88,9 @@ describe("the page", () => {
     const page = read("src/app/proof/page.tsx");
     expect(page).toContain("That the network finalized the payment.");
     expect(page).toContain("Test SOL has no value.");
+    // True before and after the network ends, so it can't name a date.
+    expect(page).toContain("When it ends, this transaction can no longer be looked up there.");
+    expect(page).not.toMatch(/January|2027/);
     expect(page).toContain("Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.");
     expect(page).not.toMatch(/edgenet|testnet|—/i);
   });

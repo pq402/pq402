@@ -159,7 +159,7 @@ describe("links", () => {
   });
   it("offers four menu groups on phones, and lists every page", () => {
     expect(groups.map((g) => g.title)).toEqual(["Product", "Developers", "Network", "Pricing"]);
-    expect(groups.map((g) => g.links.length)).toEqual([9, 10, 6, 0]);
+    expect(groups.map((g) => g.links.length)).toEqual([10, 10, 6, 0]);
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));
     for (const page of Object.values(pages)) expect(linked.has(page.path)).toBe(true);
     expect(read("components/site/SiteNav.tsx")).toContain("{groups.map((g) => (");
