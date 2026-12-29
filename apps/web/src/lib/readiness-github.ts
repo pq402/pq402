@@ -40,7 +40,7 @@ async function get(url: string, signal: AbortSignal): Promise<Response> {
       response = await fetch(next, { redirect: 'manual', cache: 'no-store', signal, headers: { 'user-agent': 'pq402-readiness' } });
     } catch { throw unavailable(); }
     if (response.status < 300 || response.status >= 400) return response;
-    await response.body?.cancel();
+    void response.body?.cancel().catch(() => undefined);
     const target = URL.parse(response.headers.get('location') ?? '', next);
     if (target?.protocol !== 'https:' || target.host !== host || target.username || target.password) throw unavailable();
     next = target.href;
@@ -51,7 +51,7 @@ async function get(url: string, signal: AbortSignal): Promise<Response> {
 async function open(url: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
   const response = await get(url, signal);
   if (response.ok && response.body) return response.body;
-  await response.body?.cancel();
+  void response.body?.cancel().catch(() => undefined);
   // Git asks for a sign-in both for a private repository and for one that doesn't exist.
   if ([401, 403, 404, 451].includes(response.status)) throw new ReadinessProblem('repo_not_found', 404, 'There is no public repository with that name on GitHub.');
   throw unavailable();
@@ -69,7 +69,7 @@ export async function headCommit(repo: string): Promise<string> {
       text += Buffer.from(value.subarray(0, 300)).toString('latin1');
     }
   } catch { throw unavailable(); }
-  await reader.cancel().catch(() => undefined);
+  void reader.cancel().catch(() => undefined);
   const found = /^001e# service=git-upload-pack\n0000[0-9a-f]{4}([0-9a-f]{40}) (\S+?)\0/.exec(text);
   if (!found) throw unavailable();
   if (found[2] !== 'HEAD') throw new ReadinessProblem('nothing_to_scan', 422, 'This repository has no commits on its default branch.');

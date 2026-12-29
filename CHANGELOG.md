@@ -11,6 +11,11 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 - Both answer with 502 `receipt_not_verified`, which tells the buyer not to pay again. `X-PQ402-TRANSACTION` names the transaction that the buyer sent, or the facilitator's if the payment holds no ID. The handler doesn't run.
 - `withPQ402` and `pq402Middleware` refuse an Edgenet payment whose transaction ID can't be worked out with 402 `invalid_payload`, before it is settled. Handlers get exactly the receipt that was checked.
 
+### Fixed
+
+- **MCP server:** `pq402_pay_edgenet` no longer waits for the seller's connection to close after it has read enough of a long answer. Before, a seller whose body didn't close could keep the tool from ever answering, although the payment had settled. If closing failed, the content was lost and the tool said that the request failed. The tool also no longer waits when a URL asks for no payment.
+- **SDK:** `bridgeFetch` and `payCheckout` no longer wait for an unclear answer's body to close before they send the same payment again. Before, a body that didn't close stopped them for good. One that failed to close ended the call with an error that didn't have the payment.
+
 ## [0.10.0] - 2026-12-28
 
 A receipt whose answer was lost can be returned again. The Rust crate has no code changes.
