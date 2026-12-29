@@ -32,7 +32,7 @@ export interface Pq402ToolResult {
   /** Untrusted text from the server. Null if it isn't text. */
   body: string | null;
   bodyTruncated: boolean;
-  payment: (Omit<AgentPayment, "receipt" | "url"> & { networkLabel: string; receiptVerified: boolean }) | null;
+  payment: (Omit<AgentPayment, "receipt" | "url" | "httpStatus" | "delivered"> & { networkLabel: string; receiptVerified: boolean }) | null;
   budget: BudgetLine[];
 }
 

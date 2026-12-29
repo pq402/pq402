@@ -4,6 +4,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Added
+
+- **`onPayment` of the agent tools says what the seller answered.** `AgentPayment` has an optional `httpStatus`, and `delivered`: `true` for a 2xx status, `false` for 4xx or 5xx. Both are missing if no usable answer came, and `delivered` is also missing for a redirect. `delivered: true` doesn't prove that the content is right or complete, and `delivered: false` doesn't mean that the payment failed. `paid` works as before.
+
 ### Security
 
 - **Paywalls check that the facilitator's answer is about the payment that the buyer sent.** They work out the transaction ID from the payment itself. In `withPQ402` and `pq402Middleware`, `settle.transaction` and the receipt both have to name it. Before, they were only compared with each other, so a stand-in or compromised facilitator could open a route again with an old, genuine receipt for the same price and URL. This is in 0.10.0 and earlier.

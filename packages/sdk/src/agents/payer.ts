@@ -78,6 +78,9 @@ export interface AgentPayment {
   receipt: SignedDeliveryReceipt | null;
   /** Why the receipt doesn't prove this payment, or null if it does. */
   receiptProblem: string | null;
+  httpStatus?: number;
+  /** What the seller answered: true for 2xx, false for 4xx and 5xx, otherwise unknown. Not proof that the content is right. */
+  delivered?: boolean;
 }
 
 /** `reserved` includes payments whose outcome is unknown. Amounts are in the asset's smallest unit. */
@@ -237,9 +240,10 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     }
   }
 
-  function report(payment: PreparedPayment, result: Omit<PaymentResponse, "response"> | null, paid: AgentPayment["paid"]): AgentPayment {
+  function report(payment: PreparedPayment, result: PaymentResponse | null, paid: AgentPayment["paid"]): AgentPayment {
     const { network, amount, asset } = payment.terms;
     const { payTo, splits } = paymentRecipients(payment.terms);
+    const status = result?.response.status;
     const summary: AgentPayment = {
       url: payment.url,
       network,
@@ -252,6 +256,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       paid,
       receipt: result?.receipt ?? null,
       receiptProblem: result ? result.receiptProblem : "missing or unreadable",
+      ...(status && { httpStatus: status, delivered: status < 300 || (status < 400 ? undefined : false) }),
     };
     try {
       options.onPayment?.(summary);
