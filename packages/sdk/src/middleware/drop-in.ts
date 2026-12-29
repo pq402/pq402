@@ -4,7 +4,6 @@ import {
   base58Decode,
   checkQavviVerdict,
   decodeReceiptKey,
-  HEADER_PQ402_TRANSACTION,
   HOSTED_RECEIPT_KEY,
   isMainnetWallet,
   NETWORK_EDGENET_PQ,
@@ -76,7 +75,7 @@ export type PQ402ErrorCode =
   | "receipt_not_verified"
   | "transaction_digest_required";
 
-/** A payment whose receipt was checked against the facilitator's key and your price, address and URL. */
+/** A payment whose receipt was checked against the facilitator's key, the transaction that the buyer sent, and your price, address and URL. */
 export interface VerifiedPayment extends Payment {
   receipt: SignedDeliveryReceipt;
 }
@@ -199,13 +198,13 @@ export function dropInCharge(options: PQ402Options): (request: Request) => Promi
       if ((trusted ?? extra?.receiptPublicKey) === undefined) throw new Error("The facilitator's receipt key is unknown");
       return requireQavvi ? reviewProblem((payload as { authorization?: SignedBridgeAuthorization }).authorization?.fields, payer) : undefined;
     },
-    settled(settle, { network, asset, payTo, amount, extra }, resource) {
+    proven(settle, { network, asset, payTo, amount, extra }, resource, submitted) {
       const checked = verifyReceipt(settle.receipt, { trustedKeys: (trusted ?? extra?.receiptPublicKey) as string, network, asset, payTo, minAmount: amount, resource });
-      const { receipt } = settle;
-      if (checked.valid && receipt!.fields.transaction === settle.transaction) return undefined;
-      const answer = refusal(502, "receipt_not_verified", "The facilitator took the payment, but its receipt doesn't prove it. Don't pay again. Look up the transaction, and contact the seller.");
-      if (/^[0-9A-Za-z]{32,128}$/.test(settle.transaction ?? "")) answer.headers.set(HEADER_PQ402_TRANSACTION, settle.transaction!);
-      return answer;
+      // No maximum age: a wrong clock would then refuse someone who has paid.
+      if (!checked.valid) return false;
+      // The answer may hold more than was checked.
+      settle.receipt = checked.receipt;
+      return settle.transaction === submitted && settle.receipt.fields.transaction === submitted;
     },
   };
   try {

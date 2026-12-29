@@ -40,6 +40,7 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Redirect a client to another seller | Refused before anything is signed | `limits.test.ts` |
 | Ask for a price that overflows 64 bits | Refused | `limits.test.ts` |
 | Pay for one resource and claim a receipt for another | The paywall writes the resource itself | `limits.test.ts` |
+| Answer `/settle` with an old, genuine receipt for the same price and URL | `receipt_not_verified`. The paywall works out the transaction ID from the payment that the buyer sent | `drop-in.test.ts` |
 | Pass off simulated money as a real payment | A paywall takes `local-sim` only if it says so, and only from a simulator on localhost. The hosted facilitator refuses it | `dev.test.ts` |
 | Get an AI model to raise its own spending limit | Refused. The MCP server takes the limit from its settings, which a model can't reach | `packages/mcp/test/server.test.ts` |
 | Use the MCP server to read private pages on your network | It returns only the status of a page that asks for no payment | `packages/mcp/test/server.test.ts` |
@@ -189,6 +190,8 @@ What it doesn't do:
 **As a payer, you trust the seller to deliver.** Payment comes first, and there is no refund. You don't have to trust the seller or the facilitator with your keys, and neither can change what you signed.
 
 **As a seller using a hosted facilitator, you trust it to tell the truth.** It reports whether a payment settled. You can check any transaction ID on Edgenet yourself, or run your own facilitator. Except for a [session's deposit](#sessions), it never holds money: payments go straight to your address.
+
+`withPQ402` and `pq402Middleware` need a receipt that is signed with the expected key and names the transaction that the buyer sent. So whoever only stands in for the facilitator, without its key, can't pass off an old receipt as a new payment. Three limits remain. Whoever has the key can sign anything. The paywall keeps no list of used payments, and only the facilitator checks whose payment it is. So a buyer who works with a stand-in can show a payment and its receipt again, for the same price and URL. It can even be somebody else's payment, if they have its receipt: the transaction is public, and a receipt doesn't prove who sent it. And the other paywalls, such as `nextPaywall` and `paywall`, check no receipt: they refuse an answer that names another transaction than the payment does, if it holds an ID to compare, but take the facilitator's word for the rest. Handlers should read who paid and how much from `payment.receipt.fields`: the other values in `payment.settle` aren't signed.
 
 **As a facilitator, you trust your RPC server.** "Confirmed" means one RPC server said so. Use one you control for anything that matters.
 

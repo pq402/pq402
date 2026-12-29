@@ -420,7 +420,7 @@ export default <>
     ['403', 'qavvi_review_required', <><code>requireQavvi</code> is on, and the authorization names no review or no verdict</>, <>{stop} Contact the seller.</>],
     ['403', 'transaction_digest_required', <><code>requireQavvi</code> is on, and the authorization names no <code>transactionDigest</code></>, <>{stop} Contact the seller.</>],
     ['403', 'qavvi_verdict_mismatch', 'The verdict doesn’t fit this payment', <>{stop} Contact the seller.</>],
-    ['502', 'receipt_not_verified', 'The facilitator took the payment, but its receipt doesn’t prove it', <>{stop} Look up the transaction and contact the seller.</>],
+    ['502', 'receipt_not_verified', 'The facilitator took the payment, but its receipt doesn’t prove it, or its answer names another transaction. Every paywall sends this for another transaction', <>{stop} Look up the transaction and contact the seller.</>],
   ])}
   <Note kind="warning" title="A 403 comes after the transfer"><p>On Mainnet the buyer has already sent the transfer when a server answers 403. Terms with <code>requireQavvi</code> have <code>extra.submit: &quot;client-reviewed&quot;</code>, which the SDK’s client from 0.7.0 refuses before it signs, unless it has the review. A client that ignores it can still lose the money to the seller.</p></Note>
 
