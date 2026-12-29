@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it } from "vitest";
 import {
   agentFromKeypair,
   base58Encode,
+  blake3Hash,
+  bridgeAuthorizationBytes,
   bridgeFetch,
   buildBridgeTransaction,
   BridgePaymentError,
@@ -24,7 +26,11 @@ import {
   sendPayment,
   signBridgeAuthorization,
   bytesToBase64,
+  bytesToHex,
+  signMlDsa65,
   verifyDeliveryReceipt,
+  verifyReceipt,
+  type BridgeAuthorizationFields,
   type Facilitator,
   type FacilitatorRequest,
   type PaymentStore,
@@ -70,9 +76,9 @@ class Chain extends FakeRpc {
     if (this.down) throw new Error("https://rpc.test/?api-key=secret is down");
     return this.status === undefined ? super.getSignatureStatus(id) : this.status;
   }
-  override async confirm() {
+  override async confirm(id: string) {
     await this.onConfirm?.();
-    return super.confirm();
+    return super.confirm(id);
   }
 }
 
@@ -82,6 +88,10 @@ class FakeRedis {
   readonly commands: string[][] = [];
   fail: (command: string[]) => boolean = () => false;
   hang: (command: string[]) => boolean = () => false;
+  /** Carries the command out twice, as a proxy may, and answers the second time. */
+  repeat: (command: string[]) => boolean = () => false;
+  /** Carries the command out and loses its answer. */
+  lose: (command: string[]) => boolean = () => false;
   constructor(private readonly now: () => number) {}
   get(key: string) {
     const entry = this.data.get(key);
@@ -92,7 +102,9 @@ class FakeRedis {
     this.commands.push(command);
     if (this.hang(command)) return new Promise<Response>(() => undefined);
     if (this.fail(command)) return new Response(null, { status: 500 });
-    return Response.json({ result: this.run(command) });
+    if (this.repeat(command)) this.run(command);
+    const result = this.run(command);
+    return this.lose(command) ? new Response(null, { status: 502 }) : Response.json({ result });
   }) as typeof fetch;
   private set(key: string, value: string, seconds: string) {
     this.data.set(key, { value, until: this.now() + Number(seconds) * 1000 });
@@ -203,12 +215,88 @@ async function customMainnet(fields: { splits?: typeof splits; order?: string })
   return { x402Version: 2, paymentRequirements: requirements, paymentPayload: { x402Version: 2, resource: { url: RESOURCE }, accepted: requirements, payload: { mode: NETWORK_MAINNET_BRIDGE, transaction: checked.transaction, authorization } } };
 }
 
+/** The same, with values that the SDK doesn't sign and another client could have. */
+async function oddMainnet({ expiresAt, amount, resource, price }: { expiresAt?: unknown; amount?: unknown; resource?: { url: unknown }; price?: unknown }) {
+  const request = await customMainnet({});
+  const { authorization } = bridgeBody(request);
+  const fields = { ...authorization.fields, ...(expiresAt !== undefined && { expiresAt }), ...(amount !== undefined && { amount }), ...(resource && { resource: resource.url }) } as BridgeAuthorizationFields;
+  const message = bridgeAuthorizationBytes(fields);
+  const signature = bytesToBase64(signMlDsa65(message, authorizationKey.secretKey, { context: new TextEncoder().encode("pq402-mainnet-bridge") }));
+  const signed = { ...authorization, fields, signature, hash: bytesToHex(blake3Hash(message)) };
+  const transfer = { payTo: seller, asset: "SOL", amount: 1_000_000n, authorizationHash: signed.hash };
+  const wire = await buyer.signTransaction(buildBridgeTransaction({ ...transfer, payer: buyer.address, recentBlockhash: base58Encode(fill(9)) }));
+  const checked = checkSignedBridgeTransaction(wire, transfer);
+  if ("reason" in checked) throw new Error(checked.reason);
+  await mainnet.rpc().sendTransaction(wire);
+  Object.assign(bridgeBody(request), { authorization: signed, transaction: checked.transaction });
+  if (resource) request.paymentPayload.resource = resource as { url: string };
+  // As it arrives over HTTP.
+  return JSON.parse(JSON.stringify(price === undefined ? request : withTerms(request, { amount: price as string }))) as FacilitatorRequest;
+}
+
 const receiptOf = (result: RecoverResult): SignedDeliveryReceipt => {
   if (!result.recovered) throw new Error(result.errorReason);
   return result.receipt;
 };
 const reasonOf = (result: RecoverResult) => (result.recovered ? "recovered" : result.errorReason);
 const bridgeBody = (request: FacilitatorRequest) => request.paymentPayload.payload as { transaction: string; authorization: SignedBridgeAuthorization };
+
+describe("odd values", () => {
+  const cases: Array<[string, Parameters<typeof oddMainnet>[0], string]> = [
+    ["a time without a zone", { expiresAt: "2099-12-26T12:00:00" }, "authorization_expired"],
+    ["a day without a time", { expiresAt: "2099-12-26" }, "authorization_expired"],
+    ["February 30", { expiresAt: "2099-02-30T00:00:00.000Z" }, "authorization_expired"],
+    ["an HTTP date", { expiresAt: "Sat, 26 Dec 2099 12:00:00 GMT" }, "authorization_expired"],
+    ["a price as a number", { price: 1_000_000 }, "invalid_payload"],
+    ["a signed amount as a number", { amount: 1_000_000 }, "invalid_authorization"],
+    ["no URL", { resource: { url: undefined } }, "resource_mismatch"],
+    ["the URL null", { resource: { url: null } }, "resource_mismatch"],
+    ["a URL as a number", { resource: { url: 7 } }, "invalid_payload"],
+  ];
+
+  it.each(cases)("%s: a Mainnet transfer that was sent settles, and its receipt can be recovered", async (_, odd) => {
+    const request = await oddMainnet(odd);
+    expect(await server().verify(request)).toMatchObject({ isValid: true });
+    const settled = await server().settle(request);
+    expect(settled).toMatchObject({ success: true, amount: "1000000", receipt: { fields: { amount: "1000000" } } });
+    expect(await server().recoverReceipt(request)).toMatchObject({ recovered: true, reissued: false });
+    expect(JSON.stringify(receiptOf(await server().recoverReceipt(request)))).toBe(JSON.stringify(settled.receipt));
+    if (!odd.resource) expect(verifyReceipt(settled.receipt, { trustedKeys: keys.mldsa65.publicKey }).valid).toBe(true);
+  });
+
+  it.each(cases)("%s: is refused before a transfer is sent", async (_, odd, reason) => {
+    const request = await oddMainnet(odd);
+    delete (bridgeBody(request) as { transaction?: string }).transaction;
+    expect(await server().verify(request)).toMatchObject({ isValid: false, invalidReason: reason });
+    expect(await server().settle(request)).toMatchObject({ success: false, errorReason: reason });
+  });
+
+  it("a sent transfer isn't refused for the form of its URL, and a scheme that nobody knows claims nothing", async () => {
+    const request = await oddMainnet({ resource: { url: 7 } });
+    for (const scheme of [7, null, { a: 1 }, ["exact"], "other"]) {
+      const answer = await server().settle(withTerms(request, { scheme: scheme as "exact" }));
+      // The seller's terms can't be read then, as in 0.10.1. The transfer can still settle with the right ones.
+      expect(answer).toMatchObject({ success: false, errorReason: "invalid_payload", errorMessage: expect.stringContaining("Unsupported payment scheme") });
+    }
+    expect(await server().settle(request)).toMatchObject({ success: true });
+  });
+
+  it("a date that can't be read is refused after a transfer too", async () => {
+    expect((await server().settle(await oddMainnet({ expiresAt: "soon" }))).errorReason).toBe("authorization_expired");
+  });
+
+  it.each([
+    ["price", (request: FacilitatorRequest) => withTerms(request, { amount: 1000 as unknown as string })],
+    ["price in a list", (request: FacilitatorRequest) => withTerms(request, { amount: ["1000"] as unknown as string })],
+    ["URL", (request: FacilitatorRequest) => withResource(request, 7 as unknown as string)],
+  ])("Edgenet: refuses a wrong %s before anything is sent", async (_, change) => {
+    const request = change(await edgenetPayment());
+    expect(await server().verify(request)).toMatchObject({ isValid: false, invalidReason: "invalid_payload" });
+    expect(await server().settle(request)).toMatchObject({ success: false, errorReason: "invalid_payload" });
+    expect(reasonOf(await server().recoverReceipt(request))).toBe("invalid_payload");
+    expect(chain.sent).toHaveLength(0);
+  });
+});
 
 describe.each(["memory", "redis"] as const)("a lost receipt, with the %s store", (kind) => {
   beforeEach(() => { store = makeStore[kind](); });
@@ -805,8 +893,8 @@ describe("the store", () => {
     // Even the right guess doesn't match what is stored, unless the nonce is known, which only the authorization has.
     const { nonce } = authorization.fields;
     const stored = redis.get(`pq402:payment:mainnet:${transaction}`);
-    expect(stored).toBe(`terms:${hashTerms({ ...terms, nonce })}`);
-    expect(stored).not.toBe(`terms:${hashTerms(terms)}`);
+    expect(stored).toMatch(new RegExp(`^terms:${hashTerms({ ...terms, nonce })}:[0-9a-f]{32}$`));
+    expect(stored).not.toContain(hashTerms(terms));
     const publicKey = bytesToBase64(keys.mldsa65.publicKey);
     expect(openRecord(record, fields, publicKey, nonce)).toEqual(settled.receipt);
     expect(openRecord(record, fields, publicKey)).toBeNull();
@@ -853,6 +941,87 @@ describe("the store", () => {
     expect(await Promise.all(["a", "b", "c"].map((id) => small.readRecord(id)))).toEqual([null, "record b", "record c"]);
     expect(await small.claim("a", 60)).toBe(false);
     expect([await small.replaceRecord("b", null, "x", 60), await small.replaceRecord("b", "record b", null, 60), await small.readRecord("b")]).toEqual([false, true, null]);
+  });
+});
+
+describe("a claim whose answer is lost", () => {
+  const isClaim = ([name]: string[]) => name === "SET";
+  const isRead = ([name, key]: string[]) => name === "GET" && !key!.includes("record:");
+  /** True for the first command that matches, or the first `times`. */
+  const first = (matches: (command: string[]) => boolean, times = 1) => (command: string[]) => matches(command) && times-- > 0;
+  const buy = (shop: ReturnType<typeof shopWith>) =>
+    bridgeFetch(RESOURCE, undefined, { wallet: buyer, authorizationKey, rpc: mainnet.rpc(), maxLamports: 1_000_000n, api: API, fetch: shop.fetch });
+  const claimKey = (request: FacilitatorRequest) => `pq402:payment:mainnet:${bridgeBody(request).transaction}`;
+  const termsIn = (request: FacilitatorRequest) => redis.get(claimKey(request))!.split(":").slice(0, 2).join(":");
+  beforeEach(() => { store = makeStore.redis(); });
+
+  it.each(["lost after the write", "lost before the write", "about a repeat"])("doesn't cost a Mainnet buyer the purchase, if it is %s", async (when) => {
+    const shop = shopWith(server());
+    redis[when === "about a repeat" ? "repeat" : when.includes("after") ? "lose" : "fail"] = first(isClaim);
+    const { response, payment } = await buy(shop);
+    expect([response.status, await response.json(), shop.served()]).toEqual([200, { secret: "report" }, 1]);
+    expect(mainnet.landed.size).toBe(1);
+    const request = structuredClone({ x402Version: 2, paymentPayload: payment!.payload, paymentRequirements: payment!.terms }) as FacilitatorRequest;
+    expect((await server().settle(request)).errorReason).toBe("transaction_replayed");
+    expect(reasonOf(await server().recoverReceipt(request))).toBe("recovered");
+    expect(shop.served()).toBe(1);
+  });
+
+  it.each(["edgenet", "mainnet"] as const)("still settles one of many parallel requests on two servers, on %s", async (network) => {
+    for (const lost of [first(isClaim), first(isClaim, 3), isClaim]) {
+      redis.lose = lost;
+      const request = network === "edgenet" ? await edgenetPayment({ amount: String(1_000 + redis.data.size) }) : (await mainnetPayment()).request;
+      const sentBefore = chain.sent.length;
+      const results = await Promise.all(Array.from({ length: 8 }, (_, i) => (i % 2 ? one : two)().settle(request)));
+      expect(results.filter(({ success }) => success)).toHaveLength(1);
+      for (const { success, errorReason } of results) if (!success) expect(["transaction_replayed", "payment_store_unavailable"]).toContain(errorReason);
+      expect(chain.sent.length - sentBefore).toBe(network === "edgenet" ? 1 : 0);
+      redis.lose = () => false;
+      expect((await server().settle(request)).errorReason).toBe("transaction_replayed");
+    }
+  });
+  const one = () => server();
+  const two = () => server({ store: makeStore.redis() });
+
+  it("belongs to nobody else: an attempt that finds another claim with the same terms delivers nothing", async () => {
+    const { request } = await mainnetPayment();
+    expect((await server().settle(request)).success).toBe(true);
+    redis.lose = isClaim;
+    expect((await two().settle(request)).errorReason).toBe("transaction_replayed");
+    redis.lose = () => false;
+    // Nor a claim of 0.10.0, which has the terms and no more.
+    const old = (await mainnetPayment()).request;
+    await server().settle(old);
+    redis.data.set(claimKey(old), { value: termsIn(old), until: time + DAY });
+    redis.lose = isClaim;
+    expect((await server().settle(old)).errorReason).toBe("transaction_replayed");
+  });
+
+  it("isn't taken for made if the store can't be read either, or never made it", async () => {
+    const { request } = await mainnetPayment();
+    redis.fail = isClaim;
+    expect((await server().settle(request)).errorReason).toBe("payment_store_unavailable");
+    redis.fail = isRead;
+    redis.lose = isClaim;
+    expect((await server().settle(request)).errorReason).toBe("payment_store_unavailable");
+    [redis.fail, redis.lose] = [() => false, () => false];
+    expect((await server().settle(request)).errorReason).toBe("transaction_replayed");
+    // The money has moved, and the buyer still gets a receipt to show.
+    expect(await server().recoverReceipt(request)).toMatchObject({ recovered: true, reissued: true });
+  });
+
+  it("finds old and new claims without a saved receipt, only for their own terms", async () => {
+    const { request } = await mainnetPayment();
+    await server().settle(request);
+    const terms = termsIn(request);
+    const other = `terms:${"0".repeat(64)}`;
+    const holders: Array<[string, string]> = [[terms, "recovered"], [`${terms}:${"ab".repeat(16)}`, "recovered"], ["1", "recovered"], [other, "receipt_not_found"], [`${other}:${"ab".repeat(16)}`, "receipt_not_found"], ["terms:", "receipt_not_found"]];
+    for (const [value, expected] of holders) {
+      redis.data.clear();
+      redis.data.set(claimKey(request), { value, until: time + DAY });
+      expect((await server().settle(request)).errorReason, value).toBe("transaction_replayed");
+      expect(reasonOf(await server().recoverReceipt(request)), value).toBe(expected);
+    }
   });
 });
 

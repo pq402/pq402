@@ -14,7 +14,10 @@ export interface PaymentStore {
  * `PaymentStore` that only claims and releases, payments work as before and `recoverReceipt` says that it isn't available.
  */
 export interface SettlementStore extends PaymentStore {
-  /** Keeps `holder` with the claim, or `1` without one, so that a record can be tied to the exact claim it belongs to. */
+  /**
+   * Keeps `holder` with the claim, or `1` without one, so that a record can be tied to the exact claim it belongs to. It is new
+   * for each attempt, so `claimHolder` tells whose claim it is if this throws after the claim was made.
+   */
   claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean>;
   /** What `claim` kept for the id, or null if it isn't claimed. */
   claimHolder(id: string): Promise<string | null>;

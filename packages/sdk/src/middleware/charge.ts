@@ -16,8 +16,9 @@ export function refusal(status: number, error: string, message: string): Respons
   return Response.json({ error, message }, { status, headers: { "cache-control": "no-store" } });
 }
 
+/** Doesn't say that nothing was charged: a Mainnet buyer has usually paid by now. */
 export const unreadablePayment = () =>
-  refusal(500, "payment_body_unreadable", "Something read the request body before the paywall could. Nothing was charged.");
+  refusal(500, "payment_body_unreadable", "Something read the request body before the paywall could. No payment was read. If you already paid, contact the seller.");
 
 /** Runs `createPaywall` with a handler that only takes note of the payment. The framework's own handler comes next. */
 export function createCharge(options: PaywallOptions, steps?: PaywallSteps): (request: Request) => Promise<Charge> {

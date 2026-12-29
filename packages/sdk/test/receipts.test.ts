@@ -133,6 +133,10 @@ describe("verifyReceipt", () => {
     expect(reason(json.replace('{"fields"', '{"hash":"","fields"'))).toBe("invalid_receipt");
     // The same name in different objects, and quotes and braces in text, are fine.
     expect(reason(`{"receipt":${json},"hash":"x","note":"\\"hash\\":{[","list":[{"a":1},{"a":2}]}`)).toBe("valid");
+    // The base64 of a header is read with the same care.
+    const base64 = (text: string) => bytesToBase64(new TextEncoder().encode(text));
+    expect(reason(base64(json))).toBe("valid");
+    expect(reason(base64(json.replace('"amount":"1000"', '"amount":"9000","amount":"1000"')))).toBe("invalid_receipt");
     const extra = check({ ...receipt, note: "paid in full" });
     expect(extra.valid && extra.receipt).toEqual(receipt);
   });

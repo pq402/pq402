@@ -8,7 +8,7 @@ import { checkoutTerms, customerDetails, fulfillmentInput, isPromoCode, needsCus
 import { buildOrder, orderDigest, type OrderKeys } from './pay-order';
 import { parse, type CheckoutRecord, type IdempotencyRecord, type OrderLock, type PricedOrder, type StoredCustomer } from './pay-records';
 import { invalid, orElse, PayRefusal, storeDown } from './pay-refusal';
-import { MERCHANT_TOKEN, PAY_CREATE_LIMITS, PAY_KEEP, PAY_LIMITS, PAY_ORDERS_PER_VISITOR } from './pay-rules';
+import { MERCHANT_TOKEN, PAY_CREATE_LIMITS, PAY_KEEP, PAY_LIMITS, PAY_ORDERS_PER_VISITOR, PAY_WRONG_CODES } from './pay-rules';
 import { ACCOUNT, basePrice, currentStatus, hashText, keyRequired, loadCheckout, lockKey, mustLoad, releaseLive, score, signedCredit, type LoadedCheckout } from './pay-settle';
 import { receiptOf, refusalFor } from './pay-state';
 import { ANY, commit, countUse, KEEP_TTL, payKeys, read, sizes, touch, trimIndex, type Change, type IndexChange } from './pay-store';
@@ -218,16 +218,27 @@ export async function countOrder(visitor: string): Promise<void> {
   throw new PayRefusal(429, 'order_limit', 'Too many orders were priced from here in this hour. Try again later.', false, { retryAfterSeconds: 3_600 - (Math.floor(Date.now() / 1000) % 3_600) });
 }
 
+/**
+ * The discount for a code. Each wrong try is counted before the answer, so that many at once can't pass the limit. A right one adds 0 with
+ * the same command, so it uses up nothing, not even for a moment. Past the limit it is refused too, or it could still be told apart.
+ */
+async function promoFor({ id, terms }: CheckoutRecord, promoCode: unknown, visitor: string) {
+  const wrong = invalid('promo_code_invalid', 'This promo code isn’t valid here.');
+  if (!isPromoCode(promoCode) || terms.promoCodes.length === 0) throw wrong;
+  const promo = terms.promoCodes.find(({ code }) => code === normalCode(promoCode));
+  if (!(await orElse(countUse(`promo:${id}:${visitorKey(visitor)}`, PAY_WRONG_CODES, 3_600, promo ? 0 : 1), storeDown)))
+    throw new PayRefusal(429, 'rate_limited', 'Too many promo codes were tried from here. Try again later, or pay without a code.', false, { retryAfterSeconds: 3_600 - (Math.floor(Date.now() / 1000) % 3_600) });
+  if (!promo) throw wrong;
+  return promo;
+}
+
 /** Prices an order and, unless anyone could compute it again, keeps it by its digest. */
 export async function priceOrder({ value: record, text }: LoadedCheckout, { promoCode, customer: details, credit, kemPublicKey }: Fields, visitor: string): Promise<{ priced: PricedOrder; digest: string; customer: StoredCustomer | null }> {
   const { terms } = record;
-  let promo;
-  if (promoCode !== undefined && promoCode !== null && promoCode !== '') {
-    promo = isPromoCode(promoCode) ? terms.promoCodes.find(({ code }) => code === normalCode(promoCode)) : undefined;
-    if (!promo) throw invalid('promo_code_invalid', 'This promo code isn’t valid here.');
-  }
+  const promo = promoCode === undefined || promoCode === null || promoCode === '' ? undefined : await promoFor(record, promoCode, visitor);
   const known = customerDetails(details, terms.customerFields);
-  const customer = known && { details: known, salt: bytesToHex(randomBytes(32)) };
+  // With a discount there is always a salt, so that the order can't be written down from the public terms.
+  const customer = known || promo ? { details: known ?? {}, salt: bytesToHex(randomBytes(32)) } : null;
   const signed = credit === undefined || credit === null ? null : signedCredit(record, credit);
   const fulfillment = record.fulfillment ? await orderedFulfillment(record, text, kemPublicKey) : undefined;
   if (!promo && !customer && !signed && !fulfillment) { const priced = basePrice(record); return { priced, digest: orderDigest(priced.order), customer: null }; }

@@ -356,6 +356,7 @@ describe("the guard for Edgenet payments", () => {
     }
     expect(reviews).toHaveLength(0);
     expect(() => guard(0n)).toThrow("above zero");
+    expect(() => guard(NaN as unknown as bigint)).toThrow("above zero");
   });
 
   it("is asked by the fetch clients too, before anything is sent", async () => {

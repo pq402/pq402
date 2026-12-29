@@ -381,6 +381,10 @@ pnpm dev
 
 Without `PQ402_MLDSA44_SEED` and `PQ402_MLDSA65_SEED`, the facilitator makes temporary keys and logs a warning. [`.env.example`](.env.example) lists every setting. The agent chat needs an `ANTHROPIC_API_KEY`; without one, `/agent` runs only its preset tasks. Its Mainnet payments need `PQ402_AGENT_PAY_TO`, a Mainnet RPC and the shared store; without them, it offers only test SOL.
 
+If buyers reach your server at an address of its own, set `PQ402_PUBLIC_URL`, for example to `https://pay.example.com`. Set it before you take payments. Payment links, the terms and receipts of every paid route, and `/status` name it. Without it, payment links, checkouts and paid Mainnet APIs name `localhost` or `https://pq402.com`, because they don't trust the `Host` header, which a visitor could forge. `/status` names `https://pq402.com`, and the other paid routes use the request's own address. It has to be HTTPS without a path, or HTTP on localhost. With a mistake in it, the server refuses requests and logs why.
+
+A copy on Vercel without the shared store below can't look up checkout payments. Its `/settle/recover` answers a payment that it doesn't know with 503 `payment_store_unavailable`, not 404. A single server of your own keeps them in memory and answers 404.
+
 To deploy on Vercel, set the root directory to `apps/web` and use:
 
 - **Install:** `cd ../.. && pnpm install`

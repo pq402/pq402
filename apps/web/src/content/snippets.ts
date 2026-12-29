@@ -89,13 +89,10 @@ export function download(receipt: SignedDeliveryReceipt, agent: TxV2Signer) {
 }`;
 
 export const agentTool = `import {
-  agentFromKeypair, createPq402Client, deriveMlDsa44Keypair, hexToBytes, PaymentLimitError,
+  agentFromKeypair, deriveMlDsa44Keypair, hexToBytes, PaymentLimitError, preparePayment, sendPayment,
 } from "@pq402xyz/sdk";
 
-const seed = hexToBytes(process.env.AGENT_SEED!);
-const agent = agentFromKeypair(deriveMlDsa44Keypair(seed));
-// A higher price throws before anything is signed.
-const client = createPq402Client({ keys: { agent }, maxLamports: 10_000n });
+const signer = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
 
 const ALLOWED_HOSTS = new Set(["pq402.com"]);
 
@@ -118,19 +115,29 @@ export async function paidFetch({ url }: { url: string }) {
     return { error: "host_not_allowed" };
   }
 
+  const first = await fetch(target, { redirect: "error" });
+  if (first.status !== 402) return { status: first.status, body: await first.text() };
+
+  let payment;
   try {
-    const response = await client.fetch(target, { redirect: "error" });
-    return {
-      status: response.status,
-      transaction: response.headers.get("X-PQ402-TRANSACTION"),
-      body: await response.text(),
-    };
+    // Signs, but sends nothing to the seller. A higher price throws before that.
+    payment = await preparePayment(target, first, { signer, maxLamports: 10_000n });
   } catch (error) {
-    if (error instanceof PaymentLimitError) {
-      return { error: "over_budget", price: error.amount.toString() };
-    }
-    throw error;
+    if (!(error instanceof PaymentLimitError)) throw error;
+    return { error: "over_budget", price: error.amount.toString() };
   }
+
+  const { transaction } = payment;
+  try {
+    const { response, receiptProblem } = await sendPayment(payment);
+    // Without a valid receipt, nothing proves what became of the payment.
+    if (response.ok || receiptProblem === null) {
+      return { status: response.status, transaction, receiptProblem, body: await response.text() };
+    }
+  } catch {
+    // The answer was lost. The payment may have gone through.
+  }
+  return { error: "payment_outcome_unknown", transaction, message: "Don't pay again. Look up the transaction." };
 }`;
 
 export const agentPrompt = `You can pay for web requests with the paid_fetch tool.
@@ -332,7 +339,7 @@ import { paywall } from "@pq402xyz/sdk/express";
 
 const app = express();
 
-app.use("/report", paywall({
+app.all("/report", paywall({
   priceLamports: 1_000_000, // 0.001 SOL
   payTo: "YOUR_SOLANA_ADDRESS",
   facilitatorUrl: PQ402_API_BASE,
@@ -493,8 +500,9 @@ export async function startCheckout(order: { id: string; name: string; lamports:
 export const sellWebhook = `// app/api/pq402/route.ts
 import { verifySettlementWebhook, type CheckoutEvent } from "@pq402xyz/sdk";
 
-// The checkouts you created, and whether they are paid. In production, use your database.
-export const checkouts = new Map<string, { orderId: string; paid: boolean }>();
+// Stands in for your database, and starts empty. Save session.id there when you create a checkout.
+// Without it, nothing is delivered.
+const checkouts = new Map<string, { orderId: string; paid: boolean }>();
 
 export async function POST(request: Request) {
   const body = await request.text(); // The exact text that was signed.
@@ -511,7 +519,7 @@ export async function POST(request: Request) {
     // Anyone can create a checkout that names your URL. Accept only the ones you created.
     const checkout = checkouts.get(event.data.checkoutId);
     if (checkout && event.data.duplicate) {
-      // The order was already paid, or this checkout was replaced by a newer one.
+      // The order was already paid, a newer session had replaced this one, or the same QR code was paid twice.
       console.log("Don't deliver. Send it back to", event.data.receipt.fields.payer);
     } else if (checkout && !checkout.paid) {
       checkout.paid = true; // The same event can arrive again.

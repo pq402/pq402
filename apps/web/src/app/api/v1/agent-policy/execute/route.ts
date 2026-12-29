@@ -7,6 +7,7 @@ import { json, optionsResponse, withCors } from "@/lib/cors";
 import { getFacilitator, neverSettle } from "@/lib/facilitator";
 import { MAX_RESOURCE_URL, Unavailable } from "@/lib/paid";
 import { auditInput } from "@/lib/paid-audit";
+import { publicUrl } from "@/lib/public-origin";
 import { agentRateLimiter, clientIp, rateLimitExceeded } from "@/lib/rate-limit";
 
 export const runtime = "nodejs";
@@ -134,7 +135,7 @@ const askForPayment = (request: Request, order: Order, facilitator: Facilitator)
  * would skip the policy. The URL names the endpoint and what was asked, so the receipt does too.
  */
 function paywallRequest(request: Request, { paymentPayload, ...order }: Order): Request {
-  const url = new URL(request.url);
+  const url = new URL(publicUrl(request));
   url.search = resourceSearch(order);
   return new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(paymentPayload ? { paymentPayload } : {}) });
 }

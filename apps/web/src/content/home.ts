@@ -119,7 +119,7 @@ export const roadmap = {
   eyebrow: 'Roadmap',
   title: 'Live today, native on Mainnet next',
   stages: [
-    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.10.1', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
+    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.10.2', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
       'Checkout links, split payments and public receipts, paid straight to the seller’s wallet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
       'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana’s test network',
@@ -142,7 +142,7 @@ export const roadmap = {
       'A drop-in cutover for apps that use PQ402',
     ] },
   ],
-  note: 'From post-quantum authorization to native on-chain signing. v0.10.1 is live. v0.11 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
+  note: 'From post-quantum authorization to native on-chain signing. v0.10.2 is live. v0.11 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
   more: [link('Solana’s status page', 'https://solana.com/upgrades/post-quantum-transaction-signing'), link('the full timeline', '/quantum#roadmap')],
 };
 

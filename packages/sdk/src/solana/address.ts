@@ -10,7 +10,10 @@ import {
   TYPED_SIGNER_SEED,
 } from "../constants.js";
 
-/** Solana off-curve check: RFC 8032 Edwards decompression, matching create_program_address. */
+/**
+ * RFC 8032 Edwards decompression. Solana's create_program_address counts 26 more encodings as on the curve: those with a y
+ * that isn't reduced, or a sign on a zero x. Nobody can find seeds that hash to one of them.
+ */
 export function isOnCurve(bytes: Uint8Array): boolean {
   try {
     ed25519.Point.fromBytes(bytes, false);

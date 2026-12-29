@@ -1,5 +1,6 @@
 import { bytesToHex } from "../bytes.js";
 import { canonicalBytes, canonicalJson } from "../bridge/canonical.js";
+import { isDigest as isHash, isObject } from "../checks.js";
 import type { SplitPayment } from "../checkout/types.js";
 import { ASSET_SOL, ASSET_USDC, MAINNET_GENESIS_HASH, NETWORK_MAINNET_BRIDGE, QAVVI_POLICY_DOMAIN, QAVVI_VERDICT_DOMAIN, USDC_DECIMALS, USDC_MINT } from "../constants.js";
 import { sha256Hash } from "../crypto/hash.js";
@@ -32,8 +33,6 @@ export interface QavviPaymentTerms {
 }
 
 const hash = (domain: string, value: unknown) => bytesToHex(sha256Hash(canonicalBytes(domain, value)));
-const isHash = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** One policy for each recipient, as `@qavvi/capsules` sends it to its worker. All of it follows from the payment's terms. */
 export function qavviPolicies({ payer: sender, payTo, amount, asset, splits }: QavviPaymentTerms): object[] {

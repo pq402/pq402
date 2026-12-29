@@ -6,6 +6,8 @@ import {
   base58Encode, buildBridgeTransaction, bytesToBase64, checkQavviVerdict, digestBridgeTransaction, inspectBridgeTransaction, qavviPolicyHash, signBridgeAuthorization, USDC_MINT, verifyCheckoutReceipt, verifyQavviReviewBinding,
   type SignedBridgeAuthorization,
 } from "@pq402xyz/sdk";
+import { createPq402Tool } from "@pq402xyz/sdk/agents";
+import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { mainnetSteps, prepareMainnet, submit, type ReviewOption, type ReviewShown, type Shown } from "../src/lib/pay-client-flow";
 import { payKeys } from "../src/lib/pay-store";
@@ -58,7 +60,7 @@ beforeEach(() => {
     const path = String(url).replace(ORIGIN, "").replace("/api/v1", "");
     if (path === "/status") return Response.json(await world.facilitator.getStatus());
     const response = await send((init?.method ?? "GET") as "GET" | "POST", path, init?.body as string | undefined, init?.headers);
-    if (response.status === 402) blockhash = ((await response.clone().json()) as { accepts: Array<{ extra: { recentBlockhash: string } }> }).accepts[0]!.extra.recentBlockhash;
+    if (response.status === 402) blockhash = ((await response.clone().json()) as { accepts: Array<{ extra: { recentBlockhash: string } }> }).accepts[0]?.extra.recentBlockhash ?? "";
     return response;
   });
 });
@@ -219,5 +221,23 @@ describe("the server and a reviewed payment", () => {
     expect(await payWith(id, await signMainnet(id))).toMatchObject({ status: 403, error: "qavvi_review_required", charged: false });
     expect((await payWith(id, (await signed(id)).payment)).status).toBe(200);
     expect((await call("GET", `/pay/links/${id}`)).status).toBe(200);
+  });
+
+  it.each([["split", splits], ["ordinary", undefined]])("an agent tool signs nothing for a checkout with one %s price that requires it", async (_name, shares) => {
+    const tool = (review?: ReturnType<typeof createQavviBridgeReview>) => createPq402Tool({
+      allowedOrigins: [ORIGIN], maxPerCall: 1n, budget: 1n, fetch: (url, init) => fetch(String(url), init),
+      mainnet: { wallet, authorizationKey, api: `${ORIGIN}/api/v1`, maxPerCall: { lamports: 2_000_000n }, budget: { lamports: 9_000_000n }, ...(review && { review }) },
+    });
+    const buy = async (change: object, one = tool()) => {
+      const { id } = await newLink({ ...MAINNET, ...(shares && { splits: shares }), ...change });
+      const result = await one.execute({ url: `${ORIGIN}/api/v1/pay/${id}`, method: "GET" });
+      return { ...result, reserved: one.budget()[1]!.reserved };
+    };
+    expect(await buy({ requireQavviCapsule: true })).toMatchObject({ error: { code: "checkout_needs_more" }, payment: null, reserved: "0" });
+    expect(signTransaction).not.toHaveBeenCalled();
+    expect(await buy({})).toMatchObject({ ok: true, payment: { paid: "yes" }, reserved: "2000000" });
+    // An agent that has a review can pay the final terms. Without splits, the checkout doesn't show it any.
+    const reviewed = await buy({ requireQavviCapsule: true }, tool(createQavviBridgeReview()));
+    expect(reviewed).toMatchObject(shares ? { ok: true, payment: { paid: "yes" } } : { error: { code: "checkout_needs_more" }, reserved: "0" });
   });
 });

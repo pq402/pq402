@@ -188,7 +188,7 @@ describe("what is signed", () => {
 
 describe("a reload in the middle of a payment", () => {
   const memory = () => { const kept = new Map<string, string>(); return { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => void kept.set(key, value), removeItem: (key: string) => void kept.delete(key), kept }; };
-  const sent = { v: 1, state: "sent", at: 1, order, credit: null, details: null, payment: { url: "https://pq402.com/api/v1/pay/x", payload: { a: 1 }, terms: { b: 2 }, payer: seller, transaction: "t", receiptKey: "k" } } as unknown as SavedPayment;
+  const sent = { v: 1, state: "sent", at: 1, order, credit: null, details: null, payment: { url: "https://pq402.com/api/v1/pay/x", payload: { a: 1 }, terms: { b: 2 }, payer: seller, transaction: "t", receiptKey: "k" } } as unknown as Extract<SavedPayment, { state: "sent" }>;
   it("gives back the identical payment, for this checkout only", () => {
     const store = memory();
     expect(save(order.checkoutId, sent, store)).toBe(true);

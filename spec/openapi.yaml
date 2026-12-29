@@ -189,6 +189,8 @@ paths:
       description: |
         Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be
         settled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.
+        After `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,
+        the money has moved: don't pay again, and use `/settle/recover` or contact the seller.
 
         In Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it
         can't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further
@@ -251,10 +253,14 @@ paths:
       summary: Get the receipt of a settled payment again
       description: |
         For a payment that `/settle` took, when its answer was lost. Send the body that `/settle` got: the whole payment
-        and the terms. Every term has to be the same. A public transaction ID isn't enough.
+        and the terms. Every term has to be the same. A public transaction ID isn't enough. It also finds the receipt of a
+        payment to a PQ402 Pay checkout or a paid Mainnet API. For those, `paymentRequirements.extra.orderDigest` has to be the
+        digest from the terms that were paid. What was bought isn't in the answer: for that, send the identical request
+        there again.
 
         This settles nothing and never sends a transaction. Don't deliver anything again for a recovered receipt.
-        Receipts can be recovered for 24 hours on the test network and for 7 days on Mainnet. Bridge Mode requests with a
+        Receipts can be recovered for 24 hours on the test network and for 7 days on Mainnet, and those of checkouts and
+        paid Mainnet APIs without a limit. Bridge Mode requests with a
         valid authorization have a limit of their own: 60 a minute for everyone together, on each server.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
       requestBody: { $ref: "#/components/requestBodies/Payment" }
@@ -1074,6 +1080,7 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/DemoPaid" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: payDemo
@@ -1125,6 +1132,7 @@ paths:
       responses:
         "200": { $ref: "#/components/responses/DemoPaid" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "429": { $ref: "#/components/responses/RateLimited" }
     options:
       summary: CORS preflight
@@ -1440,7 +1448,7 @@ paths:
           description: The request is malformed. Nothing was paid.
           content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [invalid_json, invalid_request, invalid_cap, invalid_open, invalid_payment, invalid_expiry] } } } } }
         "402":
-          description: The terms of the deposit, or a refusal of the one that was sent. Nothing was paid.
+          description: The terms of the deposit, or a refusal of the one that was sent. Nothing was paid. `deposit_not_settled` means that the wallet can't pay it.
           headers:
             PAYMENT-REQUIRED:
               description: Base64 of the terms. Only with them.
@@ -1455,12 +1463,12 @@ paths:
           description: The signed open request doesn't fit the deposit or this facilitator. Nothing was paid.
           content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [deposit_mismatch, network_mismatch, facilitator_mismatch, invalid_signature] } } } } }
         "409":
-          description: The deposit can't open a session. This request paid nothing.
+          description: The deposit can't open a session. With `deposit_expired` and `deposit_failed`, nothing was paid. With `deposit_already_used` and `charged` `unknown`, the deposit is on the chain and may have been paid for this session. Sending it again gets the same answer, so look the transaction up before you sign another.
           content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [deposit_already_used, deposit_expired, deposit_failed] } } } } }
         "413": { $ref: "#/components/responses/SessionBodyTooLarge" }
         "429": { $ref: "#/components/responses/RateLimited" }
         "503":
-          description: The outcome isn't known. Send the identical request again.
+          description: The outcome isn't known. Send the identical request again. If the deposit was never paid, the answer is `deposit_expired` after about two minutes.
           headers:
             Retry-After: { $ref: "#/components/headers/RetryAfter" }
           content: { application/json: { schema: { allOf: [{ $ref: "#/components/schemas/SessionRefused" }], properties: { error: { enum: [deposit_unconfirmed, edgenet_unavailable, session_store_unavailable, service_unavailable] } } } } }
@@ -1519,7 +1527,7 @@ paths:
                     oneOf:
                       - type: object
                         required: [slot, blockHeight, epoch, slotIndex, slotsInEpoch, readAt, ageMs]
-                        properties: { slot: { type: integer }, blockHeight: { type: integer }, epoch: { type: integer }, slotIndex: { type: integer }, slotsInEpoch: { type: integer }, readAt: { type: string, format: date-time }, ageMs: { type: integer, minimum: 0, description: Readings can be shared between calls for a few seconds. } }
+                        properties: { slot: { type: integer }, blockHeight: { type: integer }, epoch: { type: integer }, slotIndex: { type: integer }, slotsInEpoch: { type: integer }, readAt: { type: string, format: date-time }, ageMs: { type: integer, minimum: 0, description: Counted from when the test network was asked. Readings can be shared between calls for a few seconds. } }
                       - type: object
                         required: [bytes, messageBytes, signatureBytes, maxBytes, fits, feeLamports]
                         properties: { bytes: { type: integer }, messageBytes: { type: integer }, signatureBytes: { type: integer }, maxBytes: { const: 8192 }, fits: { type: boolean }, feeLamports: { $ref: "#/components/schemas/Lamports" } }
@@ -1924,6 +1932,7 @@ paths:
       responses:
         "400": { $ref: "#/components/responses/InvalidKemKey" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: payQuantumAudit
@@ -1980,6 +1989,7 @@ paths:
           description: The input is wrong. Not charged.
           content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_kem_public_key, invalid_json, unknown_field, address_required, invalid_address] }, charged: { const: false } } } } }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "413":
           description: The body is longer than 64 KiB. Not charged.
           content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: body_too_large }, charged: { const: false } } } } }
@@ -2005,6 +2015,7 @@ paths:
       responses:
         "400": { $ref: "#/components/responses/InvalidKemKey" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: payTxv2Inspect
@@ -2061,6 +2072,7 @@ paths:
           description: The input is wrong. Not charged.
           content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_kem_public_key, invalid_json, unknown_field, invalid_transaction] }, charged: { const: false } } } } }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "413":
           description: The body is longer than 64 KiB. Not charged.
           content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: body_too_large }, charged: { const: false } } } } }
@@ -2112,13 +2124,14 @@ paths:
       responses:
         "400": { $ref: "#/components/responses/InvalidKemKey" }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "429": { $ref: "#/components/responses/RateLimited" }
     post:
       operationId: paySolanaSnapshot
       tags: [Paid APIs]
       summary: A Solana snapshot, for 1,000,000 lamports
       description: |
-        Reads Mainnet and Edgenet. Requests within about five seconds share one reading. `readAt` says when it was taken.
+        Reads Mainnet and Edgenet. Requests within about five seconds share one reading. `readAt` says when it was asked for.
 
         Without a payment, the answer is 402 with the terms. To pay, send the payment and the input together. The input
         and the payment are checked, then the work is done, and only then does the payment settle. An answer with
@@ -2167,6 +2180,7 @@ paths:
           description: The input is wrong. Not charged.
           content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { enum: [invalid_kem_public_key, invalid_json, unknown_field] }, charged: { const: false } } } } }
         "402": { $ref: "#/components/responses/PaymentRequired" }
+        "414": { $ref: "#/components/responses/UrlTooLong" }
         "413":
           description: The body is longer than 64 KiB. Not charged.
           content: { application/json: { schema: { type: object, required: [ok, error, charged], properties: { ok: { const: false }, error: { const: body_too_large }, charged: { const: false } } } } }
@@ -2588,6 +2602,16 @@ components:
               error: { const: mainnet_unavailable }
           examples:
             unavailable: { value: { error: mainnet_unavailable } }
+    UrlTooLong:
+      description: The URL is longer than 2,048 characters, percent-encoded and with its query. No terms were sent and no payment was read.
+      content:
+        application/json:
+          schema:
+            type: object
+            required: [error, message]
+            properties:
+              error: { const: url_too_long }
+              message: { type: string }
     PaymentRequired:
       description: Payment is needed, or the payment was refused. `error` says which.
       headers:
@@ -2831,7 +2855,7 @@ components:
         ok: { const: false }
         error: { type: string }
         message: { type: string }
-        charged: { enum: [false, unknown], description: "`unknown` means that the outcome isn't known. Send the identical request again: it can't pay twice." }
+        charged: { enum: [false, unknown], description: "`unknown` means that the outcome isn't known. Send the identical request again: it can't pay twice. After `deposit_already_used`, look the deposit up instead." }
         serverMs: { $ref: "#/components/schemas/ServerMs" }
         reason: { $ref: "#/components/schemas/VerifyReason", description: Only with `invalid_deposit`. }
         transaction: { $ref: "#/components/schemas/TransactionId", description: The deposit. Only with `deposit_not_settled` and `deposit_unconfirmed`. }
@@ -3171,7 +3195,7 @@ components:
             lastValidBlockHeight: { type: integer, description: "Goes with `recentBlockhash`. A transaction that isn't finalized by this block can't land." }
             checkoutId: { type: string, description: Only from a checkout and `/paid/mainnet`. }
             orderExpiresAt: { type: string, format: date-time, description: Pay the order before this. }
-            customerSalt: { $ref: "#/components/schemas/Digest", description: Opens the order's commitment to the customer's details. }
+            customerSalt: { $ref: "#/components/schemas/Digest", description: "Opens the order's commitment to the customer's details, or to `{}` for a discount without any." }
             requireQavviCapsule: { const: true, description: The authorization has to name a review and a `transactionDigest`. }
             fulfillment:
               type: object
@@ -3230,7 +3254,7 @@ components:
           oneOf:
             - $ref: "#/components/schemas/Splits"
             - type: "null"
-        customerCommitment: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Salted hash of the customer's details. }
+        customerCommitment: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Salted hash of the customer's details. A discounted order always has one. }
         creditSessionId: { type: [string, "null"], pattern: "^[0-9a-f]{64}$", description: Only for agent credits. }
         fulfillmentKey: { type: string, pattern: "^[0-9a-f]{64}$", description: "Only with instant access, like the next field. Hash of the buyer's ML-KEM-768 key, the only one that the value is released to." }
         fulfillmentCommitment: { type: string, pattern: "^[0-9a-f]{64}$", description: Salted hash of the value. }

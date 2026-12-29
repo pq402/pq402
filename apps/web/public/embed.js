@@ -193,18 +193,28 @@
         if (element) element.dispatchEvent(new CustomEvent('pq402:success', { bubbles: true, detail: receipt }));
       }
     }
+    // Chromium lets a page refuse only one Escape in a row. The next one closes the dialog, unless its key press is refused.
+    function onKey(event) {
+      if (!busy || event.key !== 'Escape') return;
+      event.preventDefault();
+      requestClose();
+    }
     var slow = setTimeout(function () {
       wait.textContent = 'The checkout hasn’t answered yet. You can open it in a new tab.';
     }, SLOW_MS);
     var unlock = lockScroll();
     window.addEventListener('message', onMessage);
+    window.addEventListener('keydown', onKey, true);
     closer.addEventListener('click', requestClose);
-    leave.addEventListener('click', function () { dialog.close(); });
+    leave.addEventListener('click', function () { busy = false; dialog.close(); });
     stay.addEventListener('click', function () { ask.hidden = true; panel.focus(); });
     dialog.addEventListener('cancel', function (event) { event.preventDefault(); requestClose(); });
     dialog.addEventListener('close', function () {
+      // The browser closed it, for example with Android's back button. The frame is still there.
+      if (busy && host.isConnected) { dialog.showModal(); requestClose(); return; }
       clearTimeout(slow);
       window.removeEventListener('message', onMessage);
+      window.removeEventListener('keydown', onKey, true);
       host.remove();
       unlock();
       current = null;

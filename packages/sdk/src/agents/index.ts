@@ -1,4 +1,4 @@
-import { createPayer, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
+import { createPayer, Pq402AgentError, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
 
 export {
   Pq402AgentError,
@@ -18,7 +18,8 @@ export type Pq402AgentFetch = typeof fetch & {
 
 /**
  * A `fetch` that pays 402 answers by itself, only at the allowed origins and within a hard budget. Throws a
- * `Pq402AgentError` whose `paid` says whether money may have moved. The budget is kept in memory: a new
+ * `Pq402AgentError` whose `paid` says whether money may have moved. That includes an answer without a 2xx status to a
+ * payment that nothing proves: its `Response` is then the error's `cause`. The budget is kept in memory: a new
  * object, or a restart, starts from zero.
  */
 export function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch {
@@ -26,8 +27,10 @@ export function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch {
   const pay: typeof fetch = async (input, init) => {
     const { url, method, headers, body, signal, redirect } = new Request(input, init);
     const request = { url, method, headers: new Headers(headers), signal, redirect };
-    if (!body) return (await payer.request(request)).response;
-    return (await payer.request({ ...request, body: await new Response(body).arrayBuffer() })).response;
+    const { response, payment } = await payer.request(body ? { ...request, body: await new Response(body).arrayBuffer() } : request);
+    // Returned, it would look like any failed request, and trying again would pay again.
+    if (payment?.paid === "unknown" && !response.ok) throw new Pq402AgentError("payment_outcome_unknown", { cause: response, paid: "unknown", payment });
+    return response;
   };
   return Object.assign(pay, { budget: payer.budget });
 }

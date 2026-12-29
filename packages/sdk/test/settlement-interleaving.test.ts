@@ -2,20 +2,25 @@ import { describe, expect, it } from "vitest";
 import {
   agentFromKeypair,
   base58Encode,
+  buildBridgeTransaction,
   bytesToBase64,
   createFacilitator,
   createPaymentPayload,
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
+  mainnetWalletFromSecretKey,
   MemoryPaymentStore,
   NETWORK_EDGENET_PQ,
+  NETWORK_MAINNET_BRIDGE,
   RedisRestPaymentStore,
   RpcError,
+  signBridgeAuthorization,
   type FacilitatorRequest,
   type PaymentStore,
   type SettlementStore,
   type SignedDeliveryReceipt,
 } from "../src/index.js";
+import { FakeMainnet } from "./fake-mainnet.js";
 import { FakeRpc } from "./fake-rpc.js";
 
 /** `PQ402_INTERLEAVINGS=20000` for a longer search. */
@@ -57,6 +62,8 @@ class World {
   /** Who sent the transaction that landed. */
   landed: string | null = null;
   landedAt = 0;
+  slot = 1;
+  landedSlot = 0;
   /** How often a node said that it didn't know a transaction that had landed. */
   forgotten = 0;
   time = 1_800_000_000_000;
@@ -79,10 +86,14 @@ class World {
   }
 
   rpc(who: string): FakeRpc {
-    const land = () => { if (!this.expired && !this.landed) [this.landed, this.landedAt] = [who, this.time]; };
+    const land = () => { if (!this.expired && !this.landed) [this.landed, this.landedAt, this.landedSlot] = [who, this.time, (this.slot += 1)]; };
     const rpc = new FakeRpc();
     rpc.blockTime = () => Math.floor(this.landedAt / 1000);
-    const status = () => (this.landed ? { slot: 1, confirmations: 1, err: null, confirmationStatus: "confirmed" as const } : null);
+    const status = () => (this.landed ? { slot: this.landedSlot, confirmations: 1, err: null, confirmationStatus: "confirmed" as const } : null);
+    rpc.getSlot = async () => {
+      await this.turn();
+      return this.slot;
+    };
     rpc.getSignatureStatus = async () => {
       await this.turn();
       if (this.faults && this.random.chance(0.05)) throw new RpcError("The RPC server didn't answer");
@@ -103,6 +114,7 @@ class World {
       if (this.expired) {
         throw this.random.pick([new RpcError("Blockhash not found", -32002), new RpcError("RPC sendTransaction failed (503)", 503), new RpcError("Node is behind", -32005), new DOMException("timed out", "TimeoutError")]);
       }
+      if (this.landed && this.random.chance(0.3)) throw new RpcError("RPC sendTransaction failed (502)", 502);
       if (this.landed) throw new RpcError("Transaction simulation failed: This transaction has already been processed", -32002);
       const result = this.random.pick(["refused", "refused", "lands", "lands", "lands, answer lost", "lands late", "never lands"]);
       if (result === "refused") throw new RpcError("Transaction simulation failed: insufficient lamports", -32002);
@@ -172,9 +184,11 @@ describe.each(["memory", "redis"] as const)("settlements, recoveries and other p
       const world = new World(seed);
       const { store, other } = world.stores(kind);
       const receipts: SignedDeliveryReceipt[] = [];
+      let delivered = 0;
       const facilitator = (who: string, over: PaymentStore = store) => createFacilitator({ keys, rpc: world.rpc(who), store: over, payTo, autoAirdrop: false, now: () => new Date(world.time) });
       const settle = async (url: string, over?: PaymentStore) => {
-        const { receipt } = await facilitator(url, over).settle(offer(url));
+        const { success, receipt } = await facilitator(url, over).settle(offer(url));
+        if (success) delivered += 1;
         if (receipt) receipts.push(receipt);
       };
       const recover = async (url: string) => {
@@ -197,6 +211,7 @@ describe.each(["memory", "redis"] as const)("settlements, recoveries and other p
       world.faults = false;
       await world.run([recover(A), recover(B)]);
 
+      expect([seed, delivered > 1]).toEqual([seed, false]);
       for (const { fields } of receipts) expect([seed, fields.resource]).toEqual([seed, world.landed]);
       seen.forgotten += world.forgotten;
       if (world.landed === A) seen.sentForA += 1;
@@ -205,5 +220,59 @@ describe.each(["memory", "redis"] as const)("settlements, recoveries and other p
     }
     // Every case that matters came up, so a pass says something.
     for (const [name, count] of Object.entries(seen)) expect(count, name).toBeGreaterThan(10);
+  }, 600_000);
+});
+
+describe.each(["memory", "redis"] as const)("one Mainnet payment on several servers, with the %s store", (kind) => {
+  it("is delivered at most once, whatever answers are lost, next to servers with 0.10.0", async () => {
+    const buyer = mainnetWalletFromSecretKey(fill(21));
+    const seller = mainnetWalletFromSecretKey(fill(22)).address;
+    const chain = new FakeMainnet();
+    chain.sol.set(buyer.address, 1_000_000_000n);
+    const authorization = signBridgeAuthorization({ payTo: seller, amount: "1000000", asset: "SOL", resource: A, nonce: "AAAAAAAAAAAAAAAAAAAAAA==", expiresAt: new Date(Date.now() + 600_000).toISOString() }, deriveMlDsa65Keypair(fill(24)));
+    const wire = await buyer.signTransaction(buildBridgeTransaction({ payer: buyer.address, payTo: seller, asset: "SOL", amount: 1_000_000n, authorizationHash: authorization.hash, recentBlockhash: base58Encode(fill(8)) }));
+    await chain.rpc().sendTransaction(wire);
+    const [transaction] = [...chain.landed.keys()] as [string];
+    const accepted = { scheme: "exact", network: NETWORK_MAINNET_BRIDGE, amount: "1000000", asset: "SOL", payTo: seller, maxTimeoutSeconds: 60 };
+    const request: FacilitatorRequest = { x402Version: 2, paymentRequirements: accepted, paymentPayload: { x402Version: 2, resource: { url: A }, accepted, payload: { mode: NETWORK_MAINNET_BRIDGE, transaction, authorization } } };
+
+    const seen = { delivered: 0, byOldServer: 0, lostClaimKept: 0, neverDelivered: 0, recovered: 0 };
+    for (let seed = 0; seed < RUNS; seed += 1) {
+      const world = new World(seed);
+      const { store } = world.stores(kind);
+      // 0.10.0 claims without the random part, so it never recognizes a claim as its own.
+      const old: SettlementStore = Object.assign(Object.create(store) as SettlementStore, { claim: (id: string, seconds: number, holder: string) => store.claim(id, seconds, holder.slice(0, 70)) });
+      const facilitator = (over = store) => createFacilitator({ keys, rpc: world.rpc("nobody"), store: over, mainnetRpc: chain.rpc(), payTo, autoAirdrop: false });
+      const receipts: SignedDeliveryReceipt[] = [];
+      let delivered = 0;
+      const settle = async (over?: SettlementStore) => {
+        let lost = false;
+        const watched = Object.assign(Object.create(over ?? store) as SettlementStore, { claim: (...args: [string, number, string]) => (over ?? store).claim(...args).catch((error: unknown) => { lost = true; throw error; }) });
+        const { success, receipt } = await facilitator(watched).settle(request);
+        if (!success) return;
+        delivered += 1;
+        receipts.push(receipt!);
+        if (over) seen.byOldServer += 1;
+        if (lost) seen.lostClaimKept += 1;
+      };
+      const recover = async () => {
+        const result = await facilitator().recoverReceipt(request);
+        if (result.recovered) receipts.push(result.receipt);
+        return result.recovered;
+      };
+      await world.run(Array.from({ length: world.random.pick([2, 4, 6]) }, () => world.random.pick([() => settle(), () => settle(), () => settle(old), recover])()));
+      world.faults = false;
+      const claimed = world.random.chance(0.5) ? (await world.run([settle()]), true) : false;
+      let found = false;
+      await world.run([recover().then((result) => void (found = result))]);
+      expect([seed, delivered > 1]).toEqual([seed, false]);
+      // Whoever has paid and shown the payment gets a receipt in the end, delivered or not.
+      if (claimed) expect([seed, found]).toEqual([seed, true]);
+      for (const { fields } of receipts) expect(fields).toMatchObject({ transaction, resource: A, amount: "1000000" });
+      seen.delivered += delivered;
+      if (claimed && !delivered) seen.neverDelivered += 1;
+      if (found) seen.recovered += 1;
+    }
+    for (const [name, count] of Object.entries(seen)) expect(count, name).toBeGreaterThan(5);
   }, 600_000);
 });

@@ -164,6 +164,44 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
       expect(await call("POST", `/pay/${id}`, { promoCode: { code: "TEN" } })).toMatchObject({ status: 400, error: "promo_code_invalid" });
       expect(await call("POST", `/pay/${id}`, { amount: "1" })).toMatchObject({ status: 400, error: "unknown_field" });
     });
+    it("counts wrong promo codes for each checkout and visitor", async () => {
+      const { id } = await newLink({ promoCodes: [{ code: "TEN", percentBps: 1_000 }] });
+      const other = await newLink({ promoCodes: [{ code: "TEN", percentBps: 1_000 }] });
+      const from = (ip: string) => ({ "x-forwarded-for": ip });
+      const quote = (promoCode: string | undefined, ip = "203.0.113.1", checkout = id) => call("POST", `/pay/${checkout}`, { promoCode }, from(ip));
+      // Right ones and malformed ones use up nothing.
+      for (let i = 0; i < 25; i += 1) expect((await quote("ten")).status).toBe(402);
+      for (let i = 0; i < 5; i += 1) expect(await quote("no")).toMatchObject({ status: 400, error: "promo_code_invalid" });
+      resetRateLimiters();
+      const tries = await Promise.all(Array.from({ length: 30 }, (_, i) => quote(`NOPE${i}`)));
+      expect([tries.filter(({ error }) => error === "promo_code_invalid").length, tries.filter(({ error }) => error === "rate_limited").length]).toEqual([20, 10]);
+      // On another server too, and a right code can't be told from a wrong one.
+      resetRateLimiters();
+      const [right, wrong] = [await quote("TEN"), await quote("NOPE")];
+      expect(right).toMatchObject({ status: 429, error: "rate_limited", charged: false, retryAfterSeconds: expect.any(Number) as number });
+      expect({ ...right, retryAfterSeconds: 0 }).toEqual({ ...wrong, retryAfterSeconds: 0 });
+      expect((await quote(undefined)).status).toBe(402);
+      expect((await quote("TEN", "203.0.113.2")).status).toBe(402);
+      expect((await quote("TEN", "203.0.113.1", other.id)).status).toBe(402);
+      if (redis) for (const [key, seconds] of redis.ttl) if (key.includes(":rate:")) expect(seconds).toBe(3_600);
+    });
+    it("answers many right codes at the same time, until wrong ones have used up the limit", async () => {
+      const { id } = await newLink({ promoCodes: [{ code: "TEN", percentBps: 1_000 }] });
+      const ask = async (promoCode: string, times: number) => (await Promise.all(Array.from({ length: times }, () => call("POST", `/pay/${id}`, { promoCode })))).map(({ status }) => status);
+      const all = (status: number, times: number) => Array<number>(times).fill(status);
+      expect(await ask("TEN", 45)).toEqual(all(402, 45));
+      resetRateLimiters();
+      expect(await ask("NOPE", 19)).toEqual(all(400, 19));
+      expect(await ask("TEN", 25)).toEqual(all(402, 25));
+      resetRateLimiters();
+      expect(await ask("NOPE", 1)).toEqual([400]);
+      expect([await ask("TEN", 5), await ask("NOPE", 5)]).toEqual([all(429, 5), all(429, 5)]);
+    });
+    it("can't be asked many codes at once, with the right one among them", async () => {
+      const { id } = await newLink({ promoCodes: [{ code: "TEN", percentBps: 1_000 }] });
+      const answers = await Promise.all([...Array.from({ length: 30 }, (_, i) => `NOPE${i}`), "TEN"].map((promoCode) => call("POST", `/pay/${id}`, { promoCode })));
+      expect(answers.at(-1)).toMatchObject({ status: 429, error: "rate_limited" });
+    });
     it("offers nothing on Mainnet to a client that would pay before it meets the terms", async () => {
       for (const [change, error] of [[{ customerFields: { email: "required" } }, "customer_required"], [{ requireQavviCapsule: true }, "qavvi_review_required"]] as const) {
         const { id } = await newLink({ ...MAINNET, ...change });
@@ -406,6 +444,19 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
       }
       expect(world.edgenet.sent).toHaveLength(2);
     });
+    it("sends the event of a payment that nobody came back for once the session is read, as /docs/webhooks says", async () => {
+      if (!redis) return;
+      const { id } = await newSession({ webhookUrl: HOOK });
+      const payment = await signEdgenet(id);
+      redis.fail = (command) => command[0] === "EVAL" && world.edgenet.sent.includes(edgenetId(payment));
+      expect(await payWith(id, payment)).toMatchObject({ status: 503, charged: "unknown" });
+      redis.fail = null;
+      expect(posted).toEqual([]);
+      const clock = vi.spyOn(Date, "now").mockReturnValue(Date.now() + 92 * 86_400_000); // Later than any sweep in this file, because one server sweeps once in five seconds.
+      await status(id);
+      clock.mockRestore();
+      expect([posted.length, await status(id)]).toEqual([1, "paid"]);
+    });
     it("sends a payment that was written down but not sent", async () => {
       const { id } = await newSession();
       const payment = await signEdgenet(id);
@@ -456,13 +507,13 @@ describe.each(["memory", "Redis"])("PQ402 Pay with %s", (kind) => {
       expect(await payWith(id, lost)).toMatchObject({ status: 402, error: "payment_expired", charged: false });
       expect((await payWith(id, second)).status).toBe(200);
     });
-    it("says at once that nothing was paid when the network refuses the transfer", async () => {
+    it.each(["Transfer: insufficient lamports 5, need 10", "Transaction results in an account (0) with insufficient funds for rent"])("says at once that nothing was paid when the network refuses the transfer: %s", async (reason) => {
       const { id } = await newSession();
-      world.edgenet.onSend = () => refuseSend("Transfer: insufficient lamports 5, need 10");
+      world.edgenet.onSend = () => refuseSend(reason);
       const poor = await signEdgenet(id);
       const refused = await payWith(id, poor);
       expect(refused).toMatchObject({ status: 402, error: "insufficient_funds", charged: false });
-      expect(JSON.stringify(refused)).not.toMatch(/rpc\.example|lamports 5/);
+      expect(JSON.stringify(refused)).not.toMatch(/rpc\.example|lamports 5|for rent/);
       expect(await status(id)).toBe("open");
       world.edgenet.onSend = null;
       expect(await payWith(id, poor)).toMatchObject({ status: 402, error: "insufficient_funds" });

@@ -21,7 +21,7 @@ const ORDER: SessionStep[] = ['fund', 'open', 'calls', 'refusals', 'close'];
 const sol = (lamports: number | string) => `${formatSol(lamports)} test SOL`;
 const ms = (value: number) => (value < 1000 ? `${value.toFixed(value < 100 ? 1 : 0)} ms` : duration(value));
 const n = (value: number) => value.toLocaleString('en-US');
-const explain = (caught: unknown, step: SessionRun['step']) => ((caught as { code?: string } | null)?.code === 'outcome_unknown' ? 'PQ402 didn’t confirm the last request. It can’t be charged twice. Close the session to refund the rest.' : caught instanceof TypeError ? `PQ402 couldn’t be reached. Check your connection, then ${step === 'fund' ? 'try again' : 'close the session to refund the deposit'}.` : caught instanceof Error ? caught.message : 'The session stopped. Try again.');
+const explain = (caught: unknown, step: SessionRun['step']) => ((caught as { code?: string } | null)?.code === 'outcome_unknown' ? 'PQ402 didn’t confirm the last request. It can’t be charged twice. Close the session to refund the rest.' : (caught as { code?: string } | null)?.code === 'deposit_already_used' ? 'PQ402 can’t tell what this deposit was used for. To start again with a new one, reload the page.' : caught instanceof TypeError ? `PQ402 couldn’t be reached. Check your connection, then ${step === 'fund' ? 'try again' : 'close the session to refund the deposit'}.` : caught instanceof Error ? caught.message : 'The session stopped. Try again.');
 
 export function AgentSession() {
   const id = useId();
@@ -61,7 +61,7 @@ export function AgentSession() {
     open.current = null;
   });
 
-  const { step, opened, calls, overCap, replay, closed, back, failedAt } = run;
+  const { step, deposit, opened, calls, overCap, replay, closed, back, failedAt } = run;
   const stuck = failedAt !== null && failedAt !== 'fund' && !busy;
   const at = step === 'done' ? ORDER.length : step === 'idle' ? -1 : ORDER.indexOf(step);
   const stateOf = (one: SessionStep): State => {
@@ -138,7 +138,7 @@ export function AgentSession() {
               <Step n={5} state={stateOf('close')} title="Closed and refunded" time={closed ? duration(closed.roundTripMs) : ''}><p>{closed ? `${sol(closed.refunded)} sent back to the wallet` : 'Unspent test SOL returns to the wallet that paid'}</p></Step>
             </ol>
             <dl className={trace.rows}>
-              <Row label="Deposit" extra={opened && <Copy text={opened.depositTransaction} what="deposit transaction ID" />}>{opened && <Tx id={opened.depositTransaction} />}</Row>
+              <Row label="Deposit" extra={deposit && <Copy text={deposit} what="deposit transaction ID" />}>{deposit && <Tx id={deposit} />}</Row>
               <Row label="Refund" extra={closed?.refundTransaction && <Copy text={closed.refundTransaction} what="refund transaction ID" />}>{closed?.refundTransaction && <Tx id={closed.refundTransaction} />}</Row>
               <Row label="On the test network">{closed && (closed.refundTransaction === null ? 'No refund was due' : !back ? 'Reading from the test network' : back.found === null ? 'Couldn’t be read' : back.found ? `Refund found. Wallet holds ${back.after === null ? 'an unknown balance' : sol(back.after)}` : 'Refund not found')}</Row>
               <Row label="ML-DSA-65 statement" extra={closed && <button type="button" className={css.view} onClick={() => dialog.current?.showModal()}>View</button>}>{closed && `Signature valid. ${closed.statement.fields.calls} calls, ${sol(closed.statement.fields.spent)} spent`}</Row>

@@ -4,9 +4,7 @@ import {
   concatBytes,
   equalBytes,
   isZeroBytes,
-  readU16Le,
-  readU32Le,
-  readU64Le,
+  readUint,
   u16Le,
   u32Le,
   u64Le,
@@ -156,7 +154,7 @@ export function parseTransactionV2(wire: Uint8Array): ParsedTransactionV2 {
   const numRequiredSignatures = wire[offset++]!;
   const numReadonlySignedAccounts = wire[offset++]!;
   const numReadonlyUnsignedAccounts = wire[offset++]!;
-  const configMask = readU32Le(wire, offset);
+  const configMask = Number(readUint(wire, offset, 4));
   offset += 4;
   const lifetimeSpecifier = wire.subarray(offset, offset + 32);
   offset += 32;
@@ -182,7 +180,7 @@ export function parseTransactionV2(wire: Uint8Array): ParsedTransactionV2 {
     headers.push({
       programIndex: wire[offset]!,
       accountCount: wire[offset + 1]!,
-      dataLen: readU16Le(wire, offset + 2),
+      dataLen: Number(readUint(wire, offset + 2, 2)),
     });
     offset += 4;
   }
@@ -260,7 +258,7 @@ function checkConfig(mask: number, values: Uint8Array): void {
   if (mask >>> 5 !== 0) throw new Error("Unknown config bit");
   if ((mask & 3) === 1 || (mask & 3) === 2) throw new Error("Half a priority fee");
   if (mask & 16) {
-    const heap = readU32Le(values, values.length - 4);
+    const heap = Number(readUint(values, values.length - 4, 4));
     if (heap < 32 * 1024 || heap > 256 * 1024 || heap % 1024 !== 0) throw new Error("Bad heap size");
   }
 }
@@ -451,12 +449,12 @@ export function findSystemTransfer(parsed: ParsedTransactionV2): PaymentTransfer
     const program = parsed.addresses[ix.programIndex];
     if (!program || !equalBytes(program, SYSTEM_PROGRAM)) continue;
     if (ix.data.length !== 12) continue;
-    if (readU32Le(ix.data, 0) !== 2) continue;
+    if (readUint(ix.data, 0, 4) !== 2n) continue;
     if (ix.accountIndexes.length < 2) continue;
     return {
       fromIndex: ix.accountIndexes[0]!,
       toIndex: ix.accountIndexes[1]!,
-      lamports: readU64Le(ix.data, 4),
+      lamports: readUint(ix.data, 4, 8),
     };
   }
   return null;

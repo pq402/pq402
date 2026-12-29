@@ -17,11 +17,11 @@ import {
   X402_VERSION,
 } from "../constants.js";
 import { verifyBridgeAuthorization } from "../bridge/authorization.js";
-import { isDigest } from "../checkout/order.js";
+import { isDigest, isWholeNumber } from "../checks.js";
 import { paymentRecipients, type PaymentRecipients } from "../checkout/splits.js";
 import { checkBridgeTransaction, checkSignedBridgeTransaction, isMainnetSignature, isMainnetWallet, type BridgeTransactionDigests, type MainnetRpc } from "../bridge/mainnet.js";
 import { signDeliveryReceipt, type DeliveryReceiptFields, type SignedDeliveryReceipt } from "../bridge/receipt.js";
-import { EdgenetRpc, RpcError } from "../solana/rpc.js";
+import { EdgenetRpc, RpcError, sleep } from "../solana/rpc.js";
 import {
   addressBytes,
   attachSignature,
@@ -157,17 +157,17 @@ export class Facilitator {
       if (!options.mainnetRpc) throw new Error("reviewSponsor needs mainnetRpc, which reads the balances");
       assertReviewSponsor(options.reviewSponsor);
     }
-    this.reviewSponsor = options.reviewSponsor ? { ...options.reviewSponsor } : null;
-    this.mainnetRpc = options.mainnetRpc ?? null;
     this.keys = options.keys ?? loadFacilitatorKeys();
     this.rpc = options.rpc ?? new EdgenetRpc({ url: options.rpcUrl ?? envUrl() });
     this.payTo = options.payTo ?? envPayTo() ?? base58Encode(this.keys.mldsa44.address);
     this.autoAirdrop = options.autoAirdrop ?? envAutoAirdrop();
     this.network = options.network ?? NETWORK_EDGENET_PQ;
+    this.mainnetRpc = options.mainnetRpc ?? null;
+    this.reviewSponsor = options.reviewSponsor ? { ...options.reviewSponsor } : null;
     this.apiBase = options.apiBase ?? PQ402_API_BASE;
+    this.now = options.now ?? (() => new Date());
     this.store = options.store ?? new MemoryPaymentStore();
     this.records = settlementStore(this.store);
-    this.now = options.now ?? (() => new Date());
   }
 
   /**
@@ -259,7 +259,8 @@ export class Facilitator {
       origin: new URL(this.apiBase).origin,
       apiBase: this.apiBase,
       cluster: this.network === NETWORK_LOCAL_SIM ? NETWORK_LOCAL_SIM : "edgenet",
-      rpcUrl: this.rpc.url,
+      // Public, so only the origin. Paywalls on the same computer need the simulator's whole address.
+      rpcUrl: this.network === NETWORK_LOCAL_SIM ? this.rpc.url : originOf(this.rpc.url),
       health,
       solanaCore,
       featureSet,
@@ -306,7 +307,7 @@ export class Facilitator {
         errorMessage: verified.invalidMessage,
         payer: verified.payer,
         transaction: "",
-        network: String(request?.paymentRequirements?.network ?? ""),
+        network: networkOf(request),
       };
     }
 
@@ -325,7 +326,7 @@ export class Facilitator {
    * receipt. If it returns false, the answer is `rate_limited`, so a limit there counts no junk.
    */
   async recoverReceipt(request: FacilitatorRequest, options: { admit?: () => boolean } = {}): Promise<RecoverResult> {
-    const network = String(request?.paymentRequirements?.network ?? "");
+    const network = networkOf(request);
     const none = (errorReason: string, errorMessage?: string, transaction = ""): RecoverResult => ({ recovered: false, errorReason, ...(errorMessage && { errorMessage }), transaction, network });
     try {
       this.assertEnvelope(request);
@@ -381,7 +382,7 @@ export class Facilitator {
     // The claim itself names the terms. Those of versions before 0.10.0 don't, and then only the price that was signed counts.
     const own = async () => {
       const holder = await inTime(this.records!.claimHolder(id));
-      return holder === bridgeHolder(terms) || (holder === PLAIN_CLAIM && request.paymentRequirements.amount === fields.amount);
+      return holder?.startsWith(bridgeHolder(terms)) || (holder === PLAIN_CLAIM && request.paymentRequirements.amount === fields.amount);
     };
     try {
       const text = await inTime(this.records.readRecord(id));
@@ -456,70 +457,70 @@ export class Facilitator {
     if (!request.paymentPayload.accepted || !request.paymentPayload.payload) {
       throw new Error("paymentPayload.accepted and paymentPayload.payload are required");
     }
-    if (!/^[0-9]{1,20}$/.test(String(request.paymentRequirements.amount))) {
-      throw new Error("amount must be a whole number");
-    }
-    if (request.paymentPayload.accepted.network !== request.paymentRequirements.network) {
-      throw new Error("accepted network does not match paymentRequirements");
-    }
-    if (request.paymentPayload.accepted.amount !== request.paymentRequirements.amount) {
-      throw new Error("accepted amount does not match paymentRequirements");
-    }
-    if (request.paymentPayload.accepted.payTo !== request.paymentRequirements.payTo) {
-      throw new Error("accepted payTo does not match paymentRequirements");
+    const { amount, network } = request.paymentRequirements;
+    // A Mainnet transfer was sent before it comes here, so its terms are only read, whatever their form.
+    const sent = network === NETWORK_MAINNET_BRIDGE && (request.paymentPayload.payload as BridgePaymentPayload).transaction !== undefined;
+    const isText = (value: unknown) => sent || typeof value === "string";
+    if (!isWholeNumber(amount) || !isText(amount)) throw new Error("amount must be a whole number as a string");
+    // On Edgenet it is hashed after the payment is claimed, where nesting that is too deep would leave the claim behind.
+    if (!isText(request.paymentPayload.resource?.url ?? "")) throw new Error("resource.url must be a string");
+    for (const name of ["network", "amount", "payTo"] as const) {
+      if (request.paymentPayload.accepted[name] !== request.paymentRequirements[name]) {
+        throw new Error(`accepted ${name} does not match paymentRequirements`);
+      }
     }
   }
 
   private async verifyEdgenet(request: FacilitatorRequest): Promise<VerifyResult> {
     const payload = request.paymentPayload.payload as EdgenetPaymentPayload;
     if (payload.mode !== this.network) {
-      return { isValid: false, invalidReason: "mode_mismatch" };
+      return refuse("mode_mismatch");
     }
     const requirements = request.paymentRequirements;
     if (requirements.asset !== ASSET_SOL && requirements.asset !== "lamports") {
-      return { isValid: false, invalidReason: "unsupported_asset" };
+      return refuse("unsupported_asset");
     }
     const wire = base64ToBytes(payload.transaction);
     if (wire.length > MAX_TX_V2_BYTES) {
-      return { isValid: false, invalidReason: "transaction_too_large" };
+      return refuse("transaction_too_large");
     }
     const parsed = parseTransactionV2(wire);
     if (parsed.numRequiredSignatures !== 2) {
-      return { isValid: false, invalidReason: "expected_dual_mldsa44_signers" };
+      return refuse("expected_dual_mldsa44_signers");
     }
     if (parsed.signatures.some((sig) => sig.scheme !== SCHEME_ML_DSA_44)) {
-      return { isValid: false, invalidReason: "ed25519_signer_not_allowed" };
+      return refuse("ed25519_signer_not_allowed");
     }
 
     const feePayer = base58Encode(parsed.addresses[0]!);
     const expectedFeePayer = base58Encode(this.keys.mldsa44.address);
     if (feePayer !== expectedFeePayer || payload.feePayer !== expectedFeePayer) {
-      return { isValid: false, invalidReason: "fee_payer_mismatch", payer: payload.payer };
+      return { ...refuse("fee_payer_mismatch"), payer: payload.payer };
     }
 
     const feeSig = parsed.signatures[0]!;
     if (!feeSig.publicKey || !equalBytes(feeSig.publicKey, this.keys.mldsa44.publicKey)) {
-      return { isValid: false, invalidReason: "fee_payer_key_mismatch", payer: payload.payer };
+      return { ...refuse("fee_payer_key_mismatch"), payer: payload.payer };
     }
 
     if (!verifyTypedSignature(parsed, 1)) {
-      return { isValid: false, invalidReason: "invalid_agent_signature", payer: payload.payer };
+      return { ...refuse("invalid_agent_signature"), payer: payload.payer };
     }
 
     const payer = base58Encode(parsed.addresses[1]!);
     if (payload.payer !== payer) {
-      return { isValid: false, invalidReason: "payer_mismatch", payer };
+      return { ...refuse("payer_mismatch"), payer };
     }
 
     const { payTo, splits } = termsOf(requirements);
     const transfer = findSystemTransfer(parsed);
-    if (!transfer) return { isValid: false, invalidReason: "missing_sol_transfer", payer };
+    if (!transfer) return { ...refuse("missing_sol_transfer"), payer };
     const from = base58Encode(parsed.addresses[transfer.fromIndex]!);
     const to = base58Encode(parsed.addresses[transfer.toIndex]!);
-    if (from !== payer) return { isValid: false, invalidReason: "transfer_source_mismatch", payer };
-    if (to !== payTo) return { isValid: false, invalidReason: "transfer_recipient_mismatch", payer };
+    if (from !== payer) return { ...refuse("transfer_source_mismatch"), payer };
+    if (to !== payTo) return { ...refuse("transfer_recipient_mismatch"), payer };
     if (!splits && transfer.lamports < BigInt(requirements.amount)) {
-      return { isValid: false, invalidReason: "insufficient_amount", payer };
+      return { ...refuse("insufficient_amount"), payer };
     }
     const canonical = isCanonicalPaymentMessage(parsed, {
       feePayer: this.keys.mldsa44.address,
@@ -529,8 +530,8 @@ export class Facilitator {
       lamports: splits ? BigInt(requirements.amount) : transfer.lamports,
       splits: splits?.map((share) => ({ payTo: addressBytes(share.payTo), lamports: BigInt(share.amount) })),
     });
-    if (!canonical && splits) return { isValid: false, invalidReason: "split_mismatch", payer };
-    if (!canonical) return { isValid: false, invalidReason: "unexpected_transaction_contents", payer };
+    if (!canonical && splits) return { ...refuse("split_mismatch"), payer };
+    if (!canonical) return { ...refuse("unexpected_transaction_contents"), payer };
 
     return {
       isValid: true,
@@ -563,7 +564,7 @@ export class Facilitator {
     const { authorization: auth, transaction } = payload;
     const confirmable = this.mainnetRpc && transaction !== undefined;
     // With a transaction, what counts is whether the money moved in time, not when it is claimed.
-    const checked = verifyBridgeAuthorization(auth, confirmable ? { at: 0 } : {});
+    const checked = verifyBridgeAuthorization(auth, transaction === undefined ? {} : { at: confirmable ? 0 : Date.now() });
     if (!checked.valid) return refuse(checked.reason ?? "invalid_authorization");
     const { fields } = auth;
     const requirements = request.paymentRequirements;
@@ -574,6 +575,10 @@ export class Facilitator {
     if (fields.asset !== requirements.asset) return refuse("asset_mismatch");
     if (canonicalJson(fields.splits) !== canonicalJson(splits)) return refuse("split_mismatch");
     if (fields.order !== order) return refuse("order_mismatch");
+    if (transaction === undefined) {
+      if (typeof fields.amount !== "string") return refuse("invalid_authorization");
+      if (typeof fields.resource !== "string") return refuse("resource_mismatch");
+    }
     if (!confirmable) {
       // A signed authorization is a promise, not a payment.
       return {
@@ -659,7 +664,7 @@ export class Facilitator {
     const terms = hashBridgeTerms(request, transaction);
     // Claimed only now, after every check: a stranger who copied the signature must not be able to use it up.
     try {
-      if (!(await this.claim(bridgeId(transaction), BRIDGE_CLAIM_TTL_SECONDS, bridgeHolder(terms)))) return fail("transaction_replayed");
+      if (!(await this.claim(bridgeId(transaction), BRIDGE_CLAIM_TTL_SECONDS, `${bridgeHolder(terms)}:${randomId()}`))) return fail("transaction_replayed");
     } catch {
       return fail("payment_store_unavailable");
     }
@@ -720,7 +725,7 @@ export class Facilitator {
     });
 
     // Reserve the payment before broadcasting, so simultaneous requests cannot share it.
-    const holder = `settle:${bytesToHex(crypto.getRandomValues(new Uint8Array(16)))}`;
+    const holder = `settle:${randomId()}`;
     try {
       if (!(await this.claim(txid, PAYMENT_CLAIM_TTL_SECONDS, holder))) return fail("transaction_replayed");
     } catch {
@@ -752,6 +757,9 @@ export class Facilitator {
         }
       }
       mayHaveBroadcast = true;
+      let answered = true;
+      // Only needed if the answer below is lost, so nothing waits for it.
+      const slotBefore = this.rpc.getSlot().catch(() => null);
       try {
         await this.rpc.sendTransaction(wire, false);
       } catch (error) {
@@ -762,9 +770,13 @@ export class Facilitator {
         }
         // A preflight failure is the one send error that guarantees nothing was broadcast.
         if (error instanceof RpcError && error.code === RPC_PREFLIGHT_FAILURE) mayHaveBroadcast = false;
-        throw error;
+        // JSON-RPC error codes are negative: the node refused. Otherwise its answer is lost, and only the chain knows. Never send again.
+        if (error instanceof RpcError && error.code! < 0) throw error;
+        answered = false;
       }
-      await this.rpc.confirm(txid);
+      const { slot } = await this.rpc.confirm(txid);
+      // Without the node's word that it took the transaction now, it may have landed earlier, for something else.
+      if (!answered && !(slot > ((await slotBefore) ?? Infinity))) throw new Error("The payment can't be confirmed as a new one");
       const receipt = await this.keepReceipt(txid, record, record, this.makeReceipt(asked), PAYMENT_CLAIM_TTL_SECONDS);
       return {
         success: true,
@@ -780,12 +792,28 @@ export class Facilitator {
         await forget();
         await inTime(this.store.release(txid)).catch(() => undefined);
       }
-      return fail("settlement_failed", error instanceof Error ? error.message : "settlement failed");
+      return fail("settlement_failed", settleProblem(error));
     }
   }
 
-  private claim(id: string, ttlSeconds: number, holder: string): Promise<boolean> {
-    return this.records ? (this.store as SettlementStore).claim(id, ttlSeconds, holder) : this.store.claim(id, ttlSeconds);
+  /**
+   * `holder` has to be new for each attempt. If the answer to the claim is lost, or is about a command that something on the way
+   * sent twice, it shows whether this attempt or another one has the claim.
+   */
+  private async claim(id: string, ttlSeconds: number, holder: string): Promise<boolean> {
+    if (!this.records) return this.store.claim(id, ttlSeconds);
+    const store = this.store as SettlementStore;
+    let claimed: boolean | null = null;
+    try {
+      claimed = await store.claim(id, ttlSeconds, holder);
+    } catch {
+      // It may have been made. Asked below.
+    }
+    if (claimed) return true;
+    const kept = await inTime(store.claimHolder(id)).catch(() => null);
+    if (kept === holder) return true;
+    if (claimed === null && kept === null) throw new Error("The payment store didn't answer");
+    return false;
   }
 
   private edgenetReceipt(request: FacilitatorRequest, transaction: string, payer: string): ReceiptDraft {
@@ -812,9 +840,14 @@ export class Facilitator {
     const address = base58Encode(this.keys.mldsa44.address);
     const balance = await this.rpc.getBalance(address);
     if (balance >= 20_000_000n) return;
-    const signature = await this.rpc.requestAirdrop(address, AIRDROP_LAMPORTS_DEFAULT);
-    const status = await waitForLegacySignature(this.rpc, signature);
-    if (status?.err) throw new Error(`Facilitator airdrop failed: ${JSON.stringify(status.err)}`);
+    try {
+      const signature = await this.rpc.requestAirdrop(address, AIRDROP_LAMPORTS_DEFAULT);
+      const status = await waitForLegacySignature(this.rpc, signature);
+      if (status?.err) throw new Error(`Facilitator airdrop failed: ${JSON.stringify(status.err)}`);
+    } catch (error) {
+      // What is left can still pay for this payment.
+      if (balance < requiredFeeLamports(2)) throw error;
+    }
   }
 }
 
@@ -825,12 +858,22 @@ function termsOf(requirements: PaymentRequirements): PaymentRecipients & { order
   return { ...paymentRecipients(requirements), order };
 }
 
+/** Parsed JSON can hold an object here that String() can't convert. */
+const networkOf = (request: FacilitatorRequest): string => {
+  const network: unknown = request?.paymentRequirements?.network;
+  return typeof network === "string" ? network : "";
+};
+
 const refuse = (invalidReason: string, invalidMessage?: string): VerifyResult & { isValid: false } => ({ isValid: false, invalidReason, invalidMessage });
 
 /** Where the claim and the record of a Mainnet payment are kept. */
 const bridgeId = (transaction: string) => `mainnet:${transaction}`;
-/** A Mainnet claim names its terms, so a receipt can only be signed again for what was settled. */
+/**
+ * A Mainnet claim names its terms, so a receipt can only be signed again for what was settled. A random part follows, which
+ * claims of 0.10.1 and earlier don't have.
+ */
 const bridgeHolder = (terms: string) => `terms:${terms}`;
+const randomId = () => bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
 
 function hashEdgenetTerms({ paymentRequirements }: FacilitatorRequest, { network, transaction, payTo, amount, asset, resource, splits, order }: ReceiptDraft): string {
   return hashTerms({ network, transaction, scheme: paymentRequirements.scheme, payTo, amount, asset, resource, splits, order });
@@ -850,9 +893,26 @@ async function waitForLegacySignature(rpc: EdgenetRpc, signature: string) {
     if (status && (status.confirmationStatus === "confirmed" || status.confirmationStatus === "finalized")) {
       return status;
     }
-    await new Promise((resolve) => setTimeout(resolve, 500));
+    await sleep(500);
   }
   return rpc.getSignatureStatus(signature);
+}
+
+/** Fixed messages, because the RPC server's own can say anything. */
+function settleProblem(error: unknown): string {
+  const text = error instanceof Error ? error.message : "";
+  if (/insufficient ?funds ?for ?rent/i.test(text)) return "An account would hold less than the network's minimum. The recipient's address may be new";
+  if (/insufficient|no record of a prior credit|custom program error: 0x1\b/i.test(text)) return "Insufficient funds";
+  if (/blockhash not found|BlockhashNotFound/i.test(text)) return "Blockhash not found";
+  return "The network didn't accept or confirm the payment";
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin;
+  } catch {
+    return "";
+  }
 }
 
 function envUrl(): string {

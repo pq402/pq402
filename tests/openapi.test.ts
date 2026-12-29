@@ -387,7 +387,9 @@ describe("answers from the real handlers match the document", () => {
     keys.mldsa65 = first;
     for (const [text, reason] of [["{", "invalid_json"], ["null", "invalid_payload"], ["[]", "invalid_payload"]]) expect((await call("POST", "/settle/recover", { body: text })).body.errorReason).toBe(reason);
     expect((await call("POST", "/settle/recover", { body: "x".repeat(70_000) })).body.errorReason).toBe("body_too_large");
-    for (const { name, request, reason } of vectors.invalid) expect((await call("POST", "/settle/recover", { body: request })).body.errorReason, name).toBe(reason);
+    // From another visitor, so that all of them stay under the limit.
+    const headers = { "x-forwarded-for": "203.0.113.77" };
+    for (const { name, request, reason } of vectors.invalid) expect((await call("POST", "/settle/recover", { body: request, headers })).body.errorReason, name).toBe(reason);
     expect(edgenet.sent).toHaveLength(1);
 
     await load({ KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "test" });
@@ -492,6 +494,14 @@ describe("answers from the real handlers match the document", () => {
       expect(await call("POST", path, { body: "x".repeat(70_000) })).toMatchObject({ status: 413, body: { error: "body_too_large", charged: false } });
     }
     expect(edgenet.sent).toHaveLength(3);
+  });
+
+  it("a URL that is too long, on every route that a paywall answers", async () => {
+    const query = `?q=${"a".repeat(2_048)}`;
+    for (const path of ["/demo/protected", "/paid/quantum-audit", "/paid/txv2-inspect", "/paid/solana-snapshot"]) {
+      for (const method of ["GET", "POST"]) expect(await call(method, path, { query })).toMatchObject({ status: 414, body: { error: "url_too_long" } });
+    }
+    expect(edgenet.sent).toHaveLength(0);
   });
 
   it("the paid APIs, with an answer encrypted to an ML-KEM-768 key", async () => {

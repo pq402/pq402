@@ -3,6 +3,7 @@ import {
   requiredFeeLamports, serializeMessageV2, type EdgenetRpc,
 } from '@pq402xyz/sdk';
 import type { SessionEndpoint } from './session-rules';
+import { whole as isWhole } from './whole';
 
 /** The input is wrong. Nothing is charged. */
 export class BadSessionInput extends Error {}
@@ -62,6 +63,7 @@ function size({ signers, otherAccounts, instructions, accountRefs, dataBytes }: 
 }
 
 type EpochInfo = { absoluteSlot: number; blockHeight: number; epoch: number; slotIndex: number; slotsInEpoch: number };
+/** `at` is when it was asked for, so a slow answer never looks newer than it is. */
 type Reading = { at: number; info: EpochInfo };
 /** A reading up to this old is sold as it is. */
 const FRESH_MS = 2_000;
@@ -69,20 +71,28 @@ const FRESH_MS = 2_000;
 const USABLE_MS = 6_000;
 const caches = new WeakMap<EdgenetRpc, { last: Reading | null; next: Promise<Reading> | null }>();
 
-/** One read at a time, however many calls wait for it. */
+async function readEpoch(rpc: EdgenetRpc): Promise<Reading> {
+  const at = Date.now();
+  const { absoluteSlot, blockHeight, epoch, slotIndex, slotsInEpoch } = await rpc.call<EpochInfo>('getEpochInfo', [{ commitment: 'confirmed' }]);
+  if (![absoluteSlot, blockHeight, epoch, slotIndex, slotsInEpoch].every(isWhole)) throw new Error('Unexpected epoch');
+  return { at, info: { absoluteSlot, blockHeight, epoch, slotIndex, slotsInEpoch } };
+}
+
+/** One read at a time, however many calls wait for it. It throws, and nothing is charged, if there is no reading that is new enough. */
 async function readSlot(rpc: EdgenetRpc) {
   let cache = caches.get(rpc);
   if (!cache) caches.set(rpc, (cache = { last: null, next: null }));
   const held = cache;
-  const age = held.last ? Date.now() - held.last.at : Infinity;
+  const ageOf = (reading: Reading | null) => (reading ? Date.now() - reading.at : Infinity);
+  const age = ageOf(held.last);
   if (age > FRESH_MS) {
-    held.next ??= rpc.call<EpochInfo>('getEpochInfo', [{ commitment: 'confirmed' }]).then(
-      (info) => (held.last = { at: Date.now(), info }),
-    ).finally(() => { held.next = null; });
+    held.next ??= readEpoch(rpc).then((reading) => (held.last = reading)).finally(() => { held.next = null; });
     // A call that doesn't wait for this read isn't hurt when it fails.
     held.next.catch(() => undefined);
   }
-  const { at, info } = age <= USABLE_MS ? held.last! : await held.next!;
+  const reading = age <= USABLE_MS ? held.last! : await held.next!;
+  if (ageOf(reading) > USABLE_MS) throw new Error('The reading is too old');
+  const { at, info } = reading;
   const { absoluteSlot, blockHeight, epoch, slotIndex, slotsInEpoch } = info;
   return { slot: absoluteSlot, blockHeight, epoch, slotIndex, slotsInEpoch, readAt: new Date(at).toISOString(), ageMs: Math.max(0, Date.now() - at) };
 }

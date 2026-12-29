@@ -256,8 +256,9 @@ describe("on Mainnet", () => {
       // What is shown, but for the host and the facilitator to trust.
       const code = codeOf(sol).replaceAll("https://pq402.com", origin).replace(", undefined, {", `, undefined, {\n    api: "${origin}/api/v1",`);
       expect(code).not.toContain("pq402.com");
-      // The SDK waits two seconds between tries, for about two minutes. Here it doesn't wait.
-      const hurry = "const wait = setTimeout; globalThis.setTimeout = (run, ms, ...rest) => wait(run, ms > 5000 ? ms : 0, ...rest);\n";
+      // The SDK waits two seconds between tries, for about two minutes. Here it doesn't wait. Only that wait is shortened: the
+      // clock that fetch keeps for its own limits also runs on setTimeout, and would end a slow answer after less than a second.
+      const hurry = "const wait = setTimeout; globalThis.setTimeout = (run, ms, ...rest) => wait(run, ms === 2000 ? 0 : ms, ...rest);\n";
       writeFileSync(join(dir, "pay.mts"), hurry + ts.transpileModule(code, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText);
       const pay = () => new Promise<{ code: number | null; out: string }>((done) => {
         const options: SpawnOptionsWithoutStdio = { cwd: dir, env: { NODE_ENV: "test", PATH: process.env.PATH, MAINNET_SECRET_KEY: base58Encode(fill(21)), BRIDGE_SEED: "18".repeat(32) } };

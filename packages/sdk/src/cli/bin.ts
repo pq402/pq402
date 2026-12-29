@@ -2,10 +2,12 @@
 import { text } from "node:stream/consumers";
 import { run } from "./run.js";
 
-// The reader of a pipe may stop early, as in `pq402 pay <url> | head`.
-process.stdout.on("error", (error: NodeJS.ErrnoException) => {
-  if (error.code !== "EPIPE") throw error;
-});
+// The reader of a pipe may stop early, as in `pq402 pay <url> | head`. A payment that was sent still has to be finished.
+for (const stream of [process.stdout, process.stderr]) {
+  stream.on("error", (error: NodeJS.ErrnoException) => {
+    if (error.code !== "EPIPE") throw error;
+  });
+}
 
 // Setting exitCode instead of calling exit() lets piped output finish.
 process.exitCode = await run(process.argv.slice(2), {

@@ -1,6 +1,7 @@
 import { canonicalJson } from "../bridge/canonical.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
+import { isWholeNumber } from "../checks.js";
 import { isCheckoutOrder, orderDigest } from "./order.js";
 
 export type CheckoutReceiptProblem =
@@ -39,7 +40,7 @@ export function verifyCheckoutReceipt(
     fields.payTo === order.payTo &&
     canonicalJson(fields.splits ?? null) === canonicalJson(order.splits) &&
     // Someone who paid more has paid for the order too.
-    /^[0-9]{1,20}$/.test(fields.amount) &&
+    isWholeNumber(fields.amount) &&
     BigInt(fields.amount) >= BigInt(order.total);
   return same ? { valid: true } : fail("payment_mismatch");
 }

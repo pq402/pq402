@@ -2,7 +2,7 @@
 export const PAYMENT_TIMEOUT_MS = 120_000;
 
 /** The same body, which fails with a `TimeoutError` if it doesn't end in time. Read or cancel it, or its timer stays. */
-export function inTime({ body }: Response): Response {
+export function inTime({ body }: Response, limitMs = PAYMENT_TIMEOUT_MS): Response {
   // Not `pipeThrough` with a signal: Cloudflare Workers notice that signal only when a chunk arrives.
   const reader = body?.getReader();
   if (!reader) return new Response();
@@ -17,7 +17,7 @@ export function inTime({ body }: Response): Response {
         timer = setTimeout(() => {
           out.error(new DOMException("The server didn't finish its answer in time", "TimeoutError"));
           cancel();
-        }, PAYMENT_TIMEOUT_MS);
+        }, limitMs);
       },
       async pull(out) {
         try {

@@ -125,13 +125,20 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
     detail: !reason ? 'Every line matches the signed SHA-256 digest, and the amount and recipients are those that were paid. Whoever paid supplied this order, so it doesn’t show that the checkout exists on PQ402.' : reason === 'payment_mismatch' ? 'The order was signed for, but the payment has another amount or recipient.' : 'The order shown isn’t the one that was signed for. Don’t rely on its lines.',
   });
 
+  let payload = '', hash = '';
+  try {
+    payload = canonicalJson(receipt.fields);
+    hash = bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields)));
+  } catch {
+    // Fields that can't be signed, such as the number 1e999. The signature check has failed above.
+  }
   const verdict = hashed && receipt.fields.qavviVerdict !== undefined ? checkVerdict(receipt.fields, result.valid && ours) : undefined;
   return {
     ...(verdict && { verdict }),
     ...(hashed && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
     ...(result.valid && order && { order }),
     kind: 'receipt', ok: result.valid && ours && verdict?.status !== 'mismatch', status: !result.valid ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
-    payload: canonicalJson(receipt.fields), hash: bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields))),
+    payload, hash,
   };
 }
 

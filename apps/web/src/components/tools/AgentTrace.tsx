@@ -9,8 +9,9 @@ import css from './AgentTrace.module.css';
 export type Run = {
   phase: 'idle' | 'asking' | 'paying' | 'settled' | 'blocked' | 'failed';
   endpoint: Endpoint; amount: number; askMs: number | null; before: string | null; checks: PolicyCheck[] | null; reply: Reply | null; back: Readback | null; error: string;
+  /** What was sent, while its result isn't known. */ transaction: string | null;
 };
-export const IDLE_RUN: Run = { phase: 'idle', endpoint: 'edgenet/epoch', amount: 0, askMs: null, before: null, checks: null, reply: null, back: null, error: '' };
+export const IDLE_RUN: Run = { phase: 'idle', endpoint: 'edgenet/epoch', amount: 0, askMs: null, before: null, checks: null, reply: null, back: null, error: '', transaction: null };
 
 export type State = 'idle' | 'working' | 'pass' | 'fail';
 export const duration = (ms: number) => (ms < 1000 ? `${Math.max(1, Math.round(ms))} ms` : `${(ms / 1000).toFixed(2)} s`);
@@ -26,6 +27,7 @@ export function AgentTrace({ run, ready }: { run: Run; ready: boolean }) {
   const second: State = phase === 'paying' ? 'working' : checks ? (refused ? 'fail' : 'pass') : phase === 'failed' && asked ? 'fail' : 'idle';
   const third: State = phase === 'paying' ? 'working' : phase === 'settled' ? 'pass' : phase === 'blocked' || (phase === 'failed' && checks) ? 'fail' : 'idle';
 
+  const transaction = outcome?.transaction ?? run.transaction;
   const reading = outcome && !back ? 'Reading from the test network' : null;
   const before = run.before, after = back?.after ?? null;
   const balance = reading ?? (back && (before === null || after === null ? 'Couldn’t be read' : before === after ? `${testSol(after)}, unchanged` : `${formatSol(before)} → ${testSol(after)}`));
@@ -54,7 +56,7 @@ export function AgentTrace({ run, ready }: { run: Run; ready: boolean }) {
         </Step>
       </ol>
       <dl className={css.rows}>
-        <Row label="Transaction ID" extra={outcome && <Copy text={outcome.transaction} what="transaction ID" />}>{outcome && <span className={css.hash}>{outcome.transaction.match(/.{8}/g)!.map((part, i) => <span key={i}>{part}</span>)}</span>}</Row>
+        <Row label="Transaction ID" extra={transaction && <Copy text={transaction} what="transaction ID" />}>{transaction && <span className={css.hash}>{transaction.match(/.{8}/g)!.map((part, i) => <span key={i}>{part}</span>)}</span>}</Row>
         <Row label="Signatures">{outcome && (outcome.kind === 'settled' ? 'Agent and fee payer, both ML-DSA-44' : outcome.feePayerSigned ? 'Agent and fee payer' : 'Agent only. PQ402 didn’t co-sign, so the transaction can’t settle.')}</Row>
         <Row label="On the test network">{landed}</Row>
         <Row label="Agent’s balance">{balance}</Row>

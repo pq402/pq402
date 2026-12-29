@@ -23,6 +23,13 @@ const PRICE_LAMPORTS = 1_000;
 /** The most the hosted API's platform accepts. A payment is about 25 KB. */
 const MAX_BODY_BYTES = 4_500_000;
 const HEADER_NETWORK = "X-PQ402-NETWORK";
+const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:\d+)?$/;
+/** As on the hosted API, without its MCP headers and with the simulator's own X-PQ402-NETWORK. */
+const CORS_HEADERS = {
+  "Access-Control-Allow-Methods": "GET,POST,OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type, Authorization, PAYMENT-SIGNATURE, X-PAYMENT, PAYMENT-REQUIRED, X-PQ402-KEM-Public-Key, Idempotency-Key",
+  "Access-Control-Expose-Headers": "PAYMENT-REQUIRED, PAYMENT-RESPONSE, PAYMENT-SIGNATURE, X-PQ402-RECEIPT, X-PQ402-TRANSACTION, X-PQ402-NETWORK, Retry-After",
+};
 
 export interface SimulatorOptions {
   /** 0 picks a free port. */
@@ -212,11 +219,15 @@ async function handle(routes: Record<string, Record<string, Route>>, hosts: Set<
   const host = req.headers.host?.toLowerCase() ?? "";
   // A website can point its own domain at 127.0.0.1 and call this server as if it were its own.
   if (!hosts.has(host)) throw new HttpError(403, "invalid_host");
+  const { origin } = req.headers;
+  // A browser names the page that sent the request. Only a page on this computer may call the simulator.
+  if (origin !== undefined && !LOCAL_ORIGIN.test(origin)) throw new HttpError(403, "invalid_origin");
   const method = req.method === "HEAD" ? "GET" : (req.method ?? "");
   const url = `http://${host}${req.url}`;
   if (!URL.canParse(url)) throw new HttpError(400, "invalid_url");
   const { pathname } = new URL(url);
   if (!Object.hasOwn(routes, pathname)) throw new HttpError(404, "not_found");
+  if (method === "OPTIONS" && origin !== undefined) return new Response(null, { status: 204 });
   const route = routes[pathname]![method];
   if (!route) throw new HttpError(405, "method_not_allowed");
 
@@ -226,8 +237,12 @@ async function handle(routes: Record<string, Record<string, Route>>, hosts: Set<
   return route(new Request(url, { method, headers, body }));
 }
 
-async function respond(res: ServerResponse, response: Response): Promise<void> {
-  res.writeHead(response.status, { ...Object.fromEntries(response.headers), [HEADER_NETWORK]: NETWORK_LOCAL_SIM });
+async function respond(res: ServerResponse, response: Response, origin = ""): Promise<void> {
+  res.writeHead(response.status, {
+    ...Object.fromEntries(response.headers),
+    ...(LOCAL_ORIGIN.test(origin) && { ...CORS_HEADERS, "Access-Control-Allow-Origin": origin, Vary: "Origin" }),
+    [HEADER_NETWORK]: NETWORK_LOCAL_SIM,
+  });
   res.end(Buffer.from(await response.arrayBuffer()));
 }
 
@@ -275,7 +290,7 @@ export async function startSimulator(options: SimulatorOptions): Promise<Simulat
           const known = error instanceof HttpError;
           return json({ error: known ? error.message : "internal_error" }, known ? error.status : 500);
         })
-        .then((response) => respond(res, response))
+        .then((response) => respond(res, response, req.headers.origin))
         .catch(() => res.destroy());
     });
   }

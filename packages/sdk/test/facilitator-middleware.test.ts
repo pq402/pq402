@@ -13,15 +13,18 @@ import {
   HEADER_PAYMENT_SIGNATURE,
   HEADER_PQ402_TRANSACTION,
   NETWORK_EDGENET_PQ,
+  NETWORK_LOCAL_SIM,
   nextPaywall,
+  RpcError,
   verifyDeliveryReceipt,
   withPq402Paywall,
+  type FacilitatorOptions,
   type PaymentRequired,
 } from "../src/index.js";
 import { base58Encode } from "../src/base58.js";
 import { FakeRpc } from "./fake-rpc.js";
 
-function testFacilitator() {
+function testFacilitator(options: FacilitatorOptions = {}) {
   return createFacilitator({
     keys: {
       ephemeral: false,
@@ -37,10 +40,25 @@ function testFacilitator() {
     rpc: new FakeRpc(),
     autoAirdrop: false,
     payTo: undefined,
+    ...options,
   });
 }
 
 describe("facilitator verify and settle", () => {
+  it.each([
+    ["https://edgenet.solana.com", "https://edgenet.solana.com"],
+    ["https://user:pass@rpc.example:8443/v2/path-part?api-key=query-part#hash-part", "https://rpc.example:8443"],
+    ["http://localhost:8899/path-part", "http://localhost:8899"],
+    ["not a url", ""],
+  ])("names only the origin of its RPC server in the public status: %s", async (url, shown) => {
+    const rpc = Object.assign(new FakeRpc(), { url });
+    const status = await testFacilitator({ rpc }).getStatus();
+    expect(status.rpcUrl).toBe(shown);
+    expect(JSON.stringify(status)).not.toMatch(/user:pass|path-part|query-part|hash-part/);
+    // A paywall on the same computer reads blockhashes from the simulator's whole address.
+    expect((await testFacilitator({ rpc, network: NETWORK_LOCAL_SIM }).getStatus()).rpcUrl).toBe(url);
+  });
+
   it("lists only the network it can settle", () => {
     const supported = testFacilitator().getSupported();
     expect(supported.origin).toBe("https://pq402.com");
@@ -48,6 +66,32 @@ describe("facilitator verify and settle", () => {
     expect(supported.kinds.map((kind) => kind.network)).toEqual([
       NETWORK_EDGENET_PQ,
     ]);
+  });
+
+  it.each([
+    ["Transaction simulation failed: Attempt to debit an account but found no record of a prior credit. at https://rpc.example/key-part", "Insufficient funds"],
+    ["Transaction simulation failed: Transaction results in an account (1) with insufficient funds for rent at https://rpc.example/key-part", "An account would hold less than the network's minimum. The recipient's address may be new"],
+    ["Transaction failed: {\"InsufficientFundsForRent\":{\"account_index\":1}} at https://rpc.example/key-part", "An account would hold less than the network's minimum. The recipient's address may be new"],
+    ["Blockhash not found at https://rpc.example/key-part", "Blockhash not found"],
+    ["fetch failed for https://user:pass@rpc.example/key-part", "The network didn't accept or confirm the payment"],
+  ])("answers a failed settlement with a fixed message: %s", async (raw, shown) => {
+    const rpc = new FakeRpc();
+    const facilitator = testFacilitator({ rpc });
+    const agent = agentFromKeypair(deriveMlDsa44Keypair(new Uint8Array(32).fill(21)));
+    const requirements = {
+      scheme: "exact", network: NETWORK_EDGENET_PQ, amount: "1000", asset: "SOL", payTo: facilitator.payTo, maxTimeoutSeconds: 60,
+      extra: {
+        feePayer: base58Encode(facilitator.keys.mldsa44.address), feePayerPublicKey: Buffer.from(facilitator.keys.mldsa44.publicKey).toString("base64"),
+        feePayerBump: facilitator.keys.mldsa44.bump, recentBlockhash: base58Encode(new Uint8Array(32).fill(5)),
+      },
+    };
+    const required: PaymentRequired = { x402Version: 2, resource: { url: "https://pq402.com/demo" }, accepts: [requirements] };
+    const paymentPayload = await createPaymentPayload({ required, requirements, keys: { agent } });
+    // A refusal of the node has a code. Without one the answer was lost, and the facilitator asks for the status instead.
+    rpc.sendError = raw.startsWith("fetch failed") ? new Error(raw) : new RpcError(raw, -32002);
+    const result = await facilitator.settle({ x402Version: 2, paymentPayload, paymentRequirements: requirements });
+    expect(result).toMatchObject({ success: false, errorReason: "settlement_failed", errorMessage: shown });
+    expect(JSON.stringify(result)).not.toMatch(/rpc\.example|key-part/);
   });
 
   it("verifies a partially signed dual ML-DSA-44 payment without broadcasting", async () => {

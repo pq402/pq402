@@ -1,6 +1,8 @@
+import { base64ToBytes } from "../bytes.js";
 import { encodeHeaderJson } from "../x402/codec.js";
 import { HEADER_PAYMENT_SIGNATURE } from "../x402/types.js";
 import { EdgenetRpc } from "../solana/rpc.js";
+import { computeTransactionId } from "../solana/txv2.js";
 import { NETWORK_LOCAL_SIM } from "../constants.js";
 import { assertWithinLimit, createPaymentPayload, readTerms, selectRequirement, type ClientKeys, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
@@ -21,6 +23,10 @@ export interface Pq402ClientOptions {
 }
 
 export interface Pq402Client {
+  /**
+   * Pays at most once. If the request with the payment fails, it throws an error that names the transaction. It has the
+   * `name` of the original error, which is its `cause`. The payment may have gone through: look the transaction up before you try again.
+   */
   fetch: typeof fetch;
   keys: ClientKeys;
 }
@@ -56,27 +62,32 @@ export function createPq402Client(options: Pq402ClientOptions): Pq402Client {
       keys: options.keys,
       rpc: options.rpc,
       resourceUrl,
-      beforeEdgenetSign: options.beforeEdgenetSign,
+      async beforeEdgenetSign(request) {
+        await options.beforeEdgenetSign?.(request);
+        (init?.signal === undefined && input instanceof Request ? input : init)?.signal?.throwIfAborted();
+      },
     });
 
     const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
     const encoded = encodeHeaderJson(payload);
+    const paid: RequestInit = { ...init, headers, redirect: "manual" };
     // Dual ML-DSA-44 TransactionV2 payloads exceed common 16 KiB header limits.
     // Send the payment in the JSON body and mark the transport with PAYMENT-SIGNATURE: body.
-    if (encoded.length <= 6000) {
-      headers.set(HEADER_PAYMENT_SIGNATURE, encoded);
-      return fetchImpl(input, { ...init, headers, redirect: "manual" });
+    const inBody = encoded.length > 6000;
+    headers.set(HEADER_PAYMENT_SIGNATURE, inBody ? "body" : encoded);
+    if (inBody) {
+      headers.set("content-type", "application/json");
+      const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
+      paid.method = method === "GET" || method === "HEAD" ? "POST" : method;
+      paid.body = JSON.stringify({ paymentPayload: payload });
     }
-    headers.set(HEADER_PAYMENT_SIGNATURE, "body");
-    headers.set("content-type", "application/json");
-    const method = (init?.method ?? (input instanceof Request ? input.method : "GET")).toUpperCase();
-    return fetchImpl(input, {
-      ...init,
-      method: method === "GET" || method === "HEAD" ? "POST" : method,
-      headers,
-      body: JSON.stringify({ paymentPayload: payload }),
-      redirect: "manual",
-    });
+    try {
+      return await fetchImpl(input, paid);
+    } catch (cause) {
+      const id = computeTransactionId(base64ToBytes((payload.payload as { transaction: string }).transaction));
+      const { name = "Error", message } = Object(cause) as Partial<Error>;
+      throw Object.assign(new Error(`The payment may have gone through. Look up ${id} before paying again: ${message}`, { cause }), { name });
+    }
   };
 
   return { fetch: pqFetch, keys: options.keys };

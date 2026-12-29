@@ -283,7 +283,7 @@ describe("simulated and Edgenet payments", () => {
     expect(await target.facilitator.settle(relabeled)).toMatchObject({
       success: false,
       errorReason: "settlement_failed",
-      errorMessage: "Transaction simulation failed: Blockhash not found",
+      errorMessage: "Blockhash not found",
     });
     expect(await target.balances()).toEqual([1_000_000n, 1_000_000n, 0n]);
     expect((await target.facilitator.settle(target.request)).success).toBe(true);

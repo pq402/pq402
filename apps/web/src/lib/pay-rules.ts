@@ -35,6 +35,8 @@ export const PAY_KEEP = {
 export const PAY_CREATE_LIMITS = { newAccountsPerVisitor: 20, perVisitor: 600, perAccount: 600, total: 5_000 } as const;
 /** Orders with a promo code or customer details, and QR codes, for each visitor and hour. They are stored before anyone pays. */
 export const PAY_ORDERS_PER_VISITOR = 200;
+/** Wrong promo codes, for each checkout, visitor and hour. */
+export const PAY_WRONG_CODES = 20;
 
 const ID = '[1-9A-HJ-NP-Za-km-z]{16}';
 export const LINK_ID = new RegExp(`^pl_${ID}$`);

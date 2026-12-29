@@ -7,6 +7,7 @@ import { describePayment, LOW_BUDGET, trimData } from './agent-chat-presets';
 import { mainnetStatus, payOnMainnet, pendingPayments, resumePayment, type MainnetOutcome, type MainnetProof } from './agent-mainnet-client';
 import { askPrice, ensureFunds, payWithCertificate, RunError, serverNow } from './agent-policy-client';
 import { formatSol, RANGES, type Certificate, type Endpoint, type Session } from './agent-policy-rules';
+import { fetchInTime } from './in-time';
 import { loadSdk, newAgent } from './live-payment';
 import { formatAmount, MAINNET } from './pay-client';
 import { receiptSigned } from './quantum-proof';
@@ -178,7 +179,7 @@ export function createChatEngine(): ChatEngine {
       payment = { ...payment, ...change };
       set({ entries: state.entries.map((entry) => (entry.id === id ? { id, kind: 'payment', payment } : entry)) });
     };
-    const sign = (signed: Signed) => put({ signed: [...(payment.signed ?? []), signed] });
+    const sign = (signed: Signed, transaction: string) => put({ signed: [...(payment.signed ?? []), signed], transaction });
     set({ busy: 'paying', entries: [...state.entries, { id, kind: 'payment', payment }] });
     const order = { endpoint, amount: lamports, ...(call.input.address !== undefined && { input: { address: call.input.address } }) };
     const started = performance.now();
@@ -367,7 +368,7 @@ export function createChatEngine(): ChatEngine {
   }
   async function ask(body: ChatRequest, signal: AbortSignal): Promise<{ text: string; calls: ChatCall[] }> {
     set({ busy: 'thinking' });
-    const response = await during(signal, fetch(CHAT_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }));
+    const response = await during(signal, fetchInTime(CHAT_PATH, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal }));
     const reply = (await during(signal, response.json().catch(() => null))) as ChatReply | ChatError | null;
     if (!response.ok || !reply?.ok) {
       const failed = reply && !reply.ok ? reply : null;
@@ -463,7 +464,7 @@ export function createChatEngine(): ChatEngine {
     getState: () => state,
     subscribe(listener) { listeners.add(listener); return () => void listeners.delete(listener); },
     start() {
-      fetch(CHAT_PATH, { cache: 'no-store' })
+      fetchInTime(CHAT_PATH, { cache: 'no-store' })
         .then(async (response) => (response.ok ? ((await response.json()) as Partial<ChatStatus>) : {}))
         .then(({ available, usedUp }) => set({ chat: available === true, usedUp: usedUp === true }), () => set({ chat: false }));
       pendingPayments().forEach(restore);

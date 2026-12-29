@@ -70,10 +70,13 @@ hash           = BLAKE3(signedBytesHex)
 
 - Keys are sorted by their characters' code values, so capitals come first: `payTo` is before `payer`.
 - There are no spaces or line breaks.
+- Numbers are written as JavaScript writes them. PQ402's own messages hold only whole numbers up to 2^53 - 1.
 - In strings, only these are escaped: `"` and `\` with a backslash; backspace, tab, line feed, form feed and carriage return as `\b`, `\t`, `\n`, `\f` and `\r`; other characters below U+0020 as `\u` and four lowercase hex digits. Everything else is written as it is, including `/`, `<`, `&`, U+007F, U+2028 and all non-ASCII text.
 - Text is not normalized. `é` as one character and `e` with a combining accent are different.
 
 This is what `JSON.stringify` does in JavaScript once the keys are sorted. Many other libraries escape more by default.
+
+The SDK departs from the sort order in one case. In an object with names that are whole numbers without leading zeros, below 2^32 - 1, it writes those first and in numeric order: `{"9":2,"10":1,"!":3}`. No field of a PQ402 message has such a name. The input of a [session](../docs/PROTOCOL.md#sessions) call or the evidence of a review could, and to match the SDK's hash you have to write it like that.
 
 An `invalid` entry is the `valid` one named in `from`, with every field that is present replaced. When `fields` is replaced, `signedBytesHex` holds the new signed bytes, for implementations that don't build them. Check in this order:
 

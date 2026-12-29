@@ -58,7 +58,7 @@ describe("the documentation", () => {
     at("paywalls", "npm install @pq402xyz/sdk express");
     const servers = [...text.paywalls!.matchAll(/```\w*\n([\s\S]*?)```/g)].map((m) => m[1]!).filter((code) => /new Hono|express\(\)|withPq402Paywall\(/.test(code));
     expect(servers.length).toBeGreaterThan(5);
-    for (const code of servers) expect(code).toMatch(/serve\(\{ fetch: [\w.]+, port: 3000 \}\)|app\.listen\(3000\)/);
+    for (const code of servers) expect(code).toMatch(/serve\(\{ fetch: [\w.]+, port: 3000 \}\)|\.listen\((?:3000|\{ port: 3000 \})\)/);
     expect(at("local", 'network: "local-sim"')).toBeLessThan(at("local", 'networks: ["local-sim"]'));
     const root = resolve(web, "../.."), readme = (file: string) => readFileSync(resolve(root, file), "utf8");
     for (const [name, page] of Object.entries({ agents: text.agents!, local: text.local!, paywalls: text.paywalls!, "README.md": readme("README.md"), "packages/sdk/README.md": readme("packages/sdk/README.md") })) {

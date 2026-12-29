@@ -415,6 +415,46 @@ describe("the simulator's server", () => {
     expect((await raw(origin, { headers: { host: host.toUpperCase() } })).status).toBe(200);
   });
 
+  it("answers web pages on this computer, also with refusals", async () => {
+    const { origin } = await dev();
+    for (const page of ["http://localhost", "http://localhost:3000", "http://127.0.0.1:8080", "http://[::1]:5173", "https://localhost:3000", "https://127.0.0.1", "https://[::1]:8443", origin]) {
+      const headers = { origin: page };
+      const cors = { "access-control-allow-origin": page, vary: "Origin" };
+      const preflight = await raw(origin, { method: "OPTIONS", path: "/api/v1/settle", headers });
+      expect([preflight.status, preflight.body]).toEqual([204, ""]);
+      expect(preflight.headers).toMatchObject({ ...cors, "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": expect.stringContaining("Content-Type") });
+      expect(await raw(origin, { path: "/api/v1/status", headers })).toMatchObject({ status: 200, headers: cors });
+      const unpaid = await raw(origin, { path: "/protected", headers });
+      expect(unpaid).toMatchObject({ status: 402, headers: { ...cors, "access-control-expose-headers": expect.stringContaining("PAYMENT-REQUIRED") } });
+      expect(await raw(origin, { path: "/nothing", headers })).toMatchObject({ status: 404, headers: cors });
+      expect(await raw(origin, { method: "OPTIONS", path: "/nothing", headers })).toMatchObject({ status: 404, headers: cors });
+    }
+  });
+
+  it("refuses web pages from anywhere else before it does anything", async () => {
+    const { origin, rpc } = await dev();
+    const foreign = ["https://evil.example", "http://evil.localhost:3000", "http://localhost.evil.example", "http://localhost:3000@evil.example", "https://localhost.evil.example", "ftp://localhost", "http://127.0.0.2", "http://localhost:3000, http://evil.example", "null", ""];
+    for (const page of foreign) {
+      for (const [method, path] of [["GET", "/api/v1/status"], ["OPTIONS", "/api/v1/settle"], ["POST", "/rpc"]]) {
+        const { status, headers, body } = await raw(origin, { method, path, headers: { origin: page } });
+        expect([page, status, JSON.parse(body)]).toEqual([page, 403, { error: "invalid_origin", network: NETWORK_LOCAL_SIM }]);
+        expect(Object.keys(headers).filter((name) => name.startsWith("access-control"))).toEqual([]);
+      }
+    }
+    const airdrop = JSON.stringify({ address: shop });
+    const refused = await fetch(`${origin}/api/v1/demo/faucet`, { method: "POST", headers: { origin: "https://evil.example", "content-type": "text/plain" }, body: airdrop });
+    expect(refused.status).toBe(403);
+    expect(await rpc.getBalance(shop)).toBe(0n);
+  });
+
+  it("treats requests without an Origin as before", async () => {
+    const { origin } = await dev();
+    const { status, headers } = await raw(origin, { path: "/api/v1/status" });
+    expect(status).toBe(200);
+    expect(Object.keys(headers).filter((name) => name.startsWith("access-control") || name === "vary")).toEqual([]);
+    expect((await raw(origin, { method: "OPTIONS", path: "/api/v1/settle" })).status).toBe(405);
+  });
+
   it("refuses a large body, whether or not its length is announced", async () => {
     const { origin } = await dev();
     const path = "/api/v1/settle";

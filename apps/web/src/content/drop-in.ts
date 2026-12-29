@@ -8,7 +8,7 @@ app.use("/report", pq402Middleware({ price: "0.001", asset: "SOL", recipient: "Y
 app.on(["GET", "POST"], "/report", (c) => c.json({ report: "paid content" }));`;
 
 export const dropInExpress = `import { pq402Middleware } from "@pq402xyz/sdk/express";
-app.use("/report", pq402Middleware({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }));
+app.all("/report", pq402Middleware({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }));
 app.all("/report", (req, res) => { res.json({ report: "paid content" }); });`;
 
 /** What the Hono and Express lines go into. */

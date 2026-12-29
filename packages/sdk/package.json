@@ -1,6 +1,6 @@
 {
   "name": "@pq402xyz/sdk",
-  "version": "0.10.1",
+  "version": "0.10.2",
   "description": "Post-quantum payments for AI agents on Solana. Pay and charge over HTTP 402 (x402), with ML-DSA-44 transactions on the test network and ML-DSA-65 receipts for SOL and USDC on Mainnet.",
   "homepage": "https://pq402.com",
   "repository": {
@@ -103,6 +103,28 @@
         "types": "./dist/react.d.cts",
         "default": "./dist/react.cjs"
       }
+    }
+  },
+  "typesVersions": {
+    "*": {
+      "qavvi": [
+        "./dist/qavvi.d.ts"
+      ],
+      "next": [
+        "./dist/next.d.ts"
+      ],
+      "hono": [
+        "./dist/hono.d.ts"
+      ],
+      "express": [
+        "./dist/express.d.ts"
+      ],
+      "agents": [
+        "./dist/agents.d.ts"
+      ],
+      "react": [
+        "./dist/react.d.ts"
+      ]
     }
   },
   "files": [

@@ -20,6 +20,7 @@ let edgenet: ReturnType<typeof fakeEdgenet>, mainnet: FakeChain;
 const redis = ([name, ...args]: string[]): unknown => {
   const put = (key: string, value: string, seconds: string) => { data.set(key, value); ttl.set(key, Number(seconds)); };
   if (name === "GET") return data.get(args[0]!) ?? null;
+  if (name === "MGET") return args.map((key) => data.get(key) ?? null);
   if (name === "DEL") return Number(data.delete(args[0]!));
   if (name === "SET") return data.has(args[0]!) ? null : (put(args[0]!, args[1]!, args[4]!), "OK");
   if (name === "LPUSH") return feed.unshift(args[1]!);
@@ -240,7 +241,7 @@ describe("POST /api/v1/settle/recover", () => {
       vi.stubGlobal("fetch", network);
       down = () => false;
       const { settleDeposit } = await import("@/lib/session-deposit");
-      const { result } = await settleDeposit({ ...paymentPayload, resource: { url: `${ORIGIN}/sessions/open` } }, "1000000", "s1");
+      const { result } = await settleDeposit({ ...paymentPayload, resource: { url: `${ORIGIN}/sessions/open` } }, "1000000", "s1", { who: "none", text: null, refusedAt: null });
       expect([kind, result.success]).toEqual([kind, true]);
       // The record of the first terms is still there, so it's the claim that stops it.
       expect([kind, await store.readRecord(result.transaction)]).toEqual([kind, expect.stringContaining('"terms"')]);

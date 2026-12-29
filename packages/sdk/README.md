@@ -127,13 +127,13 @@ export const POST = handler;
 
 `npx @pq402xyz/sdk keygen` makes an address for Edgenet and saves its seed in `pq402-key.json`. Don't commit that file. An ordinary Solana address works there too, and Mainnet needs one.
 
-Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on `Request` and `Response`. From 0.7.0 there are also drop-in versions, whose handlers get the settled payment and its receipt:
+Use `withPq402Paywall` for any server built on `Request` and `Response`. From 0.7.0 there are also drop-in versions, whose handlers get the settled payment and its receipt. For Express, use the one below, not the older `expressPaywall`:
 
 | Import | Use |
 |---|---|
 | `withPaywall(options, handler)` from `@pq402xyz/sdk/next` | Next.js route handler. The payment is in the second argument. Export it as `GET` and `POST` |
 | `paywall(options)` from `@pq402xyz/sdk/hono` | Hono middleware. The payment is `c.get("payment")` |
-| `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment` |
+| `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment`. Put it on the route itself: `app.all("/report", paywall(options), handler)` |
 
 From 0.9.0, three lines are enough. The same options work in `pq402Middleware` from `@pq402xyz/sdk/hono` and `/express`:
 
@@ -148,7 +148,9 @@ export { handler as GET, handler as POST };
 - `requireQavvi: true` is for Mainnet, and takes only payments that name a review by the optional integration with `@qavvi/capsules`. PQ402 doesn't check Qavvi's signature.
 - They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs/sessions#credits).
 
-`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs/paywalls)
+`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. If your `next.config` has a `basePath`, give the paywall and `requireReceipt` the same `basePath`. [Code to copy](https://pq402.com/docs/paywalls)
+
+A paid URL can have up to 2,048 characters, percent-encoded and with its query. A longer one gets 414 `url_too_long` before the paywall shows a price or reads a payment. The receipt repeats the URL in a header, and Node.js reads only 16 KB of headers.
 
 An address that has never held SOL can't receive less than 890,880 lamports, and a smaller payment is refused with `settlement_failed`. Price above that or fund the address first. [See why a payment was refused](https://pq402.com/docs/paywalls#refusals).
 
@@ -180,7 +182,7 @@ await fetch(url, { headers: createReceiptProof({ receipt, key: agent, url }), re
 - **Set the price.** Whoever paid chose the `resource` in the receipt, so `minAmount` has to be the price of what the route opens. With a split payment, it counts only your share.
 - **Several servers** need a shared `nonceStore`, such as `RedisRestPaymentStore`. The default remembers proofs in one process.
 - **Bodies aren't covered** by the proof, and neither is what the handler does. The middleware never reads the body.
-- **Headers** are about 11 KB on Edgenet and up to 14.5 KB with Bridge. With a facilitator of your own, add 2.6 KB for its key. Node.js accepts 16 KB in all, so with cookies or your own facilitator, raise it: `createServer({ maxHeaderSize: 32768 }, app)`, or `node --max-http-header-size=32768`. You can also check once, then set your own session cookie.
+- **Headers** are about 11 KB on Edgenet and 13 KB with Bridge, or 15 KB for a split payment with a review. Each character of the paid URL adds about 1.3 bytes on Edgenet and 2.7 with Bridge. A facilitator of your own adds 2.6 KB for its key. Node.js accepts 16 KB in all and answers 431 above that, before your code runs. Raise it for every Bridge route: `node --max-http-header-size=32768`, or `createServer({ maxHeaderSize: 32768 }, app)`. You can also check once, then set your own session cookie.
 - **`allowBearer: true`** drops the proof. Then anyone who finds a buyer's receipt gets in, so use it only for what you would show to anyone.
 
 The handler finds `{ receipt, payerProven }` in `res.locals.receiptAccess`, `c.get("receiptAccess")` or `context.receiptAccess`. [Status codes](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#from-access-by-receipt)
@@ -254,7 +256,8 @@ Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiCh
 - The model picks a URL and a method. The origins, limits and wallet are in your code.
 - Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
 - Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits.
-- A payment whose outcome is unknown counts against the budget. It is never sent twice.
+- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. `createPq402Fetch` throws `payment_outcome_unknown` with the payment. Don't pay again: look up its transaction.
+- On Deno, `fetch` can repeat a paid request by itself if the answer is lost. It is the same transaction, so it can't be charged twice, but `createPq402Client` and `sendPayment` then return a 402 with `transaction_replayed`. The first copy probably paid, so don't pay again.
 - Treat what comes back as data, not instructions.
 
 ## Encrypt a paid answer
@@ -355,11 +358,11 @@ console.log(response.status, receipt?.fields.transaction, receiptProblem);
 
 | `paid` | Meaning |
 |---|---|
-| `no` | No money reached the seller. You can start again |
+| `no` | No money reached the seller. Delete what `onSigned` saved, then you can start again |
 | `unknown` | Look up `payment.transaction` first. `broadcastBridgePayment(payment, rpc)` can safely send the same transaction again |
 | `yes` | Don't pay again. `sendPayment(payment)` shows the proof again, for up to 24 hours |
 
-Use `onSigned` to save the payment before it is sent. For a browser or hardware wallet, pass your own `{ address, signTransaction }`.
+Use `onSigned` to save the payment before it is sent. To send an old saved payment again, use an RPC server with the full history, because one without it can't find an old transfer. For a browser or hardware wallet, pass your own `{ address, signTransaction }`.
 
 Use `beforeSign` for a check of your own. It gets the terms and the unsigned transaction before the wallet does, and nothing is signed if it throws.
 
@@ -403,7 +406,7 @@ To check Mainnet payments with your own facilitator, give it an RPC server you t
 
 ## Run your own facilitator
 
-`createFacilitator()` returns `verify`, `settle`, `recoverReceipt`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once. The Redis database must never evict keys (`noeviction`): an evicted claim lets a payment be used again.
+`createFacilitator()` returns `verify`, `settle`, `recoverReceipt`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once. The Redis database must never evict keys (`noeviction`): an evicted claim lets a payment be used again. Set `apiBase` to your own address, which `/status` and `/supported` report. For the whole site with payment links, set [`PQ402_PUBLIC_URL`](https://github.com/pq402/pq402#run-the-site-and-facilitator).
 
 From 0.10.0, `recoverReceipt(request)` returns the receipt of a settled payment again, to whoever sends the same payment and terms as `settle` got. It settles nothing, so never deliver again for it. A receipt that had to be signed again has another `hash`, so compare `fields.transaction` to recognize a payment. `MemoryPaymentStore` and `RedisRestPaymentStore` keep what it needs for as long as the payment counts as used. A store of your own with only `claim` and `release` works as before, without recovery. [How it works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#when-a-receipt-is-lost).
 

@@ -81,7 +81,7 @@ export function SandboxTool() {
   const at = step === 'done' ? STEPS.length : step === 'idle' || step === 'blocked' ? -1 : STEPS.indexOf(step);
   const stateOf = (one: SandboxStep): State => (failedAt === one ? 'fail' : times[one] ? 'pass' : !failedAt && STEPS.indexOf(one) === at ? 'working' : 'idle');
   const price = SESSION_ENDPOINTS[run.endpoint].lamports;
-  const refundLine = { none: deposit ? '' : 'Nothing was paid.', working: 'Refunding the deposit.', done: refunded ? `${sol(refunded.refunded)} was refunded to the wallet.` : '', later: 'The deposit hasn’t been refunded yet. Claim it here now or on your next visit.' }[refund];
+  const refundLine = { none: deposit ? '' : 'Nothing was paid.', working: 'Refunding the deposit.', done: refunded ? `${sol(refunded.refunded)} was refunded to the wallet.` : '', later: deposit ? 'The deposit hasn’t been refunded yet. Claim it here now or on your next visit.' : 'PQ402 hasn’t confirmed the deposit. If it was paid, claim the refund here now or on your next visit.' }[refund];
   const status = stopping ? 'Stopping after this request.' : run.error ? (refund === 'working' ? 'Stopped. Refunding the deposit.' : 'Stopped.')
     : step === 'blocked' ? 'Blocked before signing. Nothing was paid.' : guard?.state === 'reviewing' && step === 'open' ? 'Reviewing the deposit.' : step === 'idle' ? 'Creates the buyer’s keys in this tab and settles a deposit on the test network.' : step === 'done' ? 'Done. The tool call is paid and the session is closed.' : DOING[step];
 

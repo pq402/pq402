@@ -8,7 +8,8 @@ if (!payTo) throw new Error("Set PQ402_PAY_TO to the Solana address that should 
 const app = express();
 
 // GET returns the price. POST carries the payment, which is too large for a header.
-app.use(
+// Not app.use, which would also charge for paths below /report that don't exist.
+app.all(
   "/report",
   paywall({
     priceLamports: 1_000_000, // 0.001 SOL

@@ -38,9 +38,11 @@ export class FakeRpc extends EdgenetRpc {
     this.landed.add(id);
     return id;
   }
-  override async confirm() {
+  override async confirm(id: string) {
     await new Promise((resolve) => setTimeout(resolve, 10));
     if (this.confirmError) throw this.confirmError;
+    // Airdrops have IDs of another form, and always land.
+    if (/^[0-9a-f]{64}$/.test(id) && !this.landed.has(id)) throw new RpcError("Timed out waiting for confirmation");
     return CONFIRMED;
   }
 }

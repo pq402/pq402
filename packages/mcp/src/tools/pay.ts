@@ -3,14 +3,17 @@ import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
   isSecureUrl,
   NETWORK_LOCAL_SIM,
+  NETWORK_MAINNET_BRIDGE,
   PaymentLimitError,
   PQ402_API_BASE,
   preparePayment,
+  readTerms,
   recoverReceipt,
   refusalReason,
   paymentRecipients,
   sendPayment,
   type EdgenetSignRequest,
+  type PaymentRequired,
   type PaymentResponse,
   type PreparedPayment,
 } from "@pq402xyz/sdk";
@@ -25,13 +28,15 @@ const LOOKUP_PAGE = "https://pq402.com/verify";
 const MAX_BODY_CHARACTERS = 4_000;
 /** Many clients give up on a tool after 60 seconds. Answering first is how they learn the transaction ID. */
 const DEADLINE_MS = 50_000;
-/** Of those, for the seller's answer. The rest is left for asking the facilitator for the receipt. */
+/** For the first answer. Nothing is signed yet, so giving up costs nothing. */
+const FIRST_TIMEOUT_MS = 30_000;
+/** Of the 50 seconds, for the answer to a payment. The rest is left for asking the facilitator for the receipt. */
 const SEND_TIMEOUT_MS = 42_000;
 
 const outputSchema = z.object({
   outcome: z
     .enum(["no_payment", "paid", "unproven", "blocked"])
-    .describe("no_payment: the URL asked for none. blocked: the operator's guard stopped it before anything was signed. paid: the receipt proves it. unproven: sent, and it may have gone through"),
+    .describe("no_payment: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. blocked: the operator's guard stopped it before anything was signed. paid: the receipt proves it. unproven: sent, and it may have gone through"),
   httpStatus: z.number().nullable().describe("The seller's last answer, or null if there was none"),
   payment: z
     .object({
@@ -94,6 +99,49 @@ async function readStart(response: Response, maxBytes: number): Promise<string> 
   // Not awaited: a body that won't close must not hide that the payment settled.
   void reader.cancel().catch(() => undefined);
   return text;
+}
+
+/** What a PQ402 checkout can ask for before its price is final, by the `error` of its 402. */
+const CHECKOUT_NEEDS = new Map([
+  ["customer_required", "details from the buyer"],
+  ["fulfillment_key_required", "a key to encrypt what it delivers"],
+  ["credit_required", "a signed session for its agent credits"],
+  ["qavvi_review_required", "a review by the optional @qavvi/capsules"],
+]);
+
+/** The API address or the page of a checkout, and its ID. */
+const CHECKOUT_PATH = /^(\/api\/v1)?\/pay\/((?:pl|cs)_[1-9A-HJ-NP-Za-km-z]{16})\/?$/;
+
+/** Why a payment alone can't pay this checkout, or null. The server would refuse it, or this client can't sign it. */
+function checkoutProblem({ origin, pathname }: URL, { error, accepts }: PaymentRequired): string | null {
+  const id = CHECKOUT_PATH.exec(pathname)?.[2];
+  const [offer] = accepts;
+  // A checkout makes one offer, or none if an older client could lose real money. Other sellers may use the same codes and fields.
+  if (!id || accepts.length > 1 || (offer && offer.extra?.checkoutId !== id)) return null;
+  const needs =
+    CHECKOUT_NEEDS.get(error ?? "") ??
+    // Its terms name the order once it can be paid.
+    (offer && offer.extra!.orderDigest === undefined ? "more than a payment" : offer?.network === NETWORK_MAINNET_BRIDGE ? "a payment on Mainnet" : null);
+  return needs && `This checkout needs ${needs}, which this tool can't send. Pay it in a browser at ${origin}/pay/${id}, or with payCheckout from @pq402xyz/sdk`;
+}
+
+/** How to pay a PQ402 checkout, from the address of its page. Null unless this site really answers for it with terms. */
+async function pageHint(page: URL, fetchImpl: typeof fetch): Promise<string | null> {
+  const [, api, id] = CHECKOUT_PATH.exec(page.pathname) ?? [];
+  if (api || !id) return null;
+  const endpoint = `${page.origin}/api/v1/pay/${id}`;
+  try {
+    const answer = await fetchImpl(endpoint, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    if (answer.status === 402) {
+      const required = await readTerms(answer);
+      if (!required.resource.url.endsWith(`/api/v1/pay/${id}`)) return null;
+      return checkoutProblem(page, required) ?? `This is the page of a PQ402 checkout. To pay it, use its API address: ${endpoint}`;
+    }
+    void answer.body?.cancel().catch(() => undefined);
+  } catch {
+    // Then it isn't known to be a checkout.
+  }
+  return null;
 }
 
 /** The optional guard didn't let a payment through. Nothing was signed. */
@@ -167,11 +215,20 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
       let review: QavviEdgenetReview | undefined;
       try {
         const signer = from === undefined ? undefined : await readWallet(config.keyDir, from);
-        const first = await fetch(url, { redirect: "manual" });
+        const limit = AbortSignal.timeout(FIRST_TIMEOUT_MS);
+        const tooLate = (error: Error): never => {
+          throw limit.aborted || error.name === "TimeoutError" ? new Error("The seller didn't answer within 30 seconds. Nothing was signed, so you can try again") : error;
+        };
+        const first = await fetch(url, { redirect: "manual", signal: limit }).catch(tooLate);
         if (first.status !== 402) {
           // The body stays here. Otherwise this tool could read any page on this computer or its network.
           void first.body?.cancel().catch(() => undefined);
-          return noPayment(first.status);
+          return noPayment(first.status, first.ok ? await pageHint(new URL(url), fetch) : null);
+        }
+        const missing = checkoutProblem(new URL(url), await readTerms(first.clone()).catch(tooLate));
+        if (missing) {
+          void first.body?.cancel().catch(() => undefined);
+          throw new Error(missing);
         }
         payment = await preparePayment(url, first, {
           api: config.api, signer, maxLamports: BigInt(maxLamports), fetch,
@@ -225,7 +282,7 @@ function withReview(result: CallToolResult, review: QavviEdgenetReview | undefin
   };
 }
 
-function noPayment(httpStatus: number): CallToolResult {
+function noPayment(httpStatus: number, hint: string | null): CallToolResult {
   const redirect = httpStatus >= 300 && httpStatus < 400;
   const output: Output = {
     outcome: "no_payment",
@@ -237,10 +294,11 @@ function noPayment(httpStatus: number): CallToolResult {
     untrustedBody: null,
     bodyTruncated: false,
   };
-  const text =
-    `HTTP ${httpStatus}. No payment was asked for, and nothing was paid. ` +
-    (redirect ? "The URL redirects, and redirects aren't followed. Use the final URL." : "The content isn't returned, because this tool only fetches what it pays for.");
-  return { isError: httpStatus >= 300, structuredContent: output, content: [{ type: "text", text }] };
+  const text = hint
+    ? `Not paid. ${hint}`
+    : `HTTP ${httpStatus}. No payment was asked for, and nothing was paid. ` +
+      (redirect ? "The URL redirects, and redirects aren't followed. Use the final URL." : "The content isn't returned, because this tool only fetches what it pays for.");
+  return { isError: httpStatus >= 300 || hint !== null, structuredContent: output, content: [{ type: "text", text }] };
 }
 
 /** A settled payment isn't an error, because a model might then pay again. Only the seller's own error status makes it one. */

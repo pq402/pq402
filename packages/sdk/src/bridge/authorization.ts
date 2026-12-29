@@ -47,6 +47,10 @@ function optionalProblem({ qavviCapsuleReview, qavviVerdict, order, transactionD
   return null;
 }
 
+/** In milliseconds, or NaN. Date.parse alone reads a time without a zone in the server's own, and February 30 as March 2. */
+const expiryOf = (text: string): number =>
+  /^\d{4}-\d\d-\d\d[T ][\d:.]+(Z|[+-]\d\d:?\d\d)$/i.test(text) && new Date(text.slice(0, 10)).getUTCDate() === Number(text.slice(8, 10)) ? Date.parse(text) : NaN;
+
 export interface SignedBridgeAuthorization {
   fields: BridgeAuthorizationFields;
   signature: string;
@@ -67,6 +71,8 @@ export function signBridgeAuthorization(
 ): SignedBridgeAuthorization {
   const problem = optionalProblem(fields);
   if (problem) throw new Error(problem);
+  if (typeof fields.amount !== "string" || typeof fields.resource !== "string") throw new Error("amount and resource must be strings");
+  if (Number.isNaN(expiryOf(fields.expiresAt))) throw new Error("expiresAt must be a real date and time with a zone");
   const { qavviCapsuleReview, qavviVerdict, splits, order, transactionDigest } = fields;
   const complete: BridgeAuthorizationFields = {
     network: NETWORK_MAINNET_BRIDGE,
@@ -96,10 +102,13 @@ export function signBridgeAuthorization(
   };
 }
 
-/** `at` is the moment by which it mustn't have expired, in milliseconds. The default is now. */
+/**
+ * `at` is the moment by which it mustn't have expired, in milliseconds. The default is now, and then `expiresAt` needs a real
+ * date and a zone. With `at`, the transfer may have been sent, so whatever Date.parse reads counts.
+ */
 export function verifyBridgeAuthorization(
   auth: SignedBridgeAuthorization,
-  { at = Date.now() }: { at?: number } = {},
+  { at }: { at?: number } = {},
 ): { valid: boolean; reason?: string } {
   try {
     if (auth.fields.network !== NETWORK_MAINNET_BRIDGE) {
@@ -109,8 +118,8 @@ export function verifyBridgeAuthorization(
       return { valid: false, reason: "payer_key_mismatch" };
     }
     if (optionalProblem(auth.fields)) return { valid: false, reason: "invalid_authorization" };
-    const expires = Date.parse(auth.fields.expiresAt);
-    if (!Number.isFinite(expires) || expires <= at) {
+    const { expiresAt } = auth.fields;
+    if (!(at === undefined ? expiryOf(expiresAt) > Date.now() : Date.parse(expiresAt) > at)) {
       return { valid: false, reason: "authorization_expired" };
     }
     const publicKey = base64ToBytes(auth.publicKey);

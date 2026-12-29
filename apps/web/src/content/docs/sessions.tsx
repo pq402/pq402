@@ -23,7 +23,7 @@ export default <>
   <H2 id="limits">Prices and limits</H2>
   <p>The hosted sessions sell three endpoints.</p>
   <Fields>
-    <Field name="edgenet/slot" type="10,000 lamports">The test network’s current slot, block height and epoch, with the time they were read. No input.</Field>
+    <Field name="edgenet/slot" type="10,000 lamports">The test network’s current slot, block height and epoch, with the time they were asked for. A reading that is more than six seconds old when it arrives isn’t sold. No input.</Field>
     <Field name="txv2/size" type="10,000 lamports">The size and network fee of a TransactionV2 before you build it. Input: <code>signers</code>, <code>otherAccounts</code>, <code>instructions</code>, <code>accountRefs</code> and <code>dataBytes</code>.</Field>
     <Field name="mldsa44/address" type="20,000 lamports">The Solana address and bump of an ML-DSA-44 key. Input: <code>publicKey</code>, in base64.</Field>
   </Fields>
@@ -46,7 +46,7 @@ export default <>
   </Fields>
   <Fields title="Methods">
     <Field name="open({ cap, lifetimeMs })">Pays the deposit once. Returns the session, its receipt and the deposit’s transaction ID.</Field>
-    <Field name="call(endpoint, input, { encrypt })">Signs the next voucher and makes one call. Calls run one after another, and the client never signs above the cap. With <code>encrypt: true</code>, the answer is <a href="/docs/encryption#sessions">encrypted to a new key</a>.</Field>
+    <Field name="call(endpoint, input, { encrypt })">Signs the next voucher and makes one call. Calls run one after another, and the client never signs above the cap. Repeating a lost call with another <code>encrypt</code> value counts as a new call. With <code>encrypt: true</code>, the answer is <a href="/docs/encryption#sessions">encrypted to a new key</a>.</Field>
     <Field name="close()">Ends the session and waits for the refund. Returns the signed statement, the amount refunded and the refund’s transaction ID. Safe to call again.</Field>
     <Field name="state">This client’s own count of what is spent, not what the server says.</Field>
   </Fields>
@@ -56,7 +56,7 @@ export default <>
   <ul>
     <li><strong>Make the same call again.</strong> The client sends the same signed request, not a new one. If the first was accepted, you get its answer, with <code>repeated: true</code>, and pay once.</li>
     <li><strong>The last answer can be repeated until the session closes,</strong> even after it expires. Earlier vouchers are refused as <code>voucher_replayed</code>.</li>
-    <li><strong>Over HTTP, read <code>charged</code>.</strong> <code>false</code> means that the request cost nothing. <code>&quot;unknown&quot;</code> means that you should send the identical request again.</li>
+    <li><strong>Over HTTP, read <code>charged</code>.</strong> <code>false</code> means that the request cost nothing. <code>&quot;unknown&quot;</code> means that you should send the identical request again. After <code>deposit_already_used</code>, look up the deposit instead.</li>
     <li><strong>A failed lookup costs nothing.</strong> The work is done before the voucher is accepted.</li>
   </ul>
   <p>A close can answer <code>refund_pending</code>: the session is closed, and the same close finishes the refund. <code>refund_blocked</code> means that the wallet would hold less than Solana’s minimum balance. Add the lamports in <code>missingLamports</code>, then close again.</p>

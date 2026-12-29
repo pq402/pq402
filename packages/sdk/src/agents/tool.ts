@@ -1,4 +1,4 @@
-import { bytesToUtf8, concatBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../index.js";
+import { NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../index.js";
 import { createPayer, Pq402AgentError, type AgentErrorCode, type AgentPayment, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
 
 export interface Pq402ToolOptions extends Pq402FetchOptions {
@@ -159,7 +159,8 @@ function describe(payment: AgentPayment | null): Pq402ToolResult["payment"] {
 async function readText(response: Response, limit: number, timeoutMs: number): Promise<{ text: string; truncated: boolean }> {
   if (!response.body) return { text: "", truncated: false };
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let text = "";
   let size = 0;
   let truncated = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -169,7 +170,7 @@ async function readText(response: Response, limit: number, timeoutMs: number): P
       const read = await Promise.race([reader.read(), timeout]);
       if (read !== "late" && read.done) break;
       if (read !== "late") {
-        chunks.push(read.value.subarray(0, limit - size));
+        text += decoder.decode(read.value.subarray(0, limit - size), { stream: true });
         size += read.value.length;
       }
       if (read === "late" || size > limit) {
@@ -183,5 +184,5 @@ async function readText(response: Response, limit: number, timeoutMs: number): P
     clearTimeout(timer);
   }
   if (truncated) void reader.cancel().catch(() => undefined);
-  return { text: bytesToUtf8(concatBytes(...chunks)), truncated };
+  return { text: text + decoder.decode(), truncated };
 }

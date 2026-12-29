@@ -32,7 +32,11 @@ const STAKE = 'Stake11111111111111111111111111111111111111';
 const TOKEN = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const LIMIT = 1000, SAMPLE = 5;
 
-export type Account = { lamports: number; owner: string; executable: boolean; data?: unknown };
+export type Account = { lamports: number; owner: string; executable: boolean; space?: unknown; data?: unknown };
+/** In both token programs a plain mint has 82 bytes. A Token-2022 mint with extensions says so in byte 165. A multisig, 355 bytes, has no such byte. */
+const TYPE_AT = 165, MINT_BYTES = 82, MULTISIG_BYTES = 355;
+/** How accounts are read: one byte of data for each. A program or a large account could otherwise make the answer many megabytes. */
+export const READ_ACCOUNT = { encoding: 'base64', dataSlice: { offset: TYPE_AT, length: 1 }, commitment: 'confirmed' } as const;
 /** One entry of getSignaturesForAddress, newest first. */
 type Seen = { signature: string; blockTime?: number | null };
 const timeOf = (seen: Seen | undefined) => (seen?.blockTime ? new Date(seen.blockTime * 1000).toISOString() : null);
@@ -47,7 +51,7 @@ export function parseAddress(value: unknown): string | null {
 export async function checkExposure(address: string, rpc: Rpc, history = true): Promise<Exposure> {
   const onCurve = isOnCurve(base58Decode(address));
   const [account, list] = await Promise.all([
-    (rpc('getAccountInfo', [address, { encoding: 'jsonParsed', commitment: 'confirmed' }]) as Promise<{ value: Account | null }>).catch(() => null),
+    (rpc('getAccountInfo', [address, READ_ACCOUNT]) as Promise<{ value: Account | null }>).catch(() => null),
     history ? (rpc('getSignaturesForAddress', [address, { limit: LIMIT, commitment: 'confirmed' }]) as Promise<Seen[]>).catch(() => null) : null,
   ]);
   const kind = account && kindOf(account.value);
@@ -81,12 +85,19 @@ export function signedBy(tx: Tx, address: string): boolean {
   return (message?.accountKeys ?? []).slice(0, message?.header?.numRequiredSignatures ?? 0).includes(address);
 }
 
+function isMint({ space, data }: Account): boolean {
+  if (space === MINT_BYTES) return true;
+  const byte = Array.isArray(data) && typeof data[0] === 'string' ? Buffer.from(data[0], 'base64')[0] : undefined;
+  return space !== MULTISIG_BYTES && byte === 1;
+}
+
+/** Of an account that was read with `READ_ACCOUNT`. */
 export function kindOf(account: Account | null): Chain['kind'] {
   if (!account) return 'none';
   if (account.executable) return 'program';
   if (account.owner === SYSTEM) return 'wallet';
   if (account.owner === STAKE) return 'stake account';
-  if (TOKEN.includes(account.owner)) return (account.data as { parsed?: { type?: string } })?.parsed?.type === 'mint' ? 'token mint' : 'token account';
+  if (TOKEN.includes(account.owner)) return isMint(account) ? 'token mint' : 'token account';
   return 'program account';
 }
 

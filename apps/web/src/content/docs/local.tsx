@@ -36,6 +36,7 @@ export default <>
     [<code key="4">/rpc</code>, 'The ledger’s JSON-RPC, with the methods that PQ402 uses'],
   ]} />
   <p>It doesn’t simulate checkout links, sessions, the paid APIs or Mainnet Bridge Mode.</p>
+  <p>Web pages on <code>localhost</code>, <code>127.0.0.1</code> or <code>[::1]</code> can call it from the browser, over http or https and on any port. A request from a page on any other origin gets 403 <code>invalid_origin</code>.</p>
 
   <H2 id="simulated">What is real and what isn’t</H2>
   <p>The simulator enforces the same rules as the hosted facilitator, with the same code.</p>

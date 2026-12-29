@@ -30,6 +30,22 @@ it("gives the Mainnet data without the test network only to a buyer who can do w
   expect(await snapshot({ edgenetOptional: true })).toMatchObject({ mainnet: { slot: 1000 }, edgenet: null, note: NO_EDGENET });
   await expect(snapshot()).rejects.toMatchObject({ code: "edgenet_unavailable" });
 });
+it("sells no slot of the test network that isn't a whole number", async () => {
+  edgenet = async () => undefined;
+  healthy.getSlot = -7;
+  try {
+    expect(await snapshot({ edgenetOptional: true })).toMatchObject({ mainnet: { slot: 1000 }, edgenet: null });
+    await expect(snapshot()).rejects.toMatchObject({ code: "edgenet_unavailable" });
+  } finally { healthy.getSlot = 7; }
+});
+it("dates a reading from when it was asked for", async () => {
+  vi.useFakeTimers();
+  const asked = new Date().toISOString();
+  edgenet = () => new Promise((resolve) => { setTimeout(resolve, 3_000); });
+  const reading = snapshot();
+  await vi.advanceTimersByTimeAsync(3_000);
+  expect((await reading).readAt).toBe(asked);
+});
 it("doesn't wait long for a test network that hangs", async () => {
   vi.useFakeTimers();
   edgenet = () => new Promise(() => undefined);

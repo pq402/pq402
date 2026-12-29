@@ -11,7 +11,7 @@ import { findTypedSignerAddress } from "../solana/address.js";
 
 export const HEADER_PQ402_RECEIPT_PROOF = "X-PQ402-RECEIPT-PROOF";
 /** No transaction, authorization or session message uses it, so none of those signatures can pass as a proof, or the other way round. */
-export const RECEIPT_PROOF_CONTEXT = utf8ToBytes("pq402-receipt-proof");
+export const RECEIPT_PROOF_CONTEXT: Uint8Array = utf8ToBytes("pq402-receipt-proof");
 const PROOF_DOMAIN = "pq402-receipt-proof-v1";
 
 /** What the payer signs to show that a receipt is theirs. It is never sent whole: the server fills in what it was asked for. */

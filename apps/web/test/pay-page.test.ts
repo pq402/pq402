@@ -75,7 +75,7 @@ it("the preview numbers the recipients that have no wallet yet", () => {
 it("a missing checkout is bare in the dialog of another site only", () => {
   const html = (query: string) => renderToStaticMarkup(createElement(PathParamsContext.Provider, { value: { id: "pl_1111111111111111" } },
     createElement(SearchParamsContext.Provider, { value: new URLSearchParams(query) as never }, createElement(MissingCheckout))));
-  expect(html("embed=1")).toContain("Nothing was charged.");
+  expect(html("embed=1")).toContain("If you already paid, ask them before you pay again.");
   expect(html("embed=1")).not.toMatch(/<a |<nav/);
   expect(html("")).toMatch(/<nav/);
 });

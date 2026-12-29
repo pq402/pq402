@@ -1,5 +1,6 @@
-import type { SessionCallResult, SessionClient, SessionOpenResult, SignedSessionStatement } from '@pq402xyz/sdk';
+import type { SessionCallResult, SessionClient, SessionOpenResult, SignedSessionOpen, SignedSessionStatement } from '@pq402xyz/sdk';
 import { readBack, type Readback } from './agent-policy-client';
+import { fetchInTime } from './in-time';
 import { loadSdk, newAgent, requestFaucet } from './live-payment';
 import { SESSION_ENDPOINTS, SESSION_LIMITS, type SessionEndpoint } from './session-rules';
 
@@ -11,9 +12,9 @@ export type SessionStep = 'fund' | 'open' | 'calls' | 'refusals' | 'close';
 /** Everything here is what this run measured or received. */
 export type SessionRun = {
   step: SessionStep | 'idle' | 'done'; error: string; failedAt: SessionStep | null; planned: number;
-  fundMs: number | null; payer: string | null; opened: SessionOpenResult | null; calls: CallRow[]; overCap: Refused | null; replay: Refused | null; closed: Closed | null; back: Readback | null;
+  fundMs: number | null; payer: string | null; /** The deposit's transaction, from before it is sent. */ deposit: string | null; opened: SessionOpenResult | null; calls: CallRow[]; overCap: Refused | null; replay: Refused | null; closed: Closed | null; back: Readback | null;
 };
-export const IDLE_SESSION: SessionRun = { step: 'idle', error: '', failedAt: null, planned: 0, fundMs: null, payer: null, opened: null, calls: [], overCap: null, replay: null, closed: null, back: null };
+export const IDLE_SESSION: SessionRun = { step: 'idle', error: '', failedAt: null, planned: 0, fundMs: null, payer: null, deposit: null, opened: null, calls: [], overCap: null, replay: null, closed: null, back: null };
 export const SESSION_CAP = SESSION_LIMITS.minCap;
 const API = '/api/v1';
 
@@ -29,7 +30,14 @@ export async function startSession(update: Update, keep: (session: OpenSession) 
   const from = performance.now();
   await requestFaucet(address);
   update({ fundMs: performance.now() - from, step: 'open' });
-  const session = { client: sdk.createSessionClient({ wallet: agent, api: location.origin + API }), payer: address };
+  const session = { client: sdk.createSessionClient({
+    wallet: agent, api: location.origin + API,
+    fetch: (input, init) => {
+      const { open } = JSON.parse(String(init?.body)) as { open?: SignedSessionOpen };
+      if (open) update({ deposit: open.fields.depositTransaction });
+      return fetch(input, init);
+    },
+  }), payer: address };
   keep(session);
   update({ opened: await session.client.open({ cap: SESSION_CAP }) });
   return session;
@@ -80,7 +88,7 @@ export async function finishSession({ client, payer }: OpenSession, update: Upda
 
 async function expectRefusal(body: unknown): Promise<Refused> {
   const from = performance.now();
-  const response = await fetch(`${API}/sessions/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+  const response = await fetchInTime(`${API}/sessions/call`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
   const answer = (await response.json()) as { error?: string; message?: string };
   if (response.ok) throw new Error('PQ402 accepted an invalid voucher, so the run stopped. Close the session to refund the rest.');
   return { status: response.status, code: answer.error ?? '', message: answer.message ?? '', ms: performance.now() - from };

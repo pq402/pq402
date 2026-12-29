@@ -21,7 +21,7 @@ export const FILE = '/proof/payment.json';
 export const SCRIPT = '/proof/check.mjs';
 /** For an empty folder. A test keeps the version at one that npm has. */
 export const COMMAND = `npm init -y
-npm install @pq402xyz/sdk@0.10.1
+npm install @pq402xyz/sdk@0.10.2
 curl -O https://pq402.com${FILE} -O https://pq402.com${SCRIPT}
 node check.mjs`;
 

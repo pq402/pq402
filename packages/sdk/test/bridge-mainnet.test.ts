@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   agentFromKeypair,
   base58Encode,
@@ -14,6 +14,7 @@ import {
   deriveMlDsa65Keypair,
   findTypedSignerAddress,
   mainnetWalletFromSecretKey,
+  MainnetRpc,
   MemoryPaymentStore,
   NETWORK_LOCAL_SIM,
   NETWORK_EDGENET_PQ,
@@ -205,7 +206,7 @@ describe("one Mainnet transaction unlocks one request", () => {
     const claim = vi.spyOn(store, "claim");
     const payment = await paidButUnused(world());
     await facilitator.settle(request(payment));
-    expect(claim).toHaveBeenCalledWith(`mainnet:${payment.transaction}`, 172_800, expect.stringMatching(/^terms:[0-9a-f]{64}$/));
+    expect(claim).toHaveBeenCalledWith(`mainnet:${payment.transaction}`, 172_800, expect.stringMatching(/^terms:[0-9a-f]{64}:[0-9a-f]{32}$/));
     clock = () => new Date(Date.now() + 86_410_000);
     store = new MemoryPaymentStore();
     facilitator = makeFacilitator();
@@ -551,6 +552,115 @@ describe("the client never pays more, or for less, than agreed", () => {
   });
 });
 
+describe("the buyer's clock", () => {
+  const MINUTE = 60_000;
+  /** Only the buyer's clock is off: the facilitator's status, the chain and the receipts have the right time. */
+  const payAt = (minutes: number, change: (status: Record<string, unknown>) => void = () => undefined) => {
+    const signTransaction = vi.fn(buyer.signTransaction);
+    const shop = world();
+    const real = Date.now.bind(Date);
+    chain.now = real;
+    clock = () => new Date(real());
+    const clocked = (async (input, init) => {
+      if (!String(input).endsWith("/status")) return shop.fetch(input, init);
+      const status = { ...(await facilitator.getStatus()), startedAt: new Date(real() - 3_600_000).toISOString(), uptimeSeconds: 3600 } as Record<string, unknown>;
+      change(status);
+      return Response.json(status);
+    }) as typeof fetch;
+    vi.spyOn(Date, "now").mockImplementation(() => real() + minutes * MINUTE);
+    return { signTransaction, paid: pay({ fetch: clocked }, { wallet: { address: buyer.address, signTransaction } }) };
+  };
+  afterEach(() => vi.restoreAllMocks());
+
+  it.each([-6, -11, -60])("%i minutes off: refuses before the wallet signs", async (minutes) => {
+    const { signTransaction, paid } = payAt(minutes);
+    await expect(paid).rejects.toThrow(/clock and the facilitator's differ.*5 minutes behind, so nothing was signed\. Check it/);
+    expect(signTransaction).not.toHaveBeenCalled();
+    expect(chain.landed.size).toBe(0);
+  });
+
+  it.each([-4, 0, 60])("%i minutes off: pays once and gets a receipt", async (minutes) => {
+    expect(await payAt(minutes).paid).toMatchObject({ response: { status: 200 }, receiptProblem: null });
+    expect(chain.landed.size).toBe(1);
+  });
+
+  it.each(["startedAt", "uptimeSeconds"])("doesn't refuse if the status has no %s", async (name) => {
+    expect((await payAt(-6, (status) => delete status[name]).paid).response.status).toBe(200);
+    expect(chain.landed.size).toBe(1);
+  });
+});
+
+describe("cancelling with init.signal", () => {
+  const cancel = async (at: "status" | "beforeSign" | "wallet" | "onSigned" | "broadcast", server = false) => {
+    const controller = new AbortController();
+    const abort = (now: string) => void (now === at && controller.abort(new Error("user cancelled")));
+    const shop = world();
+    let posts = 0;
+    const signTransaction = vi.fn((wire: Uint8Array) => {
+      abort("wallet");
+      return buyer.signTransaction(wire);
+    });
+    const onSigned = vi.fn(() => abort("onSigned"));
+    chain.before = (method) => void (method === "sendTransaction" && abort("broadcast"));
+    const fetchImpl = (async (input, init) => {
+      if (init?.method === "POST") posts += 1;
+      init?.signal?.throwIfAborted();
+      const response = await shop.fetch(input, init);
+      if (String(input).endsWith("/status")) abort("status");
+      if (!server || response.status !== 402) return response;
+      const body = (await response.json()) as { accepts: Array<{ extra: Record<string, unknown> }> };
+      for (const { extra } of body.accepts) Object.assign(extra, { submit: "server", recentBlockhash: base58Encode(fill(8)), lastValidBlockHeight: 250 });
+      return Response.json(body, { status: 402 });
+    }) as typeof fetch;
+    const error = await bridgeFetch(URL_A, { signal: controller.signal }, {
+      wallet: { address: buyer.address, signTransaction },
+      authorizationKey,
+      rpc: chain.rpc(),
+      maxLamports: SOL_PRICE,
+      api: API,
+      fetch: fetchImpl,
+      beforeSign: () => abort("beforeSign"),
+      onSigned,
+    }).then(() => null, (reason: unknown) => reason);
+    return { error, signTransaction, onSigned, posts, broadcasts: chain.calls.filter((method) => method === "sendTransaction").length };
+  };
+
+  it.each(["status", "beforeSign"] as const)("during %s: the wallet is never asked", async (at) => {
+    const { error, signTransaction, broadcasts } = await cancel(at);
+    expect(error).toMatchObject({ message: "user cancelled" });
+    expect(signTransaction).not.toHaveBeenCalled();
+    expect([broadcasts, chain.landed.size]).toEqual([0, 0]);
+  });
+
+  it.each([["wallet", false, 0], ["onSigned", false, 1], ["wallet", true, 0], ["onSigned", true, 1]] as const)("during %s, sent by the seller: %s. Nothing is sent", async (at, server, saved) => {
+    const { error, onSigned, posts, broadcasts } = await cancel(at, server);
+    expect(error).toBeInstanceOf(BridgePaymentError);
+    expect(error).toMatchObject({ paid: "no", message: expect.stringMatching(/before anything was sent/) as string });
+    expect(onSigned).toHaveBeenCalledTimes(saved);
+    expect([posts, broadcasts, chain.landed.size]).toEqual([0, 0, 0]);
+  });
+
+  it("during the broadcast: says that it was paid", async () => {
+    const { error, broadcasts } = await cancel("broadcast");
+    expect(error).toMatchObject({ paid: "yes" });
+    expect([broadcasts, chain.landed.size, chain.sol.get(seller)]).toEqual([1, 1, SOL_PRICE]);
+  });
+});
+
+it("sends init.credentials with the payment too", async () => {
+  const shop = world();
+  const seen: Array<RequestCredentials | undefined> = [];
+  const members = (async (input, init) => {
+    if (String(input) !== URL_A) return shop.fetch(input, init);
+    seen.push(init?.credentials);
+    return init?.credentials === "include" ? shop.fetch(input, init) : new Response("log in", { status: 401 });
+  }) as typeof fetch;
+  const result = await bridgeFetch(URL_A, { credentials: "include" }, { wallet: buyer, authorizationKey, rpc: chain.rpc(), maxLamports: SOL_PRICE, api: API, fetch: members });
+  expect(seen).toEqual(["include", "include"]);
+  expect(result).toMatchObject({ response: { status: 200 }, receiptProblem: null });
+  expect(chain.landed.size).toBe(1);
+});
+
 describe("after signing, the client says whether the money moved", () => {
   const failure = async (promise: Promise<unknown>) => {
     const error = await promise.then(() => null, (reason: unknown) => reason);
@@ -572,12 +682,45 @@ describe("after signing, the client says whether the money moved", () => {
   it("finds a transfer that landed although the server's answer was lost", async () => {
     let lost = false;
     chain.before = (method) => {
-      if (method === "getBlockHeight" && !lost) {
+      if (method === "getEpochInfo" && !lost) {
         lost = true;
         throw new TypeError("connection reset");
       }
     };
     expect((await pay(world())).response.status).toBe(200);
+  });
+
+  describe("if the RPC server refuses getEpochInfo", () => {
+    const refuse = () => {
+      chain.before = (method) => {
+        if (method === "getEpochInfo") throw { code: -32601, message: "Method not found" };
+      };
+    };
+    /** Each look at the clock is 20 seconds later. */
+    const fast = async <T>(work: () => Promise<T>): Promise<T> => {
+      const now = Date.now();
+      let looks = 0;
+      const time = vi.spyOn(Date, "now").mockImplementation(() => now + (looks += 1) * 20_000);
+      return work().finally(() => time.mockRestore());
+    };
+
+    it("still finds a transfer that landed", async () => {
+      const payment = await paidButUnused(world());
+      refuse();
+      await fast(() => broadcastBridgePayment(payment, chain.rpc()));
+      expect(chain.landed.size).toBe(1);
+    });
+
+    it("never says that a missing one wasn't paid, however late it is", async () => {
+      const payment = await paidButUnused(world());
+      chain.landed.clear();
+      chain.mode = "lost";
+      chain.height = payment.lastValidBlockHeight + 1_000;
+      refuse();
+      chain.calls.length = 0;
+      expect((await failure(fast(() => broadcastBridgePayment(payment, chain.rpc())))).paid).toBe("unknown");
+      expect(chain.calls.filter((method) => method === "getSignatureStatuses").length).toBeGreaterThan(3);
+    });
   });
 
   it("can broadcast the same payment again without paying twice", async () => {
@@ -586,6 +729,143 @@ describe("after signing, the client says whether the money moved", () => {
     await broadcastBridgePayment(payment, chain.rpc());
     expect(chain.sol.get(seller)).toBe(SOL_PRICE);
     expect((await sendPayment(payment, { fetch: shop.fetch })).receiptProblem).toBeNull();
+  });
+
+  /** An RPC client that can change each answer. */
+  const rpcWith = (change: (method: string, result: { context: { slot: number }; value: unknown[] }) => void) =>
+    new MainnetRpc({
+      url: chain.url,
+      pollMs: 1,
+      fetch: async (url, init) => {
+        const { method } = JSON.parse(String(init!.body)) as { method: string };
+        const body = (await (await chain.fetch(url, init)).json()) as { result?: never };
+        if (body.result) change(method, body.result);
+        return Response.json(body);
+      },
+    });
+  /** The first `misses` lookups reach a server that is far behind and hasn't seen the transaction yet. */
+  const lagging = (misses: number) => {
+    let looks = 0;
+    return rpcWith((method, result) => {
+      if (method === "getSignatureStatuses" && (looks += 1) <= misses) Object.assign(result, { context: { slot: 1 }, value: [null] });
+    });
+  };
+
+  it.each([1, 5])("keeps looking when a repeat was already processed and %i lookups miss it", async (misses) => {
+    const payment = await paidButUnused(world());
+    chain.height = payment.lastValidBlockHeight + 1;
+    await broadcastBridgePayment(payment, lagging(misses));
+    expect([chain.landed.size, chain.sol.get(seller)]).toEqual([1, SOL_PRICE]);
+  });
+
+  it("doesn't know, rather than not paid, if an already processed payment is never found", async () => {
+    const payment = await paidButUnused(world());
+    chain.height = payment.lastValidBlockHeight + 1;
+    const rpc = lagging(Infinity);
+    const now = Date.now();
+    let looks = 0;
+    const time = vi.spyOn(Date, "now").mockImplementation(() => now + (looks += 1) * 20_000);
+    const error = await failure(broadcastBridgePayment(payment, rpc)).finally(() => time.mockRestore());
+    expect(error.paid).toBe("unknown");
+    expect(error.message).toContain(payment.transaction);
+    expect(chain.landed.size).toBe(1);
+  });
+
+  /** The node refuses every broadcast that it simulates from now on, whatever happened to an earlier one. */
+  const refuseFromNow = (message: string) => {
+    chain.calls.length = 0;
+    chain.before = (method) => {
+      if (method === "sendTransaction") throw { code: -32002, message: `Transaction simulation failed: ${message}` };
+    };
+  };
+  const sends = () => chain.calls.filter((method) => method === "sendTransaction").length;
+
+  it.each([
+    ["Blockhash not found", 1, 151],
+    ["Blockhash not found", 5, 0],
+    ["insufficient funds for fee", 5, 0],
+  ])("a repeat refused with %j finds the payment that %i lookups missed, %i blocks later", async (message, misses, blocks) => {
+    const payment = await paidButUnused(world());
+    chain.height += blocks;
+    refuseFromNow(message);
+    await broadcastBridgePayment(payment, lagging(misses));
+    expect([sends(), chain.landed.size, chain.sol.get(seller)]).toEqual([1, 1, SOL_PRICE]);
+  });
+
+  it("a refused repeat is unknown while the transaction could still land", async () => {
+    const payment = await paidButUnused(world());
+    refuseFromNow("Blockhash not found");
+    const now = Date.now();
+    let looks = 0;
+    const time = vi.spyOn(Date, "now").mockImplementation(() => now + (looks += 1) * 20_000);
+    const error = await failure(broadcastBridgePayment(payment, lagging(Infinity))).finally(() => time.mockRestore());
+    expect(error.paid).toBe("unknown");
+    expect([sends(), chain.landed.size]).toEqual([1, 1]);
+  });
+
+  it("a refused repeat is not paid once the transaction can't land anymore", async () => {
+    chain.mode = "lost";
+    const shop = world();
+    const payment = await prepareBridgePayment(URL_A, await shop.fetch(URL_A), { wallet: buyer, authorizationKey, rpc: chain.rpc(), maxLamports: SOL_PRICE, api: API, fetch: shop.fetch });
+    chain.height = payment.lastValidBlockHeight + 1;
+    refuseFromNow("Blockhash not found");
+    const error = await failure(broadcastBridgePayment(payment, chain.rpc()));
+    expect(error).toMatchObject({ paid: "no", message: expect.stringMatching(/no longer can.*Blockhash not found/) as string });
+    expect(chain.calls.filter((method) => method === "getSignatureStatuses")).toHaveLength(3);
+    expect([sends(), chain.landed.size]).toEqual([1, 0]);
+  });
+
+  it.each([0, 20, 40, 120])("a server %i slots behind never makes a payment that landed late look unpaid", async (behind) => {
+    const payment = await paidButUnused(world());
+    const landedAt = payment.lastValidBlockHeight;
+    chain.height = landedAt + 1;
+    refuseFromNow("Blockhash not found");
+    // One server knows the height. Another answers the lookups, and catches up by five slots each time.
+    const pool = rpcWith((method, result) => {
+      if (method !== "getSignatureStatuses") return;
+      result.context.slot = chain.height + 1 - behind;
+      if (result.context.slot < landedAt) result.value = [null];
+      chain.height += 5;
+    });
+    await broadcastBridgePayment(payment, pool);
+    expect([sends(), chain.landed.size, chain.sol.get(seller)]).toEqual([1, 1, SOL_PRICE]);
+  });
+
+  it("a payment that was seen once is never unpaid because it is missing later", async () => {
+    chain.mode = "confirmed";
+    const shop = world();
+    const payment = await prepareBridgePayment(URL_A, await shop.fetch(URL_A), { wallet: buyer, authorizationKey, rpc: chain.rpc(), maxLamports: SOL_PRICE, api: API, fetch: shop.fetch });
+    let seen = 0;
+    const rpc = rpcWith((method, result) => {
+      if (method !== "getSignatureStatuses") return;
+      if ((seen += 1) > 1) result.value = [null];
+      chain.height = payment.lastValidBlockHeight + 1;
+    });
+    const now = Date.now();
+    let looks = 0;
+    const time = vi.spyOn(Date, "now").mockImplementation(() => now + (looks += 1) * 20_000);
+    const error = await failure(broadcastBridgePayment(payment, rpc)).finally(() => time.mockRestore());
+    expect(seen).toBeGreaterThan(4);
+    expect(error.paid).toBe("unknown");
+    expect(chain.landed.size).toBe(1);
+  });
+
+  it("bridgeFetch keeps looking if its own first broadcast is already processed", async () => {
+    // Something between the client and the node sent the request twice, and the second answer came back.
+    const rpc = lagging(2);
+    const send = rpc.sendTransaction.bind(rpc);
+    rpc.sendTransaction = async (wire) => {
+      await send(wire);
+      return send(wire);
+    };
+    expect(await pay(world(), { rpc })).toMatchObject({ response: { status: 200 }, receiptProblem: null });
+    expect([sends(), chain.landed.size, chain.sol.get(seller)]).toEqual([2, 1, SOL_PRICE]);
+  });
+
+  it("not paid at once: the first broadcast of bridgeFetch is refused", async () => {
+    const error = await failure(pay(world(), { onSigned: () => refuseFromNow("insufficient funds for fee") }));
+    expect(error).toMatchObject({ paid: "no", message: expect.stringMatching(/Mainnet refused the transfer/) as string });
+    expect([sends(), chain.calls.includes("getEpochInfo"), chain.landed.size]).toEqual([1, false, 0]);
   });
 
   it("paid, but the shop went away: the payment can be used later", async () => {
