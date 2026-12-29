@@ -37,7 +37,7 @@ An implementation passes if it accepts every `valid` case and refuses every `inv
 1. `too_large`: more than 8,192 bytes. This comes before anything is parsed.
 2. `malformed`: any of these.
    - The bytes don't parse as TransactionV2, or some are left over.
-   - The message breaks a limit in SIMD-0385: at most 12 signers, 64 addresses and 64 instructions; a writable fee payer; at least as many addresses as the signers and read-only unsigned accounts together; no address twice; every program and account index in range; no unknown config bit; both halves of a priority fee or neither; a heap size from 32 KiB to 256 KiB, in whole KiB.
+   - The message breaks a limit in SIMD-0385: at most 12 signers, 64 addresses and 64 instructions; a writable fee payer; at least as many addresses as the signers and read-only unsigned accounts together; no address twice; every program and account index in range; no instruction that runs the fee payer as its program; no unknown config bit; both halves of a priority fee or neither; a heap size from 32 KiB to 256 KiB, in whole KiB.
    - The number of signers isn't two. Such a transaction can be valid on Solana, but it isn't a PQ402 payment.
 3. `ed25519_signer`: a signer uses Ed25519.
 4. `address_mismatch`: a signer's address isn't derived from its key and bump, or the derived address is on the Ed25519 curve. Accept any bump that gives the right address off the curve, not only the largest.

@@ -75,7 +75,7 @@ interface InvalidTransaction {
 it("holds the expected number of cases", () => {
   const count = (name: string) =>
     Object.fromEntries(Object.entries(readVectors<Record<string, unknown>>(name)).flatMap(([key, value]) => (Array.isArray(value) ? [[key, value.length]] : [])));
-  expect(count("transaction-v2.json")).toEqual({ valid: 3, invalid: 33 });
+  expect(count("transaction-v2.json")).toEqual({ valid: 3, invalid: 34 });
   expect(count("transaction-id.json")).toEqual({ valid: 3 });
   expect(count("receipt.json")).toEqual({ valid: 5, invalid: 10 });
   expect(count("facilitator.json")).toEqual({ valid: 4, invalid: 26, replay: 2 });

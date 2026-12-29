@@ -4,6 +4,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Fixed
+
+- **A transaction that names the fee payer as a program is refused.** Solana refuses it, but `parseTransactionV2` and the Rust crate's `Transaction::parse` accepted it. PQ402 payments weren't affected, because the facilitator accepts only the exact message that it expects. `spec/vectors/transaction-v2.json` has the case as `fee-payer-as-program`.
+
 ## [0.11.0] - 2026-12-29
 
 Limits for what an agent spends in 24 hours, in the SDK and the MCP server. They are off until you set them. Update if you sell on Node.js 20: buyers could pay and get an error instead of the answer. Also update if you pay with `createPq402Fetch` or `createPq402Client` and give them a `signal`: a cancelled payment could still be sent, or a wait might never end. The Rust crate has no code changes.
