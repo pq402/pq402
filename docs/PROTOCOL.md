@@ -64,7 +64,7 @@ The seller must serve the resource only after `/settle` succeeds. `/verify` take
 | `X-PQ402-RECEIPT` | Request, to a route that takes receipts | The receipt, as below or in the [short form](#access-by-receipt) |
 | `X-PQ402-RECEIPT-PROOF` | Request, with it | A [proof](#access-by-receipt) that the sender is the payer |
 | `X-PQ402-KEM-Public-Key` | Request, optional | Base64 of an ML-KEM-768 public key, 1,184 bytes. The paid APIs then [encrypt their answer](#encrypted-responses) |
-| `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID, 64 hex characters. Also sent when settling fails, so the payer can look it up |
+| `X-PQ402-TRANSACTION` | Response, paid or not settled | Transaction ID: 64 hex characters on Edgenet, the transaction's signature in base58 on Mainnet. Also sent when settling fails, and with a 502 [`receipt_not_verified`](#from-the-drop-in-paywalls), so the payer can look it up |
 
 **Why payments go in the body.** As a base64 header, one payment is about 20 KB, more than Node.js accepts by default. The client sends `PAYMENT-SIGNATURE: body` and puts `{ "paymentPayload": … }` in a JSON body whenever the encoded payment is over 6,000 characters. A `GET` becomes a `POST`, so a paid route has to accept both. The payment replaces any body the original request had.
 
@@ -962,6 +962,8 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 | 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall |
 | 413 `payment_too_large`, 400 `invalid_request` | Express only: the body is too long or can't be read |
 
+Every paywall works out the transaction ID from the payment that the buyer sent: the BLAKE3 message ID on Edgenet, or the Mainnet signature in the payload. If the facilitator's `/settle` answer names another transaction, the handler doesn't run, and the answer is 502 `receipt_not_verified`, with the buyer's transaction in `X-PQ402-TRANSACTION`. If the payment holds no ID, the header has the one that the facilitator named. An answer without an ID or with one in another form, and a payment without one, are refused only by `withPQ402` and `pq402Middleware`: on Edgenet, such a payment gets 402 `invalid_payload` before it is settled. In Bridge Mode it is refused only after `/settle`, so a facilitator that sends the transfer itself may already have moved the money.
+
 `withPQ402` and `pq402Middleware` can also answer with these. The first is before anyone pays, and the next three before the payment is settled:
 
 | Status and code | Meaning |
@@ -970,7 +972,7 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 | 403 `qavvi_review_required` | `requireQavvi` is on, and the authorization names no review or no verdict |
 | 403 `transaction_digest_required` | `requireQavvi` is on, and the authorization names no `transactionDigest` |
 | 403 `qavvi_verdict_mismatch` | The verdict doesn't fit this payment |
-| 502 `receipt_not_verified` | The facilitator took the payment, but its receipt doesn't prove it. Don't pay again. Look up the transaction |
+| 502 `receipt_not_verified` | The facilitator took the payment, but its answer doesn't prove it: the receipt fails a check, or it or `settle.transaction` names another transaction than the buyer's. Don't pay again. Look up the transaction |
 
 On Mainnet the buyer has already sent the transfer when a server answers 403. Terms with `requireQavvi` therefore have `extra.submit: "client-reviewed"`, which the SDK's client from 0.7.0 refuses before it signs, unless it has the review. A client that ignores it can still lose the money to the seller.
 

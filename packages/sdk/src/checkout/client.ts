@@ -357,7 +357,8 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
     if (Date.now() > deadline) {
       throw new CheckoutError("outcome_unknown", "The checkout gave no clear answer. Send the same payment again before you pay anew", { paid: "unknown", payment, cause });
     }
-    await result?.response.body?.cancel();
+    // Not awaited: the payment is sent, so a body that won't close must not stop this.
+    void result?.response.body?.cancel().catch(() => undefined);
     await new Promise((resolve) => setTimeout(resolve, RESEND_PAUSE_MS));
   }
 }

@@ -87,7 +87,8 @@ async function readStart(response: Response, maxBytes: number): Promise<string> 
     size += value.length;
     text += decoder.decode(value, { stream: true });
   }
-  await reader.cancel();
+  // Not awaited: a body that won't close must not hide that the payment settled.
+  void reader.cancel().catch(() => undefined);
   return text;
 }
 
@@ -163,7 +164,7 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
         const first = await fetch(url, { redirect: "manual" });
         if (first.status !== 402) {
           // The body stays here. Otherwise this tool could read any page on this computer or its network.
-          await first.body?.cancel();
+          void first.body?.cancel().catch(() => undefined);
           return noPayment(first.status);
         }
         payment = await preparePayment(url, first, {

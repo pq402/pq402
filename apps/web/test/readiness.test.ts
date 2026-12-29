@@ -115,6 +115,14 @@ describe("reading from GitHub", () => {
     await expect(headCommit("a/b")).rejects.toMatchObject({ code: "github_unavailable" });
     expect(asked).toHaveLength(3);
   });
+  it.each([["never settles", () => new Promise<void>(() => undefined)], ["rejects", () => Promise.reject(new Error("cancel failed"))]])("doesn't wait for a body whose cancel %s", async (_, cancel) => {
+    const body = (text = "") => new ReadableStream({ start(controller) { if (text) controller.enqueue(Buffer.from(text)); }, cancel });
+    const answers = [new Response(body(), { status: 301, headers: { location: "https://github.com/new/name.git/info/refs?service=git-upload-pack" } }), new Response(body(refs().padEnd(400, "0")))];
+    head = () => answers.shift()!;
+    expect(await headCommit("old/name")).toBe(SHA);
+    head = () => new Response(body(), { status: 404 });
+    await expect(headCommit("a/b")).rejects.toMatchObject({ code: "repo_not_found" });
+  }, 5_000);
   it.each([[401, "repo_not_found", 404], [404, "repo_not_found", 404], [429, "github_unavailable", 502], [500, "github_unavailable", 502]])("GitHub's %i means %s", async (status, error, answer) => {
     head = () => new Response("private detail", { status });
     const { status: got, body } = await post({ repo: "a/b" });

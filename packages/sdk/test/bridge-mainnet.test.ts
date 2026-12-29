@@ -35,6 +35,7 @@ import {
 import { buildBridgeTransaction, parseLegacyTransaction, type MainnetTransaction } from "../src/bridge/mainnet.js";
 import { FakeRpc } from "./fake-rpc.js";
 import { FakeMainnet } from "./fake-mainnet.js";
+import { stuckBodies } from "./stuck-body.js";
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const facilitatorKeypair = deriveMlDsa44Keypair(fill(1));
@@ -605,6 +606,19 @@ describe("after signing, the client says whether the money moved", () => {
     expect(claim).toHaveBeenCalledTimes(2);
     expect(chain.landed.size).toBe(1);
   });
+
+  it.each(stuckBodies)("shows the proof again if cancelling the refusal's body %s", async (_, answer) => {
+    const shop = world();
+    let shown = 0;
+    const flaky = (async (input, init) => {
+      if (init?.method === "POST" && (shown += 1) < 3) return answer({ status: 503 });
+      return shop.fetch(input, init);
+    }) as typeof fetch;
+    const result = await pay({ fetch: flaky });
+    expect(result.receiptProblem).toBeNull();
+    expect(shown).toBe(3);
+    expect(chain.landed.size).toBe(1);
+  }, 5_000);
 
   it("rejects a receipt for another URL, authorization or asset", async () => {
     const shop = world();

@@ -31,6 +31,7 @@ import {
 } from "../src/index.js";
 import { FakeRpc } from "./fake-rpc.js";
 import { FakeMainnet } from "./fake-mainnet.js";
+import { stuckBodies } from "./stuck-body.js";
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const facilitatorKeypair = deriveMlDsa44Keypair(fill(1));
@@ -156,6 +157,29 @@ describe("payCheckout", () => {
     expect(new Set(sent).size).toBe(1);
     expect(edgenet.sent).toHaveLength(1);
   });
+
+  it.each(stuckBodies)("sends the identical payment again if cancelling the answer's body %s, and the error keeps it", async (_, answer) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"], shouldAdvanceTime: true, advanceTimeDelta: 500 });
+    const once = world({ onPaid: (call) => (call === 1 ? answer({ status: 504 }) : undefined) });
+    expect((await payCheckout(ID, { api: API, fetch: once.fetch, signer })).receipt.fields.amount).toBe(TOTAL);
+    const sent = once.bodies.filter((body) => body.paymentPayload).map((body) => JSON.stringify(body));
+    expect(sent).toHaveLength(2);
+    expect(new Set(sent).size).toBe(1);
+    expect(edgenet.sent).toHaveLength(1);
+
+    const onSigned = vi.fn();
+    const always = world({
+      onPaid: (call) => {
+        // Past the time in which it sends again.
+        if (call === 2) vi.setSystemTime(Date.now() + 200_000);
+        return answer({ status: 504 });
+      },
+    });
+    const error = await failure(payCheckout(ID, { api: API, fetch: always.fetch, signer, onSigned }));
+    expect(error).toMatchObject({ code: "outcome_unknown", paid: "unknown" });
+    expect(error.payment).toBe(onSigned.mock.calls[0]![0]);
+    expect(always.bodies.filter((body) => body.paymentPayload)).toHaveLength(2);
+  }, 10_000);
 
   it("buys agent credits: the seller is the session's facilitator and this payment is its deposit", async () => {
     const { fetch, bodies } = world({ mode: "agent-credits" });

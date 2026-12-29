@@ -1,5 +1,5 @@
 import { base58Encode } from "../base58.js";
-import { bytesToBase64 } from "../bytes.js";
+import { base64ToBytes, bytesToBase64 } from "../bytes.js";
 import {
   ASSET_SOL,
   ASSET_USDC,
@@ -19,11 +19,13 @@ import {
   X402_VERSION,
 } from "../constants.js";
 import { createFacilitator, type Facilitator, type FacilitatorStatus } from "../facilitator/core.js";
-import { isMainnetWallet } from "../bridge/mainnet.js";
+import { isMainnetSignature, isMainnetWallet } from "../bridge/mainnet.js";
 import { readShortBody } from "../client/payment.js";
 import { requestUrl } from "./request-url.js";
 import { isLoopback, isSecureUrl } from "../client/url.js";
 import { EdgenetRpc } from "../solana/rpc.js";
+import { transactionIdHex } from "../solana/txid.js";
+import { parseTransactionV2 } from "../solana/txv2.js";
 import { decodeHeaderJson, encodeHeaderJson } from "../x402/codec.js";
 import type {
   FacilitatorRequest,
@@ -73,8 +75,8 @@ export interface PaywallSteps {
   terms?(required: PaymentRequired): Response | undefined;
   /** The payment is valid, and nothing has claimed or broadcast it yet. */
   beforeSettle?(payload: PaymentPayload, payer: string | undefined, accepted: PaymentRequirements): Response | undefined;
-  /** Before the handler. */
-  settled?(settle: SettleResult, accepted: PaymentRequirements, resource: string): Response | undefined;
+  /** Before the handler. Whether the answer proves the payment `submitted`. */
+  proven?(settle: SettleResult, accepted: PaymentRequirements, resource: string, submitted: string | undefined): boolean;
 }
 
 type Networks = NonNullable<PaywallOptions["networks"]>;
@@ -291,6 +293,17 @@ async function readPaymentPayload(request: Request): Promise<PaymentPayload | nu
   return null;
 }
 
+/** Worked out from what the buyer sent, never from the facilitator's answer. */
+function submittedTransaction({ payload }: PaymentPayload, bridge: boolean): string | undefined {
+  try {
+    const transaction = payload.transaction!;
+    if (bridge) return isMainnetSignature(transaction) ? transaction : undefined;
+    return transactionIdHex(parseTransactionV2(base64ToBytes(transaction)).message);
+  } catch {
+    return undefined;
+  }
+}
+
 /** Simulated money costs nothing, so a paywall that takes it has to be meant to. */
 function assertNotSimulatedByAccident(networks: Networks, { facilitator, facilitatorUrl }: PaywallOptions): void {
   const simulated = networks.includes(NETWORK_LOCAL_SIM);
@@ -384,6 +397,10 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     const refused = steps.beforeSettle?.(payload, verified.payer, accepted);
     if (refused) return refused;
 
+    const submitted = submittedTransaction(payload, bridge);
+    // Nothing could prove it later. On Mainnet the buyer may have paid already.
+    if (steps.proven && !bridge && !submitted) return paymentRequiredResponse({ ...required, error: "invalid_payload" });
+
     const settled = (await callFacilitator("settle", envelope, options, facilitator)) as SettleResult;
     if (!settled?.success) {
       const denied = {
@@ -394,8 +411,13 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       return paymentRequiredResponse(denied, settled?.transaction);
     }
 
-    const unproven = steps.settled?.(settled, accepted, required.resource!.url);
-    if (unproven) return unproven;
+    // A custom facilitator may leave the ID out, or write it its own way. Only a real one can be compared.
+    const isId = (id: string) => (bridge ? isMainnetSignature(id) : /^[0-9a-f]{64}$/.test(id));
+    const transaction = submitted ?? settled.transaction;
+    if ((settled.transaction !== transaction && isId(settled.transaction)) || steps.proven?.(settled, accepted, required.resource!.url, submitted) === false) {
+      const message = "The facilitator took the payment, but its answer doesn't prove it. Don't pay again. Look up the transaction, and contact the seller.";
+      return Response.json({ error: "receipt_not_verified", message }, { status: 502, headers: isId(transaction) ? { [HEADER_PQ402_TRANSACTION]: transaction } : {} });
+    }
 
     const response = await handler(request, { settle: settled, requirements: accepted });
     const headers = new Headers(response.headers);
