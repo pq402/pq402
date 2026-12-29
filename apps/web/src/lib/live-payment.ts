@@ -5,8 +5,11 @@ type Sdk = typeof import('@pq402xyz/sdk');
 export const loadSdk = (): Promise<Sdk> => import('@pq402xyz/sdk');
 const PROTECTED = '/api/v1/demo/protected';
 
+/** The faucet usually answers within a few seconds. */
+const FAUCET_MS = 25_000;
 export async function requestFaucet(address: string, lamports = 1_000_000_000): Promise<string> {
-  const response = await fetch('/api/v1/demo/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, lamports }) });
+  const response = await fetch('/api/v1/demo/faucet', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ address, lamports }), signal: AbortSignal.timeout(FAUCET_MS) })
+    .catch((error: unknown) => { throw error instanceof DOMException && error.name === 'TimeoutError' ? new Error('The test SOL faucet didn’t answer in time. Nothing was paid. Try again.') : error; });
   const body = (await response.json().catch(() => ({}))) as { signature?: string; error?: string; message?: string };
   if (response.status === 429) throw new Error('The faucet is limited to 10 requests a minute. Wait a moment and try again.');
   if (!response.ok || !body.signature) throw new Error(body.message ?? body.error ?? `Faucet failed (${response.status})`);

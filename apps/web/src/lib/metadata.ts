@@ -38,7 +38,7 @@ export const cards = {
 
 /** For the pages that are hidden until launch. */
 export const tokenCards = {
-  token: { url: '/og/token.png?v=588e64cb', alt: 'One page for the $PQPAY address. If it isn’t on pq402.com/token, it isn’t ours. A padlock, drawn in dots.' },
+  token: { url: '/og/token.png?v=588e64cb', alt: 'One page for the $PQPAY address. If it isn’t on pq402.com/token, it isn’t ours. A running hare carrying a coin, drawn in dots.' },
   network: { url: '/og/network.png?v=7bafeb46', alt: '$PQPAY utility and treasury. Planned holder tiers, drawn in dots as open stacks of 1, 5 and 10 million, and where creator fees are meant to go.' },
 } as const;
 const allCards = { ...cards, ...tokenCards };

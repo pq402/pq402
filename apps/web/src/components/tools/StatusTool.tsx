@@ -19,6 +19,8 @@ const REQUESTS = [
   { label: 'Test network RPC', what: 'Solana’s own server, called from your browser' },
 ];
 const BRIDGE = 'Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.';
+/** A server that never answers counts as not answering. */
+const limit = () => AbortSignal.timeout(8_000);
 const WAITING = 'Checking';
 
 async function timed<T>(request: () => Promise<Response>): Promise<{ timing: Timing; body: T | null }> {
@@ -39,9 +41,9 @@ export function StatusTool() {
     if (running.current) return;
     running.current = true; setBusy(true);
     const [status, supported, rpc] = await Promise.all([
-      timed<Status>(() => fetch('/api/v1/status', { cache: 'no-store' })),
-      timed<unknown>(() => fetch('/api/v1/supported', { cache: 'no-store' })),
-      timed<{ result?: string }>(() => fetch('https://edgenet.solana.com', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' })),
+      timed<Status>(() => fetch('/api/v1/status', { cache: 'no-store', signal: limit() })),
+      timed<unknown>(() => fetch('/api/v1/supported', { cache: 'no-store', signal: limit() })),
+      timed<{ result?: string }>(() => fetch('https://edgenet.solana.com', { method: 'POST', signal: limit(), headers: { 'content-type': 'application/json' }, body: '{"jsonrpc":"2.0","id":1,"method":"getHealth"}' })),
     ]);
     readTestNetwork(status.body);
     setSnap({

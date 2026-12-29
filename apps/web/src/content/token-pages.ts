@@ -6,7 +6,7 @@ import { footer, groups, pages, type NavGroup, type NavLink } from './site-map';
  * They live apart from site-map.ts because the browser's scripts load that file on every page. Import this one on the server only.
  */
 export const tokenPages = {
-  token: { path: '/token', title: '$PQPAY', description: 'The official page for the $PQPAY token address. Until an address appears here, there isn’t one.' },
+  token: { path: '/token', title: '$PQPAY', description: 'The official $PQPAY contract address on Solana. Check it here before you buy.' },
   network: { path: '/network', title: '$PQPAY utility and treasury', description: 'Planned $PQPAY holder tiers, the intended creator fee allocation, and the public treasury wallet.' },
   buybacks: { path: '/buybacks', title: 'Buybacks and burns', description: 'What the public $PQPAY reserve wallet has received, bought back and burned, read from finalized Solana Mainnet transactions.' },
 } as const;
@@ -17,7 +17,7 @@ export const isTokenPage = (key: AnyPageKey): key is keyof typeof tokenPages => 
 const link = (label: string, href: string): NavLink => ({ label, href });
 const addToNetwork = (list: NavGroup[], add: (links: NavLink[]) => NavLink[]) => list.map((g) => (g.title === 'Network' ? { ...g, links: add(g.links) } : g));
 
-/** The phone menu at launch. It leads with the token page, because the bar has no room for the pill on a phone. */
+/** The phone menu at launch. The Network group starts with the token’s pages. */
 export const launchMenu = (): NavGroup[] => addToNetwork(groups, (links) => [
   link('$PQPAY', '/token'), link('$PQPAY utility', '/network'), link('Treasury', '/network#treasury'), link('Creator fee allocation', '/network#fees'), link('Buybacks & burns', '/buybacks'), ...links,
 ]);

@@ -1,5 +1,5 @@
 'use client';
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type Dispatch, type FormEvent, type KeyboardEvent, type ReactNode, type SetStateAction } from 'react';
 import { createChatEngine } from '@/lib/agent-chat-client';
 import { auditPreset, LOW_BUDGET, PRESETS } from '@/lib/agent-chat-presets';
 import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
@@ -42,7 +42,8 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
   const chat = state.chat && !state.usedUp;
   const real = network === 'mainnet', known = mainnet !== null;
   // A task on the test network waits until the network answers. Mainnet doesn't depend on it.
-  const paused = useTestNetwork().state !== 'up' && known && !real;
+  const testUp = useTestNetwork().state === 'up';
+  const paused = !testUp && known && !real;
   const still = busy !== null || paused;
   const Heading = compact ? 'h3' : 'h2';
   const newest = entries.filter((entry) => entry.kind === 'payment').at(-1);
@@ -56,10 +57,21 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
   // The newest entry comes into view: inside the log on wide screens, on the page on phones.
   // There a new payment goes to the top once, and then its answer does, with the payment right under it.
   const shown = useRef('');
+  // Kept here, because the free try takes the message out of the box again.
+  const [draft, setDraft] = useState('');
   useEffect(() => {
     const el = log.current, last = el?.lastElementChild;
     if (!el || !last || !entries.length) return;
-    if (getComputedStyle(el).overflowY === 'auto') { el.scrollTop = el.scrollHeight; return; }
+    const inside = getComputedStyle(el).overflowY === 'auto';
+    if (inside) el.scrollTop = el.scrollHeight;
+    // Without a wallet nothing runs, so the way on has to be in sight, clear of the bar at the top.
+    const newestEntry = entries.at(-1);
+    if (newestEntry?.kind === 'notice' && newestEntry.free) {
+      const { top, bottom } = last.getBoundingClientRect();
+      if (top < 90 || bottom > innerHeight - 16) last.scrollIntoView({ block: 'center' });
+      return;
+    }
+    if (inside) return;
     // The page moves only for a run, and not for a payment brought back when it loads.
     if (!busy) return;
     const at = newest ? entries.indexOf(newest) : -1;
@@ -77,6 +89,12 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
   useEffect(() => { if (trouble) recheckTestNetwork(); }, [trouble]);
 
   const run = (preset: Preset) => { if (!still) void engine.run(preset); };
+  async function tryFree() {
+    const asked = entries.filter((entry) => entry.kind === 'user').at(-1)?.text;
+    const mine = draft.trim() === asked;
+    if (mine) setDraft('');
+    if (!(await engine.tryFree()) && mine && asked) setDraft((now) => now || asked);
+  }
   const overLimit = () => { if (!still) void engine.run(OVER, LOW_BUDGET); };
 
   return (
@@ -101,7 +119,8 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
               : 'Each task buys live data over HTTP 402. You approve the payment in your wallet, and PQ402 signs a receipt.'
             : chat ? 'Ask about a wallet or about Solana right now. The agent buys the data it needs, inside your budget.'
             : 'Each task buys live data over HTTP 402, inside your budget, and brings back a signed receipt.'}</p>}
-          {answerFirst(entries).map((entry) => <LogEntry key={entry.id} entry={entry} newest={entry.id === newest?.id} earlier={isEarlier(entries, entry.id)} build={build} busy={busy !== null} onResume={(paymentId) => void engine.resume(paymentId)} />)}
+          {answerFirst(entries).map((entry) => <LogEntry key={entry.id} entry={entry} newest={entry.id === newest?.id} earlier={isEarlier(entries, entry.id)} build={build} busy={busy !== null} onResume={(paymentId) => void engine.resume(paymentId)}
+            onFree={real && testUp && !busy && !state.wallet && entry === entries.at(-1) ? () => void tryFree() : undefined} />)}
         </div>
         <p className={css.busy} role="status">{busy && <><i aria-hidden />{busy === 'paying' && stage ? STAGE[stage] : BUSY[busy]}</>}</p>
 
@@ -114,7 +133,7 @@ export function AgentChatView({ state, engine, compact, build }: ViewProps) {
             {known && !real && <li><button type="button" data-over aria-disabled={still} onClick={overLimit}><span>See a payment refused</span><b>{formatSol(LOW_BUDGET.maxPerRequest)} limit</b></button></li>}
           </ul>
           <AddressForm id={id} busy={still} onRun={run} />
-          {chat && <Composer id={id} busy={still} waiting={state.unanswered} left={state.messagesLeft} onSend={engine.send} />}
+          {chat && <Composer id={id} busy={still} waiting={state.unanswered} left={state.messagesLeft} text={draft} setText={setDraft} onSend={engine.send} />}
           {state.chat && state.usedUp && <p className={css.used} role="status">The chat is used up until midnight UTC. The tasks still work.</p>}
           <p className={css.note}>{chat && 'Messages are processed by Anthropic’s Claude, so don’t share secrets. '}{real ? 'The authorization key stays in this tab. Your wallet holds the money.' : 'The agent’s keys stay in this tab.'}</p>
         </div>
@@ -131,10 +150,15 @@ export function answerFirst(entries: Entry[]): Entry[] {
   for (const entry of entries) { if (entry.kind === 'user') turns.push([]); turns.at(-1)!.push(entry); }
   return turns.flatMap((turn) => [...turn.filter(({ kind }) => kind !== 'payment'), ...turn.filter(({ kind }) => kind === 'payment')]);
 }
-type LogEntryProps = { entry: Entry; newest: boolean; earlier: boolean; build?: (payment?: Payment) => ReactNode; busy: boolean; onResume: (paymentId: string) => void };
-function LogEntry({ entry, newest, earlier, build, busy, onResume }: LogEntryProps) {
+type LogEntryProps = { entry: Entry; newest: boolean; earlier: boolean; build?: (payment?: Payment) => ReactNode; busy: boolean; onResume: (paymentId: string) => void; onFree?: () => void };
+function LogEntry({ entry, newest, earlier, build, busy, onResume, onFree }: LogEntryProps) {
   if (entry.kind === 'payment') return <div className={css.paid} data-entry={entry.id}><PaymentLine payment={entry.payment} /><PaymentCard payment={entry.payment} newest={newest} build={newest && build?.(entry.payment)} busy={busy} earlier={earlier} onResume={() => onResume(entry.id)} /></div>;
-  if (entry.kind === 'notice') return <p className={css.notice} data-entry={entry.id}>{entry.text}</p>;
+  if (entry.kind === 'notice') return (
+    <div className={css.notice} data-entry={entry.id}>
+      <p>{entry.text}</p>
+      {entry.free && onFree && <button type="button" className={css.send} onClick={onFree}>Try it free with test SOL</button>}
+    </div>
+  );
   if (entry.kind === 'user') return <div className={css.user}><p><span className="sr-only">You: </span>{entry.text}</p></div>;
   return <div className={css.agent} data-entry={entry.id}><small>{BY[entry.by]}</small><p>{entry.text}</p></div>;
 }
@@ -181,8 +205,7 @@ function AddressForm({ id, busy, onRun }: { id: string; busy: boolean; onRun: (p
   );
 }
 
-function Composer({ id, busy, waiting, left, onSend }: { id: string; busy: boolean; waiting: boolean; left: number; onSend: (text: string) => Promise<boolean> }) {
-  const [text, setText] = useState('');
+function Composer({ id, busy, waiting, left, text, setText, onSend }: { id: string; busy: boolean; waiting: boolean; left: number; text: string; setText: Dispatch<SetStateAction<string>>; onSend: (text: string) => Promise<boolean> }) {
   const off = busy || waiting || left <= 0;
   async function send() {
     const value = text.trim();

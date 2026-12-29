@@ -45,6 +45,7 @@
 .agent small { color: rgb(27 24 30 / .7); font-size: 13px; }
 .agent p, .user p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .box .notice { padding: 10px 14px; border-radius: 10px; background: var(--pq-paper); overflow-wrap: anywhere; }
+.notice .send { margin-top: 10px; }
 .line { color: rgb(27 24 30 / .72); font-size: 14px; }
 .line b { color: var(--pq-dark); }
 .line[data-state='settled'] b { color: var(--color-rust); }

@@ -250,7 +250,7 @@ describe("the agent while the test network is gone", () => {
     vi.doMock("@/lib/test-network-client", () => ({ ...client, useTestNetwork: () => ({ state, mainnet: true }) }));
     const { AgentChatView } = await import("@/components/tools/AgentChat");
     const idle = () => Promise.resolve();
-    const engine = { setBudget: nothing, send: () => Promise.resolve(true), getAnswer: idle, run: idle, reset: nothing, setNetwork: nothing, setWallet: nothing, setAsset: nothing, setLimit: nothing, resume: idle };
+    const engine = { setBudget: nothing, send: () => Promise.resolve(true), getAnswer: idle, run: idle, tryFree: () => Promise.resolve(true), reset: nothing, setNetwork: nothing, setWallet: nothing, setAsset: nothing, setLimit: nothing, resume: idle };
     const chat = { chat: true, usedUp: false, unanswered: false, budget: { cap: 10_000_000, maxPerRequest: 5_000_000 }, session: null, certificate: null, agentAddress: null, entries: [], busy: null, messagesLeft: 8, network, mainnet: true, wallet: null, assets: ["SOL" as const], asset: "SOL" as const, limit: 200_000 };
     const out = renderToStaticMarkup(createElement(AgentChatView, { state: chat, engine }));
     vi.doUnmock("@/lib/test-network-client");

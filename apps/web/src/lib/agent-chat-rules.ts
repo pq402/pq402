@@ -99,7 +99,8 @@ export type Entry =
   /** `by` says who worded it. The page never shows a preset's answer as the model's. data: what a message bought, when the model couldn't answer. */
   | { id: string; kind: 'agent'; text: string; by: 'model' | 'preset' | 'data' }
   | { id: string; kind: 'payment'; payment: Payment }
-  | { id: string; kind: 'notice'; text: string };
+  /** `free`: only a wallet was missing, so the same thing can run with test SOL. */
+  | { id: string; kind: 'notice'; text: string; free?: boolean };
 export type Budget = { cap: number; maxPerRequest: number };
 export type ChatState = {
   /** Null until the server has answered. */
@@ -141,6 +142,8 @@ export interface ChatEngine {
   getAnswer(): Promise<void>;
   /** On the test network a `budget` is signed for this one payment, and the conversation keeps its own. */
   run(preset: Preset, budget?: Budget): Promise<void>;
+  /** Runs what stopped for want of a wallet again, with test SOL. Resolves like `send`. */
+  tryFree(): Promise<boolean>;
   /** New keys, a new certificate and an empty conversation. A Mainnet payment whose result isn't known stays, so it can be resumed. */
   reset(): void;
   /* The setters below do nothing while a run is in progress, except that another wallet, or none, stops a payment that hasn't been sent and is used once the run has ended. */

@@ -9,7 +9,7 @@ import { CHAT_LIMITS, type ChatState, type Entry, type Payment, type Signed } fr
 import { SAMPLE_RECEIPT as sampleReceipt } from "@/lib/sample-receipt";
 
 const idle = () => Promise.resolve();
-const engine = { setBudget() {}, send: () => Promise.resolve(true), getAnswer: idle, run: idle, reset() {}, setNetwork() {}, setWallet() {}, setAsset() {}, setLimit() {}, resume: idle };
+const engine = { setBudget() {}, send: () => Promise.resolve(true), getAnswer: idle, run: idle, tryFree: () => Promise.resolve(true), reset() {}, setNetwork() {}, setWallet() {}, setAsset() {}, setLimit() {}, resume: idle };
 const base: ChatState = { chat: false, usedUp: false, unanswered: false, budget: { cap: 10_000_000, maxPerRequest: 5_000_000 }, session: null, certificate: null, agentAddress: null, entries: [], busy: null, messagesLeft: CHAT_LIMITS.messages, network: "test", mainnet: false, wallet: null, assets: ["SOL"], asset: "SOL", limit: 200_000 };
 /** Without the spans that keep an algorithm's name on one line. */
 const show = (state: Partial<ChatState>, compact = false) => renderToStaticMarkup(createElement(AgentChatView, { state: { ...base, ...state }, engine, compact })).replace(/<span[^>]*>(ML-DSA-\d\d)<\/span>/g, "$1");
@@ -221,4 +221,13 @@ it("the answer stands before the payment it rests on, within its own turn", () =
 
 it("a refusal can be seen before and after a payment", () => {
   for (const entries of [[], [paid({ state: "settled", bought })]]) expect(show({ entries })).toContain("See a payment refused");
+});
+
+it("offers the free try only for a run that lacked a wallet, and only while it is the last thing said", () => {
+  const notice: Entry = { id: "n", kind: "notice", text: "Connect a wallet.", free: true };
+  const state = { network: "mainnet", mainnet: true, entries: [notice] } as const;
+  expect(show({ ...state, entries: [notice] })).toContain("Try it free with test SOL");
+  expect(show({ ...state, entries: [{ ...notice, free: undefined }] })).not.toContain("Try it free with test SOL");
+  expect(show({ ...state, entries: [notice, { id: "u", kind: "user", text: "x" }] })).not.toContain("Try it free with test SOL");
+  expect(show({ ...state, entries: [notice], wallet: { name: "Test", address: "w", signTransaction: () => Promise.reject(new Error("no")) } })).not.toContain("Try it free with test SOL");
 });

@@ -42,6 +42,7 @@ const BUSY_TRIES = 4;
 class Cancelled extends Error {}
 /** Something to tell the visitor. */
 class Notice extends Error {}
+class NoWallet extends Notice { constructor() { super(CONNECT); } }
 class ChatFailure extends Notice { constructor(readonly code: string, message: string, readonly retryAfterSeconds?: number) { super(message); } }
 const isBusy = (caught: unknown): caught is ChatFailure => caught instanceof ChatFailure && caught.code === 'chat_busy';
 
@@ -111,6 +112,8 @@ export function createChatEngine(): ChatEngine {
   let payer: string | null = null;
   /** The visitor picked a network, so the default no longer applies. */
   let chosen = false;
+  /** What the visitor asked for without a wallet. It can run again with test SOL. */
+  let wanted: (() => Promise<boolean>) | null = null;
   /** A wallet given during a run. Undefined when there is none. */
   let nextWallet: ConnectedWallet | null | undefined;
   /** Stops the Mainnet payment in progress if it hasn't been sent. Afterwards it does nothing, because the payment has to be followed. */
@@ -127,7 +130,7 @@ export function createChatEngine(): ChatEngine {
   const update = (id: string, change: Partial<Payment>) =>
     set({ entries: state.entries.map((entry) => (entry.id === id && entry.kind === 'payment' ? { ...entry, payment: { ...entry.payment, ...change } } : entry)) });
   const nextId = () => `e${(serial += 1)}`;
-  const notice = (text: string) => add({ id: nextId(), kind: 'notice', text });
+  const notice = (text: string, free = false) => add({ id: nextId(), kind: 'notice', text, ...(free && { free }) });
   const during = async <T>(signal: AbortSignal, work: Promise<T>): Promise<T> => {
     const done = await work.catch((error: unknown) => { if (signal.aborted) throw new Cancelled(); throw error; });
     if (signal.aborted) throw new Cancelled();
@@ -251,7 +254,7 @@ export function createChatEngine(): ChatEngine {
   async function payReal(call: ChatCall, signal: AbortSignal): Promise<Payment> {
     const { asset, limit, wallet } = state;
     if (walletChanged()) throw new Notice(WALLET_CHANGED);
-    if (!wallet) throw new Notice(CONNECT);
+    if (!wallet) throw new NoWallet();
     const id = nextId(), purchase = purchaseOf(call), first = mainnetPayment(call, asset), { amount } = first;
     const total = limit * MAINNET_TOTAL, spent = [...spending.values()].reduce((sum, one) => sum + one, 0);
     const words = (value: number) => formatAmount(String(value), asset, MAINNET);
@@ -322,14 +325,14 @@ export function createChatEngine(): ChatEngine {
   /** Before anything is asked or paid: a wallet on Mainnet, a signed and funded budget on the test network. */
   async function ready(signal: AbortSignal) {
     if (state.network === 'test') return void (await prepare(signal));
-    if (!state.wallet) throw new Notice(CONNECT);
+    if (!state.wallet) throw new NoWallet();
     payer = state.wallet.address;
   }
 
   /** Stops the run, if there is one, and empties the conversation. */
   function renew(change: Partial<Settings> = {}) {
     run.abort(); run = new AbortController(); working = null;
-    holder = null; conversation = undefined; payer = null; owed = null;
+    holder = null; conversation = undefined; payer = null; owed = null; wanted = null;
     spending.clear();
     // The limit that shows a refusal lasts for that one run. Kept, it would refuse the next task too.
     const { cap, maxPerRequest } = state.budget;
@@ -400,7 +403,7 @@ export function createChatEngine(): ChatEngine {
         if (caught.code === 'conversation_over') set({ messagesLeft: 0 });
         if (caught.code === 'conversation_not_found') { conversation = undefined; set({ messagesLeft: CHAT_LIMITS.messages }); }
       }
-      notice(explain(caught));
+      notice(explain(caught), caught instanceof NoWallet);
     } finally {
       if (!signal.aborted) {
         working = null;
@@ -456,7 +459,7 @@ export function createChatEngine(): ChatEngine {
     }
   }
 
-  return {
+  const engine: ChatEngine = {
     getState: () => state,
     subscribe(listener) { listeners.add(listener); return () => void listeners.delete(listener); },
     start() {
@@ -488,7 +491,9 @@ export function createChatEngine(): ChatEngine {
         if (text.length > CHAT_LIMITS.text) throw new Notice(`Keep it under ${CHAT_LIMITS.text} characters.`);
         const id = nextId();
         add({ id, kind: 'user', text });
-        await ready(signal);
+        wanted = () => engine.send(text);
+        // Nothing was asked, so the message goes back to the visitor.
+        await ready(signal).catch((caught: unknown) => { if (caught instanceof NoWallet) taken = false; throw caught; });
         const first = await ask({ ...(conversation && { conversation }), text, ...(state.network === 'mainnet' && { network: 'mainnet', asset: state.asset }) }, signal).catch((caught: unknown) => {
           // Nothing has been bought for this message yet, so it goes back to the visitor.
           if (isBusy(caught)) { taken = false; set({ entries: state.entries.filter((entry) => entry.id !== id) }); }
@@ -506,11 +511,19 @@ export function createChatEngine(): ChatEngine {
     run(preset: Preset, budget?: Budget) {
       return work(async (signal) => {
         add({ id: nextId(), kind: 'user', text: preset.input.address && !preset.label.includes(preset.input.address) ? `${preset.label}: ${preset.input.address}` : preset.label });
+        wanted = () => engine.run(preset, budget).then(() => true);
         await ready(signal);
         const call: ChatCall = { id: nextId(), name: preset.name, input: preset.input };
         const payment = state.network === 'mainnet' ? await payReal(call, signal) : await pay(call, signal, budget && await lend(budget, signal));
         add({ id: nextId(), kind: 'agent', by: 'preset', text: describePayment(payment) });
       });
+    },
+    async tryFree() {
+      const again = wanted;
+      if (working || !again || state.network === 'test') return false;
+      chosen = true;
+      renew({ network: 'test' });
+      return again();
     },
     reset() {
       renew();
@@ -550,4 +563,5 @@ export function createChatEngine(): ChatEngine {
       });
     },
   };
+  return engine;
 }

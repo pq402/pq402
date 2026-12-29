@@ -40,11 +40,11 @@ export default function Page() {
           </a>
           <a href={`${pages.network.path}#treasury`} className={css.tile} data-tone="dark" data-dots>
             <span className={`${css.tileArt} ${css.stacked}`}>{vault.map(({ rows, dark }, i) => <DotArt key={i} rows={rows} pitch={4} className={dark ? css.shadow : ''} />)}</span>
-            <b>Treasury</b><span>The public wallet and its live SOL balance.</span><Arrow />
+            <b>Treasury</b><span>{treasury ? 'The public wallet and its live SOL balance.' : 'The public wallet. Its address isn’t published yet.'}</span><Arrow />
           </a>
           <a href={pages.buybacks.path} className={css.tile} data-tone="orange" data-dots>
             <span className={css.tileArt}><DotArt rows={fire('D', 'K')} pitch={4} pulse /></span>
-            <b>Buybacks and burns</b><span>What the reserve buys and burns, read from the chain.</span><Arrow />
+            <b>Buybacks and burns</b><span>{reserve ? 'What the reserve buys and burns, read from the chain.' : 'What the reserve will buy and burn. Its address isn’t published yet.'}</span><Arrow />
           </a>
           <div className={css.tile} data-tone="paper">
             <b>Official accounts</b>

@@ -108,6 +108,32 @@ describe("the assets", () => {
   });
 });
 
+describe("the free try, after asking without a wallet", () => {
+  it("runs the same task with test SOL, and pays nothing on Mainnet", async () => {
+    const engine = await open({ connect: false });
+    expect(await engine.tryFree()).toBe(false);
+    await engine.run(AUDIT);
+    expect(last(engine)).toMatchObject({ kind: "notice", free: true });
+    expect(await engine.tryFree()).toBe(true);
+    const { network, entries } = engine.getState();
+    expect(network).toBe("test");
+    expect(entries.filter((entry) => entry.kind === "user")).toMatchObject([{ text: expect.stringContaining(AUDIT.label) }]);
+    // It went as far as the test network, which this file doesn't have.
+    expect(last(engine)).toMatchObject({ kind: "notice", text: expect.stringContaining("Unexpected request") });
+    expect(last(engine)).not.toHaveProperty("free");
+    expect(payer.payOnMainnet).not.toHaveBeenCalled();
+  });
+  it("gives a typed message back, and is gone once the conversation starts over", async () => {
+    const engine = await open({ connect: false });
+    expect(await engine.send("Is my wallet exposed?")).toBe(false);
+    expect(last(engine)).toMatchObject({ kind: "notice", free: true });
+    expect(bodies).toEqual([]);
+    engine.reset();
+    expect(await engine.tryFree()).toBe(false);
+    expect(engine.getState()).toMatchObject({ network: "mainnet", entries: [] });
+  });
+});
+
 describe("paying on Mainnet", () => {
   it("asks for a wallet and signs nothing without one", async () => {
     const engine = await open({ connect: false });
