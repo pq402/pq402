@@ -194,6 +194,7 @@ export function parseTransactionV2(wire: Uint8Array): ParsedTransactionV2 {
     if ([header.programIndex, ...accountIndexes].some((index) => index >= numAddresses)) {
       throw new Error("An account index is out of range");
     }
+    if (header.programIndex === 0) throw new Error("The fee payer cannot be a program");
     instructions.push({ programIndex: header.programIndex, accountIndexes, data });
   }
 

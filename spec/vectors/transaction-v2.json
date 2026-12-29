@@ -367,6 +367,17 @@
       "error": "malformed"
     },
     {
+      "name": "fee-payer-as-program",
+      "from": "facilitator-is-recipient",
+      "patch": [
+        {
+          "offset": 146,
+          "hex": "00"
+        }
+      ],
+      "error": "malformed"
+    },
+    {
       "name": "account-index-out-of-range",
       "from": "facilitator-is-recipient",
       "patch": [

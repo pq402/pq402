@@ -93,7 +93,10 @@ describe("wire format", () => {
     )
     .chain((parts) => {
       const index = fc.nat(parts.addresses.length - 1);
-      const instruction = fc.record({ programIndex: index, accountIndexes: fc.array(index, { maxLength: 20 }), data: fc.uint8Array({ maxLength: 300 }) });
+      // Address 0 is the fee payer, which can't be a program. So a message with one address has no instructions.
+      const last = parts.addresses.length - 1;
+      const program = fc.integer({ min: 1, max: Math.max(1, last) });
+      const instruction = fc.record({ programIndex: program, accountIndexes: fc.array(index, { maxLength: 20 }), data: fc.uint8Array({ maxLength: 300 }) });
       const u32 = fc.integer({ min: 0, max: 0xffff_ffff });
       return fc.record({
         slots: fc.constant(parts.slots),
@@ -103,7 +106,7 @@ describe("wire format", () => {
           numReadonlyUnsignedAccounts: fc.constant(parts.numReadonlyUnsignedAccounts),
           lifetimeSpecifier: bytes(32),
           addresses: fc.constant(parts.addresses),
-          instructions: fc.array(instruction, { maxLength: 64 }),
+          instructions: fc.array(instruction, { maxLength: last > 0 ? 64 : 0 }),
           computeUnitLimit: u32,
           loadedAccountsDataSizeLimit: u32,
         }),
@@ -145,6 +148,7 @@ describe("wire format", () => {
       "Transaction is \\d+ bytes; the TxV2 cap is 8192",
       "Too many (signers|instructions|addresses)",
       "Fee payer cannot be readonly",
+      "The fee payer cannot be a program",
       "Too few addresses for the header",
       "An address appears twice",
       "Unknown config bit",

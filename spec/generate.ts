@@ -205,6 +205,7 @@ const invalidTransactions = [
   },
   { name: "address-listed-twice", from: base.name, patch: [{ offset: 106, hex: base.feePayer.addressHex }], error: "malformed" },
   { name: "program-index-out-of-range", from: base.name, patch: [{ offset: 146, hex: "03" }], error: "malformed" },
+  { name: "fee-payer-as-program", from: base.name, patch: [{ offset: 146, hex: "00" }], error: "malformed" },
   { name: "account-index-out-of-range", from: base.name, patch: [{ offset: 151, hex: "03" }], error: "malformed" },
   { name: "thirteen-signers", wireHex: rawTransaction({ signers: 13, addresses: 13, instructions: 1 }), error: "malformed" },
   { name: "sixty-five-addresses", wireHex: rawTransaction({ signers: 2, addresses: 65, instructions: 1 }), error: "malformed" },

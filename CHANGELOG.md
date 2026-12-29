@@ -4,6 +4,16 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.11.1] - 2026-12-29
+
+A fix for code that reads TransactionV2 bytes with the SDK or the Rust crate. Payments aren't affected.
+
+Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
+### Fixed
+
+- **A transaction that names the fee payer as a program is refused.** Solana refuses it, but `parseTransactionV2` and the Rust crate's `Transaction::parse` accepted it. PQ402 payments weren't affected, because the facilitator accepts only the exact message that it expects. `spec/vectors/transaction-v2.json` has the case as `fee-payer-as-program`. Found with the test transactions of [SolPQ](https://github.com/0xNyk/solana-pq-readiness).
+
 ## [0.11.0] - 2026-12-29
 
 Limits for what an agent spends in 24 hours, in the SDK and the MCP server. They are off until you set them. Update if you sell on Node.js 20: buyers could pay and get an error instead of the answer. Also update if you pay with `createPq402Fetch` or `createPq402Client` and give them a `signal`: a cancelled payment could still be sent, or a wait might never end. The Rust crate has no code changes.
@@ -457,6 +467,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.11.1]: https://github.com/pq402/pq402/releases/tag/v0.11.1
 [0.11.0]: https://github.com/pq402/pq402/releases/tag/v0.11.0
 [0.10.2]: https://github.com/pq402/pq402/releases/tag/v0.10.2
 [0.10.1]: https://github.com/pq402/pq402/releases/tag/v0.10.1
