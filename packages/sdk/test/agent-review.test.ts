@@ -161,7 +161,7 @@ describe("an agent's Mainnet payment with a review", () => {
   it("hears the abort of createPq402Fetch after memory was cleaned up", async () => {
     setFlagsFromString("--expose-gc");
     const gc = runInNewContext("gc") as () => void;
-    for (const ask of [(signal: AbortSignal) => [URL_A, { signal }] as const, (signal: AbortSignal) => [new Request(URL_A, { signal })] as const]) {
+    for (const ask of [(signal: AbortSignal): Parameters<typeof fetch> => [URL_A, { signal }], (signal: AbortSignal): Parameters<typeof fetch> => [new Request(URL_A, { signal })]]) {
       const abort = new AbortController();
       let giveUp: NodeJS.Timeout | undefined;
       const pay = createPq402Fetch(options({ review: () => new Promise((_, reject) => (giveUp = setTimeout(reject, 2_000, new Error("waited too long")))) }));

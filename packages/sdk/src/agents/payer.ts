@@ -15,8 +15,6 @@ import {
   sendPayment,
   usableOffers,
   type BridgePaymentOptions,
-  type BridgeReviewRequest,
-  type BridgeReviewResult,
   type BridgeSignRequest,
   type EdgenetSignRequest,
   type PaymentResponse,
@@ -38,7 +36,7 @@ export interface MainnetSpending {
 export interface Pq402MainnetOptions extends Omit<BridgePaymentOptions, "maxLamports" | "maxUsdc" | "fetch"> {
   /** The most to pay for one request. USDC is in its smallest unit. */
   maxPerCall: MainnetSpending;
-  /** The most to pay in total. Checked before `review` is called. */
+  /** The most to pay in total. */
   budget: MainnetSpending;
 }
 
@@ -107,7 +105,7 @@ const MESSAGES = {
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
-  review_failed: "The payment's review didn't pass. Nothing was signed or paid.",
+  review_failed: "The review didn't pass. Nothing was paid.",
   payment_not_made: "The payment couldn't be made. Nothing was paid.",
   payment_outcome_unknown: "The payment was sent, but its outcome is unknown. It may have gone through. Don't pay again.",
   paid_without_answer: "The payment went through, but the server didn't answer. Don't pay again.",
@@ -296,7 +294,9 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     let first: Response | null = answer;
     let release: (() => void) | undefined;
     let signed: PreparedPayment | undefined;
-    const reserve = ({ terms }: BridgeSignRequest | BridgeReviewRequest) => (release ??= real[terms.asset]!.reserve(BigInt(terms.amount)));
+    const { signal } = request;
+    const { review } = bridge;
+    const reserve = ({ terms }: Pick<BridgeSignRequest, "terms">) => (release ??= real[terms.asset]!.reserve(BigInt(terms.amount)));
     const bridged: typeof fetch = async (input, init) => {
       // The price is already here.
       const given = first;
@@ -304,29 +304,26 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       return given ?? fetchImpl(input, init);
     };
     try {
-      const result = await bridgeFetch(url, { method: request.method, headers, signal: request.signal }, {
+      const result = await bridgeFetch(url, { method: request.method, headers, signal }, {
         ...bridge,
         maxLamports: most.lamports,
         maxUsdc: most.usdc,
         fetch: bridged,
-        ...(bridge.review && {
-          review: async (asked) => {
-            // The budget comes first: a payment that it refuses isn't shown to a reviewer.
-            reserve(asked);
-            try {
-              const { signal } = request;
-              signal?.throwIfAborted();
-              return await new Promise<BridgeReviewResult>((resolve, reject) => {
-                // A review may never finish, and it holds a part of the budget.
-                const stop = () => reject(signal!.reason);
-                signal?.addEventListener("abort", stop, { once: true });
-                const review = (async () => bridge.review!(asked))();
-                void review.then(resolve, reject).finally(() => signal?.removeEventListener("abort", stop));
-              });
-            } catch (cause) {
-              throw new Pq402AgentError("review_failed", { cause });
-            }
-          },
+        review: review && (async (asked) => {
+          // First, so nobody reviews a payment above the budget.
+          reserve(asked);
+          let stop!: () => void;
+          try {
+            signal?.throwIfAborted();
+            return await new Promise((resolve, reject) => {
+              signal?.addEventListener("abort", (stop = () => reject(signal.reason)));
+              void Promise.resolve(review(asked)).then(resolve, reject);
+            });
+          } catch (cause) {
+            throw new Pq402AgentError("review_failed", { cause });
+          } finally {
+            signal?.removeEventListener("abort", stop);
+          }
         }),
         beforeSign: async (asked) => {
           reserve(asked);
@@ -334,7 +331,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
         },
         onSigned: async (payment) => {
           await bridge.onSigned?.(payment);
-          request.signal?.throwIfAborted();
+          signal?.throwIfAborted();
           // Broadcast comes next, here or by the seller.
           signed = payment;
         },

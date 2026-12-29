@@ -41,16 +41,17 @@ describe("examples/qavvi-capsule-bridge, npm run agent", () => {
 
   it("saves a payment with its receipt, and prints it if that fails", () => {
     const dir = mkdtempSync(join(tmpdir(), "pq402-"));
-    const cwd = vi.spyOn(process, "cwd").mockReturnValue(dir);
+    const before = process.cwd();
     const [log, error] = [vi.spyOn(console, "log").mockReturnValue(), vi.spyOn(console, "error").mockReturnValue()];
     const payment = { transaction: "abc", paid: "unknown", receipt: { fields: { amount: "1" } } } as unknown as AgentPayment;
+    process.chdir(dir);
     savePayment(payment);
+    savePayment({ ...payment, transaction: "no-folder/abc" });
+    process.chdir(before);
     const file = join(dir, "payment-abc.json");
     expect(JSON.parse(readFileSync(file, "utf8"))).toEqual(payment);
     expect(statSync(file).mode & 0o777).toBe(0o600);
     expect(log).toHaveBeenCalledOnce();
-    cwd.mockReturnValue(join(dir, "missing"));
-    savePayment(payment);
     expect(error.mock.calls[0]![0]).toContain('"amount": "1"');
   });
 });

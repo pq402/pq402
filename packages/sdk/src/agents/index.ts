@@ -26,7 +26,7 @@ export function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch {
   const pay: typeof fetch = async (input, init) => {
     const source = new Request(input, init);
     const { url, method, headers, body, signal, redirect } = source;
-    // Node.js forgets the caller's signal if these are collected during a long review.
+    // `keep`: garbage collection can cut off the caller's signal.
     const request = { url, method, headers: new Headers(headers), signal, redirect, keep: [input, init, source] };
     if (!body) return (await payer.request(request)).response;
     return (await payer.request({ ...request, body: await new Response(body).arrayBuffer() })).response;
