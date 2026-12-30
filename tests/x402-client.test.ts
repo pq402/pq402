@@ -1,4 +1,4 @@
-import { encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements } from "@pq402xyz/sdk";
+import { BridgePaymentError, encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements, type PreparedBridgePayment } from "@pq402xyz/sdk";
 import { createPq402Fetch, createSpendingPolicy, Pq402AgentError, type AgentPayment, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
 import { createExactFacilitator, EXACT_USDC, exactFetch, isExactOffer, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactPaymentOptions } from "@pq402xyz/sdk/x402";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -200,13 +200,39 @@ describe("createPq402Fetch with standard sellers", () => {
     for (const name of ["delivered", "httpStatus"]) expect(lost).not.toHaveProperty(name);
   });
 
-  it.each(["unknown", "yes"] as const)("passes on a payment that beforeExactSign itself made, with paid: %s", async (paid) => {
-    // For example a paid risk check, bought with createPq402Fetch.
-    const inner = new Pq402AgentError(paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { paid, payment: { transaction: "check" } as AgentPayment });
-    const payer = agent({}, { beforeExactSign: () => Promise.reject(inner) });
-    expect(await payer(`${ORIGIN}/a`).catch((error: unknown) => error)).toBe(inner);
-    expect(left(payer)).toMatchObject({ reserved: "0" });
-    expect(paidRequests).toEqual([]);
+  describe("when the app's own code made a payment", () => {
+    /** For example a paid risk check, bought with createPq402Fetch. */
+    const failing = async (at: "hook" | "wallet" | "rpc", thrown: Error, stop?: AbortController) => {
+      const fail = () => { stop?.abort(thrown); return Promise.reject(thrown); };
+      const payer = agent({
+        ...(at === "wallet" && { wallet: { address: buyer.address, signTransaction: fail } }),
+        ...(at === "rpc" && { rpc: new MainnetRpc({ url: chain.url, fetch: fail }) }),
+      }, {
+        ...(at === "hook" && { beforeExactSign: stop ? () => stop.abort(thrown) : fail }),
+      });
+      const error = await payer(`${ORIGIN}/a`, { signal: stop?.signal }).then(() => null, (cause: unknown) => cause);
+      expect(left(payer)).toMatchObject({ reserved: "0" });
+      expect(paidRequests).toEqual([]);
+      return error;
+    };
+
+    it.each(["hook", "wallet", "rpc"] as const)("passes that on, also if the app wrapped it: %s", async (at) => {
+      for (const paid of ["unknown", "yes"] as const) {
+        const code = paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown";
+        const inner = new Pq402AgentError(code, { paid, payment: { transaction: "check" } as AgentPayment });
+        expect(await failing(at, inner)).toBe(inner);
+        expect(await failing(at, new Error("The check failed", { cause: inner }))).toBe(inner);
+        const bridge = new BridgePaymentError("Real money", paid, {} as PreparedBridgePayment);
+        expect(await failing(at, bridge)).toMatchObject({ name: "Pq402AgentError", code, paid, cause: bridge });
+      }
+    });
+
+    it("says that nothing was paid for any other error, and for an abort whose reason is another payment's error", async () => {
+      const refusal = new Error("no");
+      expect(await failing("hook", refusal)).toMatchObject({ code: "payment_not_made", paid: "no", cause: refusal });
+      const other = new Pq402AgentError("payment_outcome_unknown", { paid: "unknown" });
+      expect(await failing("hook", other, new AbortController())).toMatchObject({ code: "payment_not_made", paid: "no" });
+    });
   });
 
   it("won't start with hooks that don't see these payments, or without an RPC server", () => {

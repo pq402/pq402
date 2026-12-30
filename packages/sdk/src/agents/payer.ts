@@ -552,7 +552,9 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       hold.confirm();
     } catch (cause) {
       await hold.release(cause);
-      if (cause instanceof Pq402AgentError) throw cause;
+      const own = ownPayment(cause, request.signal);
+      if (own) throw own;
+      if (cause instanceof Pq402AgentError && cause.paid === "no") throw cause;
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
     }
     const { terms, payer } = payment;
