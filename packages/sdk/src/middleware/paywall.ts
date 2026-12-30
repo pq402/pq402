@@ -90,7 +90,7 @@ export interface ExactSeller {
   /** Null if it can't be paid now, or if that isn't known `limitMs` after it was first asked. Without a limit, it waits for the answer. */
   offer(limitMs?: number): Promise<PaymentRequirements | null>;
   /** Settles a payment for its own offer, then calls the handler. Its answer says whether it is safe to pay again. */
-  respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response, signal?: AbortSignal): Promise<Response>;
+  respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response, signal?: AbortSignal, arrivedAt?: number): Promise<Response>;
 }
 
 export interface PaywallContext {
@@ -372,6 +372,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
   const facilitator = options.facilitator ?? (options.facilitatorUrl || only ? null : createFacilitator());
 
   return async function paywall(request: Request, handler: WebHandler): Promise<Response> {
+    const arrivedAt = Date.now();
     const url = bridge || options.origin || basePath ? resourceUrl(request, options.origin, basePath) : request.url;
     // Without the quotes. A backslash counts twice, as it does in the receipt. Nothing is settled here, but a Mainnet buyer can
     // have paid already, if the terms came from a version without this limit.
@@ -383,7 +384,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     const payload = await readPaymentPayload(request);
     const isExact = payload?.accepted?.network === exact?.network;
     // A facilitator that hangs must not hold up the other offers, and a payment for one of those needs no standard offer.
-    const offer = accepts && (await exact?.offer(only ? undefined : payload && !isExact ? 0 : OFFER_WAIT_MS).catch(() => null));
+    const offer = accepts && (await exact?.offer(only && !payload ? undefined : payload && !isExact ? 0 : OFFER_WAIT_MS).catch(() => null));
     if (offer) accepts.push(offer);
     // Whoever has already paid keeps the proof and can send it again.
     const unavailable = () => Response.json({ error: only ? "facilitator_unreachable" : "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
@@ -397,7 +398,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     const stopped = steps.terms?.(required);
     if (stopped) return stopped;
     // Also without an offer for now, because this one may have been sent before.
-    if (exact && payload && isExact) return exact.respond(payload, required, (context) => handler(request, context), request.signal);
+    if (exact && payload && isExact) return exact.respond(payload, required, (context) => handler(request, context), request.signal, arrivedAt);
     if (!accepts[0]) return unavailable();
     if (!payload) return paymentRequiredResponse(required);
 

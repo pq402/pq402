@@ -9,6 +9,8 @@ import { hold } from "../client/hold.js";
 import { EXACT_USDC, isPq402Memo, NETWORK_SOLANA_MAINNET, parseExactTransaction, takesVersion0, type ExactNetwork } from "./transaction.js";
 
 const OFFER_CACHE_MS = 60_000;
+/** How long an offer stays while the facilitator is too slow to confirm it. */
+const LAST_GOOD_MS = 600_000;
 const OFFER_TIMEOUT_MS = 10_000;
 /** Longer than a facilitator waits for a payment to be confirmed. */
 const SETTLE_TIMEOUT_MS = 90_000;
@@ -61,9 +63,10 @@ export interface StandardExactOptions {
   facilitator?: ExactSettler;
   maxTimeoutSeconds?: number;
   /**
-   * How long a request may take in all while it keeps asking a PQ402 facilitator about a payment that isn't confirmed yet. Defaults to
-   * 115 seconds: a payment has usually landed or expired by then, and PQ402's buyers wait for 120. It asks again only if a question
-   * as long as the last one still fits, so only a server that gets slower can make it take longer. Set less if your host ends requests earlier.
+   * How long a request may take in all, from its arrival, while it keeps asking a PQ402 facilitator about a payment that isn't confirmed
+   * yet. Defaults to 115 seconds: a payment has usually landed or expired by then, and PQ402's buyers wait for 120. It asks again only
+   * if a question as long as the longest so far still fits. Set less if your host ends requests earlier. The first question can take
+   * its full 90 seconds even so.
    */
   pendingTimeoutMs?: number;
   fetch?: typeof fetch;
@@ -97,13 +100,15 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   const delivered = new Map<string, number>();
   /** The first request with each payment that is being settled. */
   const settling = new Map<string, Promise<Settled>>();
+  /** The last answer that listed the network. */
+  let lastGood: { at: number; kind: Record<string, unknown> } | null = null;
   let cached: { at: number; kind: Promise<Record<string, unknown> | null> } | null = null;
 
   /** What the facilitator says about itself, or null if it doesn't settle this. */
   async function readKind(): Promise<Record<string, unknown> | null> {
     if (facilitator) return (await facilitator.isReady()) ? facilitator.supported().extra : null;
     const response = await ask("supported", OFFER_TIMEOUT_MS);
-    if (!response.ok) return null;
+    if (!response.ok) throw new Error(`The facilitator answered HTTP ${response.status}`);
     const { kinds } = (await response.json()) as { kinds?: unknown };
     const kind = (Array.isArray(kinds) ? kinds : []).find((item) => item?.x402Version === 2 && item.scheme === "exact" && item.network === network);
     if (isObject(kind?.extra)) {
@@ -115,7 +120,12 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
 
   function currentKind(): Promise<Record<string, unknown> | null> {
     if (!cached || Date.now() - cached.at > OFFER_CACHE_MS) {
-      const entry = { at: Date.now(), kind: readKind().catch(() => null) };
+      const note = (kind: Record<string, unknown> | null) => {
+        lastGood = kind && { at: Date.now(), kind };
+        return kind;
+      };
+      // Only a clear answer changes what was known before.
+      const entry = { at: Date.now(), kind: readKind().then(note).catch(() => null) };
       cached = entry;
       // "Not now" isn't kept, so the offer comes back as soon as the facilitator does.
       void entry.kind.then((kind) => kind === null && cached === entry && (cached = null));
@@ -143,12 +153,14 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     async offer(limitMs) {
       const asked = currentKind();
       // Counted from the question, so that only the first requests wait for a facilitator that hangs.
-      const kind = limitMs === undefined ? await asked : await within(asked, Math.max(0, cached!.at + limitMs - Date.now()));
+      let kind = limitMs === undefined ? await asked : await within(asked, Math.max(0, cached!.at + limitMs - Date.now()));
+      // No answer yet, which isn't a "no". A facilitator that is slow for a moment stays on the list.
+      if (kind === undefined && lastGood && Date.now() - lastGood.at < LAST_GOOD_MS) kind = lastGood.kind;
       if (!kind) return null;
       return terms({ feePayer: kind.feePayer });
     },
-    async respond(payload, required, handler, signal) {
-      const { settle, requirements, unsent, isWaiting } = await settlePayment(payload, required.resource, signal);
+    async respond(payload, required, handler, signal, arrivedAt = Date.now()) {
+      const { settle, requirements, unsent, isWaiting } = await settlePayment(payload, required.resource, arrivedAt, signal);
       const answer = (status: number, body: object) => withResult(Response.json(body, { status, headers: { "cache-control": "no-store" } }), settle);
       if (settle?.success === true) {
         try {
@@ -178,7 +190,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     },
   };
 
-  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo, signal?: AbortSignal): Promise<Settled & { requirements: PaymentRequirements }> {
+  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo, arrivedAt: number, signal?: AbortSignal): Promise<Settled & { requirements: PaymentRequirements }> {
     // The price is this seller's own, and only the fee payer comes from the buyer: the facilitator may have changed it since.
     const feePayer = isObject(accepted.extra) ? accepted.extra.feePayer : undefined;
     const requirements = terms({ feePayer });
@@ -208,12 +220,15 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     };
     // The facilitator can't tell the requests of one process apart. Whoever sees the payment on the chain can send a copy, and must
     // not be served before the buyer. All copies go on together after this, so none of them can hold up the others.
-    const earlier = settling.get(id);
-    // Longer than that one can take, unless its facilitator hangs.
-    const last = earlier && (await within(earlier, pendingTimeoutMs + SETTLE_TIMEOUT_MS + RETRY_WITHIN_MS));
-    // It has just asked for as long as a request may. Each copy would only ask the same again.
-    if (last?.isOver) return { requirements, ...last };
-    const mine = settleOnce(request, id, ours, transfer.feePayer, signal);
+    for (let earlier = settling.get(id); earlier; earlier = settling.get(id)) {
+      const last = await within(earlier, latest(arrivedAt) - Date.now());
+      if (!last) return { requirements, settle: null, unsent: false };
+      if (!last.isOver) break;
+      // It has just asked for as long as a request may. One that came at about the same time would only ask the same again. One that
+      // came much later goes on, as the new first one, and the others wait for it.
+      if (arrivedAt + (pendingTimeoutMs * 3) / 4 < Date.now()) return { requirements, ...last };
+    }
+    const mine = settleOnce(request, id, ours, transfer.feePayer, arrivedAt, signal);
     if (!settling.has(id)) {
       settling.set(id, mine);
       const done = () => void (settling.get(id) === mine && settling.delete(id));
@@ -222,10 +237,11 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     return { requirements, ...(await mine) };
   }
 
-  async function settleOnce(request: FacilitatorRequest, id: string, ours: boolean, feePayer: string, signal?: AbortSignal): Promise<Settled> {
+  async function settleOnce(request: FacilitatorRequest, id: string, ours: boolean, feePayer: string, arrivedAt: number, signal?: AbortSignal): Promise<Settled> {
     const startedAt = Date.now();
     let askedAt = startedAt;
-    let settle = await callSettle(request);
+    let longest = 0;
+    let settle = await callSettle(request, latest(arrivedAt));
     const wasLost = settle === "lost";
     // Whoever sees the payment on the chain can send a copy, so the buyer mustn't have to come back for it. Only ours keeps the place.
     // After a lost answer it may have been sent as well.
@@ -234,15 +250,20 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       if (typeof settle !== "string" && settle.errorReason === "settlement_pending") pending = settle;
       const isOpen: boolean = typeof settle === "string" || (!settle.success && STILL_OPEN.has(settle.errorReason!));
       const now = Date.now();
-      const pause = settle === "lost" ? Math.min(500 * tries, 4_000) : Math.min(500 * 2 ** tries, 4_000);
-      if (settle !== "lost" || tries > 2 || now - startedAt >= RETRY_WITHIN_MS) {
-        if (!ours || !isOpen || !(pending || wasLost)) break;
-        // The next question can take as long as this one.
-        if (now + pause + (now - askedAt) - startedAt > pendingTimeoutMs) return { settle: pending, unsent: false, isOver: true };
-      }
+      longest = Math.max(longest, now - askedAt);
+      const isLost = settle === "lost";
+      const pause = isLost ? Math.min(500 * tries, 4_000) : Math.min(500 * 2 ** tries, 4_000);
+      // A short outage, whoever's facilitator it is.
+      const isShort = isLost && tries <= 2 && now - startedAt < RETRY_WITHIN_MS;
+      if (!isShort && (!ours || !isOpen || !(pending || wasLost))) break;
+      const until = isShort ? latest(arrivedAt) : arrivedAt + pendingTimeoutMs;
+      // The next question can take as long as the longest so far.
+      if (now + pause + longest > until) return { settle: pending, unsent: false, isOver: true };
       await new Promise((resolve) => setTimeout(resolve, pause));
+      // Whoever hung up may be asking at another server, which gets the success only if this one stops. Copies here go on without it.
+      if (signal?.aborted) return { settle: null };
       askedAt = Date.now();
-      settle = await callSettle(request);
+      settle = await callSettle(request, until);
     }
     if (settle === "lost" || settle === "unclear") return { settle: null };
     if (settle.success) {
@@ -265,13 +286,23 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     };
   }
 
+  /** When a request ends, whatever it waits for. A first question gets its full time, also if `pendingTimeoutMs` is lower. */
+  function latest(arrivedAt: number): number {
+    return arrivedAt + Math.max(pendingTimeoutMs, OFFER_TIMEOUT_MS + SETTLE_TIMEOUT_MS);
+  }
+
   /** "lost" can be asked again, and "unclear" says nothing about the payment. */
-  async function callSettle(request: FacilitatorRequest): Promise<SettleResult | "lost" | "unclear"> {
+  async function callSettle(request: FacilitatorRequest, until: number): Promise<SettleResult | "lost" | "unclear"> {
+    const timeoutMs = Math.min(SETTLE_TIMEOUT_MS, Math.max(until - Date.now(), 1_000));
     let settle: SettleResult;
     try {
-      if (facilitator) settle = await facilitator.settle(request);
-      else {
-        const response = await ask("settle", SETTLE_TIMEOUT_MS, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
+      if (facilitator) {
+        const own = await within(facilitator.settle(request), timeoutMs);
+        // It goes on, and tells the next question of this process.
+        if (!own) return "lost";
+        settle = own;
+      } else {
+        const response = await ask("settle", timeoutMs, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
         if (response.status >= 500) return "lost";
         if (response.status === 429) return "unclear";
         settle = (await response.json()) as SettleResult;

@@ -659,7 +659,7 @@ export default <>
     <Field name="facilitatorUrl" type="string">Any x402 facilitator that settles <code>exact</code> on this network. Set this or <code>facilitator</code>.</Field>
     <Field name="facilitator" type="ExactSettler">One in this process.</Field>
     <Field name="maxTimeoutSeconds" type="number, default 60">In the terms.</Field>
-    <Field name="pendingTimeoutMs" type="number, default 115,000">How long a request may take in all while it keeps asking a PQ402 facilitator about a payment that isn’t confirmed yet, or a facilitator that fails for a while. By then the payment has usually landed or expired, and PQ402’s buyers wait for 120 seconds. It asks again only if a question as long as the last one still fits. A low value doesn’t shorten the first question, which can take the facilitator’s <code>confirmTimeoutMs</code> and 15 seconds more, 45 seconds by default. If your host ends requests earlier, lower both.</Field>
+    <Field name="pendingTimeoutMs" type="number, default 115,000">How long a request may take in all while it keeps asking a PQ402 facilitator about a payment that isn’t confirmed yet, or a facilitator that fails for a while. By then the payment has usually landed or expired, and PQ402’s buyers wait for 120 seconds. The time counts from the request’s arrival. It asks again only if a question as long as the longest so far still fits. A low value doesn’t shorten the first question, which can take the facilitator’s <code>confirmTimeoutMs</code> and 15 seconds more, 45 seconds by default. If your host ends requests earlier, lower both.</Field>
     <Field name="fetch" type="typeof fetch">Used to call the facilitator.</Field>
   </Fields>
 
