@@ -26,6 +26,6 @@ test = true
 [dependencies]
 blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
 bs58.workspace = true
-curve25519-dalek = { version = "5.1.0", default-features = false }
+curve25519-dalek = { version = "5.1.1", default-features = false }
 ml-dsa = { workspace = true, features = ["alloc"] }
 sha2.workspace = true
