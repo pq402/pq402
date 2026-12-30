@@ -5,7 +5,7 @@ type Page = (typeof pages)[keyof typeof pages];
 const tool = (page: Page, text: string) => <Card key={page.path} href={page.path} title={page.title}>{text}</Card>;
 
 export default <>
-  <p>Each tool opens in your browser and needs no account. Payments in these tools use test SOL on the test network, except for checkouts that a seller has set up for Mainnet, and for <a href="/agent">Run an Agent</a> if you choose Mainnet. Those use real money.</p>
+  <p>Each tool opens in your browser and needs no account. Payments in these tools use test SOL on Solana’s temporary test network and stop when it ends, except for checkouts that a seller has set up for Mainnet, and for <a href="/agent">Run an Agent</a> if you choose Mainnet. Those use real money.</p>
 
   <H2 id="payments">Sell and get paid</H2>
   <Cards>
@@ -15,7 +15,7 @@ export default <>
 
   <H2 id="agents">Agents and paid APIs</H2>
   <Cards>
-    {tool(pages.agent, 'Give an AI agent a spending limit and a task. Pay with test SOL, or with SOL from your own wallet on Mainnet.')}
+    {tool(pages.agent, 'Give an AI agent a spending limit and a task. Pay with SOL from your own wallet on Mainnet, or with test SOL while the test network runs.')}
     {tool(pages.limits, 'Set an agent’s spending rules and watch test payments go through or get blocked.')}
     {tool(pages.sandbox, 'Watch one program pay another for a tool call over MCP.')}
     {tool(pages.directory, 'Call three APIs that charge by the request.')}
@@ -31,7 +31,7 @@ export default <>
 
   <H2 id="developers">Build and inspect</H2>
   <Cards>
-    {tool(pages.wallet, 'Create an ML-DSA-44 wallet with test SOL.')}
+    {tool(pages.wallet, 'Create an ML-DSA-44 wallet in your browser.')}
     {tool(pages.playground, 'Send live requests to the PQ402 API.')}
     {tool(pages.inspector, 'Read a TransactionV2 byte by byte.')}
     {tool(pages.status, 'See live settlement status and recent payments.')}

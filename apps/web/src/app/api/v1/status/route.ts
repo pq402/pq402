@@ -2,6 +2,7 @@ import { getFacilitator, getReplayProtection } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
 import { clientIp, rateLimitExceeded, statusRateLimiter } from "@/lib/rate-limit";
 import { statusWithoutTestNetwork, testNetwork, wasGone } from "@/lib/test-network";
+import { offered } from "@/lib/test-network-rules";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +21,7 @@ function read(): Promise<Reading> {
   if (cached && Date.now() < cached.until) return cached.reading;
   const entry = {
     until: Date.now() + WAIT_MS,
-    reading: Promise.all([readFacilitator(), getReplayProtection()]).then(([[status, testNetwork], replayProtection]) => ({ status: status.ok ? 200 : 503, body: { ...status, replayProtection, testNetwork } })),
+    reading: Promise.all([readFacilitator(), getReplayProtection()]).then(([[status, testNetwork], replayProtection]) => ({ status: status.ok ? 200 : 503, body: { ...status, modes: offered(status.modes, testNetwork), replayProtection, testNetwork } })),
   };
   cached = entry;
   // The 10 seconds start when the answer is there. A failed reading isn't kept.

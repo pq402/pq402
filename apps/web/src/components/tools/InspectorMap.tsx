@@ -5,6 +5,7 @@ import { Copy } from '../Code';
 import type { InspectorLib } from './InspectorTool';
 import css from '../page.module.css';
 import tool from './InspectorTool.module.css';
+import { ByNetwork } from '../site/ByNetwork';
 
 const COLUMNS = 128;
 const n = (value: number) => value.toLocaleString('en-US');
@@ -119,7 +120,7 @@ export function EmptyMap({ busy }: { busy: boolean }) {
   return (
     <div className={tool.empty}>
       <h2 className="title">{busy ? 'Loading the transaction' : 'Open a transaction'}</h2>
-      {!busy && <p>Choose a recent payment, or paste a transaction ID or its bytes. The inspector draws every field to scale and verifies the signatures.</p>}
+      {!busy && <p><ByNetwork up="Choose a recent payment, or paste a transaction ID or its bytes." ended="Paste a transaction’s bytes." /> The inspector draws every field to scale and verifies the signatures.</p>}
     </div>
   );
 }

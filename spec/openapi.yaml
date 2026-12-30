@@ -3021,7 +3021,7 @@ components:
         payTo: { $ref: "#/components/schemas/Address" }
         modes:
           type: array
-          description: Includes `solana-mainnet-bridge` only while Mainnet payments can be checked.
+          description: Includes `solana-mainnet-bridge` only while Mainnet payments can be checked, and `solana-edgenet-pq` until the test network has ended.
           items: { enum: [solana-edgenet-pq, solana-mainnet-bridge] }
         uptimeSeconds: { type: integer, minimum: 0, description: "For the server that answered." }
         startedAt: { type: string, format: date-time }

@@ -8,6 +8,7 @@ import { Code } from '../Code';
 import css from '../page.module.css';
 import kit from './Tool.module.css';
 import { TestNetworkNotice } from './TestNetworkNotice';
+import { useNetworkEnded } from '../site/ByNetwork';
 
 type Name = EndpointName;
 type Reply = { status: number; ms: number; body: string };
@@ -21,7 +22,7 @@ export function PlaygroundTool() {
   const [reply, setReply] = useState<Reply | null>(null);
   const { method, about } = endpoints[name];
   const post = method === 'POST';
-  const off = useTestNetwork().state !== 'up';
+  const off = useTestNetwork().state !== 'up', ended = useNetworkEnded();
 
   async function build() {
     if (off) return;
@@ -31,7 +32,7 @@ export function PlaygroundTool() {
     finally { setBusy(''); }
   }
   async function send() {
-    if (post) { try { JSON.parse(body); } catch { setError(body.trim() ? 'The request body isn’t valid JSON. Fix it, or build a new payment.' : 'Build a signed payment first, or paste one.'); return; } }
+    if (post) { try { JSON.parse(body); } catch { setError(body.trim() ? ended ? 'The request body isn’t valid JSON.' : 'The request body isn’t valid JSON. Fix it, or build a new payment.' : ended ? 'Paste a signed payment first.' : 'Build a signed payment first, or paste one.'); return; } }
     setBusy('send'); setError(''); setReply(null);
     try {
       const start = performance.now();
@@ -59,14 +60,14 @@ export function PlaygroundTool() {
         {post && (
           <div className={css.field}>
             <label htmlFor={id}>Request body</label>
-            <textarea id={id} className={css.input} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="Build a signed payment to fill this in" data-lenis-prevent />
+            <textarea id={id} className={css.input} value={body} onChange={(e) => setBody(e.target.value)} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder={ended ? 'Paste a signed payment' : 'Build a signed payment to fill this in'} data-lenis-prevent />
           </div>
         )}
         <div className={`${css.actions} ${kit.actions}`}>
           <button type="button" className={css.button} disabled={Boolean(busy)} onClick={() => void send()}>{busy === 'send' ? 'Sending' : 'Send request'}</button>
-          {post && <button type="button" className={css.button} data-quiet disabled={Boolean(busy) || off} onClick={() => void build()}>{busy === 'build' ? 'Building' : 'Build a signed payment'}</button>}
+          {post && !ended && <button type="button" className={css.button} data-quiet disabled={Boolean(busy) || off} onClick={() => void build()}>{busy === 'build' ? 'Building' : 'Build a signed payment'}</button>}
         </div>
-        {post && <p className={css.note}>Build a payment to create a temporary key in this tab, fund it with test SOL and sign. Send it within about a minute, before its blockhash expires.</p>}
+        {post && !ended && <p className={css.note}>Build a payment to create a temporary key in this tab, fund it with test SOL and sign. Send it within about a minute, before its blockhash expires.</p>}
       </div>
       <div className={css.main}>
         <TestNetworkNotice brief>You can still call <code>/supported</code>, and <code>/verify</code> with a payment that is already signed.</TestNetworkNotice>

@@ -8,6 +8,7 @@ import { ProofSignatures } from '@/components/proof/ProofSignatures';
 import { Unbroken } from '@/components/ui';
 import { COMMAND, facts, FILE, record, SCRIPT, signatures } from '@/content/proof';
 import { pageMetadata } from '@/lib/metadata';
+import { ByNetwork } from '@/components/site/ByNetwork';
 
 export const metadata = pageMetadata('proof');
 
@@ -57,7 +58,7 @@ export default function Page() {
               <li><strong>The exact time.</strong> The date comes from the network’s answer and from PQ402’s receipt.</li>
               <li><strong>What the API returned.</strong> The receipt names the URL and the payment. It doesn’t cover the content of the answer.</li>
             </ul>
-            <p>The Solana test network is temporary. When it ends, this transaction can no longer be looked up there. The saved file can still be checked offline. Test SOL has no value.</p>
+            <p><ByNetwork up="The Solana test network is temporary. When it ends, this transaction can no longer be looked up there." ended="The Solana test network has ended, so this transaction can no longer be looked up there." /> The saved file can still be checked offline. Test SOL has no value.</p>
             <p><Unbroken>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</Unbroken></p>
           </Prose>
         </Row>

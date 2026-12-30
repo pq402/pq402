@@ -2,10 +2,12 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import { CopyPage, Toc } from '@/components/docs/client';
 import css from '@/components/docs/docs.module.css';
+import { Note } from '@/components/docs/kit';
+import { ByNetwork } from '@/components/site/ByNetwork';
 import { docHref, docPages } from '@/content/docs/nav';
 import { docContent } from '@/content/docs/pages';
 import { GITHUB } from '@/content/site-map';
-import { headings } from '@/lib/docs';
+import { headings, usesTestNetwork } from '@/lib/docs';
 import { docMetadata } from '@/lib/docs-metadata';
 
 type Params = { params: Promise<{ slug: string[] }> };
@@ -28,7 +30,7 @@ export default async function Page(input: Params) {
         <header><p>{page.group}</p><h1>{page.title}</h1><p className={css.lead}>{page.description}</p><CopyPage slug={page.slug} /></header>
         {/* The column on the right has this list too, on wide screens only. Exactly one of the two is ever displayed. */}
         {items.length > 1 && <details className={css.contents}><summary>On this page</summary><nav aria-label="On this page"><Toc items={items} /></nav></details>}
-        <div className={css.body}>{content}</div>
+        <div className={css.body}>{usesTestNetwork(content) && <ByNetwork up={null} ended={<Note kind="warning" title="The Solana test network has ended"><p>Steps on this page that use test SOL or the test network no longer work on pq402.com. Use the <a href="/docs/local">local simulator</a> to test payments. Mainnet Bridge Mode isn’t affected.</p></Note>} />}{content}</div>
         <footer className={css.after}>
           <nav aria-label="Previous and next page">
             {previous ? <a href={docHref(previous.slug)} rel="prev"><small>Previous</small>{previous.title}</a> : <a href="/docs" rel="prev"><small>Previous</small>Overview</a>}

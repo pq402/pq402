@@ -33,7 +33,7 @@ export function createServer(config: Config, io: Io): McpServer {
     {
       instructions:
         "PQ402 makes post-quantum Solana payments over HTTP 402. It is beta software without an independent audit. " +
-        "Payments run on Solana Edgenet, a temporary test network whose SOL has no value, or on a local simulator. Never on Mainnet.",
+        "Payments run only on Solana Edgenet, a temporary test network whose SOL has no value, or on a local simulator. Never on Mainnet.",
     },
   );
   const policy = config.policy && new ServerPolicy(config.policy, io.log);
