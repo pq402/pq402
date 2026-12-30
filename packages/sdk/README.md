@@ -477,7 +477,9 @@ To check Mainnet payments with your own facilitator, give it an RPC server you t
 
 ## Standard x402 payments
 
-Needs a release after 0.11.1. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. The guards that Phantom and Solflare were seen to add are accepted, but no real payment from either has been tested yet. It is off by default.
+Needs a release after 0.11.1. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. It is off by default.
+
+**Not tested with real money.** Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts. Phantom and Solflare can add guards to a payment, which are extra safety checks. The [ones they were seen to add](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#guards-that-wallets-add) are accepted by `createExactFacilitator`.
 
 ```ts
 import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
@@ -501,9 +503,11 @@ const handler = nextPaywall(async () => Response.json({ report: "paid content" }
 export { handler as GET, handler as POST };
 ```
 
-These are ordinary Ed25519 payments. They have no ML-DSA authorization and no receipt, so `withPQ402` and `pq402Middleware` don't offer them.
+These are ordinary Ed25519 payments. Nothing about them is post-quantum. They have no ML-DSA authorization and no receipt, so `withPQ402` and `pq402Middleware` don't offer them.
 
-To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. Both also run in browsers with `AbortSignal.timeout` (Chrome and Edge 103, Firefox 100, Safari 16; only Chromium was tested), if the seller and your RPC server allow your page with [CORS](https://pq402.com/docs/paywalls#cors). Visitors can read a key in the RPC server's URL. To survive a reload, call `prepareExactPayment`, save the payment as JSON, and then call `sendExactPayment`. `createExactFacilitator` settles standard payments, and its key pays the network fees. On Mainnet it needs a shared `store`, the smallest payment for each token in `assets`, and a `feeBudget`. [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
+The facilitator is your choice. pq402.com settles standard payments only if its `/supported` lists `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, and this is off by default. If your facilitator doesn't list the network, the paywall leaves the standard offer out and logs nothing.
+
+To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. Both also run in browsers with `AbortSignal.timeout` (Chrome and Edge 103, Firefox 100, Safari 16; only Chromium was tested), if the seller and your RPC server allow your page with [CORS](https://pq402.com/docs/paywalls#cors). Visitors can read a key in the RPC server's URL. To survive a reload, call `prepareExactPayment`, and before you call `sendExactPayment`, save the payment with `JSON.stringify`, together with the request's method, headers and body. Send the saved payment again with the same ones. If the seller has served it already, you get the proof that you paid, but not the content again. `createPq402Fetch` and `createPq402Tool` give you no moment to save a standard payment before it is sent, so a reload loses track of it. `createExactFacilitator` settles standard payments, and its key pays the network fees. On Mainnet it needs a shared `store`, the smallest payment for each token in `assets`, and a `feeBudget`. Keep at least 0.001 SOL on the key. Below that, `isReady()` is false. To run it as an HTTP service, [copy this server](https://pq402.com/docs/sdk#exact-facilitator-server). [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
 
 ## Run your own facilitator
 

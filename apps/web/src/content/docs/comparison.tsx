@@ -41,7 +41,8 @@ export default <>
   </ul>
 
   <H2 id="compatibility">Use them together</H2>
-  <p>A standard x402 Solana client can’t pay a PQ402 server. It doesn’t support TransactionV2, and Bridge Mode needs an ML-DSA-65 authorization. Buyers need the PQ402 SDK, command line or MCP server.</p>
+  <p>A standard x402 Solana client can’t make PQ402’s own payments. It doesn’t support TransactionV2, and Bridge Mode needs an ML-DSA-65 authorization. For those, buyers need the PQ402 SDK, command line or MCP server.</p>
+  <p>A seller can also take <a href="/docs/paywalls#standard-x402">standard x402 payments</a> in USDC, which are off by default and need a release after 0.11.1. They are ordinary Ed25519 transfers with no ML-DSA authorization and no PQ402 receipt, so nothing about them is post-quantum.</p>
   <p>An x402 client can still read PQ402’s terms, and find its paid resources at <a href="https://pq402.com/api/v1/discovery/resources">/discovery/resources</a>, in the format of x402 version 2’s discovery API.</p>
 
   <H2 id="next">Next steps</H2>

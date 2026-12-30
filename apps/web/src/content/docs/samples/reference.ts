@@ -149,7 +149,7 @@ import { createExactFacilitator, EXACT_USDC, NETWORK_SOLANA_MAINNET } from "@pq4
 
 export const facilitator = createExactFacilitator({
   network: NETWORK_SOLANA_MAINNET,
-  feePayer: Buffer.from(process.env.FEE_PAYER_SECRET!, "base64"), // keep little SOL on it
+  feePayer: Uint8Array.from(JSON.parse(process.env.FEE_PAYER_SECRET!)), // the 64 numbers from solana-keygen. Keep little SOL on it
   rpcUrl: process.env.MAINNET_RPC_URL!,
   payTo: ["YOUR_MAINNET_WALLET"], // the sellers you pay fees for
   assets: { [EXACT_USDC[NETWORK_SOLANA_MAINNET]]: 10_000n }, // no payments under 0.01 USDC
@@ -158,6 +158,40 @@ export const facilitator = createExactFacilitator({
     url: process.env.REDIS_REST_URL!,
     token: process.env.REDIS_REST_TOKEN!,
   }),
+});`;
+
+/** Its facilitator.ts is the sample above. */
+export const exactFacilitatorServer = `import { serve } from "@hono/node-server";
+import { Hono } from "hono";
+import { bearerAuth } from "hono/bearer-auth";
+import { bodyLimit } from "hono/body-limit";
+import { facilitator } from "./facilitator.js";
+
+const { network, feePayer } = facilitator;
+const app = new Hono();
+app.use(bearerAuth({ token: process.env.FACILITATOR_TOKEN! })); // only for your own paywalls
+app.use(bodyLimit({ maxSize: 131_072 }));
+app.get("/supported", async (c) => {
+  const kinds = (await facilitator.isReady()) ? [facilitator.supported()] : []; // no offer while it can't settle
+  return c.json({ kinds, extensions: [], signers: { [network]: [feePayer] } });
+});
+app.post("/verify", async (c) => c.json(await facilitator.verify(await c.req.json())));
+app.post("/settle", async (c) => c.json(await facilitator.settle(await c.req.json())));
+
+serve({ fetch: app.fetch, port: 3001 });`;
+
+export const exactFacilitatorClient = `import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+export const exact = standardExact({
+  network: NETWORK_SOLANA_MAINNET,
+  amount: 10_000, // 0.01 USDC
+  payTo: "YOUR_MAINNET_WALLET",
+  facilitatorUrl: "https://facilitator.example", // your own server
+  fetch: (url, init) => {
+    const headers = new Headers(init?.headers);
+    headers.set("authorization", \`Bearer \${process.env.FACILITATOR_TOKEN}\`);
+    return fetch(url, { ...init, headers });
+  },
 });`;
 
 export const readTransaction = `import {

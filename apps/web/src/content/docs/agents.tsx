@@ -94,12 +94,15 @@ export default <>
 
   <H3 id="standard-x402">Pay standard x402 sellers</H3>
   <p>With <code>mainnet.standardExact</code>, the agent also pays sellers that offer only x402’s <code>exact</code> scheme, in USDC on Solana Mainnet. It is off by default, and it needs a release after 0.11.1.</p>
+  <Note kind="warning" title="Not tested with real money"><p>Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.</p></Note>
   <Block title="agent.ts" code={sample.agentExact} />
+  <p>Make <code>wallet</code> with <code>mainnetWalletFromSecretKey</code> and <code>authorizationKey</code> with <code>deriveMlDsa65Keypair</code>. The key is required, but standard payments don’t use it.</p>
   <ul>
     <li><strong>The same limits apply:</strong> <code>maxPerCall</code>, <code>budget</code> and the spending policy for Mainnet. If a seller also makes a PQ402 offer, the agent takes that one.</li>
-    <li><strong>These are ordinary Ed25519 payments.</strong> They have no ML-DSA authorization, and <code>receipt</code> is null.</li>
+    <li><strong>These are ordinary Ed25519 payments.</strong> Nothing about them is post-quantum. They have no ML-DSA authorization, and <code>receipt</code> is null.</li>
     <li><strong>Your own RPC server decides.</strong> <code>paid</code> is <code>yes</code> only if it shows exactly the signed transaction as confirmed. Otherwise it is <code>unknown</code>, and the amount stays reserved.</li>
-    <li><strong>The wallet has to sign the transaction unchanged.</strong> Wallets that add instructions are refused before anything is sent.</li>
+    <li><strong>The wallet has to sign the transaction unchanged.</strong> Wallets that add instructions are refused before anything is sent. That includes Phantom and Solflare when they add guards. Use <code>mainnetWalletFromSecretKey</code>.</li>
+    <li><strong>A reload loses track of a payment.</strong> <code>createPq402Fetch</code> and <code>createPq402Tool</code> give you no moment to save a standard payment before it is sent. If you need that, use <a href="/docs/sdk#prepare-exact-payment"><code>prepareExactPayment</code></a>.</li>
     <li><strong>To see each transaction before it is signed</strong>, use <code>beforeExactSign</code>. <code>review</code>, <code>beforeSign</code> and <code>onSigned</code> don’t see these payments, so they can’t be combined with this option.</li>
     <li><strong>Aborting the call’s <code>signal</code></strong> before the payment is sent ends the wait for <code>beforeExactSign</code>, the wallet and the RPC server, with <code>payment_not_made</code>, and frees the money. A signature that comes later is never sent. After the payment is sent, the money stays reserved.</li>
     <li><strong>Only x402 version 2.</strong> Offers of version 1 are <code>unsupported_terms</code>.</li>
@@ -107,6 +110,7 @@ export default <>
   <p>To make one payment without the agent tools, use <code>exactFetch</code>:</p>
   <Block title="buy.ts" code={sample.buyExact} />
   <p>If the payment was sent and no answer came, <code>exactFetch</code> throws an <a href="/docs/sdk#exact-payment-error"><code>ExactPaymentError</code></a>. Don’t call it again then: that makes a second payment. Send the same one again with <code>sendExactPayment</code>.</p>
+  <p>After a payment was sent, <code>paid</code> can be <code>unknown</code> even if the seller answers 402, because a seller’s refusal isn’t proof. Wait about three minutes, until the blockhash has expired. Then look at the latest transactions of your wallet. If the payment isn’t there, you can make a new one.</p>
 
   <H2 id="spending-policy">Set a spending policy</H2>
   <p>A policy limits what the agent pays in any 24 hours, in total and to each seller. It can have an end date, you can stop it at any time, and it can freeze after repeated blocked payments. It comes on top of <code>maxPerCall</code> and <code>budget</code>. The budget is a total until a restart, not per day: once it is used up, every payment is refused and counts towards a freeze, and <code>resume</code> doesn’t help. The policy is part of the SDK from 0.11.0.</p>
@@ -215,7 +219,7 @@ export default <>
     <Field name="body_not_supported" type="not paid">The request has a body, so it can’t carry a payment.</Field>
     <Field name="unsupported_terms" type="not paid">The server asks for a kind of payment that isn’t supported, or its offer for the test network can’t be used. Mainnet is then not tried instead.</Field>
     <Field name="checkout_needs_more" type="not paid">A PQ402 checkout needs more than a payment: buyer details, a delivery key, a credit session or a review. Nothing was signed. Pay it on its page, or with <a href="/docs/sdk#pay-checkout"><code>payCheckout</code></a>. SDK 0.10.1 and earlier sign and send a payment that the checkout refuses.</Field>
-    <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
+    <Field name="mainnet_not_enabled" type="not paid">The server asks for real money and <code>mainnet</code> isn’t set, or it takes only standard x402 and <code>standardExact</code> is off.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
     <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. If the review throws or wraps the error of a payment of its own that may have gone through, from <code>createPq402Fetch</code>, <code>createPq402Client</code>, <code>bridgeFetch</code>, <code>exactFetch</code> or <code>payCheckout</code>, the code is <code>payment_outcome_unknown</code> or <code>paid_without_answer</code> instead. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
