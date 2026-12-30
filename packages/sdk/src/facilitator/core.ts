@@ -43,7 +43,7 @@ import type {
   SettleResult,
   VerifyResult,
 } from "../x402/types.js";
-import { env, loadFacilitatorKeys, type FacilitatorKeys } from "./keys.js";
+import { envPayTo, loadFacilitatorKeys, type FacilitatorKeys } from "./keys.js";
 import { assertReviewSponsor, holdsSponsorBalance, type ReviewSponsorOptions } from "./sponsor.js";
 import { dropRecord, finishRecord, hashTerms, inTime, openRecord, parseRecord, sealRecord, startRecord, type SettlementRecord } from "./settlements.js";
 import { MemoryPaymentStore, PLAIN_CLAIM, settlementStore, type PaymentStore, type SettlementStore } from "./store.js";
@@ -159,7 +159,7 @@ export class Facilitator {
     }
     this.keys = options.keys ?? loadFacilitatorKeys();
     this.rpc = options.rpc ?? new EdgenetRpc({ url: options.rpcUrl ?? envUrl() });
-    this.payTo = options.payTo ?? env("PQ402_PAY_TO") ?? base58Encode(this.keys.mldsa44.address);
+    this.payTo = options.payTo ?? envPayTo() ?? base58Encode(this.keys.mldsa44.address);
     this.autoAirdrop = options.autoAirdrop ?? envAutoAirdrop();
     this.network = options.network ?? NETWORK_EDGENET_PQ;
     this.mainnetRpc = options.mainnetRpc ?? null;

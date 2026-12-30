@@ -27,10 +27,15 @@ interface GlobalKeys {
 }
 
 /** An environment variable without the spaces around it. Undefined if it is empty, or if there is no environment. */
-export function env(name: string): string | undefined {
+function env(name: string): string | undefined {
   if (typeof process === "undefined" || !process.env) return undefined;
   const value = process.env[name];
   return value && value.trim() ? value.trim() : undefined;
+}
+
+/** The name is written out, because a bundler that sets variables at build time only finds it like that. Without it, money would go to the facilitator's own address. */
+export function envPayTo(): string | undefined {
+  return (typeof process !== "undefined" && process.env?.PQ402_PAY_TO?.trim()) || undefined;
 }
 
 /** The bytes that an environment variable holds in base64, or undefined if it isn't set. */

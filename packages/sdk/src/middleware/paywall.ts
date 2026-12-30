@@ -20,7 +20,7 @@ import {
 import { isDigest } from "../checks.js";
 import { isPaymentAmount } from "../checkout/splits.js";
 import { createFacilitator, type Facilitator, type FacilitatorStatus } from "../facilitator/core.js";
-import { env } from "../facilitator/keys.js";
+import { envPayTo } from "../facilitator/keys.js";
 import { isMainnetSignature, isMainnetWallet } from "../bridge/mainnet.js";
 import { hold } from "../client/hold.js";
 import { readShortBody } from "../client/payment.js";
@@ -95,10 +95,6 @@ export interface PaywallSteps {
 
 type Networks = NonNullable<PaywallOptions["networks"]>;
 type WebHandler = (request: Request, context: PaywallContext) => Promise<Response> | Response;
-
-function envPayTo(): string | undefined {
-  return env("PQ402_PAY_TO");
-}
 
 /** The address that payers see. A Bridge Mode authorization has to name exactly this. */
 function resourceUrl(request: Request, origin: string | undefined, basePath: string): string {
