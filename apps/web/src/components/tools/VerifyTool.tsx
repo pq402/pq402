@@ -9,6 +9,7 @@ import { Code, Copy } from '../Code';
 import css from '../page.module.css';
 import kit from './Tool.module.css';
 import own from './VerifyTool.module.css';
+import { ByNetwork } from '../site/ByNetwork';
 
 type Verifier = typeof import('@/lib/verify-proof');
 let loading: Promise<Verifier> | undefined;
@@ -153,10 +154,10 @@ export function VerifyTool() {
           <input ref={file} type="file" accept=".json,application/json" hidden aria-label="Receipt file" onChange={(e) => void openFile(e)} />
         </div>
         <p className={css.note}>Receipts you paste or open stay in this browser. A receipt in a <code>?receipt=</code> link is part of the web address, so PQ402’s host receives it when the page loads.</p>
-        <div className={own.second}>
+        <ByNetwork ended={null} up={<div className={own.second}>
           <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void live()}>{busy === 'live' ? 'Paying' : 'Make a test payment'}</button>
           <p className={css.note}>Solana test network · Test SOL. Settles a payment and verifies its receipt here, in a few seconds.</p>
-        </div>
+        </div>} />
       </form>
       <div ref={main} className={`${css.main} ${own.main}`}>
         {error && <p className={css.error} role="alert">{error}</p>}
@@ -193,7 +194,7 @@ function Explain() {
         <div><dt>Signer</dt><dd>The key must be the one PQ402 publishes, which is built into this page. A receipt signed with any other key is marked.</dd></div>
         <div><dt>Order</dt><dd>A checkout receipt comes with its order. Each line, the total and the recipients must match what was signed.</dd></div>
         <div><dt>Links and IDs</dt><dd>A receipt link or ID is fetched from pq402.com, then goes through the same checks.</dd></div>
-        <div><dt>Test network</dt><dd>For a test payment, you can also fetch the transaction, compute its BLAKE3 ID again and verify both ML-DSA-44 signatures.</dd></div>
+        <div><dt>Test network</dt><dd><ByNetwork up="For a test payment, you can also fetch the transaction, compute its BLAKE3 ID again and verify both ML-DSA-44 signatures." ended="Solana’s test network has ended, so its transactions can’t be fetched. The receipt of a test payment can still be checked." /></dd></div>
       </dl>
     </>
   );
@@ -265,7 +266,7 @@ function ReceiptDetails({ proof }: { proof: ReceiptProof }) {
           {proof.review && <ReviewCheck receipt={proof.receipt} digest={proof.review} />}
         </section>
       )}
-      {status !== 'invalid' && network.id === 'edgenet' && <EdgenetCheck receipt={proof.receipt} />}
+      {status !== 'invalid' && network.id === 'edgenet' && <ByNetwork up={<EdgenetCheck receipt={proof.receipt} />} ended={null} />}
     </>
   );
 }

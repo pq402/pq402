@@ -1,11 +1,15 @@
 'use client';
 import { useId, useState } from 'react';
+import { useNetworkEnded } from './ByNetwork';
 import css from './FaqBand.module.css';
 import { Whole } from './Whole';
 
+/** `ended` is the answer when the test network has ended, if the usual one would be false then. */
+export type FaqItem = { question: string; answer: string; icon: string; ended?: string };
+
 /** One answer at a time, the first one open. Without JavaScript the stylesheet opens them all. */
-export function FaqList({ items }: { items: { question: string; answer: string; icon: string }[] }) {
-  const [open, setOpen] = useState(0), id = useId();
+export function FaqList({ items }: { items: FaqItem[] }) {
+  const [open, setOpen] = useState(0), id = useId(), ended = useNetworkEnded();
   return (
     <div className={css.list}>
       {items.map((item, i) => (
@@ -18,7 +22,7 @@ export function FaqList({ items }: { items: { question: string; answer: string; 
             </button>
           </h3>
           <div id={`${id}a${i}`} role="region" aria-labelledby={`${id}q${i}`} className={css.answer}>
-            <div><p><Whole>{item.answer}</Whole></p></div>
+            <div><p><Whole>{(ended && item.ended) || item.answer}</Whole></p></div>
           </div>
         </div>
       ))}

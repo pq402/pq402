@@ -2,7 +2,7 @@
 
 What PQ402 protects, what it doesn't, and who you have to trust. If this document and the code disagree, that is a bug: please [report it](../SECURITY.md).
 
-**Status:** beta. PQ402 has had no independent security audit. Native payments run on a test network. Bridge Mode moves real money, so use only small amounts that you can afford to lose.
+**Status:** beta. PQ402 has had no independent security audit. Native payments run only on a test network. Bridge Mode moves real money, so use only small amounts that you can afford to lose.
 
 **Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.** Nothing here makes a Mainnet wallet or transfer post-quantum.
 
@@ -103,7 +103,7 @@ ML-KEM-768 and AES-256-GCM protect the body of a paid answer between the server 
 
 ## Sessions
 
-A session trades on-chain settlement of each call for speed. That adds trust. Sessions run on Edgenet, with test SOL only.
+A session trades on-chain settlement of each call for speed. That adds trust. Sessions run only on Edgenet, with test SOL.
 
 - **The facilitator holds the deposit, so you trust it for up to the cap.** It could keep it. Nothing on-chain forces a refund or a correct settlement, and it alone enforces the cap.
 - **Losing the session key strands the unspent balance.** Only that key can close the session, and nothing is refunded without a close. By default the key exists only in memory. Seven days after the session expires, nothing can claim the balance any more, and it stays with the facilitator. Close every session, or save the key.
@@ -250,7 +250,7 @@ What it doesn't do:
 6. **`confirmed` isn't `finalized`.** This applies to Edgenet. In principle a confirmed transaction could still be dropped.
 7. **Signing isn't constant-time.** The cryptography is [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum), written in JavaScript. Its author states that it makes no constant-time claim, and that it has been self-audited but not independently audited. Don't sign where an attacker can time you closely, such as on shared hardware.
 8. **Keys are ordinary memory.** Seeds come from environment variables or your own code. There is no hardware wallet support.
-9. **Edgenet is temporary.** Solana resets it, and transactions disappear when it does. A receipt can still be verified afterwards, but its transaction can't be looked up.
+9. **Edgenet is temporary.** Solana can reset or end it, and transactions disappear when it does. A receipt can still be verified afterwards, but its transaction can't be looked up.
 10. **The standards can change.** SIMD-0759 is accepted for implementation, but no Agave or Firedancer release includes it, and its Mainnet feature gate isn't assigned.
 11. **Receipt recovery trusts whoever holds the whole payment.** That is the payer and the seller. On Edgenet, the signed transaction is public once it lands, so someone who also knows or guesses the exact URL and terms can get its receipt too, and can try out URLs. On Mainnet, the authorization isn't public.
 12. **Whoever can write to the store can get false receipts.** They can't sign one themselves, and a receipt with another key is refused. But they can replace a record or a claim, and then ask the facilitator to sign again for a payment that landed: on Edgenet with another URL, order or time. They can also delete a claim, so that a payment is used twice. Treat the store's token like a key. Whoever can only read it can test guesses of an Edgenet URL. On Mainnet they can't, because the hash and the kept signature depend on the authorization's secret nonce, unless the client left out the nonce or used a predictable one.

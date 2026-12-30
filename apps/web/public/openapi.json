@@ -8246,7 +8246,7 @@
           },
           "modes": {
             "type": "array",
-            "description": "Includes `solana-mainnet-bridge` only while Mainnet payments can be checked.",
+            "description": "Includes `solana-mainnet-bridge` only while Mainnet payments can be checked, and `solana-edgenet-pq` until the test network has ended.",
             "items": {
               "enum": [
                 "solana-edgenet-pq",

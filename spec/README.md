@@ -2,7 +2,7 @@
 
 Fixed inputs and outputs that any implementation of PQ402 should reproduce, and a description of the hosted API. The rules themselves are in [WIRE-FORMAT.md](../docs/WIRE-FORMAT.md), for the transaction, and [PROTOCOL.md](../docs/PROTOCOL.md), for the messages, receipts and reason codes.
 
-PQ402 is unaudited. Native payments run on Solana Edgenet, a temporary test network. Bridge Mode runs on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. The vectors cover Edgenet payments, and Bridge Mode authorizations with unsigned transactions, which aren't payments.
+PQ402 is unaudited. Native payments run only on Solana Edgenet, a temporary test network. Bridge Mode runs on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. The vectors cover Edgenet payments, and Bridge Mode authorizations with unsigned transactions, which aren't payments.
 
 | File | What it covers | Needs | Run by |
 |---|---|---|---|

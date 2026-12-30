@@ -62,7 +62,7 @@ export function AgentWallet({ available, network, onNetwork, wallet, onWallet, a
   const id = useId();
   const root = useRef<HTMLDivElement>(null);
   /** Test SOL can't be used now. Mainnet doesn't depend on it. */
-  const paused = useTestNetwork().state !== 'up';
+  const { state } = useTestNetwork(), paused = state !== 'up', ended = state === 'ended';
   const offered = ASSETS.filter((one) => assets.includes(one));
   // An asset that isn't taken any more gives way to the first that is, here at once and in the parent right after.
   const swap = !locked && offered.length > 0 && !offered.includes(chosen);
@@ -160,8 +160,9 @@ export function AgentWallet({ available, network, onNetwork, wallet, onWallet, a
 
   if (network === 'test' || (!available && !locked)) return (
     <div ref={root} className={css.strip} role="group" aria-label="How the agent pays">
-      <p className={css.free} tabIndex={-1} data-focus><b>Free try.</b> Test SOL, which has no value, on the Solana test network. The budget, the payment and the receipt each get a post-quantum ML-DSA signature.</p>
-      <TestNetworkNotice brief className={css.outage} />
+      {ended ? <p className={css.free} tabIndex={-1} data-focus><b>Test SOL.</b> It had no value and ran on Solana’s test network, which has ended.</p>
+        : <p className={css.free} tabIndex={-1} data-focus><b>Free try.</b> Test SOL, which has no value, on the Solana test network. The budget, the payment and the receipt each get a post-quantum ML-DSA signature.</p>}
+      {!ended && <TestNetworkNotice brief className={css.outage} />}
       {available && (locked
         ? <p className={css.small}>To pay from your own wallet, start over.</p>
         : <div className={css.row}><button type="button" className={css.quiet} onClick={start}>{wallet ? `Use ${called(wallet.name)}` : 'Connect wallet'}</button></div>)}
@@ -203,11 +204,11 @@ export function AgentWallet({ available, network, onNetwork, wallet, onWallet, a
             ) : (
               <>
                 <button type="button" className={css.connect} data-focus aria-expanded={wallets.length === 1 ? undefined : open} aria-controls={open ? `${id}wallets` : undefined} onClick={start}>Connect wallet</button>
-                {available && !locked && <button type="button" className={css.quiet} data-second aria-disabled={paused || undefined} aria-describedby={paused ? `${id}paused` : undefined} onClick={tryFree}>Try it free <small>test SOL, no value</small></button>}
+                {available && !locked && !ended && <button type="button" className={css.quiet} data-second aria-disabled={paused || undefined} aria-describedby={paused ? `${id}paused` : undefined} onClick={tryFree}>Try it free <small>test SOL, no value</small></button>}
               </>
             )}
           </div>
-          {available && !locked && paused && <div id={`${id}paused`}><TestNetworkNotice brief className={css.outage} /></div>}
+          {available && !locked && paused && !ended && <div id={`${id}paused`}><TestNetworkNotice brief className={css.outage} /></div>}
           {open && !pending && (
             <div id={`${id}wallets`} className={css.wallets}>
               {wallets.length ? wallets.map((one, i) => {

@@ -5,6 +5,7 @@ import type { FeedItem } from '@/lib/feed';
 import { Unbroken } from '../../ui';
 import css from './console.module.css';
 import { Box, Clock, CopyButton, duration, Head, n, short } from './parts';
+import type { ProofRun } from '../../proof/use-proof-check';
 import type { Payment, Run } from './use-live-run';
 
 const { perSigner, signatures, total, limit, left } = budget('mldsa', 'v2');
@@ -36,7 +37,7 @@ export function Wire({ bytes = total }: { bytes?: number }) {
 const inspector = (id: string) => `/inspector?tx=${id}`;
 
 /** One settlement from the feed, or one made here. Only a payment made here has a receipt, because receipts name the payer. */
-export function Settlement({ item, mine, when, onReceipt }: { item: FeedItem; mine?: Payment; when: string; onReceipt: () => void }) {
+export function Settlement({ item, mine, when, ended, onReceipt }: { item: FeedItem; mine?: Payment; when: string; ended: boolean; onReceipt: () => void }) {
   const edgenet = item.mode === 'solana-edgenet-pq';
   if (!edgenet) return (
     <>
@@ -58,7 +59,40 @@ export function Settlement({ item, mine, when, onReceipt }: { item: FeedItem; mi
           ? <><p className={css.pair}><strong>ML-DSA-65 receipt</strong><button type="button" className={css.copy} onClick={onReceipt}>View receipt</button></p><code className={css.id}>{mine.receipt.hash}</code></>
           : <p className={css.quiet}><Unbroken>The payer holds the ML-DSA-65 receipt. The public feed leaves receipts out because they name the payer.</Unbroken></p>}
       </div>
-      <a className={css.more} href={inspector(item.id)}>Open in the Transaction Inspector</a>
+      {ended ? <p className={css.quiet}>This payment settled while Solana’s test network was running. Its ID can’t be looked up any more.</p> : <a className={css.more} href={inspector(item.id)}>Open in the Transaction Inspector</a>}
+    </>
+  );
+}
+
+/** The payment on /proof. Server code reads the file for these facts, and `checks` are only names until the browser has run them. */
+export type Saved = { file: string; day: string; settledAt: string; amount: string; transaction: string; bytes: number; checks: { id: string; name: string }[] };
+
+/** Stands in for the live run once the test network has ended. It is dated and called saved, and no check counts as passed before it ran here. */
+export function SavedPayment({ saved, run, check }: { saved: Saved; run: ProofRun | null; check: () => void }) {
+  const done = run?.checks, passed = done?.filter(({ ok }) => ok).length ?? 0, working = run !== null && !done && !run.error;
+  const all = done !== undefined && passed === done.length;
+  return (
+    <>
+      <Head over="Saved payment" aside={saved.day} title="Dual ML-DSA-44 payment" sub={`${saved.amount} test SOL, ${n(saved.bytes)} bytes`} fact={all ? 'Signatures valid' : undefined} ok />
+      <Box name="payment.json" fact={done ? `${passed} of ${done.length} passed` : working ? 'checking' : 'not checked yet'}>
+        <table className={css.wire}>
+          <caption className="sr-only">Checks on this payment</caption>
+          <tbody>
+            {saved.checks.map(({ id, name }, i) => {
+              const ok = done?.find((one) => one.id === id)?.ok;
+              return <tr key={id} data-check={ok === undefined ? undefined : ok ? 'pass' : 'fail'}><td>{i + 1}</td><th scope="row">{name}</th><td>{ok === undefined ? 'waiting' : ok ? 'passed' : 'failed'}</td></tr>;
+            })}
+          </tbody>
+        </table>
+      </Box>
+      <div className={css.panel}>
+        <div role="status"><p><strong>{run?.error ?? (all ? 'Every check passed in this browser' : done ? 'This file doesn’t prove the payment' : working ? 'Checking the payment' : 'Check it in this browser')}</strong></p></div>
+        <p className={css.quiet}><Unbroken>PQ402 paid its own API on Solana’s test network and saved the whole transaction. The network has ended, and the signatures can still be verified.</Unbroken></p>
+        {run?.error && <button type="button" className={css.small} onClick={check}>Try again</button>}
+        <p className={css.pair}><strong>BLAKE3 transaction ID</strong><CopyButton text={saved.transaction} what="the transaction ID" /></p>
+        <code className={css.id}>{saved.transaction}</code>
+      </div>
+      <a className={css.more} href="/proof">See who signed what</a>
     </>
   );
 }

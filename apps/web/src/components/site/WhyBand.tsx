@@ -1,3 +1,4 @@
+import { ByNetwork } from './ByNetwork';
 import site from './site.module.css';
 import { StackCarousel } from './StackCarousel';
 import css from './WhyBand.module.css';
@@ -34,7 +35,7 @@ export function WhyBand() {
             </li>
           ))}
         </ul>
-        <p className={css.note}>One dot is one byte. Solana targets February 2027 for post-quantum signatures on Mainnet, and PQ402 already runs them on the test network. <a href="/quantum">Read the security model</a></p>
+        <p className={css.note}>One dot is one byte. <ByNetwork up="Solana targets February 2027 for post-quantum signatures on Mainnet, and PQ402 already runs them on the test network." ended="Solana targets February 2027 for post-quantum signatures on Mainnet. PQ402 has already settled payments with them on Solana’s test network, which has ended." /> <a href="/quantum">Read the security model</a></p>
       </div>
     </section>
   );

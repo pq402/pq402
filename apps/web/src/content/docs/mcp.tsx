@@ -5,7 +5,7 @@ import * as code from '@/content/snippets';
 
 export default <>
   <p>The PQ402 MCP server adds five tools to Claude, Cursor or any other MCP client. Add it, then ask your agent to pay for a URL. It makes a wallet, funds it with test SOL, pays and verifies the receipt.</p>
-  <p>You need Node.js 20.19 or later. The server is in beta and hasn’t been independently audited. It pays only on the test network, which is temporary and whose SOL has no value, or on a <a href="#offline">local simulator</a>. It can’t pay on Mainnet.</p>
+  <p>You need Node.js 20.19 or later. The server is in beta and hasn’t been independently audited. It pays only with money that has no value: on Solana’s temporary test network while that runs, or on a <a href="#offline">local simulator</a>. It can’t pay on Mainnet.</p>
 
   <H2 id="setup">Add the server</H2>
   <Tabs label="MCP client">
@@ -133,7 +133,7 @@ export default <>
 
   <H2 id="next">Next steps</H2>
   <Cards>
-    <Card href="/directory" title="Paid APIs">Three URLs your agent can pay for now.</Card>
+    <Card href="/directory" title="Paid APIs">Three URLs that charge by the request.</Card>
     <Card href="/docs/agents" title="Agent payments">Build the same thing into your own agent, with a total budget.</Card>
     <Card href="/docs/api/sessions" title="Sell tools over MCP">See how paid MCP tools use sessions and vouchers.</Card>
     <Card href={MCP_NPM} title="@pq402xyz/mcp on npm">Versions and the full server guide.</Card>

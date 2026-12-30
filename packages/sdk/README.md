@@ -2,7 +2,7 @@
 
 Post-quantum Solana transactions for Node.js and the browser. Create ML-DSA-44 wallets, build and check TransactionV2 (`0x82`), and pay or charge for HTTP requests.
 
-**Beta.** It has had no independent security audit. Post-quantum settlement runs on Solana Edgenet, a temporary test network whose SOL has no value. [Bridge Mode](#mainnet-bridge-mode) takes real payments on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+**Beta.** It has had no independent security audit. Post-quantum settlement runs only on Solana Edgenet, a temporary test network whose SOL has no value. [Bridge Mode](#mainnet-bridge-mode) takes real payments on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
 ```bash
 npm install @pq402xyz/sdk
@@ -52,7 +52,7 @@ npx @pq402xyz/sdk dev
 npx @pq402xyz/sdk pay http://localhost:4020/protected
 ```
 
-`pq402 dev` runs a facilitator and a simulated chain on your computer. It contacts no other server, so it keeps working if Edgenet is paused. Leave it running and pay from another terminal. Ctrl+C stops it and forgets everything.
+`pq402 dev` runs a facilitator and a simulated chain on your computer. It contacts no other server, so it keeps working if Edgenet isn't running. Leave it running and pay from another terminal. Ctrl+C stops it and forgets everything.
 
 It checks real ML-DSA-44 signatures, the 8,192-byte limit, blockhash expiry, replay and balances, charges the real fee, and signs real ML-DSA-65 receipts. The money is simulated: every payment, answer and receipt says `local-sim`, and a receipt proves no real payment.
 

@@ -1,15 +1,10 @@
 'use client';
-import { useState } from 'react';
-import type { ProofRecord } from '@/content/proof';
-import { loadSdk } from '@/lib/live-payment';
 import page from '../page.module.css';
 import { Mark } from '../tools/AgentTrace';
-import type { ProofCheck as Check } from './check-payment.mjs';
 import css from './Proof.module.css';
+import { useProofCheck, type ProofRun } from './use-proof-check';
 
-type Run = { flip: boolean; checks?: Check[]; error?: string };
-
-export function outcome({ flip, checks, error }: Run): string {
+export function outcome({ flip, checks, error }: ProofRun): string {
   if (error) return error;
   if (!checks) return 'Checking';
   const failed = checks.filter(({ ok }) => !ok).length;
@@ -21,19 +16,7 @@ export function outcome({ flip, checks, error }: Run): string {
 
 /** `names` are the checks before the first run, so nothing moves when the results arrive. */
 export function ProofCheck({ file, names }: { file: string; names: { id: string; name: string }[] }) {
-  const [run, setRun] = useState<Run | null>(null);
-  const working = run !== null && !run.checks && !run.error;
-
-  async function start(flip: boolean) {
-    if (working) return;
-    setRun({ flip });
-    try {
-      const [sdk, { checkPayment, changeOneByte }, answer] = await Promise.all([loadSdk(), import('./check-payment.mjs'), fetch(file)]);
-      if (!answer.ok) throw new Error(`HTTP ${answer.status}`);
-      const record = (await answer.json()) as ProofRecord;
-      setRun({ flip, checks: checkPayment(flip ? changeOneByte(record, sdk) : record, sdk) });
-    } catch { setRun({ flip, error: 'The payment file didn’t load. Check your connection and try again.' }); }
-  }
+  const { run, working, start } = useProofCheck(file);
 
   return (
     <div className={css.check}>

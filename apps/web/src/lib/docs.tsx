@@ -77,3 +77,6 @@ export function searchEntries(meta: { slug: string; title: string; description: 
   }
   return entries.map((e) => ({ ...e, text: e.text.replace(/\s+/g, ' ').trim().slice(0, 1200) }));
 }
+
+/** Whether a page has steps or facts that depend on Solana's temporary test network. */
+export const usesTestNetwork = (content: ReactNode) => /test network|test SOL/i.test(markdown(content));

@@ -18,6 +18,7 @@ import { Field } from './fields';
 import { ReviewSummary } from './ReviewSummary';
 import page from '../page.module.css';
 import css from './Checkout.module.css';
+import { ByNetwork } from '../site/ByNetwork';
 
 type Sent = Extract<SavedPayment, { state: 'sent' }>;
 type Phase =
@@ -314,7 +315,7 @@ export function Checkout({ checkout: initial, preview = false, embed = false, st
           <div className={css.method}>
             {off && !preview && <TestNetworkNotice brief>You haven’t paid.</TestNetworkNotice>}
             <button type="button" className={css.pay} aria-disabled={preview || off} onPointerEnter={preview ? undefined : warm} onFocus={preview ? undefined : warm} onClick={() => void payEdgenet()}>Pay {money(total)}</button>
-            <p className={css.small}>One click creates a temporary ML-DSA-44 wallet in this tab, funds it with free test SOL and settles the payment.</p>
+            <ByNetwork ended={null} up={<p className={css.small}>One click creates a temporary ML-DSA-44 wallet in this tab, funds it with free test SOL and settles the payment.</p>} />
           </div>
         ) : (
           <MainnetPay preview={preview} view={view} paused={pending} blocked={!payable} paid={status === 'paid'} doubt={doubt} total={money(total)} pay={(wallet) => void payMainnet(wallet)} review={review} onReview={setChosen} onAway={setAway} onDoubt={setDoubt} onQr={windowCode} onPaid={paidElsewhere} onLeft={(sent) => void checkAgain(sent)}>

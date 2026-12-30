@@ -8,6 +8,7 @@ import { Copy } from "./Code";
 import { TestNetworkNotice } from "./tools/TestNetworkNotice";
 import { Heading, Unbroken } from "./ui";
 import css from "./Demo.module.css";
+import { useNetworkEnded } from "@/components/site/ByNetwork";
 
 type Made = PaymentProgress & { receiptHash?: string };
 
@@ -30,7 +31,7 @@ const IDLE: Run = { phase: "idle", from: 0, starts: [], end: 0, error: "", made:
 
 export function Demo() {
   const [run, setRun] = useState<Run>(IDLE);
-  const off = useTestNetwork().state !== "up";
+  const off = useTestNetwork().state !== "up", ended = useNetworkEnded();
   const busy = useRef(false);
   const main = useRef<HTMLButtonElement>(null);
   const slip = useRef<HTMLDivElement>(null);
@@ -74,8 +75,8 @@ export function Demo() {
   return (
     <section aria-label={demo.eyebrow} id="demo" className={`section ${css.section}`}>
       <div className="grid">
-        <div className={css.head}><Heading eyebrow={demo.eyebrow} title={demo.title} /></div>
-        <p className={css.lead}><Unbroken>{demo.body}</Unbroken></p>
+        <div className={css.head}><Heading eyebrow={ended ? demo.endedEyebrow : demo.eyebrow} title={ended ? demo.endedTitle : demo.title} /></div>
+        <p className={css.lead}><Unbroken>{ended ? demo.endedBody : demo.body}</Unbroken></p>
       </div>
 
       <TestNetworkNotice className={css.outage} />

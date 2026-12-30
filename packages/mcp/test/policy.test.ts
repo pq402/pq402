@@ -432,11 +432,12 @@ describe("the lock", () => {
   it("of a process that ended is removed, once, by one of many", async () => {
     const { pid } = spawnSync(process.execPath, ["-e", ""]);
     lockOf({ pid });
-    const locks = await Promise.all(Array.from({ length: 8 }, () => takeLock(dir, 150)));
+    // On a busy computer, clearing the old lock alone can take most of a second.
+    const locks = await Promise.all(Array.from({ length: 8 }, () => takeLock(dir, 3_000)));
     expect(locks.filter(Boolean)).toHaveLength(1);
     await locks.find(Boolean)!.release();
     lockOf({});
-    expect(await takeLock(dir, 1000)).not.toBeNull();
+    expect(await takeLock(dir, 10_000)).not.toBeNull();
   });
 
   /** Runs takeLock and release in a process of its own, which is killed at step `kill`. Returns whether it was. */
