@@ -540,7 +540,13 @@ export function mainnetWalletFromSecretKey(secretKey: Uint8Array): MainnetWallet
     address,
     signTransaction(transaction) {
       const signed = transaction.slice();
-      signed.set(ed25519.sign(transaction.subarray(65), seed), 1);
+      const signers = transaction[0]!;
+      const message = transaction.subarray(1 + 64 * signers);
+      // Of several signers, this one's place is that of its key. The keys come after the header, which is a byte longer with a version.
+      const keys = message.subarray(message[0]! >> 7 ? 5 : 4);
+      let slot = signers - 1;
+      while (slot > 0 && base58Encode(keys.subarray(32 * slot, 32 * slot + 32)) !== address) slot -= 1;
+      signed.set(ed25519.sign(message, seed), 1 + 64 * slot);
       return signed;
     },
   };

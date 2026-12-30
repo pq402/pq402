@@ -25,7 +25,9 @@ import {
   type SignedDeliveryReceipt,
   type SplitPayment,
   type TxV2Signer,
+  USDC_MINT,
 } from "../index.js";
+import { isExactOffer, NETWORK_SOLANA_MAINNET, prepareExactPayment, sendExactPayment, type ExactSignRequest, type PreparedExactPayment } from "../exact/index.js";
 import type { PolicyHold, PolicyStatus, SpendingPolicy } from "./policy.js";
 
 export interface MainnetSpending {
@@ -42,6 +44,12 @@ export interface Pq402MainnetOptions extends Omit<BridgePaymentOptions, "maxLamp
   maxPerCall: MainnetSpending;
   /** The most to pay in total. */
   budget: MainnetSpending;
+  /**
+   * Off by default. Also pays sellers of standard x402 in USDC, if they make no PQ402 offer. It counts against the same limits.
+   * Such a payment is signed with Ed25519 alone: it has no ML-DSA authorization and no receipt. Needs `rpc`. Can't be combined
+   * with `review`, `beforeSign` or `onSigned`, which don't see these payments. Use `beforeExactSign`.
+   */
+  standardExact?: boolean;
 }
 
 export interface Pq402FetchOptions {
@@ -63,6 +71,8 @@ export interface Pq402FetchOptions {
   onPayment?: (payment: AgentPayment) => void;
   /** Called with the exact Edgenet transaction before it is signed. If it throws, nothing is signed or sent. For Mainnet, use `mainnet.review`. */
   beforeEdgenetSign?: (request: EdgenetSignRequest) => Promise<void> | void;
+  /** Called with the exact transaction of a standard x402 payment before it is signed. If it throws, nothing is signed or sent. */
+  beforeExactSign?: (request: ExactSignRequest) => Promise<void> | void;
   /**
    * Daily limits, an end date, a stop and a freeze, from `createSpendingPolicy`. They come on top of the limits here. This
    * program applies them, not the blockchain: whoever has the wallet's key can ignore them.
@@ -311,6 +321,10 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     [ASSET_SOL]: new Budget(ASSET_SOL, "mainnet", mainnet?.budget.lamports ?? 0n),
     [ASSET_USDC]: new Budget(ASSET_USDC, "mainnet", mainnet?.budget.usdc ?? 0n),
   };
+  if (mainnet?.standardExact) {
+    if (!mainnet.rpc) throw new Error("standardExact needs mainnet.rpc, your own Mainnet RPC server");
+    if (mainnet.review || mainnet.beforeSign || mainnet.onSigned) throw new Error("review, beforeSign and onSigned don't see standard payments. Use beforeExactSign, or leave standardExact off");
+  }
   const fetchImpl = options.fetch ?? fetch;
 
   function allowed(address: string, base?: string): URL {
@@ -424,7 +438,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     return { response: result.response, payment: paid };
   }
 
-  async function payMainnet({ url, headers, answer, request }: Asked, { maxPerCall: most, budget: _, ...bridge }: Pq402MainnetOptions) {
+  async function payMainnet({ url, headers, answer, request }: Asked, { maxPerCall: most, budget: _, standardExact: __, ...bridge }: Pq402MainnetOptions) {
     let first: Response | null = answer;
     const hold = new Hold(policy, url.origin, "mainnet", request.signal);
     const reserve = ({ terms }: Pick<BridgeSignRequest, "terms">) => hold.reserve(real[terms.asset]!, terms.asset, BigInt(terms.amount));
@@ -479,6 +493,51 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     }
   }
 
+  /** Standard x402, in USDC on Mainnet. The payment travels in a header, so the request keeps its method and body. */
+  async function payExact({ url, headers, answer, request }: Asked, { wallet, rpc, maxPerCall: most }: Pq402MainnetOptions) {
+    const hold = new Hold(policy, url.origin, "mainnet", request.signal);
+    let payment: PreparedExactPayment;
+    try {
+      payment = await prepareExactPayment(url, answer, {
+        wallet, rpc: rpc!, network: NETWORK_SOLANA_MAINNET, maxAmount: most.usdc ?? 0n, fetch: fetchImpl,
+        beforeSign: async (asked) => {
+          await hold.reserve(real[ASSET_USDC]!, ASSET_USDC, BigInt(asked.terms.amount));
+          await options.beforeExactSign?.(asked);
+          hold.confirm();
+        },
+      });
+      request.signal?.throwIfAborted();
+      // Again, because the wallet may have taken its time.
+      hold.confirm();
+    } catch (cause) {
+      await hold.release(cause);
+      if (cause instanceof Pq402AgentError) throw cause;
+      throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
+    }
+    const { terms, payer } = payment;
+    const tell = (paid: AgentPayment["paid"], transaction = ""): AgentPayment => {
+      const { network, amount, payTo } = terms;
+      const summary: AgentPayment = { url: payment.url, network, amount, asset: ASSET_USDC, payTo, payer, transaction, paid, receipt: null, receiptProblem: "a standard x402 payment has no ML-DSA receipt" };
+      try {
+        options.onPayment?.(summary);
+      } catch {
+        // The payment was sent, so its result has to reach the caller.
+      }
+      return summary;
+    };
+    // From here on the seller can have it settled, so the money stays reserved whatever it says.
+    try {
+      const { response, transaction, paid } = await sendExactPayment(payment, { method: request.method, headers, body: request.body, signal: request.signal }, { rpc: rpc!, fetch: fetchImpl });
+      const summary = tell(paid, transaction);
+      await hold.sent();
+      return { response, payment: summary };
+    } catch (cause) {
+      const unknown = tell("unknown");
+      await hold.sent();
+      throw new Pq402AgentError("payment_outcome_unknown", { cause, paid: "unknown", payment: unknown });
+    }
+  }
+
   return {
     async request(request) {
       if (!(methods as string[]).includes(request.method)) throw new Pq402AgentError("method_not_allowed");
@@ -486,17 +545,25 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       for (const name of ["payment-signature", "x-payment"]) request.headers.delete(name);
       const asked = { ...(await ask(request)), request };
       if (asked.answer.status !== 402) return { response: asked.answer, payment: null };
-      if (request.body) throw new Pq402AgentError("body_not_supported");
-      const [required, networks] = await readTerms(hold(asked.answer, asked.answer.clone())).then((terms) => [terms, usableOffers(terms.accepts).map((item) => item.network)] as const).catch((cause: unknown) => {
+      if (request.body && !mainnet?.standardExact) throw new Pq402AgentError("body_not_supported");
+      const [required, networks, standard] = await readTerms(hold(asked.answer, asked.answer.clone())).then((terms) => {
+        const standard = terms.accepts.some((item) => isExactOffer(item, NETWORK_SOLANA_MAINNET, USDC_MINT));
+        return [terms, usableOffers(terms.accepts).map((item) => item.network), standard] as const;
+      }).catch((cause: unknown) => {
         throw new Pq402AgentError("unsupported_terms", { cause });
       });
       const needs = checkoutNeeds(required, Boolean(mainnet?.review));
       if (needs) throw new Pq402AgentError("checkout_needs_more", { cause: needs });
       const isTest = (network: unknown) => network === NETWORK_EDGENET_PQ || (network === NETWORK_LOCAL_SIM && isLoopback(asked.url));
+      if (request.body && networks.some((network) => isTest(network) || network === NETWORK_MAINNET_BRIDGE)) throw new Pq402AgentError("body_not_supported");
       if (networks.some(isTest)) return payTest(asked);
       // A broken offer of test money is no reason to pay with real money.
       if (required.accepts.some((item) => isTest(item?.network))) {
         throw new Pq402AgentError("unsupported_terms", { cause: new Error("The offer for the test network is malformed, or has an unsupported payment flow or asset transfer method. Mainnet wasn't tried instead") });
+      }
+      if (standard && !networks.includes(NETWORK_MAINNET_BRIDGE)) {
+        if (!mainnet?.standardExact) throw new Pq402AgentError("mainnet_not_enabled", { message: "The server asks for real money through standard x402, which isn't enabled. Nothing was paid." });
+        return payExact(asked, mainnet);
       }
       if (!networks.includes(NETWORK_MAINNET_BRIDGE)) throw new Pq402AgentError("unsupported_terms");
       if (!mainnet) throw new Pq402AgentError("mainnet_not_enabled");

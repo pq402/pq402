@@ -34,6 +34,7 @@ import type {
   PaymentPayload,
   PaymentRequired,
   PaymentRequirements,
+  ResourceInfo,
   SettleResult,
 } from "../x402/types.js";
 
@@ -60,6 +61,8 @@ export interface PaywallOptions {
    * One network, Edgenet by default. They can't be combined, or test money would unlock what others
    * pay real money for. `solana-mainnet-bridge` takes real SOL or USDC in ordinary Ed25519 transactions.
    * `local-sim` works only with the simulator that `pq402 dev` runs on this computer.
+   *
+   * An empty list with `exact` leaves only the standard offer, for directories that refuse terms with networks of other names.
    */
   networks?: Array<typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM | typeof NETWORK_MAINNET_BRIDGE>;
   /** This server's public origin, such as `https://example.com`. Set it behind a proxy that changes the address. */
@@ -70,8 +73,24 @@ export interface PaywallOptions {
    */
   basePath?: string;
   maxTimeoutSeconds?: number;
+  /**
+   * Off by default. Also takes standard x402 `exact` payments, from clients that don't know PQ402. Comes from `standardExact`
+   * in `@pq402xyz/sdk/x402`. They are signed with Ed25519 alone: no ML-DSA authorization, and no receipt.
+   */
+  exact?: ExactSeller;
   rpc?: EdgenetRpc;
   fetch?: typeof fetch;
+}
+
+/** A second way to pay, for clients of standard x402. */
+export interface ExactSeller {
+  readonly network: string;
+  /** Whether it takes real money. */
+  readonly mainnet: boolean;
+  /** Null if it can't be paid now. */
+  offer(): Promise<PaymentRequirements | null>;
+  /** Null if nothing says what became of the payment. */
+  settle(payload: PaymentPayload, resource: ResourceInfo): Promise<PaywallContext | null>;
 }
 
 export interface PaywallContext {
@@ -324,7 +343,12 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     throw new Error("payTo is required with facilitatorUrl: set it to the address that should be paid");
   }
   if (!bridge && options.priceUsdc !== undefined) throw new Error(`priceUsdc works only with ${NETWORK_MAINNET_BRIDGE}`);
-  if (!bridge || options.priceLamports !== undefined) assertPrice("priceLamports", options.priceLamports ?? "");
+  const { exact } = options;
+  const only = options.networks?.length === 0;
+  if (only && (!exact || options.priceLamports !== undefined || options.facilitator || options.facilitatorUrl)) {
+    throw new Error("Without a network, a paywall needs exact, whose price and facilitator are its own");
+  }
+  if ((!bridge && !only) || options.priceLamports !== undefined) assertPrice("priceLamports", options.priceLamports ?? "");
   if (options.priceUsdc !== undefined) assertPrice("priceUsdc", options.priceUsdc);
   if (options.origin !== undefined && new URL(options.origin).origin !== options.origin) {
     throw new Error("origin must be only a scheme and a host, such as https://example.com");
@@ -342,7 +366,9 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       throw new Error("payTo must be the Solana address to pay");
     }
   }
-  const facilitator = options.facilitator ?? (options.facilitatorUrl ? null : createFacilitator());
+  // Test money must never unlock what others pay real money for.
+  if (exact && !only && exact.mainnet !== bridge) throw new Error(`exact on Mainnet needs ${NETWORK_MAINNET_BRIDGE}, and exact on devnet needs a test network`);
+  const facilitator = options.facilitator ?? (options.facilitatorUrl || only ? null : createFacilitator());
 
   return async function paywall(request: Request, handler: WebHandler): Promise<Response> {
     const url = bridge || options.origin || basePath ? resourceUrl(request, options.origin, basePath) : request.url;
@@ -352,10 +378,12 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       const message = `The URL is longer than ${MAX_RESOURCE_URL} characters. No payment was read. If you already paid for it, contact the seller.`;
       return Response.json({ error: "url_too_long", message }, { status: 414, headers: { "cache-control": "no-store" } });
     }
-    const accepts = await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
-    if (!accepts) {
+    const accepts = only ? [] : await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
+    const offer = accepts && (await exact?.offer().catch(() => null));
+    if (offer) accepts.push(offer);
+    if (!accepts?.[0]) {
       // Whoever has already paid keeps the proof and can send it again.
-      return Response.json({ error: "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
+      return Response.json({ error: only ? "facilitator_unreachable" : "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
     }
     const required: PaymentRequired = {
       x402Version: X402_VERSION,
@@ -367,6 +395,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     if (stopped) return stopped;
     const payload = await readPaymentPayload(request);
     if (!payload) return paymentRequiredResponse(required);
+    if (exact && payload.accepted?.network === exact.network) return payExact(exact, payload, required, (context) => handler(request, context));
 
     const submitted = submittedTransaction(payload, bridge);
     // On Mainnet the buyer has usually paid by now. On Edgenet nothing is sent before `settle`.
@@ -445,6 +474,22 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       headers,
     });
   };
+}
+
+/** A standard payment settles before the handler, which its offer says with `paymentFlow: "upfront"`. */
+async function payExact(exact: ExactSeller, payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response): Promise<Response> {
+  const context = await exact.settle(payload, required.resource).catch(() => null);
+  const settled = context?.settle;
+  const error = settled ? settled.errorReason : "facilitator_unreachable";
+  let response: Response;
+  if (settled?.success === true) response = await handler(context!);
+  // It may still land, and a buyer who sees a 402 would pay again.
+  else if (!settled || error === "settlement_pending") {
+    response = Response.json({ error, message: "The payment may have gone through. Don't make a new one: send the same one again, or contact the seller." }, { status: 502 });
+  } else response = paymentRequiredResponse({ ...required, error });
+  const headers = new Headers(response.headers);
+  if (settled) headers.set(HEADER_PAYMENT_RESPONSE, encodeHeaderJson(settled));
+  return new Response(hold(response, response).body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** Web Standard adapter: wrap a Request handler behind HTTP 402. */

@@ -94,6 +94,16 @@
         "default": "./dist/agents.cjs"
       }
     },
+    "./x402": {
+      "import": {
+        "types": "./dist/x402.d.ts",
+        "default": "./dist/x402.js"
+      },
+      "require": {
+        "types": "./dist/x402.d.cts",
+        "default": "./dist/x402.cjs"
+      }
+    },
     "./react": {
       "import": {
         "types": "./dist/react.d.ts",
@@ -121,6 +131,9 @@
       ],
       "agents": [
         "./dist/agents.d.ts"
+      ],
+      "x402": [
+        "./dist/x402.d.cts"
       ],
       "react": [
         "./dist/react.d.ts"
