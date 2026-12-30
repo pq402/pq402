@@ -19,7 +19,7 @@ cd my-app && npm install
 
 [payment-channel-sizes](payment-channel-sizes) is different: a Rust program that measures ML-DSA-44 payment channel transactions. It runs only inside this repository, with `cargo run --package payment-channel-sizes`.
 
-The others need `@pq402xyz/sdk` 0.7.0 or later, and qavvi-edgenet-agent needs 0.12.0. To run them against the SDK in this repository instead:
+The others need `@pq402xyz/sdk` 0.7.0 or later, and qavvi-edgenet-agent needs 0.11.0. To run them against the SDK in this repository instead:
 
 ```bash
 pnpm install
