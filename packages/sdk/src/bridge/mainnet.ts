@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { base58Decode, base58Encode } from "../base58.js";
+import { base58Decode, base58Encode, isAddress } from "../base58.js";
 import { base64ToBytes, bytesToHex, bytesToUtf8, concatBytes, readUint, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
 import { isDigest } from "../checks.js";
 import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, MAINNET_GENESIS_HASH, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
@@ -146,13 +146,7 @@ export class MainnetRpc extends EdgenetRpc {
 
 /** An ordinary wallet: the address is an Ed25519 public key. An ML-DSA-44 address can't spend on Mainnet. */
 export function isMainnetWallet(address: unknown): address is string {
-  if (typeof address !== "string" || address.length > 44) return false;
-  try {
-    const bytes = base58Decode(address);
-    return bytes.length === 32 && address !== SYSTEM_PROGRAM_B58 && isOnCurve(bytes);
-  } catch {
-    return false;
-  }
+  return isAddress(address) && address !== SYSTEM_PROGRAM_B58 && isOnCurve(base58Decode(address));
 }
 
 /** A transaction signature, spelled the only way base58 allows, so it can't be recorded twice under two names. */

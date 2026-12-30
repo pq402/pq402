@@ -63,6 +63,10 @@ export function bytesToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+/** Base64 text in the alphabet of base64url, without padding. */
+export const base64ToUrl = (value: string) => trimEndChar(value.replace(/\+/g, "-").replace(/\//g, "_"), "=");
+export const bytesToBase64Url = (bytes: Uint8Array) => base64ToUrl(bytesToBase64(bytes));
+
 export function base64ToBytes(value: string): Uint8Array {
   // It may come from parsed JSON, and Buffer.from also takes objects.
   if (typeof value !== "string") throw new TypeError("Expected a base64 string");
