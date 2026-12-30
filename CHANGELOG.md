@@ -6,7 +6,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [0.12.0] - Unreleased
 
-The agent tools check the budget before a Mainnet review, and tell your code what the seller answered. If you use `mainnet.review`, read "Check before you update" first. The Rust crate has no code changes.
+The agent tools check the budget before a Mainnet review, and tell your code what the seller answered. If you use `mainnet.review` or the MCP server, read "Check before you update" first. The Rust crate has no code changes.
 
 `^0.11.0` doesn't update to 0.12 by itself, so change it in your `package.json`.
 
@@ -20,6 +20,8 @@ PQ402 is beta software without an independent security audit. Mainnet transfers 
 - **MCP server: an empty `PQ402_MAX_LAMPORTS` stops it at start.** Before, it meant the default of 0.01 SOL, which may be more than you wanted. The same goes for an empty `PQ402_QAVVI_MAX_LAMPORTS` while the guard is on. Fill it in or remove it.
 - **MCP server: a seller's words moved.** `receiptProblem` no longer quotes what a seller says, except `settlement_failed` and `no reason given`, which read as before. Anything else is in the new `untrustedText`, and in a text block of its own. That includes an asset or a scheme that isn't supported, the faucet's answer, and the `resource` in the text of `pq402_verify_receipt`. A result can have one more text block than before, so don't rely on their number.
 - **MCP server: `simulated: true` alone isn't a proof.** Without `PQ402_API`, only the seller's own address says that it is a simulator. The new `simulatedAccordingTo` is then `seller`, and the text no longer says that no real payment was made.
+- **MCP server: a limit for a seller can be used up right after the update,** because all spellings of its address now count together, also for what was already paid. Update every app that shares the folder of the rules: an older server still counts each spelling by itself.
+- **MCP server: a `local-sim` payment can be refused.** The facilitator now has to say that it is a simulator, as `pq402 dev` does.
 
 ### Added
 
@@ -36,7 +38,7 @@ PQ402 is beta software without an independent security audit. Mainnet transfers 
 - **MCP server: a seller can't write into the server's own statements.** The reason for a refusal, or the asset or scheme in the terms, stood in the middle of the server's text. A seller could end the quotes there and add, for example, that nothing was paid and that the model should pay again. Such text is now only in a block of its own, as an escaped string that is marked as untrusted. An error that the server doesn't know is treated in the same way. In `pq402_verify_receipt`, values that aren't in their usual form are shown there too.
 - **MCP server: `receipt` has only what was signed.** A seller could add members to the receipt, or text after the base64 of its signature or key, and it came back as part of the "full signed receipt". Everything inside `fields` is covered by the facilitator's signature, so a seller can't add anything there, unless it is the facilitator itself. Without `PQ402_API`, that is possible for a simulated payment.
 - **MCP server: a payment that calls itself simulated is checked.** A program on your computer could ask for a `local-sim` payment, settle it on Edgenet, and the result still said that no real payment was made. The facilitator must now say that it is a simulator, or nothing is signed. Edgenet's SOL has no value.
-- **MCP server: the limit for each seller holds for every spelling of its address.** `https://shop.example.` with a dot at its end had a limit of its own, and so had `localhost`, `127.0.0.1` and `[::1]` with the same port. What was already paid counts for the one that is left, so a limit can be used up right after the update. The daily limit for everyone together always counted all of them. Update every app that shares the folder: an older server still counts each spelling by itself.
+- **MCP server: the limit for each seller holds for every spelling of its address.** `https://shop.example.` with a dot at its end had a limit of its own, and so had `localhost`, `127.0.0.1` and `[::1]` with the same port. The daily limit for everyone together always counted all of them.
 - **MCP server: `pq402_policy_status` no longer says `active` if the folder of the rules can't be used,** for example because other users can open it. Every payment was refused then, and still is.
 - The [threat model](docs/THREAT-MODEL.md#spending-policies) said that a running process refuses every payment once its state is gone. That is true for `createSpendingPolicy`, but the MCP server starts from zero.
 - **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards.
