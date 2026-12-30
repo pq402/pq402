@@ -210,6 +210,11 @@ paths:
                     invalidReason: "insufficient_amount"
                     payer: "Cnbr6hE4vrzQ4qKEJvHpUERPiDBKDE1EfWBtG7yX6K7E"
                 not-json: { value: { isValid: false, invalidReason: invalid_json } }
+        "413":
+          description: The body is over 131,072 bytes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/InvalidPayment" }
         "429": { $ref: "#/components/responses/RateLimited" }
     options:
       summary: CORS preflight
@@ -234,7 +239,7 @@ paths:
         If this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's
         transaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA
         authorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each
-        server, of which 30 can settle. There is also a limit for each day, of which each seller has a share. Past any of them the answer is
+        server, of which 30 can settle. There is also a limit for each day, of which each seller has a share, and payments that fail on the chain count too. Past any of them the answer is
         `rate_limited`. A payment that is already pending doesn't count again.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
       requestBody: *payment-body
@@ -281,6 +286,11 @@ paths:
                     transaction: "0384a0017eb4f182688b938db066ce10abcfda830f5d2c58c725bf95d569a0f5"
                     network: "solana-edgenet-pq"
                 not-json: { value: { success: false, errorReason: invalid_json, transaction: "", network: "" } }
+        "413":
+          description: The body is over 131,072 bytes.
+          content:
+            application/json:
+              schema: { $ref: "#/components/schemas/NotSettled" }
         "429": { $ref: "#/components/responses/RateLimited" }
     options:
       summary: CORS preflight
@@ -3786,6 +3796,7 @@ components:
       enum:
         - invalid_payload
         - invalid_json
+        - body_too_large
         - unsupported_network
         - unsupported_asset
         - mode_mismatch
@@ -3875,7 +3886,7 @@ components:
 
     SettleReason:
       description: Each code is explained in PROTOCOL.md under "From settle".
-      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
+      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, rate_limited, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
 
     RecoverReason:
       description: Each code is explained in PROTOCOL.md under "From receipt recovery".

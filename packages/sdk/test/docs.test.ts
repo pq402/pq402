@@ -130,7 +130,7 @@ describe("PROTOCOL.md", () => {
       .map((path) => readFileSync(path, "utf8"))
       .join("\n");
     const codes = new Set(
-      [...source.matchAll(/(?:invalidReason:|errorReason:|reason:|fail\(|refuse\(|none\(|(?:NOT_FOUND|UNKNOWN|UNREADABLE|UNAVAILABLE) = \[)\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!),
+      [...source.matchAll(/(?:invalidReason:|errorReason:|reason:|fail\(|refuse\(|Refused\(|none\(|(?:NOT_FOUND|UNKNOWN|UNREADABLE|UNAVAILABLE) = \[)\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!),
     );
     codes.delete("");
     // Named constants in the facilitator for standard payments.
@@ -158,7 +158,11 @@ describe("PROTOCOL.md", () => {
     expect(doc).toContain("| `invalid_<field>`");
     const input = readFileSync(join(root, "spec/openapi.yaml"), "utf8").split("    PayInputProblem:\n")[1]!.split("]")[0]!;
     const fieldCodes = new Set(input.match(/\binvalid_\w+/g));
-    expect([...codes].filter((code) => !documented.has(code) && !fieldCodes.has(code))).toEqual([]);
+    // x402's own codes have a section that explains them by how they start. The API document lists each.
+    const standard = doc.split("\n### Codes of standard payments\n")[1]!.split("\n### ")[0]!;
+    const listed = new Set(readFileSync(join(root, "spec/openapi.yaml"), "utf8").split("    StandardReason:\n")[1]!.split("\n\n")[0]!.match(/\w+(?=\n|$)/g));
+    const isStandard = (code: string) => listed.has(code) && (/^(invalid_exact_svm|split|unsupported)_/.test(code) || standard.includes(`\`${code}\``));
+    expect([...codes].filter((code) => !documented.has(code) && !fieldCodes.has(code) && !isStandard(code))).toEqual([]);
     expect([...documented].filter((code) => !codes.has(code))).toEqual([]);
   });
 

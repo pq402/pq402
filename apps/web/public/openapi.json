@@ -302,6 +302,16 @@
               }
             }
           },
+          "413": {
+            "description": "The body is over 131,072 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidPayment"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -323,7 +333,7 @@
           "Facilitator"
         ],
         "summary": "Settle a payment and get a receipt",
-        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n\nIf this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's\ntransaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA\nauthorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each\nserver, of which 30 can settle. There is also a limit for each day, of which each seller has a share. Past any of them the answer is\n`rate_limited`. A payment that is already pending doesn't count again.\n",
+        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n\nIf this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's\ntransaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA\nauthorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each\nserver, of which 30 can settle. There is also a limit for each day, of which each seller has a share, and payments that fail on the chain count too. Past any of them the answer is\n`rate_limited`. A payment that is already pending doesn't count again.\n",
         "x-rate-limit": {
           "requests": 30,
           "windowSeconds": 60
@@ -445,6 +455,16 @@
                       "network": ""
                     }
                   }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 131,072 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSettled"
                 }
               }
             }
@@ -10915,6 +10935,7 @@
         "enum": [
           "invalid_payload",
           "invalid_json",
+          "body_too_large",
           "unsupported_network",
           "unsupported_asset",
           "mode_mismatch",
@@ -11010,6 +11031,7 @@
           "settlement_pending",
           "solana_unavailable",
           "fee_budget_exhausted",
+          "rate_limited",
           "invalid_exact_svm_transaction_simulation_failed",
           "invalid_exact_svm_transaction_failed"
         ]

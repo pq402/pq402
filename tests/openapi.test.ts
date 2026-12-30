@@ -375,6 +375,8 @@ describe("answers from the real handlers match the document", () => {
   it("POST /settle, when the store or Edgenet fails", async () => {
     edgenet.healthy = false;
     expect((await call("POST", "/settle", { body: vector("exact-price") })).body.errorReason).toBe("settlement_failed");
+    expect(await call("POST", "/settle", { body: "x".repeat(131_073) })).toMatchObject({ status: 413, body: { errorReason: "body_too_large" } });
+    expect(await call("POST", "/verify", { body: "x".repeat(131_073) })).toMatchObject({ status: 413, body: { invalidReason: "body_too_large" } });
     await load({ KV_REST_API_URL: "https://store.example", KV_REST_API_TOKEN: "test" });
     store = () => {
       throw new Error("The store is down");
