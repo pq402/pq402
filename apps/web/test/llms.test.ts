@@ -35,7 +35,7 @@ it("newcomers are sent to the simulator if the test network isn't running, in wo
 
 it("lists every API route, and only files that exist", () => {
   const spec = JSON.parse(readFileSync(resolve(root, "apps/web/public/openapi.json"), "utf8")) as { paths: object };
-  const routes = Object.keys(spec.paths);
+  const routes = Object.keys(spec.paths).map((path) => path.replace("/api/v1", ""));
   const listed = [...text.matchAll(/^\| `(?:GET|POST) (\/[^`]+)` \|/gm)].map((m) => m[1]!);
   expect(listed.sort()).toEqual(routes.sort());
   for (const [, path] of text.matchAll(/github\.com\/pq402\/pq402\/(?:blob|tree)\/main\/([^)\s]+)/g)) {

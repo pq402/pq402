@@ -25,9 +25,17 @@ info:
     www.pq402.com, localhost and 127.0.0.1 get their own origin back. Every answer carries the CORS headers listed
     under the `Preflight` response, so scripts can read the payment headers.
 
+    **Prices.** `x-payment-info` says what an operation charges. Payments use PQ402's own networks and signatures, so its
+    protocol is `pq402`, and a client that knows only standard x402 payments can't pay. `SOL` is real money on Mainnet.
+    `XTS`, the ISO 4217 code for tests, stands for test SOL, which has no value. A price without a currency is set by the seller.
+
+    **Paths.** In these texts, `/settle` is short for `/api/v1/settle`, and so on.
+
     The messages are explained in
     [PROTOCOL.md](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md), and the transaction bytes in
     [WIRE-FORMAT.md](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md).
+  contact:
+    url: https://github.com/pq402/pq402/issues
   license:
     name: MIT
     identifier: MIT
@@ -660,6 +668,7 @@ paths:
       description: |
         An x402 client can start here. A payment in the `PAYMENT-SIGNATURE` header is settled, as with `POST`.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: dynamic }, protocols: [{ pq402: {} }] }
       parameters:
         - { $ref: "#/components/parameters/PaymentSignature" }
         - { $ref: "#/components/parameters/XPayment" }
@@ -700,6 +709,7 @@ paths:
 
         If the answer is lost, or `charged` is `unknown`, send the identical request again. It can't be paid twice.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: dynamic }, protocols: [{ pq402: {} }] }
       requestBody:
         required: false
         description: At most 65,536 bytes. A body is optional.
@@ -1074,6 +1084,7 @@ paths:
         Without a payment, the answer is 402 with the terms. Pay by sending a `POST`: a payment in a header is about
         16.7 KB, more than many servers and proxies accept. `GET` and `POST` share one rate limit.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.000001" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
@@ -1088,6 +1099,7 @@ paths:
       summary: Pay for the demo resource
       description: "Send `PAYMENT-SIGNATURE: body` and put the payment in the JSON body."
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.000001" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
@@ -1412,6 +1424,7 @@ paths:
         The deposit is the most the session can spend. The facilitator holds it, and no on-chain program does. Sending the
         identical request again returns the same session.
       x-rate-limit: { requests: 20, windowSeconds: 60 }
+      x-payment-info: { price: { mode: dynamic, currency: XTS, min: "0.001", max: "0.01" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       requestBody:
         required: true
         description: At most 65,536 bytes.
@@ -1489,6 +1502,7 @@ paths:
         The work is done first, and only then is the voucher accepted, so a failed lookup costs nothing. Sending the last
         accepted voucher again returns the same answer without charging. Any older one is refused.
       x-rate-limit: { requests: 300, windowSeconds: 60 }
+      x-payment-info: { price: { mode: dynamic, currency: XTS, min: "0.00001", max: "0.00002" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       requestBody:
         required: true
         description: At most 16,384 bytes.
@@ -1658,6 +1672,7 @@ paths:
         `tools/call` without a voucher answers with x402 terms. With a voucher in `_meta["com.pq402/voucher"]` it is the same
         paid call as `/sessions/call`. PROTOCOL.md has the format. Asking for terms counts against the limit of `/sessions/open` too.
       x-rate-limit: { requests: 300, windowSeconds: 60 }
+      x-payment-info: { price: { mode: dynamic, currency: XTS, min: "0", max: "0.00002" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - { name: MCP-Protocol-Version, in: header, description: "Needed on every request but `initialize`.", schema: { type: string } }
         - { name: Mcp-Method, in: header, description: "The body's `method`. Needed from revision 2026-07-28.", schema: { type: string } }
@@ -1749,6 +1764,7 @@ paths:
         A certificate's budget counts each payment once, from before it settles. If a settlement's outcome is unknown,
         its amount stays reserved.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: dynamic, currency: XTS, min: "0.000000001", max: "1" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       requestBody:
         required: true
         description: At most 64 KiB.
@@ -1927,6 +1943,7 @@ paths:
       tags: [Paid APIs]
       summary: The price of a quantum exposure audit
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.002" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/KemPublicKey"
       responses:
@@ -1945,6 +1962,7 @@ paths:
         and the payment are checked, then the work is done, and only then does the payment settle. An answer with
         `charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.002" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
@@ -2010,6 +2028,7 @@ paths:
       tags: [Paid APIs]
       summary: The price of a TransactionV2 inspection
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.001" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/KemPublicKey"
       responses:
@@ -2028,6 +2047,7 @@ paths:
         and the payment are checked, then the work is done, and only then does the payment settle. An answer with
         `charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.001" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
@@ -2119,6 +2139,7 @@ paths:
       tags: [Paid APIs]
       summary: The price of a Solana snapshot
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.001" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/KemPublicKey"
       responses:
@@ -2137,6 +2158,7 @@ paths:
         and the payment are checked, then the work is done, and only then does the payment settle. An answer with
         `charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: XTS, amount: "0.001" }, protocols: [{ pq402: { network: solana-edgenet-pq } }] }
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
@@ -2207,6 +2229,7 @@ paths:
 
         Otherwise the answer is 402 with the terms, or 503 if real payments can't be taken now.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: SOL, amount: "0.0002" }, protocols: [{ pq402: { network: solana-mainnet-bridge } }] }
       parameters:
         - { name: status, in: query, required: false, description: "Ask only whether real payments can be taken. Its value is ignored.", schema: { type: string } }
         - { name: address, in: query, required: false, description: "The wallet to audit. Required, except with `status`. It is part of the paid URL, so the receipt names it.", schema: { $ref: "#/components/schemas/Address" } }
@@ -2244,6 +2267,7 @@ paths:
         If the answer is lost, or `charged` is `unknown`, send the identical request again. It can't be paid twice, and
         gives the same data and receipt for a year.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: SOL, amount: "0.0002" }, protocols: [{ pq402: { network: solana-mainnet-bridge } }] }
       parameters:
         - { name: address, in: query, required: true, description: "The wallet to audit. It is part of the paid URL, so the receipt names it.", schema: { $ref: "#/components/schemas/Address" } }
         - $ref: "#/components/parameters/PaymentSignature"
@@ -2288,6 +2312,7 @@ paths:
 
         Otherwise the answer is 402 with the terms, or 503 if real payments can't be taken now.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: SOL, amount: "0.0001" }, protocols: [{ pq402: { network: solana-mainnet-bridge } }] }
       parameters:
         - { name: status, in: query, required: false, description: "Ask only whether real payments can be taken. Its value is ignored.", schema: { type: string } }
         - $ref: "#/components/parameters/PaymentSignature"
@@ -2323,6 +2348,7 @@ paths:
         If the answer is lost, or `charged` is `unknown`, send the identical request again. It can't be paid twice, and
         gives the same data and receipt for a year.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
+      x-payment-info: { price: { mode: fixed, currency: SOL, amount: "0.0001" }, protocols: [{ pq402: { network: solana-mainnet-bridge } }] }
       parameters:
         - $ref: "#/components/parameters/PaymentSignature"
         - $ref: "#/components/parameters/XPayment"
