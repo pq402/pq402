@@ -31,6 +31,7 @@ import {
   transactionIndexKey,
   unsignedTypedSignatures,
   verifyDeliveryReceipt,
+  verifyReceipt,
   verifyTypedSignature,
   type BridgeAuthorizationFields,
   type CheckoutOrder,
@@ -38,6 +39,7 @@ import {
   type FacilitatorRequest,
   type SplitPayment,
   type SplitShare,
+  type VerifyReceiptOptions,
 } from "@pq402xyz/sdk";
 import { checkTransaction, fill, readVectors, sdkAccepts, vectorFacilitator, type WireError } from "./support.js";
 
@@ -77,7 +79,7 @@ it("holds the expected number of cases", () => {
     Object.fromEntries(Object.entries(readVectors<Record<string, unknown>>(name)).flatMap(([key, value]) => (Array.isArray(value) ? [[key, value.length]] : [])));
   expect(count("transaction-v2.json")).toEqual({ valid: 3, invalid: 34 });
   expect(count("transaction-id.json")).toEqual({ valid: 3 });
-  expect(count("receipt.json")).toEqual({ valid: 5, invalid: 10 });
+  expect(count("receipt.json")).toEqual({ valid: 5, invalid: 20, requirements: 8 });
   expect(count("facilitator.json")).toEqual({ valid: 4, invalid: 26, replay: 2 });
   expect(count("checkout.json")).toEqual({ splits: 3, orders: 2, commitments: 2, edgenetTransactions: 2, mainnetTransactions: 4, receipts: 2 });
   expect(count("bridge-transaction.json")).toEqual({ valid: 4, invalid: 7 });
@@ -193,7 +195,13 @@ describe("receipt.json", () => {
     hash: string;
   }
   type InvalidReceipt = Partial<ReceiptCase> & { name: string; from: string; pinnedPublicKeyHex?: string; reason: string };
-  const file = readVectors<{ keySeedHex: string; domainHex: string; valid: ReceiptCase[]; invalid: InvalidReceipt[] }>("receipt.json");
+  const file = readVectors<{
+    keySeedHex: string;
+    domainHex: string;
+    valid: ReceiptCase[];
+    invalid: InvalidReceipt[];
+    requirements: Array<{ name: string; from: string; options: VerifyReceiptOptions; reason: string | null }>;
+  }>("receipt.json");
   const toBase64 = (hex: string) => bytesToBase64(hexToBytes(hex));
   const verify = (r: ReceiptCase, pinned: string) =>
     verifyDeliveryReceipt(
@@ -220,6 +228,17 @@ describe("receipt.json", () => {
     const from = file.valid.find((entry) => entry.name === v.from)!;
     if (v.fields) expect(bytesToHex(deliveryReceiptBytes(v.fields))).toBe(v.signedBytesHex);
     expect(verify({ ...from, ...v }, v.pinnedPublicKeyHex ?? from.publicKeyHex)).toEqual({ valid: false, reason: v.reason });
+  });
+
+  it.each(file.requirements)("a genuine receipt, $name: $reason", (v) => {
+    const r = file.valid.find((entry) => entry.name === v.from)!;
+    const receipt = { fields: r.fields, signature: toBase64(r.signatureHex), publicKey: toBase64(r.publicKeyHex), hash: r.hash };
+    expect(verifyReceipt(receipt, { ...v.options, trustedKeys: toBase64(r.publicKeyHex) })).toMatchObject({
+      valid: v.reason === null,
+      ...(v.reason !== null && { reason: v.reason }),
+      signatureValid: true,
+      signerTrusted: true,
+    });
   });
 
   it("the receipt signed by another key is genuine in itself, so only pinning catches it", () => {
