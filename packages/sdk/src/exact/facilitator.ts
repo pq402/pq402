@@ -59,8 +59,15 @@ const SETTLE_MARGIN_MS = 15_000;
 const VERIFY_WAIT_MS = 10_000;
 /** Once refused, always refused, for longer than its blockhash can last. The buyer was told to pay again, so it must never be sent. */
 const REFUSED_SECONDS = 3_600;
-/** What the first asker can need besides its wait for the chain: to write the record and read it back, to send, and for the last question. */
-const ASKER_MARGIN_MS = 60_000;
+/**
+ * What the first asker can need besides `confirmTimeoutMs`: all of `SETTLE_MARGIN_MS`, and 25 seconds for its last questions. Not more, because after
+ * a crash its place has to end while the paywall of a buyer who comes back still asks.
+ */
+const ASKER_MARGIN_MS = 40_000;
+/** Several calls with one `attempt` would else renew the place in turns, and each would undo what another is about to write. */
+const ASKER_RENEWS_MS = 10_000;
+/** How often one `settle` starts over because others changed the record. */
+const MAX_TURNS = 10;
 /** A paywall that was told "pending" asks again before this. */
 const ASKER_RETURNS_MS = 10_000;
 /** How many payments from one token account may be on their way or wait at once. They all stand in one record. */
@@ -177,6 +184,8 @@ type Held<T = Claim | Sent> = { text: string; entry: T };
 const isSent = (held: Held | null): held is Held<Sent> => held !== null && held.entry.state !== "claimed";
 /** These don't say that the payment is bad. A paywall answers none of them with a new bill, so the same payment may still be sent. */
 const OPEN_REASONS = new Set(["duplicate_settlement", "fee_budget_exhausted", "other_payments_open", "payment_store_unavailable", "rate_limited", "settlement_pending", "solana_unavailable"]);
+/** What all the steps of one `settle` share. */
+interface Limits { deadline: number; turns: number }
 /** Takes a reservation back. */
 type Undo = () => Promise<unknown>;
 type Outcome = "confirmed" | "failed" | "unknown";
@@ -350,23 +359,23 @@ export class ExactFacilitator implements ExactSettler {
       transaction,
       network: this.network,
     });
-    const deadline = Date.now() + this.confirmTimeoutMs + SETTLE_MARGIN_MS;
+    const limits: Limits = { deadline: Date.now() + this.confirmTimeoutMs + SETTLE_MARGIN_MS, turns: MAX_TURNS };
     let claim: Held;
     try {
       signed = this.read(request);
       let held = await this.look(signed.id);
       if (isSent(held)) {
         if (held.entry.state !== "delivered") await this.admitted();
-        return await this.finish(signed, held, request, fail, false, deadline);
+        return await this.finish(signed, held, request, fail, false, limits);
       }
       // While another request has it, only the wait below can say whether it was sent. The settings may have changed since.
       if (!held) await this.checkUnrecorded(signed, held, request, this.isFinalFor(signed, request));
       await this.admitted();
-      held = await this.claim(signed.id, deadline);
+      held = await this.claim(signed.id, limits.deadline);
       if (!held) {
         return fail("settlement_pending", "Another request is settling this payment. Send the same request again to ask");
       }
-      if (isSent(held)) return await this.finish(signed, held, request, fail, false, deadline);
+      if (isSent(held)) return await this.finish(signed, held, request, fail, false, limits);
       claim = held;
     } catch (error) {
       const { reason, message, transaction } = asRefusal(error, "unexpected_settle_error");
@@ -417,19 +426,19 @@ export class ExactFacilitator implements ExactSettler {
       if (!(await this.write(id, claim.text, text, RECORD_TTL_SECONDS))) {
         await this.takeBack(undo);
         const other = await this.look(id);
-        return isSent(other) ? await this.finish(signed, other, request, fail, false, deadline) : fail("payment_store_unavailable", LOST_CLAIM);
+        return isSent(other) ? await this.finish(signed, other, request, fail, false, limits) : fail("payment_store_unavailable", LOST_CLAIM);
       }
     } catch {
       return fail("payment_store_unavailable");
     }
-    return this.finish(signed, { text, entry: next }, request, fail, true, deadline);
+    return this.finish(signed, { text, entry: next }, request, fail, true, limits);
   }
 
   /**
    * Learns what became of a recorded payment, sends it if that is still open, and lets one caller have the success. The deadline only
    * ends the waiting: a payment that is recorded is still sent and looked up once.
    */
-  private async finish(signed: Signed, held: Held<Sent>, request: FacilitatorRequest, fail: Fail, isNew: boolean, deadline: number): Promise<SettleResult> {
+  private async finish(signed: Signed, held: Held<Sent>, request: FacilitatorRequest, fail: Fail, isNew: boolean, limits: Limits): Promise<SettleResult> {
     const { id, payer, wire } = signed;
     let { text, entry } = held;
     const { signature } = entry;
@@ -441,21 +450,24 @@ export class ExactFacilitator implements ExactSettler {
     const failed = () => fail(FAILED, "The transaction failed or expired, so nothing was paid", signature);
     const pending = () => fail("settlement_pending", "The payment was sent and isn't confirmed yet. Send the same request again to ask", signature);
     if (entry.state === "delivered") return pays && attempt !== undefined && attempt === entry.attempt ? success() : used();
+    limits.turns -= 1;
+    if (limits.turns < 0) return pending();
 
     let isAsker = isNew || (attempt !== undefined && attempt === entry.asker);
     if (entry.state === "pending" && !isNew) {
       // Whoever sees the payment on the chain can send a copy of it here, before the first one to ask has its answer.
-      const later = isAsker ? held : await this.waitForAsker(id, held, deadline);
+      const later = isAsker ? held : await this.waitForAsker(id, held, limits.deadline);
       if (!later) return pending();
-      if (later.entry.state !== "pending") return this.finish(signed, later, request, fail, false, deadline);
+      if (later.entry.state !== "pending") return this.finish(signed, later, request, fail, false, limits);
       ({ text, entry } = later);
       // The first asker is back, or it is gone and this one takes its place.
-      if (pays && attempt) {
+      const isFresh = isAsker && (entry.waits ?? 0) - Date.now() > this.askerMs() - ASKER_RENEWS_MS;
+      if (pays && attempt && !isFresh) {
         const mine: Sent = { ...entry, asker: attempt, waits: Date.now() + this.askerMs() };
         const renewed = await this.write(id, text, JSON.stringify(mine), RECORD_TTL_SECONDS).catch(() => null);
         if (renewed === false) {
           const other = await this.look(id).catch(() => null);
-          return isSent(other) && other.text !== text ? this.finish(signed, other, request, fail, false, deadline) : pending();
+          return isSent(other) && other.text !== text ? this.finish(signed, other, request, fail, false, limits) : pending();
         }
         if (renewed) {
           isAsker = true;
@@ -477,7 +489,7 @@ export class ExactFacilitator implements ExactSettler {
         wire.set(base58Decode(signature), 1);
         // Whatever the answer, a server in between may have passed it on, so only the chain can say. Sending it again changes nothing.
         await this.rpc.sendTransaction(wire).catch(() => undefined);
-        outcome = await this.waitFor(signature, Math.min(deadline, Date.now() + this.confirmTimeoutMs));
+        outcome = await this.waitFor(signature, Math.min(limits.deadline, Date.now() + this.confirmTimeoutMs));
         if (outcome === "unknown") expired = await this.isExpired(entry);
       }
       if (expired) outcome = "failed";
@@ -501,7 +513,7 @@ export class ExactFacilitator implements ExactSettler {
         return outcome === "confirmed" ? success() : failed();
       }
       const other = await this.look(id);
-      return isSent(other) && other.text !== text ? await this.finish(signed, other, request, fail, false, deadline) : pending();
+      return isSent(other) && other.text !== text ? await this.finish(signed, other, request, fail, false, limits) : pending();
     } catch {
       return pending();
     }

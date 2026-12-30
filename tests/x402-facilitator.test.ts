@@ -1458,6 +1458,68 @@ describe("the paywall", () => {
       expect(Date.now() - at).toBeLessThan(7_000);
     });
 
+    it("costs few store commands, although many calls with the same attempt come at once", async () => {
+      const asked = { ...request(await build(await usual())), attempt: "one" };
+      const { readRecord, replaceRecord } = store;
+      let commands = 0;
+      const slowly = async () => { commands += 1; await new Promise((resolve) => setTimeout(resolve, 5 + Math.random() * 10)); };
+      store.readRecord = async (id) => { await slowly(); return readRecord(id); };
+      store.replaceRecord = async (...change) => { await slowly(); return replaceRecord(...change); };
+      blindly();
+      const one = facilitator();
+      expect(await one.settle(asked)).toMatchObject({ errorReason: "settlement_pending" });
+      chain.onCall("getSignatureStatuses", null);
+      commands = 0;
+      const answers = await Promise.all(Array.from({ length: 20 }, () => one.settle(asked)));
+      expect(answers.map(({ errorReason }) => errorReason ?? "success")).toEqual(Array<string>(20).fill("success"));
+      expect(commands).toBeLessThan(20 * 12);
+    }, 40_000);
+
+    it.each([[30_000, 80_000], [15_000, 65_000]])("gives way to a buyer who comes back after a crash, well before the paywall stops asking, with a wait of %i ms", async (confirmTimeoutMs, most) => {
+      const wire = await build(await usual());
+      const [now, wait] = [Date.now, globalThis.setTimeout];
+      const start = now();
+      // Everybody's clock and pauses are ten times as fast.
+      Date.now = () => start + (now() - start) * 10;
+      globalThis.setTimeout = ((run: () => void, ms = 0, ...rest: []) => wait(run, ms / 10, ...rest)) as typeof setTimeout;
+      try {
+        let isGone = false;
+        const dying: typeof fetch = async (input, init) => {
+          if (isGone) return new Promise<Response>(() => undefined);
+          const answer = await fetch(input, init);
+          if (!String(init?.body).includes("sendTransaction")) return answer;
+          isGone = true;
+          return new Promise<Response>(() => undefined);
+        };
+        void facilitator({ fetch: dying, confirmTimeoutMs }).settle({ ...request(wire), attempt: "the one that crashed" });
+        while (!isGone) await new Promise((resolve) => wait(resolve, 10));
+        const at = Date.now();
+        expect((await shop({ facilitator: facilitator({ confirmTimeoutMs }), pendingTimeoutMs: undefined })(paid(wire), ok)).status).toBe(200);
+        // It asks for about 92 seconds in both cases.
+        expect(Date.now() - at).toBeLessThan(most);
+      } finally {
+        Date.now = now;
+        globalThis.setTimeout = wait;
+      }
+    }, 40_000);
+
+    it("doesn't start over without end if others keep changing the record", async () => {
+      blindly();
+      const wire = await build(await usual());
+      await facilitator().settle(request(wire));
+      const { replaceRecord } = store;
+      let changes = 0;
+      store.replaceRecord = async (id, from, to, ttl) => {
+        const entry = JSON.parse(from ?? "null") as { state?: string } | null;
+        if (entry?.state !== "pending" || changes > 200) return replaceRecord(id, from, to, ttl);
+        changes += 1;
+        await replaceRecord(id, from, JSON.stringify({ ...entry, asker: `other ${changes}`, waits: 0 }), ttl);
+        return false;
+      };
+      expect(await facilitator().settle({ ...request(wire), attempt: "one" })).toMatchObject({ errorReason: "settlement_pending" });
+      expect(changes).toBeLessThan(15);
+    });
+
     it("gets an answer in time, however often it loses the place to others", async () => {
       blindly();
       const wire = await build(await usual());
