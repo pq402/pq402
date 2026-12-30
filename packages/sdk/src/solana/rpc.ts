@@ -1,5 +1,5 @@
 import { EDGENET_RPC_URL } from "../constants.js";
-import { base58Decode } from "../base58.js";
+import { isAddress } from "../base58.js";
 import { bytesToBase64 } from "../bytes.js";
 import { transactionIndexKey } from "./txid.js";
 
@@ -32,11 +32,7 @@ export interface LatestBlockhash {
 
 /** Whether this is 32 bytes in base58, with a block height. */
 export function isBlockhash(blockhash: unknown, height: unknown): boolean {
-  try {
-    return typeof blockhash === "string" && blockhash.length <= 44 && base58Decode(blockhash).length === 32 && Number.isSafeInteger(height) && (height as number) >= 0;
-  } catch {
-    return false;
-  }
+  return isAddress(blockhash) && Number.isSafeInteger(height) && (height as number) >= 0;
 }
 
 export interface SignatureStatus {
