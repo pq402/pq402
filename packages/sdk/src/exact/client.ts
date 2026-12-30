@@ -19,7 +19,7 @@ import {
 } from "../index.js";
 import { utf8ToBytes } from "../bytes.js";
 import { isObject } from "../checks.js";
-import { follow } from "../client/in-time.js";
+import { answerInTime, follow } from "../client/in-time.js";
 import {
   buildExactTransaction,
   canBePaid,
@@ -31,8 +31,6 @@ import {
   type ExactNetwork,
 } from "./transaction.js";
 
-/** Longer than a facilitator may take, so a slow payment isn't given up on early. */
-const PAYMENT_TIMEOUT_MS = 120_000;
 const TERMS_TIMEOUT_MS = 30_000;
 /** For the buyer's own RPC server. The seller has answered by then, and the caller waits for that answer. */
 const LOOKUP_TIMEOUT_MS = 10_000;
@@ -70,6 +68,7 @@ export interface ExactSignRequest {
   transaction: Uint8Array;
 }
 
+/** Also works for `sendExactPayment` after `JSON.stringify` and `JSON.parse`, for example to survive a reload. */
 export interface PreparedExactPayment {
   url: string;
   terms: PaymentRequirements;
@@ -203,11 +202,13 @@ export async function sendExactPayment(
   signal?.throwIfAborted();
   const headers = new Headers(init.headers);
   headers.set(HEADER_PAYMENT_SIGNATURE, payment.header);
-  const response = await send(fetchImpl, payment.url, { ...init, method, headers, body, signal }, PAYMENT_TIMEOUT_MS).catch((cause: unknown) => {
+  // Not `payment.message`, which isn't bytes any more after JSON.
+  const { message } = parseExactTransaction(base64ToBytes(decodeHeaderJson<{ payload: { transaction: string } }>(payment.header).payload.transaction));
+  const response = await send(fetchImpl, payment.url, { ...init, method, headers, body, signal }).catch((cause: unknown) => {
     throw new ExactPaymentError(payment, cause);
   });
-  const transaction = readTransaction(response, payment);
-  const paid = transaction !== "" && (await isPaid(toRpc(options.rpc, options.fetch), transaction, payment.message, signal)) ? "yes" : "unknown";
+  const transaction = readTransaction(response, message, payment.terms);
+  const paid = transaction !== "" && (await isPaid(toRpc(options.rpc, options.fetch), transaction, message, signal)) ? "yes" : "unknown";
   return { response, transaction, paid };
 }
 
@@ -220,35 +221,23 @@ export async function exactFetch(input: string | URL, init: RequestInit | undefi
   if (!isSecureUrl(new URL(input))) throw new Error("A payment needs https, unless it is to localhost");
   if (init?.body instanceof ReadableStream) throw new Error("The body can't be a stream, because it is sent twice");
   const signals = [init?.signal, options.signal].filter((item) => !!item);
-  const signal = signals.length > 1 ? follow(signals) : signals[0];
-  const response = await send(fetchImpl, input, { ...init, signal }, TERMS_TIMEOUT_MS);
-  if (response.status !== 402) return { response, payment: null, transaction: "", paid: "no" };
-  const payment = await prepareExactPayment(input, response, { ...options, signal });
-  return { payment, ...(await sendExactPayment(payment, { ...init, signal }, options)) };
+  const done = new AbortController();
+  const signal = signals.length > 1 ? follow(signals, undefined, done.signal) : signals[0];
+  try {
+    const response = await send(fetchImpl, input, { ...init, signal }, TERMS_TIMEOUT_MS);
+    if (response.status !== 402) return { response, payment: null, transaction: "", paid: "no" };
+    const payment = await prepareExactPayment(input, response, { ...options, signal });
+    return { payment, ...(await sendExactPayment(payment, { ...init, signal }, options)) };
+  } finally {
+    done.abort();
+  }
 }
 
 const toRpc = (rpc: EdgenetRpc | string, fetchImpl?: typeof fetch) => (typeof rpc === "string" ? new EdgenetRpc({ url: rpc, fetch: fetchImpl }) : rpc);
 
-/** Asks without following redirects. The limit ends when the answer starts, so its body stays readable. */
-async function send(fetchImpl: typeof fetch, url: string | URL, init: RequestInit, limitMs: number): Promise<Response> {
-  const { signal } = init;
-  const late = new AbortController();
-  let timer!: ReturnType<typeof setTimeout>;
-  const slow = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => {
-      const reason = new DOMException("The server didn't answer in time", "TimeoutError");
-      late.abort(reason);
-      reject(reason);
-    }, limitMs);
-  });
-  try {
-    // Older browsers have no `AbortSignal.any`. There, the caller's signal goes to `fetch`, and the limit only ends the wait.
-    const both = signal && "any" in AbortSignal ? follow([signal, late.signal]) : signal;
-    return await Promise.race([fetchImpl(url, { ...init, redirect: "manual", signal: both ?? late.signal }), slow]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
+/** Asks without following redirects. */
+const send = (fetchImpl: typeof fetch, url: string | URL, init: RequestInit, limitMs?: number) =>
+  answerInTime((signal) => fetchImpl(url, { ...init, redirect: "manual", signal }), init.signal, new DOMException("The server didn't answer in time", "TimeoutError"), limitMs);
 
 /** Ends the wait for a step once the caller aborts. What the step still gives is dropped. */
 async function unlessAborted<T>(signal: AbortSignal | null | undefined, step: () => Promise<T> | T): Promise<T> {
@@ -265,7 +254,7 @@ async function unlessAborted<T>(signal: AbortSignal | null | undefined, step: ()
 }
 
 /** Only an ID with which the fee payer signed this payment. Any other would say on the chain that nothing was paid. */
-function readTransaction(response: Response, { message, terms }: PreparedExactPayment): string {
+function readTransaction(response: Response, message: Uint8Array, terms: PaymentRequirements): string {
   try {
     const { transaction } = decodeHeaderJson<{ transaction?: unknown }>(response.headers.get(HEADER_PAYMENT_RESPONSE)!);
     return typeof transaction === "string" && ed25519.verify(base58Decode(transaction), message, base58Decode(terms.extra!.feePayer as string)) ? transaction : "";

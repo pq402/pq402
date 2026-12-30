@@ -259,6 +259,12 @@ describe("addresses that a model or a server chooses", () => {
     expect(asked).toEqual([]);
   });
 
+  it("says that a browser hides where a redirect leads", async () => {
+    const hidden = Object.defineProperties(new Response(null), { type: { value: "opaqueredirect" }, status: { value: 0 } });
+    const { error } = await createPq402Tool(options({ fetch: async () => hidden })).execute({ url: "https://shop.test/moved", method: "GET" });
+    expect(error).toEqual({ code: "redirect_refused", message: "The server redirects, and a browser doesn't show where to. Nothing was paid." });
+  });
+
   it("follows redirects only to allowed origins, and without the first one's headers", async () => {
     const tool = createPq402Tool(options({ headers: { authorization: "Bearer key" } }));
     expect(await tool.execute({ url: "https://shop.test/moved", method: "GET" })).toMatchObject({ ok: true, body: "file" });
