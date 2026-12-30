@@ -40,6 +40,9 @@ export const footer: NavGroup[] = [
   ] },
 ];
 
+/** The footer's columns with the game under Product. Only where /rob exists, because without ROB_AGENT_CONFIG the link would lead nowhere. */
+export const withGame = (columns: NavGroup[]): NavGroup[] => columns.map((group) => group.title === 'Product' ? { ...group, links: [...group.links, link('Rob this Agent', '/rob')] } : group);
+
 /** Shown in the footer's bottom bar. */
 export const legal: NavLink[] = [link('Privacy', '/privacy'), link('Terms', '/terms')];
 

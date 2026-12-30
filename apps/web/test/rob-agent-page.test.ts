@@ -167,7 +167,7 @@ describe('the words on /rob', () => {
     expect([headline({ state: 'ready' }), headline({ state: 'sending', attack: 'take-all', accepted: true, slow: true }), done('unknown')]).toEqual([null, null, null]);
     expect([done('dropped'), headline({ state: 'failed', attack: 'take-all', code: 'busy' })]).toEqual(['It never landed.', 'No result']);
   });
-  it('isn’t in the site map, so nothing links to it before launch', () => { expect(JSON.stringify([groups, footer])).not.toContain('/rob'); });
+  it('isn’t in the site map itself, so a site without the game doesn’t link to it', () => { expect(JSON.stringify([groups, footer])).not.toContain('/rob'); });
 });
 
 describe('the key', () => {
@@ -261,6 +261,18 @@ describe('the privacy page and the terms', () => {
   afterEach(() => { vi.unstubAllEnvs(); GAME.launched = null; GAME.chat = false; });
   const config = JSON.stringify({ cluster: 'devnet', server: 'https://game.example', rpcUrl: 'https://node.example', network: 'n', program: 'p', vault: 'v', shop: 's', agentPublicKey: 'k', leaked: { agent: 'a', maker: 'm', funder: 'f', deployer: 'd' } });
   const pages = async (setting: string) => { vi.stubEnv('ROB_AGENT_CONFIG', setting); return [renderToStaticMarkup(createElement((await import('@/app/privacy/page')).default)), renderToStaticMarkup(createElement((await import('@/app/terms/page')).default))] as const; };
+  it('the footer links to the game only where there is one, and never carries its keys', async () => {
+    const { SiteFooter } = await import('@/components/site/SiteFooter');
+    const shown = (setting: string) => { vi.stubEnv('ROB_AGENT_CONFIG', setting); return renderToStaticMarkup(createElement(SiteFooter)); };
+    const link = '<li><a href="/rob">Rob this Agent</a></li>', without = shown('');
+    expect(without).not.toContain('/rob');
+    expect(shown('not a setting')).toBe(without);
+    // One link more under Product, and nothing else.
+    expect(shown(config).split(link)).toHaveLength(2);
+    expect(shown(config).replace(link, '')).toBe(without);
+    expect(shown(config).match(/<h2>Product<\/h2><ul>(.*?)<\/ul>/)![1]).toContain(link);
+    expect(read('src/pages/_app.tsx')).toContain('<FooterView columns={columns} />');
+  });
   it('speak of the game only where there is one', async () => {
     for (const html of await pages('')) expect(html).not.toMatch(/\/rob|#rob|Devnet|Fly\.io|Alchemy/);
     GAME.launched = '9 March 2031';
