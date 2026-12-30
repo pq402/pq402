@@ -75,13 +75,17 @@ export function base64ToBytes(value: string): Uint8Array {
   return out;
 }
 
-/** The lowest `length` bytes of a number, the lowest first. */
-function toLe(value: bigint, length: number): Uint8Array {
-  return Uint8Array.from({ length }, (_, i) => Number((value >> BigInt(8 * i)) & 0xffn));
+/** A number as `length` bytes, the lowest first. Cut short, it would be another account, count or amount, so one that doesn't fit is refused. */
+function toLe(value: number | bigint, length: number): Uint8Array {
+  // BigInt refuses fractions and NaN.
+  const whole = BigInt(value);
+  if (whole >> BigInt(8 * length)) throw new RangeError(`${value} doesn't fit in u${8 * length}`);
+  return Uint8Array.from({ length }, (_, i) => Number((whole >> BigInt(8 * i)) & 0xffn));
 }
 
-export const u16Le = (value: number) => toLe(BigInt(value >>> 0), 2);
-export const u32Le = (value: number) => toLe(BigInt(value >>> 0), 4);
+export const u8 = (value: number) => toLe(value, 1);
+export const u16Le = (value: number) => toLe(value, 2);
+export const u32Le = (value: number) => toLe(value, 4);
 export const u64Le = (value: bigint) => toLe(value, 8);
 
 /** Reads `length` bytes as a number, the lowest first. A byte past the end counts as zero. */
