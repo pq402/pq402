@@ -131,7 +131,7 @@ export const roadmap = {
       'Signed settlement webhooks, and an optional integration with @qavvi/capsules',
       'A Solana 3.0 readiness scanner with a GitHub Action, and wallet risk scores from A to F',
     ] },
-    { state: 'planned', label: 'Planned', when: 'In planning', version: 'v0.12', lead: 'More ways to hold keys, route payments and connect agents.', points: [
+    { state: 'planned', label: 'Planned', when: 'In planning', version: 'v0.13', lead: 'More ways to hold keys, route payments and connect agents.', points: [
       'Winternitz (WOTS+) vault for post-quantum custody on Mainnet',
       'Routing across more than one facilitator',
       'Adapters for more AI agent frameworks',
@@ -142,7 +142,7 @@ export const roadmap = {
       'A drop-in cutover for apps that use PQ402',
     ] },
   ],
-  note: 'From post-quantum authorization to native on-chain signing. v0.11.1 is live. v0.12 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
+  note: 'From post-quantum authorization to native on-chain signing. v0.11.1 is live. v0.13 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
   more: [link('Solana’s status page', 'https://solana.com/upgrades/post-quantum-transaction-signing'), link('the full timeline', '/quantum#roadmap')],
 };
 

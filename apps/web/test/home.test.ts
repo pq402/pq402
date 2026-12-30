@@ -21,7 +21,9 @@ it("the benchmark strip shows the figures in benchmarks/README.md, with their ha
 
 it("the roadmap calls only the released version live", () => {
   const { version } = JSON.parse(root("packages/sdk/package.json")) as { version: string };
-  expect(roadmap.stages.map((s) => [s.version, s.label])).toEqual([[`v${version}`, "Live"], ["v0.12", "Planned"], ["v1.0", "Target"]]);
+  expect(roadmap.stages.map((s) => [s.version, s.label])).toEqual([[`v${version}`, "Live"], ["v0.13", "Planned"], ["v1.0", "Target"]]);
+  // A planned version that has shipped with other changes needs a new number.
+  for (const stage of roadmap.stages.slice(1)) expect(`v${version}.`).not.toContain(`${stage.version}.`);
   const live = roadmap.stages[0]!.points.join(" ");
   expect(live).toContain("Transfers settle with Ed25519");
   expect(live).not.toMatch(/winternitz|WOTS|routing|native/i);
