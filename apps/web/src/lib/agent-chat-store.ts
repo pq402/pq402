@@ -192,7 +192,7 @@ async function settle(key: string, id: string, cost: number, seconds: number): P
 const DAY_SECONDS = 86_400;
 /** By UTC day. */
 const dayKey = (day: string) => `${PREFIX}budget:${day}`;
-/** Spent and held together never pass the cap, so what calls really cost can't either. */
+/** Spent and held together never pass the cap. Calls that the model's server failed are counted at an estimate, so the bill can be higher. */
 export const holdDay = (day: string, call: Hold, cap: number) => hold(dayKey(day), call, cap, 2 * DAY_SECONDS);
 export const settleDay = (day: string, id: string, cost: number) => settle(dayKey(day), id, cost, 2 * DAY_SECONDS);
 /** What the day's calls have cost, without those still running. */

@@ -35,9 +35,9 @@ export default <>
   <H2 id="edgenet">Test network</H2>
   <p>PQ402 uses the Solana test network that runs Solana’s coming transaction format. PQ402 pays there with a TransactionV2 (version byte <code>0x82</code>) that has two ML-DSA-44 signers and no Ed25519 signer.</p>
   <ul>
-    <li><strong>Minimum amount.</strong> An address that has never held SOL can’t receive less than 890,880 lamports. Set a higher price or fund the address first.</li>
+    <li><strong>Minimum amount.</strong> An address that has never held SOL can’t receive less than 890,880 lamports. A smaller payment is refused with <code>settlement_failed</code>. Set a higher price or fund the address first.</li>
     <li><strong>Size.</strong> A payment to a separate recipient is 7,664 bytes, under the network’s limit of 8,192. The two signatures take 7,468 of them.</li>
-    <li><strong>Waiting time.</strong> The facilitator waits about 20 seconds for <code>confirmed</code>. After that you get <code>settlement_failed</code> with the transaction ID. The payment may still land, so look it up first.</li>
+    <li><strong>Waiting time.</strong> The facilitator waits about 20 seconds for <code>confirmed</code>, or longer if the network answers slowly. After that you get <code>settlement_failed</code> with the transaction ID. The payment may still land, so look it up first.</li>
     <li><strong>Payment lifetime.</strong> A signed payment is good while its blockhash is recent. <code>maxTimeoutSeconds</code> in the terms is only advice.</li>
     <li><strong>Spending limit.</strong> The SDK’s client pays at most 0.01 SOL for a request unless you set <code>maxLamports</code>.</li>
     <li><strong>RPC server.</strong> <code>https://edgenet.solana.com</code></li>
@@ -46,7 +46,7 @@ export default <>
   <Block title="Terminal" lang="bash" code={`curl https://pq402.com/api/v1/demo/faucet \\
   -H 'content-type: application/json' \\
   -d '{"address":"YOUR_TEST_ADDRESS"}'`} />
-  <Note kind="warning" title="The test network is temporary"><p>Test SOL has no value. Solana may end or reset the network at any time, and its transactions disappear when it does. The network’s own <a href="https://edgenet.solana.com/info.json">info.json</a> gives the current one 14 days from 23 December 2026, so it’s due to end around 6 January 2027. You can still verify an old receipt, but you can’t look up its transaction any more. Don’t keep anything there that you need, and never send Mainnet funds to a test wallet.</p></Note>
+  <Note kind="warning" title="The test network is temporary"><p>Test SOL has no value. Solana may end or reset the network at any time, and its transactions disappear when it does. The network’s own <a href="https://edgenet.solana.com/info.json">info.json</a> gave the one that started on 23 December 2026 a lifetime of 14 days, until about 6 January 2027. That date can change, and the <a href="/status">status page</a> shows whether a test network is running. When one ends, you can still verify an old receipt, but you can’t look up its transaction any more. To test payments without it, use the <a href="#local-sim">local simulator</a>. Don’t keep anything there that you need, and never send Mainnet funds to a test wallet.</p></Note>
 
   <H2 id="mainnet">Mainnet Bridge Mode</H2>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. A Bridge Mode payment is real money and final. PQ402 is in beta and hasn’t had an independent audit, so start with small amounts.</p>
@@ -66,7 +66,7 @@ export default <>
   <ul>
     <li>Every payment and receipt is labeled <code>local-sim</code>. A receipt proves no real payment.</li>
     <li>Clients accept these terms only from localhost, and the hosted facilitator refuses them.</li>
-    <li>It doesn’t model consensus, rent, other programs or confirmation times. A new address can receive any amount, unlike on the test network. Test there before you release.</li>
+    <li>It doesn’t model consensus, rent, other programs or confirmation times. A new address can receive any amount, unlike on the test network. While the test network is running, test there too before you release.</li>
   </ul>
   <p>See <a href="/docs/local">Local simulator</a> to test your own server.</p>
 

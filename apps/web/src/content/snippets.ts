@@ -8,9 +8,12 @@ pnpm --filter @pq402xyz/sdk build
 # then, from your own project
 npm install /path/to/pq402/packages/sdk`;
 
+export const keygen = `npx @pq402xyz/sdk keygen`;
+
 export const pay = `import {
   agentFromKeypair, base58Encode, createPq402Client,
-  deriveMlDsa44Keypair, PQ402_API_BASE, randomWalletSeed,
+  deriveMlDsa44Keypair, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION,
+  PQ402_API_BASE, randomWalletSeed, verifyReceipt,
 } from "@pq402xyz/sdk";
 
 // A new wallet. Save the seed if you want to use it again.
@@ -26,7 +29,13 @@ await fetch(\`\${PQ402_API_BASE}/demo/faucet\`, {
 // Works like fetch. A 402 is paid and the request is retried.
 const client = createPq402Client({ keys: { agent } });
 const response = await client.fetch(\`\${PQ402_API_BASE}/demo/protected\`);
-console.log(response.status, await response.json());`;
+console.log(response.status, response.headers.get(HEADER_PQ402_TRANSACTION));
+
+// Check the receipt on your computer. PQ402's key is built in.
+const checked = verifyReceipt(response.headers.get(HEADER_PQ402_RECEIPT), {
+  network: "solana-edgenet-pq", asset: "SOL", minAmount: 1_000,
+});
+console.log(checked.valid ? "The receipt is valid" : checked.reason);`;
 
 export const charge = `// app/api/report/route.ts
 import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
@@ -80,13 +89,10 @@ export function download(receipt: SignedDeliveryReceipt, agent: TxV2Signer) {
 }`;
 
 export const agentTool = `import {
-  agentFromKeypair, createPq402Client, deriveMlDsa44Keypair, hexToBytes, PaymentLimitError,
+  agentFromKeypair, deriveMlDsa44Keypair, hexToBytes, PaymentLimitError, preparePayment, sendPayment,
 } from "@pq402xyz/sdk";
 
-const seed = hexToBytes(process.env.AGENT_SEED!);
-const agent = agentFromKeypair(deriveMlDsa44Keypair(seed));
-// A higher price throws before anything is signed.
-const client = createPq402Client({ keys: { agent }, maxLamports: 10_000n });
+const signer = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
 
 const ALLOWED_HOSTS = new Set(["pq402.com"]);
 
@@ -109,19 +115,29 @@ export async function paidFetch({ url }: { url: string }) {
     return { error: "host_not_allowed" };
   }
 
+  const first = await fetch(target, { redirect: "error" });
+  if (first.status !== 402) return { status: first.status, body: await first.text() };
+
+  let payment;
   try {
-    const response = await client.fetch(target, { redirect: "error" });
-    return {
-      status: response.status,
-      transaction: response.headers.get("X-PQ402-TRANSACTION"),
-      body: await response.text(),
-    };
+    // Signs, but sends nothing to the seller. A higher price throws before that.
+    payment = await preparePayment(target, first, { signer, maxLamports: 10_000n });
   } catch (error) {
-    if (error instanceof PaymentLimitError) {
-      return { error: "over_budget", price: error.amount.toString() };
-    }
-    throw error;
+    if (!(error instanceof PaymentLimitError)) throw error;
+    return { error: "over_budget", price: error.amount.toString() };
   }
+
+  const { transaction } = payment;
+  try {
+    const { response, receiptProblem } = await sendPayment(payment);
+    // Without a valid receipt, nothing proves what became of the payment.
+    if (response.ok || receiptProblem === null) {
+      return { status: response.status, transaction, receiptProblem, body: await response.text() };
+    }
+  } catch {
+    // The answer was lost. The payment may have gone through.
+  }
+  return { error: "payment_outcome_unknown", transaction, message: "Don't pay again. Look up the transaction." };
 }`;
 
 export const agentPrompt = `You can pay for web requests with the paid_fetch tool.
@@ -207,6 +223,8 @@ export const mcpConfigCursor = `{
   }
 }`;
 export const mcpClaudeCode = `claude mcp add pq402 -- npx -y @pq402xyz/mcp`;
+/** The name comes first, because --env takes every word after it that isn't an option. */
+export const mcpClaudeCodeSettings = `claude mcp add pq402 --env PQ402_MAX_LAMPORTS=1000000 -- npx -y @pq402xyz/mcp`;
 export const mcpPrompt = `Pay for https://pq402.com/api/v1/demo/protected and verify the receipt.`;
 /** The results are from a live run of @pq402xyz/mcp 0.6.0 on 26 December 2026. "…" marks what was cut. */
 export const mcpPayInput = `{
@@ -247,6 +265,20 @@ export const mcpVerifyResult = `{
 
 export const devServer = `npx @pq402xyz/sdk dev`;
 export const devPay = `npx @pq402xyz/sdk pay http://localhost:4020/protected`;
+/** The three-line paywall on the simulator. */
+export const devDropIn = `import { withPQ402 } from "@pq402xyz/sdk/next";
+
+const handler = withPQ402({
+  price: "0.001",
+  asset: "SOL",
+  recipient: "YOUR_SOLANA_ADDRESS",
+  // Simulated money. Use it only in development.
+  network: "local-sim",
+  facilitatorUrl: "http://localhost:4020/api/v1",
+}, () => Response.json({ report: "paid content" }));
+
+export { handler as GET, handler as POST };`;
+
 export const devPaywall = `// app/report/route.ts
 import { withPq402Paywall } from "@pq402xyz/sdk";
 
@@ -254,7 +286,7 @@ const handler = withPq402Paywall(
   () => Response.json({ report: "Paid content" }),
   {
     priceLamports: 1_000_000,
-    payTo: "YOUR_PQ402_ADDRESS",
+    payTo: "YOUR_SOLANA_ADDRESS",
     // Simulated money. Use it only in development.
     networks: ["local-sim"],
     facilitatorUrl: "http://localhost:4020/api/v1",
@@ -282,6 +314,8 @@ export const POST = handler;`;
 
 export const honoInstall = `npm install @pq402xyz/sdk hono @hono/node-server`;
 
+export const expressInstall = `npm install @pq402xyz/sdk express`;
+
 export const tabHono = `import { serve } from "@hono/node-server";
 import { Hono } from "hono";
 import { PQ402_API_BASE } from "@pq402xyz/sdk";
@@ -305,7 +339,7 @@ import { paywall } from "@pq402xyz/sdk/express";
 
 const app = express();
 
-app.use("/report", paywall({
+app.all("/report", paywall({
   priceLamports: 1_000_000, // 0.001 SOL
   payTo: "YOUR_SOLANA_ADDRESS",
   facilitatorUrl: PQ402_API_BASE,
@@ -466,8 +500,9 @@ export async function startCheckout(order: { id: string; name: string; lamports:
 export const sellWebhook = `// app/api/pq402/route.ts
 import { verifySettlementWebhook, type CheckoutEvent } from "@pq402xyz/sdk";
 
-// The checkouts you created, and whether they are paid. In production, use your database.
-export const checkouts = new Map<string, { orderId: string; paid: boolean }>();
+// Stands in for your database, and starts empty. Save session.id there when you create a checkout.
+// Without it, nothing is delivered.
+const checkouts = new Map<string, { orderId: string; paid: boolean }>();
 
 export async function POST(request: Request) {
   const body = await request.text(); // The exact text that was signed.
@@ -484,7 +519,7 @@ export async function POST(request: Request) {
     // Anyone can create a checkout that names your URL. Accept only the ones you created.
     const checkout = checkouts.get(event.data.checkoutId);
     if (checkout && event.data.duplicate) {
-      // The order was already paid, or this checkout was replaced by a newer one.
+      // The order was already paid, a newer session had replaced this one, or the same QR code was paid twice.
       console.log("Don't deliver. Send it back to", event.data.receipt.fields.payer);
     } else if (checkout && !checkout.paid) {
       checkout.paid = true; // The same event can arrive again.

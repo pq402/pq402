@@ -19,8 +19,8 @@
 .root .market { display: inline-flex; align-items: center; justify-content: center; gap: 10px; padding: 0 24px; border-radius: 10px; background: color-mix(in srgb, var(--pq-white) 8%, var(--pq-dark)); color: var(--pq-white); font-size: 16px; font-weight: 500; white-space: nowrap; }
 .root .market:is(:hover, :focus-visible) { background: color-mix(in srgb, var(--pq-white) 18%, var(--pq-dark)); }
 .market svg { width: 24px; height: 24px; }
-.columns { display: grid; grid-template-columns: 136px 136px 172px; gap: 24px; }
-.columns[data-four] { grid-template-columns: 116px 96px 172px 124px; }
+.columns { display: grid; grid-template-columns: 136px 148px 172px; gap: 24px; }
+.columns[data-four] { grid-template-columns: 116px 148px 172px 124px; }
 .columns h2 { margin: 5px 0 14px; font-family: var(--font-pixel); font-size: 14px; font-weight: 400; line-height: 1.5; letter-spacing: -.01em; }
 .columns ul { display: grid; justify-items: start; gap: 7px; margin: 0; padding: 0; list-style: none; }
 .columns a { display: block; }

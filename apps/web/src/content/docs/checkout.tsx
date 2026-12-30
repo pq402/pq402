@@ -13,7 +13,7 @@ export default <>
   ]} />
 
   <H2 id="links">Create a link</H2>
-  <p>You can make a link <a href="/pay">in your browser</a> without code. In code, one call returns the URL to share. You don’t need an account first.</p>
+  <p>You can make a link <a href="/pay">in your browser</a> without code. In code, one call returns the URL to share. You don’t have to sign up: your first link makes a merchant account and returns its <a href="#merchant-token">token</a>.</p>
   <Block title="create-link.mts" code={code.sellLink} />
   <p>The buyer opens the URL, checks the order and pays. On the test network the page can make a wallet with test SOL, which has no value. On Mainnet it takes SOL or USDC.</p>
 
@@ -152,6 +152,7 @@ export default <>
   <ul>
     <li>An account can have 1,000 links. Use sessions for single orders.</li>
     <li>You can create 600 checkouts an hour, and 20 new merchant accounts an hour from one address. Past that, you get <code>creation_limit</code> with <code>retryAfterSeconds</code>.</li>
+    <li>After 20 wrong promo codes in an hour, an address can’t use codes on that checkout until the hour is over. It gets <code>rate_limited</code>, and can still pay without a code.</li>
     <li>A link that nobody has paid is deleted after 365 days without use. An unpaid session is deleted after 30 days. Receipts are kept.</li>
   </ul>
   <Note kind="warning" title="Real money"><p>PQ402 is in beta and hasn’t been independently audited. Start on the test network, then follow the <a href="/docs/go-live">go-live checklist</a>. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.</p></Note>

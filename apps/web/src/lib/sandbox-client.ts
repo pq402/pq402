@@ -2,6 +2,7 @@ import type { EdgenetSignRequest, PaymentRequired, SessionCallResult, SessionCli
 import type { QavviEdgenetReview, QavviPolicyError } from '@pq402xyz/sdk/qavvi';
 import { readBack, type Readback } from './agent-policy-client';
 import { formatSol } from './agent-policy-rules';
+import { fetchInTime, inTime } from './in-time';
 import { loadSdk, newAgent } from './live-payment';
 import { MCP_PATH, MCP_VERSION, META, toolName, type McpTool } from './mcp-rules';
 import { closeMessage, forget, hold, recover, save, type Recovery, type Refunded, type Saved, type Send } from './sandbox-recovery';
@@ -64,7 +65,7 @@ export function recorder(update: Update) {
     put({});
     const text = JSON.stringify(body), started = performance.now();
     try {
-      const response = await fetch(path, { method: 'POST', headers: sent, body: text, signal });
+      const response = await fetchInTime(path, { method: 'POST', headers: sent, body: text, signal });
       const raw = await response.text(), roundTripMs = performance.now() - started;
       let parsed: unknown = raw;
       try { parsed = JSON.parse(raw); } catch { /* Shown as it came. */ }
@@ -141,7 +142,7 @@ function guardHook({ update, stopped }: Pick<Controls, 'update' | 'stopped'>, on
     try {
       const { createQavviEdgenetGuard } = await import('@pq402xyz/sdk/qavvi');
       started = performance.now();
-      await createQavviEdgenetGuard({ maxLamports: BigInt(GUARD_LIMIT), onReview: (review) => void passed.push(review) })(request);
+      await inTime(createQavviEdgenetGuard({ maxLamports: BigInt(GUARD_LIMIT), onReview: (review) => void passed.push(review) })(request));
     } catch (error) {
       const ms = performance.now() - started, { code, reason, amount, maxLamports, message } = error as QavviPolicyError;
       if (code === 'qavvi_policy_refused') { put({ state: 'blocked', ms, refused: { reason, amount, maxLamports, balance: null } }); throw error; }
@@ -221,9 +222,9 @@ export async function runSandbox(endpoint: SessionEndpoint, { update, stopped, k
     };
     const client: SessionClient = sdk.createSessionClient({ wallet: wallet.agent, sessionKey: sdk.deriveMlDsa65Keypair(seed), api: location.origin + API, fetch: overMcp(send, beforeDeposit), ...(guarded && { beforeEdgenetSign: guarded }) });
     const opened = await client.open({ cap: guard ? GUARD_DEPOSITS[guard] : SANDBOX_CAP }).catch((error: unknown) => {
-      // A clear refusal means that nothing was paid, so there is nothing to claim back.
+      // A clear refusal means that nothing was paid, so there is nothing to claim back. One that was "already used" was paid.
       const code = (error as { code?: string }).code;
-      if (code && code !== 'outcome_unknown' && !client.state) settled();
+      if (code && code !== 'outcome_unknown' && code !== 'deposit_already_used' && !client.state) settled();
       throw error;
     });
     update({ deposit: { transaction: opened.depositTransaction, bytes: opened.depositBytes, sessionId: opened.session.id } });
@@ -289,6 +290,7 @@ function inputFor(endpoint: SessionEndpoint, publicKey: string): object {
 function explain(error: unknown, step: SandboxStep): string {
   if (error instanceof Stopped) return 'You stopped the run.';
   if ((error as { code?: string } | null)?.code === 'outcome_unknown') return step === 'open' ? 'The test network didn’t confirm the deposit in time.' : 'PQ402 didn’t confirm the last request. It can’t be charged twice.';
+  if ((error as { code?: string } | null)?.code === 'deposit_already_used') return 'PQ402 can’t tell what the deposit was used for.';
   if (error instanceof TypeError) return 'PQ402 couldn’t be reached. Check your connection.';
   return error instanceof Error ? error.message : 'The run stopped. Try again.';
 }

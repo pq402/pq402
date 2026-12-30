@@ -4,11 +4,11 @@ import {
 } from '@pq402xyz/sdk';
 import { getFacilitator } from './facilitator';
 import { BadSessionInput, prepareCall } from './session-calls';
-import { checkDeposit, findTransaction, holderAddress, isConfirmed, isRecent, settleDeposit } from './session-deposit';
+import { canPay, checkDeposit, findTransaction, holderAddress, isConfirmed, isLost, isRecent, settleDeposit } from './session-deposit';
 import { buildRefund, deliverRefund, RefundBlocked } from './session-refund';
 import { SESSION_ENDPOINTS, SESSION_LIMITS, type SessionEndpoint } from './session-rules';
 import {
-  createSession, depositHolder, readSession, refundableUntil, swapState,
+  claimDeposit, createSession, depositClaimedAt, depositHolder, readSession, refuseDeposit, refundableUntil, swapState,
   type SessionState, type SessionTermsRecord, type StoredSession,
 } from './session-store';
 
@@ -56,6 +56,7 @@ const receiptFor = (facilitator: Facilitator, terms: SessionTermsRecord) => sign
  * wasn't stored, and nobody else can claim that deposit.
  */
 export async function openSession(open: SignedSessionOpen, paymentPayload: PaymentPayload, resource: string) {
+  const started = Date.now();
   const facilitator = getFacilitator();
   const checked = verifySessionOpen(open, { network: facilitator.network, facilitator: holderAddress(facilitator) });
   if (!checked.valid) throw new SessionRefusal(checked.reason === 'invalid_open' ? 400 : 403, checked.reason!, 'The signed open request is not valid for this facilitator.');
@@ -72,36 +73,59 @@ export async function openSession(open: SignedSessionOpen, paymentPayload: Payme
   const existing = await orElse(readSession(id), storeDown);
   if (existing) return answer(existing, true);
 
-  const holder = await orElse(depositHolder(deposit.transaction, id), storeDown);
-  const used = () => new SessionRefusal(409, 'deposit_already_used', 'This deposit has already been used.');
-  if (holder === 'other') throw used();
-  const landed = await orElse(findTransaction(facilitator.rpc, deposit.transaction), edgenetDown);
+  const more = { transaction: deposit.transaction };
+  const used = (charged: false | 'unknown' = false) => new SessionRefusal(409, 'deposit_already_used', 'This deposit has already been used.', charged);
+  const expired = () => new SessionRefusal(409, 'deposit_expired', 'The deposit’s blockhash has expired. Nothing was paid. Sign a new one.');
+  const unconfirmed = () => new SessionRefusal(503, 'deposit_unconfirmed', 'The deposit isn’t confirmed yet. Send the identical request again. It can’t be paid twice.', 'unknown', more);
+  const readHolder = () => orElse(depositHolder(deposit.transaction, id), storeDown);
+  const seen = await readHolder();
+  /**
+   * For a refusal that says nothing was paid. An identical request may have reserved the deposit since this one looked, or be
+   * about to. This finds out about the first and stops the second, in one step. `refuseDeposit` says which requests it can't stop.
+   */
+  const forFree = async (refusal: SessionRefusal) => {
+    if (await orElse(refuseDeposit(deposit.transaction, seen), storeDown)) return refusal;
+    return (await readHolder()).who === 'other' ? used() : unconfirmed();
+  };
 
+  const holder = seen.who;
+  if (holder === 'other') throw used();
+  // A repeat overtook this request and was told that nothing was paid, so this one doesn't pay.
+  if (seen.refusedAt !== null && seen.refusedAt > started) throw unconfirmed();
+  const { rpc } = facilitator;
+  const landed = await orElse(findTransaction(rpc, deposit.transaction), edgenetDown);
+
+  // On the chain, and reserved by nobody. If no request reserved it just now, only an expired claim could say who used it.
+  if (holder === 'none' && landed) throw (await readHolder()).who === 'ours' ? unconfirmed() : used('unknown');
   if (holder === 'none') {
     // Nothing was sent for this session yet, so everything can still be refused for free.
-    if (landed) throw used();
     const lifetime = Date.parse(fields.expiresAt) - Date.now();
     // A minute of tolerance for the client's clock and the time the request took.
     if (lifetime < SESSION_LIMITS.minLifetimeSeconds * 1000 || lifetime > (SESSION_LIMITS.maxLifetimeSeconds + 60) * 1000) {
-      throw new SessionRefusal(400, 'invalid_expiry', `A session lasts from ${SESSION_LIMITS.minLifetimeSeconds} to ${SESSION_LIMITS.maxLifetimeSeconds} seconds.`);
+      throw await forFree(new SessionRefusal(400, 'invalid_expiry', `A session lasts from ${SESSION_LIMITS.minLifetimeSeconds} to ${SESSION_LIMITS.maxLifetimeSeconds} seconds.`));
     }
     // Reservations outlast a blockhash by a day. So a recent deposit that nobody has reserved was never sent by any route here.
-    if (!(await orElse(isRecent(facilitator.rpc, deposit.blockhash), edgenetDown))) throw new SessionRefusal(409, 'deposit_expired', 'The deposit’s blockhash has expired. Nothing was paid. Sign a new one.');
-  }
+    if (!(await orElse(isRecent(rpc, deposit.blockhash), edgenetDown))) throw await forFree(expired());
+    // Asked before the deposit is reserved, because afterwards a failure can't be told from an identical request that did send it.
+    if (!(await orElse(canPay(rpc, deposit), edgenetDown))) {
+      throw await forFree(new SessionRefusal(402, 'deposit_not_settled', 'The wallet doesn’t have enough test SOL for the deposit, so nothing was paid.', false, more));
+    }
+  } else if (!landed && (await isLost(rpc, deposit, await orElse(depositClaimedAt(deposit.transaction), storeDown)))) throw expired();
   if (landed && isConfirmed(landed) && landed.err) throw new SessionRefusal(409, 'deposit_failed', 'The deposit failed on the test network, so nothing was paid.');
 
   if (!landed || !isConfirmed(landed)) {
-    const { result, nothingSent } = await settleDeposit(paymentPayload, fields.cap, id);
+    const { result, claim } = await settleDeposit(paymentPayload, fields.cap, id, seen);
     if (!result.success) {
-      const more = { transaction: deposit.transaction };
-      if (holder === 'none' && nothingSent) {
-        if (result.errorReason === 'payment_store_unavailable') throw storeDown();
-        if (result.errorReason === 'transaction_replayed') throw used();
-        throw new SessionRefusal(402, 'deposit_not_settled', 'The test network refused the deposit, so nothing was paid.', false, more);
-      }
-      throw new SessionRefusal(503, 'deposit_unconfirmed', 'The deposit isn’t confirmed yet. Send the identical request again. It can’t be paid twice.', 'unknown', more);
+      if (result.errorReason === 'payment_store_unavailable') throw storeDown();
+      if (claim === 'other' && holder === 'none') throw used();
+      // Even if this request sent nothing, an identical one may have. A repeat finds out, at the latest when the blockhash has expired.
+      throw unconfirmed();
     }
   }
+
+  // The deposit has to be this session's still. A server of an earlier version may have given the claim back meanwhile.
+  const current = await readHolder();
+  if (current.who !== 'ours' && (await orElse(claimDeposit(deposit.transaction, id, current), storeDown)) !== 'claimed') throw unconfirmed();
 
   const now = Date.now();
   const terms: SessionTermsRecord = {

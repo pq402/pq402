@@ -75,7 +75,7 @@ export default function Page() {
               <li><strong>Seller’s records.</strong> The seller’s own order ID, promo codes and webhook address stay with a paid checkout for good. The merchant token is stored only as a hash, so we can’t show it again.</li>
               <li><strong>Unpaid.</strong> A link that nobody pays or opens for a year is deleted. An unpaid checkout session is deleted after 30 days.</li>
             </ul>
-            <p>A Mainnet payment goes to our server as a signed transaction. We check it, store it and send it to Mainnet through Helius or Solana’s public server. To limit how many checkouts one visitor creates, we keep a hash of the IP address for up to an hour.</p>
+            <p>A Mainnet payment goes to our server as a signed transaction. We check it, store it and send it to Mainnet through Helius or Solana’s public server. To limit how many checkouts one visitor creates and how many promo codes they try, we keep a hash of the IP address for up to an hour.</p>
             <p>If you pay in the browser, it keeps the payment and its receipt on your device until you close the tab, so a reload can’t make you pay twice. If you turn on a review by the optional @qavvi/capsules, or the seller requires one, your browser sends the payment’s terms to qavvi.xyz, encrypted for its worker, and Qavvi can see your IP address. The public receipt then holds the review’s ID, policy hash and time.</p>
           </Prose>
         </Row>

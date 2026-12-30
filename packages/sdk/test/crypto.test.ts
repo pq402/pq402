@@ -10,6 +10,7 @@ import {
   generateMlDsa44Keypair,
   generateMlDsa65Keypair,
   hashTransactionMessage,
+  hexToBytes,
   ML_DSA44_PUBLIC_KEY_LEN,
   ML_DSA44_SECRET_KEY_LEN,
   ML_DSA44_SIGNATURE_LEN,
@@ -25,6 +26,17 @@ import {
 import { base58Encode } from "../src/base58.js";
 
 const fixtures = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
+
+describe("hexToBytes", () => {
+  it("names the type of what isn't a string, and never the value", () => {
+    const read = (value: unknown) => () => hexToBytes(value as string);
+    expect(read(undefined)).toThrow(/^Invalid hex string: undefined$/);
+    expect(read(12_345)).toThrow(/^Invalid hex string: number$/);
+    expect(read(["5e".repeat(32)])).toThrow(/^Invalid hex string: object$/);
+    expect(read("not hex: 5e5e")).toThrow(/^Invalid hex string$/);
+    expect(hexToBytes("0x05ff")).toEqual(new Uint8Array([5, 255]));
+  });
+});
 
 describe("ML-DSA primitives", () => {
   it("signs and verifies ML-DSA-44 with a context string", () => {

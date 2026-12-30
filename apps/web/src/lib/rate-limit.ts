@@ -71,14 +71,15 @@ export class SlidingWindowRateLimiter {
   }
 }
 
+/** Who a request counts for: an IPv4 address, or the whole /64 network of an IPv6 one. */
 export function clientIp(request: Request): string {
   const forwarded = request.headers.get("x-forwarded-for");
   if (forwarded) {
     const first = forwarded.split(",")[0]?.trim();
-    if (first) return first;
+    if (first) return networkOf(first);
   }
   const realIp = request.headers.get("x-real-ip")?.trim();
-  if (realIp) return realIp;
+  if (realIp) return networkOf(realIp);
   return "unknown";
 }
 

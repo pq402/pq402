@@ -1,5 +1,11 @@
 /** Code on the agents, sessions, encryption, local and receipts pages. Each TypeScript sample is a complete module. */
 
+/** The agent's wallet, on the test network. */
+export const agentFund = `curl https://pq402.com/api/v1/demo/faucet \\
+  -H 'content-type: application/json' \\
+  -d '{"address":"YOUR_AGENT_ADDRESS"}'`;
+export const agentSeed = `export AGENT_SEED="$(node -p 'require("./pq402-key.json").seed')"`;
+
 export const agentFetch = `import { agentFromKeypair, deriveMlDsa44Keypair, hexToBytes } from "@pq402xyz/sdk";
 import { createPq402Fetch, Pq402AgentError } from "@pq402xyz/sdk/agents";
 
@@ -7,7 +13,7 @@ const paidFetch = createPq402Fetch({
   signer: agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!))),
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
   onPayment: ({ transaction, amount, paid }) => console.log(transaction, amount, paid),
 });
 
@@ -25,7 +31,7 @@ export const agentAnthropic = `import { createPq402Tool } from "@pq402xyz/sdk/ag
 export const tool = createPq402Tool({
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
 });
 // In your request: tools: [tool.anthropic]
 
@@ -52,7 +58,7 @@ export const agentOpenai = `import { createPq402Tool } from "@pq402xyz/sdk/agent
 export const tool = createPq402Tool({
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
 });
 // In your request: tools: [tool.openai]
 
@@ -77,7 +83,7 @@ export const agentOpenaiChat = `import { createPq402Tool } from "@pq402xyz/sdk/a
 export const tool = createPq402Tool({
   allowedOrigins: ["https://pq402.com"],
   maxPerCall: 2_000_000n,
-  budget: 20_000_000n,
+  budget: 20_000_000n, // in total, until this process restarts
 });
 // In your request: tools: [tool.openaiChat]
 
@@ -95,6 +101,50 @@ export async function runTools(calls: ToolCall[]) {
     });
   }
   return results;
+}`;
+
+/** A spending policy in the agent's own program. */
+export const agentPolicy = `import { createPq402Tool, createSpendingPolicy } from "@pq402xyz/sdk/agents";
+
+export const policy = createSpendingPolicy({
+  test: {
+    perDay: { lamports: 10_000_000n }, // in any 24 hours, to everyone together
+    perSellerPerDay: { lamports: 5_000_000n },
+  },
+  expiresAt: "2027-12-31T00:00:00Z", // no payment from this time on
+  freezeAfter: 3, // blocked payments in a row
+});
+
+export const tool = createPq402Tool({
+  allowedOrigins: ["https://pq402.com"],
+  maxPerCall: 2_000_000n, // lamports of test SOL
+  budget: 1_000_000_000n, // in total until a restart, not per day
+  policy,
+});`;
+
+export const agentPolicyControl = `await policy.stop(); // blocks every payment that hasn't left yet
+console.log(await policy.status()); // the state, and what is used and left
+await policy.resume(); // ends a stop or a freeze`;
+
+export const agentPolicyStore = `import { readFile, rename, writeFile } from "node:fs/promises";
+import type { PolicyStore } from "@pq402xyz/sdk/agents";
+
+/** Keeps a policy in a file: always the same absolute path, used by one process at a time, where the model can't write. */
+export function fileStore(path: string): PolicyStore {
+  return {
+    async read() {
+      try {
+        return await readFile(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; // the first start
+        throw error;
+      }
+    },
+    async write(state) {
+      await writeFile(\`\${path}.new\`, state, { mode: 0o600 });
+      await rename(\`\${path}.new\`, path);
+    },
+  };
 }`;
 
 export const policySign = `import {
@@ -128,8 +178,8 @@ export function signLimits(agentPublicKey: string) {
 }`;
 
 export const policyPay = `import {
-  agentFromKeypair, createPaymentPayload, deriveMlDsa44Keypair, hexToBytes,
-  NETWORK_EDGENET_PQ, PQ402_API_BASE, readTerms,
+  agentFromKeypair, base64ToBytes, computeTransactionId, createPaymentPayload, deriveMlDsa44Keypair,
+  hexToBytes, NETWORK_EDGENET_PQ, PQ402_API_BASE, readTerms,
 } from "@pq402xyz/sdk";
 
 const agent = agentFromKeypair(deriveMlDsa44Keypair(hexToBytes(process.env.AGENT_SEED!)));
@@ -151,12 +201,19 @@ export async function buyEpoch(certificate: object) {
   if (requirements?.amount !== order.amount) throw new Error("The terms don't match the order");
 
   const paymentPayload = await createPaymentPayload({ required, requirements, keys: { agent } });
-  const response = await send({ ...order, certificate, paymentPayload });
-  const answer = await response.json();
+  const { transaction } = paymentPayload.payload as { transaction: string };
+  const id = computeTransactionId(base64ToBytes(transaction));
+
+  // From here on, the payment may go through even if its answer is lost.
+  const response = await send({ ...order, certificate, paymentPayload }).catch(() => null);
+  const answer = await response?.json().catch(() => null);
+  if (response?.ok && answer) return answer; // data, receipt, checks, and session with what is left
   // 403: a limit refused it, and the facilitator didn't co-sign.
-  if (response.status === 403) throw new Error(\`\${answer.error}: \${answer.message}\`);
-  if (!response.ok) throw new Error(\`HTTP \${response.status}\`);
-  return answer; // data, receipt, checks, and session with what is left
+  const refused = response?.status === 403 && answer && answer.error !== "payment_already_used";
+  if (refused || answer?.reservationHeld === false) {
+    throw new Error(\`Not paid. \${answer.error}: \${answer.message ?? "it wasn't settled"}\`);
+  }
+  throw new Error(\`Outcome unknown. Don't pay again. Look up transaction \${id}\`);
 }`;
 
 export const sessionEncrypted = `import { createSessionClient, type TxV2Signer } from "@pq402xyz/sdk";
@@ -277,8 +334,24 @@ export function readPayment(untrusted: unknown) {
   const checked = verifyReceipt(untrusted, {
     network: "solana-edgenet-pq",
     asset: "SOL",
+    minAmount: 1_000,
+    resource: "https://pq402.com/api/v1/demo/protected",
+    // This is only for the demo. For your own sales, payTo is needed too: see "Require what was paid".
+  });
+  if (!checked.valid) throw new Error(checked.reason);
+  return checked.receipt.fields; // Use this copy, not the input.
+}`;
+
+export const receiptSale = `import { verifyReceipt } from "@pq402xyz/sdk";
+
+/** Refuses every receipt until payTo is your own address. */
+export function readSale(untrusted: unknown) {
+  const checked = verifyReceipt(untrusted, {
+    network: "solana-edgenet-pq",
+    asset: "SOL",
     payTo: "YOUR_SOLANA_ADDRESS",
-    minAmount: 1_000_000,
+    minAmount: 1_000_000, // Your price.
+    resource: "https://shop.example/api/report", // Your URL.
   });
   if (!checked.valid) throw new Error(checked.reason);
   return checked.receipt.fields; // Use this copy, not the input.
@@ -295,7 +368,7 @@ npx @pq402xyz/sdk verify receipt.json --min-amount 1000 --asset SOL \\
   --resource https://pq402.com/api/v1/demo/protected`;
 
 export const receiptCargo = `[dependencies]
-pq402-wire = "0.10.0"
+pq402-wire = "0.11.1"
 base64 = "0.22"
 hex = "0.4"
 serde_json = "1"`;
@@ -354,6 +427,23 @@ export const mcpSettings = `{
     }
   }
 }`;
+
+export const mcpSpendingRules = `{
+  "mcpServers": {
+    "pq402": {
+      "command": "npx",
+      "args": ["-y", "@pq402xyz/mcp"],
+      "env": {
+        "PQ402_MAX_LAMPORTS_PER_DAY": "10000000",
+        "PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY": "5000000",
+        "PQ402_FREEZE_AFTER": "3"
+      }
+    }
+  }
+}`;
+
+export const mcpStop = `npx -y @pq402xyz/mcp stop
+npx -y @pq402xyz/mcp resume`;
 
 export const mcpGuard = `{
   "mcpServers": {

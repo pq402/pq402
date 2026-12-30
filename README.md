@@ -32,14 +32,18 @@ Pay for a request with test SOL. You need Node.js 20.19 or later, and no account
 npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 ```
 
-It makes a temporary wallet, funds it, pays and checks the receipt:
+It makes a temporary wallet, funds it, pays, checks the receipt and prints the answer, which is shortened here:
 
 ```text
+No --key given. Funding a temporary wallet with test SOL: ADhr9A8BUWgv8UmpNEaH6uSYL8FqqPRvrfhM8tKVbrsr
 paying       1000 lamports of test SOL to DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV
-transaction  2a87d51600b0b49444c68597cd7b0dc97e203ca87a3a7c909a852129d1e79e41
+transaction  3b1ff3960fe72b0caa87bea97546d1eadf07053f66176dc2f8872dcbc6828251
 response  HTTP 200
 receipt   valid, signed by the facilitator for this payment
+{"ok":true,"resource":"pq402-demo","message":"Payment accepted. This is the PQ402 Edgenet demo resource.",…}
 ```
+
+The test network is temporary, and Solana can end or reset it at any time. If it isn't running, the command stops before it pays. The [local simulator](#build-offline) makes the same kind of payment on your computer, without a network and with simulated money.
 
 Charge for a route of your own:
 
@@ -56,6 +60,8 @@ const handler = nextPaywall(async () => Response.json({ report: "paid content" }
 export const GET = handler;
 export const POST = handler;
 ```
+
+`npx @pq402xyz/sdk keygen` makes an address for the test network and saves its seed in `pq402-key.json`. Don't commit that file. An ordinary Solana address works there too, and Mainnet needs one.
 
 [API paywalls](https://pq402.com/docs/paywalls) has the code for Next.js, Hono and Express.
 
@@ -110,7 +116,7 @@ It also has single-use checkouts for an order, splits between up to three wallet
 
 | Command | What it does |
 |---|---|
-| `pq402 keygen [--out file]` | Saves a new ML-DSA-44 wallet to a private file and prints its address |
+| `pq402 keygen [--out file]` | Saves the seed of a new ML-DSA-44 wallet in `pq402-key.json`, or in `file`, and prints its address. Don't commit the file |
 | `pq402 pay <url> [--max-lamports n] [--key file] [--receipt file]` | Requests a URL and pays if it answers 402. Without `--key` it uses a temporary wallet |
 | `pq402 verify <receipt> [--pay-to address] [--min-amount n] [--max-age s] …` | Checks a receipt file or JSON offline, and what you require of the payment. Exits with 0 if it is valid, matches and the signer is trusted, 1 if it is invalid or doesn't match, 2 for wrong usage, 3 if the signer is unknown |
 | `pq402 check <address> [--json]` | Reports whether a Mainnet address exposes its Ed25519 public key |
@@ -376,6 +382,10 @@ pnpm dev
 ```
 
 Without `PQ402_MLDSA44_SEED` and `PQ402_MLDSA65_SEED`, the facilitator makes temporary keys and logs a warning. [`.env.example`](.env.example) lists every setting. The agent chat needs an `ANTHROPIC_API_KEY`; without one, `/agent` runs only its preset tasks. Its Mainnet payments need `PQ402_AGENT_PAY_TO`, a Mainnet RPC and the shared store; without them, it offers only test SOL.
+
+If buyers reach your server at an address of its own, set `PQ402_PUBLIC_URL`, for example to `https://pay.example.com`. Set it before you take payments. Payment links, the terms and receipts of every paid route, and `/status` name it. Without it, payment links, checkouts and paid Mainnet APIs name `localhost` or `https://pq402.com`, because they don't trust the `Host` header, which a visitor could forge. `/status` names `https://pq402.com`, and the other paid routes use the request's own address. It has to be HTTPS without a path, or HTTP on localhost. With a mistake in it, the server refuses requests and logs why.
+
+A copy on Vercel without the shared store below can't look up checkout payments. Its `/settle/recover` answers a payment that it doesn't know with 503 `payment_store_unavailable`, not 404. A single server of your own keeps them in memory and answers 404.
 
 To deploy on Vercel, set the root directory to `apps/web` and use:
 

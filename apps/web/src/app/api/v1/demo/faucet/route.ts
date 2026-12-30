@@ -11,7 +11,8 @@ export const maxDuration = 60;
 
 function isAddress(value: unknown): value is string {
   try {
-    return typeof value === "string" && base58Decode(value).length === 32;
+    // 32 bytes are at most 44 characters, and decoding takes much longer for long text.
+    return typeof value === "string" && value.length <= 44 && base58Decode(value).length === 32;
   } catch {
     return false;
   }

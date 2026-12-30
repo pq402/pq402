@@ -12,7 +12,8 @@ export function registerKeygen(server: McpServer, { config }: Context): void {
       title: "Create a test wallet",
       description:
         "Creates an ML-DSA-44 wallet and saves its key to a new file on this computer. Returns the address, the public key and the file's path, " +
-        "never the seed. The file is not encrypted. The wallet works only on Solana Edgenet and the local simulator: never send Mainnet funds to it.",
+        "never the seed. The file is not encrypted. The wallet works only on Solana Edgenet and the local simulator: never send Mainnet funds to it. " +
+        "It starts empty. pq402_pay_edgenet doesn't need one: without it, a temporary wallet is funded and used.",
       inputSchema: z.strictObject({}),
       outputSchema: z.object({
         address: z.string(),
@@ -27,7 +28,7 @@ export function registerKeygen(server: McpServer, { config }: Context): void {
         rows([["address", wallet.address], ["key file", wallet.file]]),
         "The key file is not encrypted. Anyone who has it can spend from the wallet, so keep it private.",
         "The wallet works only on Solana Edgenet and the local simulator. Never send Mainnet funds to it.",
-        `It is empty. To add test SOL, which has no value, POST {"address":"${wallet.address}"} to ${config.api ?? PQ402_API_BASE}/demo/faucet.`,
+        `It is empty. To add test SOL, which has no value, POST {"address":"${wallet.address}"} to ${config.api ?? PQ402_API_BASE}/demo/faucet. Until then, paying from it fails.`,
       ].join("\n\n");
       return { structuredContent: wallet, content: [{ type: "text", text }] };
     },

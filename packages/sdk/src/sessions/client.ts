@@ -2,12 +2,13 @@ import { base58Encode } from "../base58.js";
 import { base64ToBytes, bytesToBase64, bytesToUtf8, trimEndChar } from "../bytes.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
 import { verifyDeliveryReceipt, type SignedDeliveryReceipt } from "../bridge/receipt.js";
-import { assertWithinLimit, createPaymentPayload, isUsable, readTerms, type EdgenetSignRequest } from "../client/payment.js";
+import { assertWithinLimit, createPaymentPayload, isUsable, readJson, readTerms, type EdgenetSignRequest } from "../client/payment.js";
+import { isObject } from "../checks.js";
 import { isSecureUrl } from "../client/url.js";
 import { ASSET_SOL, NETWORK_EDGENET_PQ, PQ402_API_BASE } from "../constants.js";
 import { generateMlDsa65Keypair, type MlDsaKeypair } from "../crypto/mldsa.js";
 import { decryptPaidResponse, generateKemKeypair, type EncryptedResponse, type KemKeypair } from "../encryption/kem.js";
-import type { EdgenetRpc } from "../solana/rpc.js";
+import { sleep, type EdgenetRpc } from "../solana/rpc.js";
 import { computeTransactionId, type TxV2Signer } from "../solana/txv2.js";
 import type { PaymentPayload } from "../x402/types.js";
 import {
@@ -117,9 +118,9 @@ export class SessionError extends Error {
   readonly status: number | null;
   constructor(code: string, message: string, status: number | null = null) {
     super(message);
-    this.name = "SessionError";
     this.code = code;
     this.status = status;
+    this.name = "SessionError";
   }
 }
 
@@ -129,9 +130,12 @@ export interface SessionCallOptions {
 }
 
 export interface SessionClient {
-  /** Pays the deposit once. After `outcome_unknown`, call it again: it sends the same deposit, never a second one. */
+  /**
+   * Pays the deposit once. After `outcome_unknown`, call it again: it sends the same deposit, never a second one. It signs a new one
+   * only if the server said that nothing was paid. If `deposit_already_used` stays, look the deposit up, and make a new client to give it up.
+   */
   open(options: { cap: bigint | number | string; lifetimeMs?: number }): Promise<SessionOpenResult>;
-  /** Signs the next voucher and makes one call. Calls run one after another. Never signs above the cap. */
+  /** Signs the next voucher and makes one call. Calls run one after another. Never signs above the cap. Copies `input` at once. */
   call<Result = Record<string, unknown>>(endpoint: string, input?: object, options?: SessionCallOptions): Promise<SessionCallResult<Result>>;
   /** Ends the session and waits for the refund. Safe to call again. */
   close(): Promise<SessionCloseResult>;
@@ -169,11 +173,11 @@ interface Pending {
   voucher: SignedSessionVoucher;
   price: bigint;
   kem: (KemKeypair & { text: string }) | null;
+  /** No answer said what became of it, so the server may have charged for it. */
+  unclear?: boolean;
 }
 
 const LAMPORTS = /^[1-9][0-9]{0,18}$/;
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 
 export function createSessionClient(options: SessionClientOptions): SessionClient {
   const api = trimEndChar(options.api ?? PQ402_API_BASE, "/");
@@ -204,7 +208,8 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
       redirect: "error",
       signal: AbortSignal.timeout(path === "call" ? CALL_TIMEOUT_MS : SETTLE_TIMEOUT_MS),
     });
-    const answer: unknown = await response.json();
+    // The result of a paid call may have any length.
+    const answer: unknown = await (path === "call" && response.ok ? response.json() : readJson(response));
     if (!isObject(answer)) throw new Error("The answer is not a JSON object");
     return { status: response.status, body: answer, ms: performance.now() - started };
   }
@@ -219,11 +224,19 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
       if (answer?.status === 200 && answer.body.ok === true) return answer;
       // A rate limit says nothing about an earlier attempt that got no answer.
       const refused = answer !== null && (answer.status === 429 ? attempt === 0 : answer.status < 500 || answer.body.charged === false);
-      if (refused) throw refusal(answer);
+      if (refused) {
+        const error = refusal(answer);
+        if (path === "open" && answer.status !== 429) {
+          // Only then was nothing paid, so that the next attempt may sign a new deposit.
+          if (answer.body.charged === false) deposit = null;
+          else error.message = `Deposit ${deposit!.open.fields.depositTransaction} may have been paid, so this client signs no other. Look it up first. To give it up, make a new client. The server said: ${error.message}`;
+        }
+        throw error;
+      }
       if (attempt >= REPEATS) {
         throw new SessionError("outcome_unknown", `The server didn't confirm the ${path}. Try it again: the same request is sent, so it can't be charged twice`, answer?.status ?? null);
       }
-      await new Promise((resolve) => setTimeout(resolve, options.retryDelayMs ?? 1500));
+      await sleep(options.retryDelayMs ?? 1500);
     }
   }
 
@@ -236,13 +249,13 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
       signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
     });
     if (response.status !== 402) {
-      const body: unknown = await response.json().catch(() => null);
+      const body: unknown = await readJson(response).catch(() => null);
       throw refusal({ status: response.status, body: isObject(body) ? body : {}, ms: 0 });
     }
     const required = await readTerms(response);
     const requirements = required.accepts.find((item) => item?.network === NETWORK_EDGENET_PQ && isUsable(item));
     const terms = requirements?.extra?.session as SessionTerms | undefined;
-    if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => LAMPORTS.test(String(price)))) {
+    if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => typeof price !== "object" && LAMPORTS.test(String(price)))) {
       throw new SessionError("invalid_answer", "The server's terms don't describe a session that this client can pay for");
     }
     assertWithinLimit(requirements, options.maxLamports);
@@ -285,14 +298,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     deposit ??= await prepareDeposit(amount, lifetimeMs);
     const { open: signed, payment, terms, receiptKey } = deposit;
     const { fields } = signed;
-    let answer: Answer;
-    try {
-      answer = await settle("open", { open: signed, paymentPayload: payment });
-    } catch (error) {
-      // The server says that nothing was paid, so the next attempt may sign a new deposit.
-      if (error instanceof SessionError && error.code !== "outcome_unknown" && error.code !== "rate_limited") deposit = null;
-      throw error;
-    }
+    const answer = await settle("open", { open: signed, paymentPayload: payment });
     const session = answer.body.session as SessionView | undefined;
     const receipt = answer.body.receipt as SignedDeliveryReceipt | undefined;
     const sessionId = sessionIdOf(fields);
@@ -306,13 +312,17 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     return { session, receipt, depositTransaction: fields.depositTransaction, depositBytes: depositWire(payment).length, roundTripMs: answer.ms };
   }
 
-  async function send({ endpoint, input, voucher, price, kem }: Pending): Promise<SessionCallResult> {
+  async function send(own: Pending): Promise<SessionCallResult> {
+    const { endpoint, input, voucher, price, kem } = own;
     let answer: Answer;
     try {
       answer = await settle("call", { endpoint, input, voucher, ...(kem && { kemPublicKey: kem.text }) });
     } catch (error) {
+      const { code, status } = error as SessionError;
+      if (code === "outcome_unknown") own.unclear = true;
       // Refused, so the voucher bought nothing and the next one takes its place.
-      if (error instanceof SessionError && error.code !== "outcome_unknown") pending = null;
+      // But a rate limit or a closed session is reported before the voucher is looked at, so neither says what an earlier attempt did.
+      else if (!own.unclear || (status !== 429 && code !== "session_closed")) pending = null;
       throw error;
     }
     pending = null;
@@ -342,7 +352,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     }
   }
 
-  async function call(endpoint: string, input: object = {}, { encrypt = false }: SessionCallOptions = {}): Promise<SessionCallResult> {
+  async function call(endpoint: string, input: object, encrypt: boolean): Promise<SessionCallResult> {
     if (!state || state.closed) throw new SessionError("not_open", "The session is not open");
     if (pending) {
       // The last voucher may have been accepted. Until that is known, nothing can be built on it.
@@ -406,7 +416,11 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
 
   return {
     open: (request) => inTurn(() => open(request)),
-    call: <Result>(endpoint: string, input?: object, how?: SessionCallOptions) => inTurn(() => call(endpoint, input, how)) as Promise<SessionCallResult<Result>>,
+    call: async <Result>(endpoint: string, input: object = {}, { encrypt = false }: SessionCallOptions = {}) => {
+      // Copied before it waits its turn, so the caller can change the object. JSON is what gets sent.
+      const copy = JSON.parse(JSON.stringify(input)) as object;
+      return (await inTurn(() => call(endpoint, copy, encrypt))) as SessionCallResult<Result>;
+    },
     close: () => inTurn(close),
     get state() {
       return state && { ...state };

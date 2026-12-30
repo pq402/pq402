@@ -1,5 +1,5 @@
 import {
-  bridgeFetch, bytesToBase64, decodeHeaderJson, NETWORK_MAINNET_BRIDGE, orderDigest, prepareBridgePayment, signBridgeAuthorization, usdcAccount, verifyCheckoutReceipt,
+  bridgeFetch, bytesToBase64, decodeHeaderJson, NETWORK_MAINNET_BRIDGE, orderDigest, prepareBridgePayment, recoverReceipt, signBridgeAuthorization, usdcAccount, verifyCheckoutReceipt,
   type BridgePaymentOptions, type CheckoutOrder, type PaymentPayload, type PaymentRequired, type PreparedBridgePayment, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from "@pq402xyz/sdk";
 import { beforeEach, describe, expect, it, vi } from "vitest";
@@ -237,6 +237,17 @@ describe("a payment", () => {
 });
 
 describe("the same payment again", () => {
+  it("has its receipt, but not the data, from the recovery route", async () => {
+    const { POST } = await import("../src/app/api/v1/settle/recover/route");
+    for (const asset of ["SOL", "USDC"] as const) {
+      const payment = await sign(auditUrl(), asset);
+      const recover = () => recoverReceipt(payment, { fetch: (async (_url, init) => POST(new Request(`${ORIGIN}/api/v1/settle/recover`, init))) as typeof fetch });
+      expect(await recover()).toMatchObject({ receipt: null, reason: "receipt_not_found" });
+      const first = await pay(payment);
+      expect(await recover()).toEqual({ receipt: first.receipt, reissued: false, reason: null });
+      expect(world.mainnet.sent.filter((id) => id === payment.transaction)).toHaveLength(1);
+    }
+  });
   it("gets the same data and receipt, and nothing is sent or looked up", async () => {
     const payment = await sign();
     const first = await pay(payment);

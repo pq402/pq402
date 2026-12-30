@@ -5,8 +5,8 @@
 .dark { --ground: var(--pq-dark); background: var(--pq-dark); color: var(--pq-white); }
 .paper { --ground: var(--pq-paper); background: var(--pq-paper); color: var(--pq-dark); }
 .orange { --ground: var(--pq-orange); background: var(--pq-orange); color: var(--pq-dark); }
-/* The orange focus outline is too faint on pink. */
-.pink :focus-visible, .pale a:focus-visible { outline-color: var(--pq-dark); }
+/* The orange focus outline is too faint on pink, and can't be seen on orange. */
+.pink :focus-visible, .pale a:focus-visible, .orange .arrow:focus-visible { outline-color: var(--pq-dark); }
 /* Small text on orange needs nearly all of the dark. */
 .orange :is(.sub, .cardText) { opacity: .92; }
 .white { --ground: var(--pq-white); background: var(--pq-white); color: var(--pq-dark); }

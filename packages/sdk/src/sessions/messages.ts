@@ -1,8 +1,9 @@
-import { base58Decode } from "../base58.js";
 import { base64ToBytes, bytesToBase64, utf8ToBytes } from "../bytes.js";
 import { canonicalBytes, canonicalHashHex } from "../bridge/canonical.js";
+import { isAddress } from "../checkout/splits.js";
 import { ML_DSA65_PUBLIC_KEY_LEN, ML_DSA65_SIGNATURE_LEN, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../constants.js";
 import { signMlDsa65, verifyMlDsa65, type MlDsaKeypair } from "../crypto/mldsa.js";
+import { isDigest as isHash, isObject } from "../checks.js";
 
 export type SessionNetwork = typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM;
 
@@ -72,19 +73,10 @@ export interface SessionCheck {
 
 type Rule = (value: unknown) => boolean;
 const text = (pattern: RegExp): Rule => (value) => typeof value === "string" && pattern.test(value);
-const isHash = text(/^[0-9a-f]{64}$/);
 const isAmount = text(/^(0|[1-9][0-9]{0,18})$/);
 const isNetwork: Rule = (value) => value === NETWORK_EDGENET_PQ || value === NETWORK_LOCAL_SIM;
 const isCount: Rule = (value) => Number.isSafeInteger(value) && (value as number) >= 0;
 const orNull = (rule: Rule): Rule => (value) => value === null || rule(value);
-const isAddress: Rule = (value) => {
-  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
-  try {
-    return base58Decode(value).length === 32;
-  } catch {
-    return false;
-  }
-};
 const isTime: Rule = (value) => {
   if (typeof value !== "string" || value.length !== 24) return false;
   const time = Date.parse(value);
@@ -99,8 +91,6 @@ function isBase64Of(value: unknown, length: number): value is string {
     return false;
   }
 }
-const isObject = (value: unknown): value is Record<string, unknown> =>
-  typeof value === "object" && value !== null && !Array.isArray(value);
 function hasExactly(value: unknown, keys: string[]): value is Record<string, unknown> {
   return isObject(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
@@ -239,7 +229,12 @@ export function verifySessionVoucher(
   const problem = sessionProblem(fields, expected);
   if (problem) return no(problem);
   if (fields.endpoint !== expected.endpoint) return no("endpoint_mismatch");
-  if (fields.requestHash !== sessionRequestHash(expected.endpoint, expected.input, expected.kemPublicKey)) return no("request_mismatch");
+  try {
+    if (fields.requestHash !== sessionRequestHash(expected.endpoint, expected.input, expected.kemPublicKey)) return no("request_mismatch");
+  } catch {
+    // The input is nested too deep to hash, so nobody signed it.
+    return no("request_mismatch");
+  }
   return VOUCHER.isSignedBy(voucher, expected.publicKey) ? { valid: true } : no("invalid_signature");
 }
 

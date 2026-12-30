@@ -20,6 +20,7 @@ let edgenet: ReturnType<typeof fakeEdgenet>, mainnet: FakeChain;
 const redis = ([name, ...args]: string[]): unknown => {
   const put = (key: string, value: string, seconds: string) => { data.set(key, value); ttl.set(key, Number(seconds)); };
   if (name === "GET") return data.get(args[0]!) ?? null;
+  if (name === "MGET") return args.map((key) => data.get(key) ?? null);
   if (name === "DEL") return Number(data.delete(args[0]!));
   if (name === "SET") return data.has(args[0]!) ? null : (put(args[0]!, args[1]!, args[4]!), "OK");
   if (name === "LPUSH") return feed.unshift(args[1]!);
@@ -158,6 +159,26 @@ describe("POST /api/v1/settle/recover", () => {
     }
   });
 
+  it("decodes only text, here, in /settle and in /verify", async () => {
+    const { request } = await mainnetPayment();
+    const verify = ((await import("@/app/api/v1/verify/route")) as unknown as Route).POST;
+    const from = vi.spyOn(Buffer, "from");
+    for (const [original, change] of [
+      [edgenetPayment, (payload: { transaction: unknown }) => { payload.transaction = { length: 8 }; }],
+      [request, (payload: { authorization: { signature: unknown } }) => { payload.authorization.signature = { length: 8 }; }],
+    ] as const) {
+      const changed = structuredClone(original);
+      (change as (payload: unknown) => void)(changed.paymentPayload.payload);
+      const body = JSON.stringify(changed);
+      expect((await call("settle/recover", body)).status).toBe(400);
+      expect((await call("settle", body)).status).toBe(400);
+      expect((await verify(new Request(`${ORIGIN}/verify`, { method: "POST", body }))).status).toBe(400);
+    }
+    const decoded = (from.mock.calls as unknown[][]).filter(([value, encoding]) => encoding === "base64" && typeof value !== "string");
+    from.mockRestore();
+    expect(decoded).toEqual([]);
+  });
+
   it("is rate limited like /settle, without using up its budget", async () => {
     for (let i = 0; i < 30; i += 1) expect((await call("settle/recover", "{}")).status).toBe(400);
     const limited = await call("settle/recover", "{}");
@@ -220,7 +241,7 @@ describe("POST /api/v1/settle/recover", () => {
       vi.stubGlobal("fetch", network);
       down = () => false;
       const { settleDeposit } = await import("@/lib/session-deposit");
-      const { result } = await settleDeposit({ ...paymentPayload, resource: { url: `${ORIGIN}/sessions/open` } }, "1000000", "s1");
+      const { result } = await settleDeposit({ ...paymentPayload, resource: { url: `${ORIGIN}/sessions/open` } }, "1000000", "s1", { who: "none", text: null, refusedAt: null });
       expect([kind, result.success]).toEqual([kind, true]);
       // The record of the first terms is still there, so it's the claim that stops it.
       expect([kind, await store.readRecord(result.transaction)]).toEqual([kind, expect.stringContaining('"terms"')]);

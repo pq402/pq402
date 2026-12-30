@@ -1,6 +1,7 @@
 import { getFacilitator } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
 import { readBody } from "@/lib/paid";
+import { recoverCheckoutReceipt } from "@/lib/pay-recover";
 import { clientIp, rateLimitExceeded, recoverMainnetTotalLimiter, recoverRateLimiter } from "@/lib/rate-limit";
 import { NETWORK_MAINNET_BRIDGE, type FacilitatorRequest } from "@pq402xyz/sdk";
 
@@ -17,7 +18,7 @@ export function OPTIONS(request: Request) {
   return optionsResponse(request);
 }
 
-/** Returns the receipt of a payment that `/settle` took before. It settles nothing, so it has no `success` to be mistaken for one. */
+/** Returns the receipt of a payment that `/settle` or a checkout took before. It settles nothing, so it has no `success` to be mistaken for one. */
 export async function POST(request: Request) {
   const none = (errorReason: string, more: object = {}, headers: object = {}) =>
     json({ recovered: false, errorReason, transaction: "", network: "", ...more }, STATUS[errorReason] ?? 400, { ...NO_STORE, ...headers }, request);
@@ -44,7 +45,8 @@ export async function POST(request: Request) {
     if (!shared.allowed) wait = shared.retryAfterSeconds;
     return shared.allowed;
   };
-  const result = await getFacilitator().recoverReceipt(body, { admit });
+  let result = await getFacilitator().recoverReceipt(body, { admit });
   if (wait > 0) return tooMany(wait);
+  if (!result.recovered && result.errorReason === "receipt_not_found") result = await recoverCheckoutReceipt(body, result);
   return result.recovered ? json(result, 200, NO_STORE, request) : none(result.errorReason, result, STATUS[result.errorReason] === 503 ? { "Retry-After": "5" } : {});
 }

@@ -30,6 +30,10 @@ async function readIfFile(value: string): Promise<string | null> {
   }
 }
 
+/** Indented, deep nesting in a small file prints as gigabytes. */
+const isDeep = (value: unknown, levels = 16): boolean =>
+  typeof value === "object" && value !== null && (levels === 0 || Object.values(value).some((item) => isDeep(item, levels - 1)));
+
 /** `receipt` is what the input claims, for display. `text` is what gets checked. */
 async function readReceipt(argument: string, io: Io): Promise<{ text: string; receipt: SignedDeliveryReceipt }> {
   const text = (argument === "-" ? await io.stdin() : ((await readIfFile(argument)) ?? argument)).trim();
@@ -38,7 +42,7 @@ async function readReceipt(argument: string, io: Io): Promise<{ text: string; re
     // A receipt of PQ402 Pay comes with its order.
     const receipt = (given as { receipt?: SignedDeliveryReceipt }).receipt ?? given;
     const { fields, signature, publicKey, hash } = receipt;
-    if (fields && typeof fields === "object" && [signature, publicKey, hash].every((part) => typeof part === "string")) {
+    if (!isDeep(receipt) && fields && typeof fields === "object" && [signature, publicKey, hash].every((part) => typeof part === "string")) {
       return { text, receipt };
     }
   } catch {

@@ -42,7 +42,7 @@ import { createPayer } from "../src/agents/payer.js";
 import { parseLegacyTransaction } from "../src/bridge/mainnet.js";
 import { FakeRpc } from "./fake-rpc.js";
 import { FakeMainnet } from "./fake-mainnet.js";
-import { stuckBodies } from "./stuck-body.js";
+import { stallingServer, stuckBodies } from "./stuck-body.js";
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const facilitatorKeypair = deriveMlDsa44Keypair(fill(1));
@@ -492,12 +492,39 @@ describe("a seller that sends the transfer itself", () => {
     expect(once.bodies).toHaveLength(2);
     expect(chain.landed.size).toBe(1);
 
-    const always = shop(terms, () => answer({ status: 502 }));
+    let last: Response | undefined;
+    const always = shop(terms, () => (last = answer({ status: 502 })));
+    const cancelled = vi.spyOn(ReadableStream.prototype, "cancel");
     const error = await bridgeFetch(URL_A, undefined, bridge(always.fetch)).catch((cause: unknown) => cause as BridgePaymentError);
+    expect(cancelled.mock.contexts).toContain(last!.body);
+    cancelled.mockRestore();
     expect(error).toMatchObject({ name: "BridgePaymentError", paid: "unknown", payment: { transaction: expect.any(String) } });
     expect(always.bodies).toHaveLength(60);
     expect(new Set(always.bodies.map((item) => JSON.stringify(item))).size).toBe(1);
   }, 5_000);
+
+  it("doesn't wait forever for a refusal that never ends, and the error keeps the payment", async () => {
+    const stall = await stallingServer();
+    vi.useFakeTimers({ toFake: ["setTimeout", "Date"] });
+    try {
+      const terms = termsFor({ extra: submit });
+      const { fetch, bodies } = shop(terms, () => stall.answer({ status: 409 }));
+      const error = await stall.wait(bridgeFetch(URL_A, undefined, bridge(fetch)).catch((cause: unknown) => cause as BridgePaymentError));
+      expect(error).toMatchObject({ name: "BridgePaymentError", paid: "unknown", payment: { transaction: expect.any(String) } });
+      expect(bodies).toHaveLength(2);
+      expect(new Set(bodies.map((item) => JSON.stringify(item))).size).toBe(1);
+
+      // One that ends in time is still a clear answer, and the caller can read it.
+      const slow = shop(terms, () => stall.answer({ status: 410 }));
+      const result = await stall.wait(bridgeFetch(URL_A, undefined, bridge(slow.fetch)), { afterMs: 100_000, body: '"link_paused"}' });
+      expect(result).toMatchObject({ receipt: null, receiptProblem: "missing or unreadable", payment: { transaction: expect.any(String) } });
+      expect(await result.response.json()).toEqual({ error: "link_paused" });
+      expect(slow.bodies).toHaveLength(1);
+    } finally {
+      vi.useRealTimers();
+      stall.close();
+    }
+  }, 10_000);
 
   it("returns a clear refusal at once, without calling it paid", async () => {
     const terms = termsFor({ extra: submit });

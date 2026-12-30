@@ -21,7 +21,7 @@ export default <>
     [<code key="s">POST /verify</code>, '400', <><code>invalidReason</code>, sometimes with <code>invalidMessage</code></>],
     [<code key="s">POST /settle</code>, '400', <><code>errorReason</code>, sometimes with <code>errorMessage</code>. <code>transaction</code> has the ID, or is empty</>],
     [<code key="s">POST /settle/recover</code>, '400, 404, 410, 413 or 503', <><code>errorReason</code>, next to <code>recovered: false</code></>],
-    ['A paywall that refuses a payment', '402', <><code>error</code>, in the body and in the <code>PAYMENT-REQUIRED</code> header. If settling failed, <code>X-PQ402-TRANSACTION</code> has the ID</>],
+    ['A paywall that refuses a payment', '402', <><code>error</code>, in the body and in the <code>PAYMENT-REQUIRED</code> header. If settling failed, or if it was a Mainnet payment, <code>X-PQ402-TRANSACTION</code> has the ID</>],
     ['A paywall that can’t go on', '400 to 503', <><code>error</code>, usually with <code>message</code></>],
     ['PQ402 Pay and sessions', '400 to 503', <><code>error</code>, <code>message</code> and <code>charged</code></>],
     [<code key="s">requireReceipt</code>, '400, 401, 403 or 503', <><code>error</code> and <code>message</code>, sometimes with <code>reason</code></>],
@@ -49,7 +49,7 @@ export default <>
   <p>Signing a new payment is only safe if the last one can’t land. Sending the same signed payment again is always safe: it is one transaction, and it can land only once.</p>
   <Table label="Whether it is safe to pay again" head={['What you got', 'What to do']} rows={[
     [<><code>charged: false</code>, or <code>paid</code> is <code>no</code></>, <>This request cost nothing. Fix the cause, then you can start again. Don’t pay again if the code is <code>order_already_paid</code>, <code>payment_already_used</code> or <code>payment_processing</code>, or if an earlier request got no answer. For a Mainnet checkout, PQ402 looks your transfer up before it answers <code>false</code>.</>],
-    [<><code>charged: &quot;unknown&quot;</code></>, <>{stop} Money may have moved. Send the identical request again. If it is refused again, look up the transaction. If Mainnet has it, correct the request with that same transaction, or contact the seller.</>],
+    [<><code>charged: &quot;unknown&quot;</code></>, <>{stop} Money may have moved. Send the identical request again, except after <code>deposit_already_used</code>. If it is refused again, look up the transaction. If Mainnet has it, correct the request with that same transaction, or contact the seller.</>],
     [<><code>paid</code> is <code>unknown</code> or <code>yes</code></>, <>{stop} Send the same payment with <code>sendPayment</code>, or look up its transaction.</>],
     [codes('transaction_not_finalized mainnet_unavailable payment_store_unavailable rate_limited'), <>{stop} The payment is still good. Send the same one again shortly.</>],
     [codes('settlement_failed facilitator_unreachable'), <>{stop} Money may have moved. Look up the transaction ID first.</>],
@@ -62,8 +62,8 @@ export default <>
   <H2 id="common">Most common errors</H2>
   <Fields>
     <Field name="transaction_replayed">This payment was already used. Sign a new one, unless you never got the answer to your first request. Then look up the transaction, because it probably paid.</Field>
-    <Field name="payment_store_unavailable">Replay protection failed, so the facilitator didn’t send the payment. Send the same one again later. If you then get <code>transaction_replayed</code>, sign a new one.</Field>
-    <Field name="settlement_failed">The payment wasn’t confirmed in time. If the error includes a transaction ID, look it up before paying again, because it may still land.</Field>
+    <Field name="payment_store_unavailable">Replay protection failed, and the facilitator sent nothing. Send the same payment again later. If you then get <code>transaction_replayed</code> on the test network, sign a new one. At a Mainnet paywall the money has already moved, so don’t pay again. Get the receipt with <a href="/docs/sdk#recover-receipt"><code>recoverReceipt</code></a>, or contact the seller.</Field>
+    <Field name="settlement_failed">The test network refused the payment, or didn’t confirm it in time. Often the paying wallet has too little test SOL, or a <a href="/docs/paywalls#limits">new recipient address</a>, one that has never held SOL, would get less than 890,880 lamports. The code doesn’t say whether anything was sent, so look up the transaction ID before paying again. Sellers can <a href="/docs/paywalls#refusals">see more about the reason</a>.</Field>
     <Field name="unexpected_transaction_contents">The transaction does more than the agreed transfer. On the test network, the facilitator won’t co-sign it. Build it again with only that transfer.</Field>
     <Field name="insufficient_amount">The transfer is smaller than the price. On the test network, sign a new payment for the full amount. On Mainnet, contact the seller if you have sent the transfer.</Field>
     <Field name="ed25519_signer_not_allowed">The transaction has an Ed25519 signer. Sign it with an ML-DSA-44 wallet.</Field>
@@ -77,9 +77,9 @@ export default <>
   <H2 id="settle">Settle</H2>
   <p><code>POST /settle</code> checks a payment first, so it can also return every code from <a href="#verify">Verify</a>. These come after the checks.</p>
   {list('Errors from settle', [
-    ['transaction_replayed', 'The payment was already used', 'Sign a new payment. If an earlier answer was lost, look up the transaction first.'],
-    ['payment_store_unavailable', 'The replay store failed. The facilitator sent nothing', <>Send the same payment again later. It can still be marked as used. On the test network, sign a new one if you then get <code>transaction_replayed</code>.</>],
-    ['settlement_failed', <>The test network didn’t confirm the payment. <code>errorMessage</code> says why</>, <>{stop} It may still land, so look up <code>transaction</code> first.</>],
+    ['transaction_replayed', <>The payment was already used. A deposit that <code>/sessions/open</code> refused also can’t be used on another route for five minutes</>, 'Sign a new payment. If an earlier answer was lost, or you have sent a Mainnet transfer for it, look up the transaction first.'],
+    ['payment_store_unavailable', 'The replay store failed. The facilitator sent nothing', <>Send the same payment again later. It can still be marked as used. If you then get <code>transaction_replayed</code>, sign a new one on the test network only. On Mainnet the money has moved: use <a href="/docs/sdk#recover-receipt"><code>recoverReceipt</code></a> or contact the seller.</>],
+    ['settlement_failed', <>The test network refused the payment, or didn’t confirm it in time. <code>errorMessage</code> tells you if it lacked funds, its blockhash was too old or the recipient’s address may be new. A paywall’s buyer doesn’t get it, but <a href="/docs/paywalls#refusals">the seller can</a></>, <>{stop} It may still land, so look up <code>transaction</code> first. Then check the wallet’s test SOL, and the price if the recipient’s address is new.</>],
   ])}
 
   <H2 id="recover">Receipt recovery</H2>
@@ -131,7 +131,7 @@ export default <>
     ['invalid_authorization', 'The authorization is malformed', 'Build it with the SDK.'],
     ['network_mismatch', 'It is for another network', 'Sign one for this payment.'],
     ['payer_key_mismatch', 'The key next to it isn’t the one inside it', 'Send the authorization unchanged.'],
-    ['authorization_expired', 'It expired before the transfer landed, or before a transfer was sent', <>If you sent a transfer: {stop} Contact the seller. Otherwise sign a new authorization.</>],
+    ['authorization_expired', <>It expired before the transfer landed, or before a transfer was sent. Or no transfer was sent and <code>expiresAt</code> isn’t a real date and time with a time zone</>, <>If you sent a transfer: {stop} Contact the seller. Otherwise sign a new authorization.</>],
     ['invalid_signature', 'The ML-DSA-65 signature is wrong', 'Send it exactly as it was signed.'],
     ['hash_mismatch', 'The hash isn’t the hash of its fields', 'Send it exactly as it was signed.'],
   ])}
@@ -140,7 +140,7 @@ export default <>
     ['pay_to_mismatch', <>The authorization names another recipient, or <code>payTo</code> isn’t an ordinary Mainnet wallet</>, <>Compare it with the terms. Sellers: use a wallet that can spend on Mainnet.</>],
     ['asset_mismatch', 'The authorization names another asset', 'Send it with the terms that it was signed for.'],
     ['order_mismatch', <>It is for another <a href="/docs/checkout">order</a>, or for none</>, <>Send the <code>orderDigest</code> that it was signed for.</>],
-    ['resource_mismatch', 'It is for another URL', <>Send it to the URL it names. Sellers: check <code>origin</code>.</>],
+    ['resource_mismatch', 'It is for another URL, or it names none', <>Send it to the URL it names. Sellers: check <code>origin</code>.</>],
     ['bridge_transfer_unconfirmed', 'It is valid, but no Mainnet transaction came with it, or this facilitator doesn’t check them', 'Send both together, to a facilitator with Mainnet turned on.'],
     ['qavvi_verdict_mismatch', <>The <a href="/docs/review">review</a> verdict doesn’t fit the payment, or the transaction has anything but the reviewed instructions</>, <>If you sent the transfer: {stop} Contact the seller.</>],
   ])}
@@ -181,11 +181,11 @@ export default <>
   {answers('Errors about session deposits', [
     ['402', 'invalid_deposit', <>The payment failed <a href="#verify">verify</a>. <code>reason</code> says why</>, <>Look up the <code>reason</code>, then sign a new deposit.</>],
     ['403', 'deposit_mismatch', 'The open request names another deposit or amount', 'Sign the open request for this deposit, with the cap as its amount.'],
-    ['402', 'deposit_not_settled', 'The test network refused it. Nothing was paid', 'Sign a new deposit.'],
+    ['402', 'deposit_not_settled', 'The wallet doesn’t have enough test SOL for it. Nothing was paid', 'Add test SOL, then sign a new deposit.'],
     ['409', 'deposit_expired', 'Its blockhash is too old. Nothing was paid', 'Sign a new deposit.'],
     ['409', 'deposit_failed', 'It failed on the test network. Nothing was paid', 'Check the wallet’s balance, then sign a new one.'],
-    ['409', 'deposit_already_used', 'It paid for something else, or was sent outside this session', 'Look up the deposit before you sign another.'],
-    ['503', 'deposit_unconfirmed', 'It isn’t confirmed yet', <>{stop} Send the identical request again.</>],
+    ['409', 'deposit_already_used', 'It paid for something else, belongs to another session, was sent outside this one, or settled more than a day ago', 'Don’t send it again. Look up the deposit before you sign another.'],
+    ['503', 'deposit_unconfirmed', 'It isn’t confirmed yet, or wasn’t sent', <>{stop} Send the identical request again. If the deposit was never paid, the answer is <code>deposit_expired</code> after about two minutes.</>],
   ])}
   <H3 id="session-signatures">Session signatures</H3>
   <p>These answer 403. The message was signed for something else, and nothing was charged.</p>
@@ -267,7 +267,7 @@ export default <>
     ['400', 'invalid_credit', 'The signed session open doesn’t fit this checkout', <>Read <code>message</code>, then sign it again.</>],
     ['403', 'credit_mismatch', 'The signed session open is for another payment', 'Sign it for this payment’s transaction.'],
     ['400', 'order_digest_required', <>A payment came with <code>promoCode</code>, <code>customer</code> or <code>kemPublicKey</code></>, <>Send those without a payment first. Then pay with the <code>orderDigest</code> from the answer.</>],
-    ['410', 'order_expired', 'The terms are more than 15 minutes old, or unknown', <>If <code>charged</code> is <code>false</code>, ask for new terms.</>],
+    ['410', 'order_expired', 'The terms are more than 15 minutes old or unknown, or another wallet has paid this discounted order', <>If <code>charged</code> is <code>false</code>, ask for new terms.</>],
   ])}
   <H3 id="pay-fulfillment">Instant access and reviews</H3>
   {answers('PQ402 Pay errors about instant access and reviews', [
@@ -406,10 +406,11 @@ export default <>
   <p>A refused payment answers 402 with a code from <a href="#settle">Settle</a> or <a href="#verify">Verify</a>. A <a href="/docs/paywalls">paywall</a> can also answer with these.</p>
   <H3 id="paywall-answers">All drop-in paywalls</H3>
   {answers('Answers of all drop-in paywalls', [
-    ['502', 'facilitator_unreachable', 'No answer from the facilitator', <>Buyers: {stop} The payment may have settled, so look it up.</>],
+    ['502', 'facilitator_unreachable', 'No clear answer from the facilitator, or none in time', <>Buyers: {stop} The payment may have settled, so look it up. If it was being settled, or was on Mainnet, <code>X-PQ402-TRANSACTION</code> has its ID.</>],
     ['500', 'handler_failed', 'Next.js: your handler threw after the payment settled. The answer has the receipt', <>Buyers: {stop} Keep the receipt. Sellers: check your logs.</>],
-    ['500', 'payment_body_unreadable', 'Hono and Express: something read the body before the paywall. Nothing was charged', 'Sellers: put the paywall before whatever reads the body.'],
-    ['413', 'payment_too_large', 'Express: the body is over 102,400 bytes. Nothing was charged', 'Send only the payment.'],
+    ['500', 'payment_body_unreadable', 'Hono and Express: something read the body before the paywall, which read no payment', 'Buyers: if you have already sent a Mainnet transfer, don’t pay again. Contact the seller. Sellers: put the paywall before whatever reads the body.'],
+    ['413', 'payment_too_large', 'Express: the body is over 102,400 bytes. The paywall read no payment', 'Send only the payment. If you have already sent a Mainnet transfer, don’t pay again. Contact the seller.'],
+    ['414', 'url_too_long', 'The URL is longer than 2,048 characters. Every paywall sends this, before it shows a price or reads a payment', 'Send a shorter URL. If you have already sent a Mainnet transfer for this one, don’t pay again. Contact the seller.'],
     ['400', 'invalid_request', 'Express: the address or method is invalid', 'Correct the request.'],
     ['503', 'mainnet_unavailable', 'Mainnet can’t be checked, so no price is offered', 'If you have paid, send the same payment again later.'],
   ])}
@@ -462,10 +463,17 @@ export default <>
     ['method_not_allowed', 'The method isn’t allowed', <>Add it to <code>allowedMethods</code>.</>],
     ['body_not_supported', 'A paid request can’t have a body of its own', 'Send the input in the URL.'],
     ['redirect_refused', 'The server redirects somewhere that isn’t allowed', 'Request the final address.'],
-    ['unsupported_terms', 'The server asks for a kind of payment that isn’t supported', 'Use another service.'],
+    ['unsupported_terms', 'The server asks for a kind of payment that isn’t supported, or its offer for the test network can’t be used', 'Use another service.'],
+    ['checkout_needs_more', 'The checkout needs buyer details, a delivery key, a credit session or a review', <>Pay it on its page, or with <a href="/docs/sdk#pay-checkout"><code>payCheckout</code></a>.</>],
     ['mainnet_not_enabled', 'The server asks for real money', <>Set <code>mainnet</code> with limits if you want that.</>],
     ['over_call_limit', <>The price is above <code>maxPerCall</code></>, 'Raise the limit only if the price is right.'],
     ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget. If another payment is still being reviewed, try again when it is done, because it holds its amount until then.'],
+    ['over_day_limit', <>The price is more than what is left of the <a href="/docs/agents#spending-policy">spending policy’s</a> limit for 24 hours, or the policy has no limit for this network and asset</>, 'Wait until earlier payments are 24 hours old, or set the missing limit.'],
+    ['over_seller_limit', 'The price is more than what is left for this seller in 24 hours', 'Wait, or use another seller.'],
+    ['policy_stopped', 'Someone stopped the policy', <>A person can call <code>resume</code>.</>],
+    ['policy_frozen', 'Too many payments in a row were blocked', <>A person should find out why, then call <code>resume</code>.</>],
+    ['policy_expired', 'The policy’s end date has passed', <>Create a policy with a later <code>expiresAt</code>.</>],
+    ['policy_unavailable', 'The policy’s store can’t be read or written, or its state is damaged', <>Read <code>cause</code>, then repair the store. Deleting a damaged state also forgets what was spent, a stop and a freeze. It can also mean that the payment waited more than 24 hours, or that the policy already counts about 1,000 separate payments.</>],
     ['request_failed', 'The server didn’t answer the first request', 'Try again.'],
     ['review_failed', <>The review in <code>mainnet.review</code> failed or couldn’t be reached</>, <>Read <code>cause</code>. Nothing was signed.</>],
     ['payment_not_made', 'The payment couldn’t be made', <>Read <code>cause</code>, then try again.</>],

@@ -41,6 +41,14 @@ describe("wallet exposure", () => {
     expect((await checkExposure(offCurve, rpc(null, []))).verdict).toBe("no_key");
     expect((await checkExposure(wallet, rpc({ ...funded, executable: true }, []))).verdict).toBe("not_wallet");
   });
+  it("asks for one byte of an account, and still tells mints from other token accounts", async () => {
+    const asked: unknown[] = [];
+    const kind = async (over: object) => (await checkExposure(wallet, async (method, params) => { asked.push(params[1]); return rpc({ ...funded, data: ["", "base64"], ...over }, [])(method, params); }, false)).chain?.kind;
+    const TOKEN = "TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA", TOKEN22 = "TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb";
+    expect([await kind({ owner: TOKEN, space: 82 }), await kind({ owner: TOKEN22, space: 866, data: ["AQ==", "base64"] }), await kind({ owner: TOKEN, space: 165 }), await kind({ owner: TOKEN22, space: 200, data: ["Ag==", "base64"] }), await kind({ owner: TOKEN, space: 355, data: ["AQ==", "base64"] })])
+      .toEqual(["token mint", "token mint", "token account", "token account", "token account"]);
+    for (const options of asked) expect(options).toMatchObject({ encoding: "base64", dataSlice: { offset: 165, length: 1 } });
+  });
   it("never guesses when Mainnet can't be read", async () => {
     const down: Rpc = async () => { throw new Error("429"); };
     expect(await checkExposure(wallet, down)).toMatchObject({ verdict: "unconfirmed", chain: null });

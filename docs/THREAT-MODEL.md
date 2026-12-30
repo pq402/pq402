@@ -29,10 +29,13 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Change any byte of a signed message | The signature fails | `docs.test.ts` changes every byte in turn |
 | Add an instruction that drains the facilitator | `unexpected_transaction_contents` | `security.test.ts` |
 | Pay once, use it twice at the same time | One request wins, also across servers that share a store | `security.test.ts` |
-| Reuse a payment later or on another server | Refused, because the chain is checked too | `security.test.ts` |
-| Take the replay store down | Payments stop. Nothing is sent | `security.test.ts` |
+| Reuse a payment later or on another server | Refused, because the chain is checked too. Servers that take payments at the same moment need a shared store: the chain alone can't tell whose request sent the transaction | `security.test.ts` |
+| Take the replay store down, or make it hang | Payments stop. Nothing is sent, and a claim that may have been made isn't freed | `security.test.ts`, `server-timeouts.test.ts` |
+| Lose the store's answer to a claim, with other requests for the same payment running | At most one goes on: the one whose random ID is in the claim. If that can't be read, none does | `settlement-recovery.test.ts`, `settlement-interleaving.test.ts` |
 | Use receipt recovery to get a second delivery | `/settle` still answers `transaction_replayed`, and a recovered receipt isn't an answer that a paywall accepts | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
 | Ask for someone's receipt with only the public transaction ID, or with other terms | Refused, without a word about what was bought | `settlement-recovery.test.ts`, `settle-recover.test.ts` |
+| Use receipt recovery to learn what a checkout sold, or to be delivered twice | It hands out the receipt alone, to a request with the same payment, terms and order digest, and on Mainnet the same authorization. It writes nothing. A request with another term gets the answer for a payment that was never made, unless it names the right order while the saved receipt can't be read: then it learns that there was a payment | `pay-recover.test.ts` |
+| Forge the Host header to get payment links with another address | `PQ402_PUBLIC_URL` decides if it is set. Otherwise only the site's own names and local addresses count | `public-origin.test.ts` |
 | Give up a payment, use its transaction for something else, and recover a receipt for the first terms | Refused, also after the first claim has expired. A record counts only while the claim it was written under stands, checked after the chain has confirmed the payment, and only if the payment's block isn't more than an hour older than the record | `settlement-recovery.test.ts`, `settlement-interleaving.test.ts`, `settle-recover.test.ts` |
 | Stop the facilitator between the claim and the receipt | The payment stays used and is never sent twice. Recovery asks the chain, or answers `settlement_unknown` | `settlement-recovery.test.ts` |
 | Ask a client for a huge price | `PaymentLimitError` before anything is signed. The default limit is 0.01 SOL | `limits.test.ts` |
@@ -41,6 +44,7 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Ask for a price that overflows 64 bits | Refused | `limits.test.ts` |
 | Pay for one resource and claim a receipt for another | The paywall writes the resource itself | `limits.test.ts` |
 | Answer `/settle` with an old, genuine receipt for the same price and URL | `receipt_not_verified`. The paywall works out the transaction ID from the payment that the buyer sent | `drop-in.test.ts` |
+| Take a payment at `/settle` and never answer, never end the answer, or answer with something unclear | The paywall waits at most 90 seconds and calls the result unknown. It names the transaction, says not to pay again, and serves nothing | `server-timeouts.test.ts` |
 | Pass off simulated money as a real payment | A paywall takes `local-sim` only if it says so, and only from a simulator on localhost. The hosted facilitator refuses it | `dev.test.ts` |
 | Get an AI model to raise its own spending limit | Refused. The MCP server takes the limit from its settings, which a model can't reach | `packages/mcp/test/server.test.ts` |
 | Use the MCP server to read private pages on your network | It returns only the status of a page that asks for no payment | `packages/mcp/test/server.test.ts` |
@@ -112,6 +116,43 @@ A session trades on-chain settlement of each call for speed. That adds trust. Se
 - **Sessions need the shared store.** If it is down, requests are refused with `charged: "unknown"`, and sending the same one again is safe. If it loses its data, open sessions and their refunds are lost.
 - **Rate limits count on each server instance**, so the real limit can be higher. The cap is the same on all of them.
 
+## Spending policies
+
+From 0.11.0. A [spending policy](../packages/sdk/README.md#add-a-spending-policy) limits what `createPq402Fetch` and `createPq402Tool` pay. **Its rules run in the agent's own program. The blockchain doesn't enforce them.** They protect against a model that is misled, a seller that charges again and again, and mistakes in your own code that uses these two functions.
+
+| Problem | Result |
+|---|---|
+| A seller charges again and again, or the model keeps buying | Refused at the limit for 24 hours, for this seller or for everyone together |
+| Requests run in parallel | Each amount is checked and held in one step, so they can't share the same money |
+| A seller asks for a network or an asset that you set no limit for | Refused, as soon as the policy has any daily limit |
+| You stop the policy while a payment is being prepared or reviewed | Refused. The policy is checked again as the last step before the payment can leave |
+| The process restarts | With a store, the amounts, a stop and a freeze are kept. Without one, all of them are forgotten |
+| The store can't be read or written, or its state is damaged | Every payment is refused. A person has to repair or delete a damaged state, and deleting it also forgets what was spent, a stop and a freeze. A running process refuses every payment once its state is gone, so restart it after deleting |
+| The store fails while a block or an unpaid hold is saved | The block may not count towards a freeze, and the held amount can count for up to 24 hours, or 48 after a restart. Neither lets more money out |
+| More than 1,000 payments at once, or to 1,000 different sellers, in 24 hours | Every further payment is refused until older ones no longer count |
+
+**What a policy doesn't protect against:**
+
+- **A stolen wallet key.** Whoever has the key can pay without the policy. The wallet's balance is the only limit then, so keep little in it.
+- **A model with shell access.** If it can read the key, change your code, or edit or delete the store, the rules don't hold. Run the agent where it can't.
+- **Two processes with one store.** Both can read the same state and pay, and together they overspend. Use one policy object in one process, and share it between your tools.
+- **A stop that couldn't be saved, or from another process.** `stop` throws if the store fails. Payments are then stopped only until a restart. Call it in the agent's own process: from another one with the same store, it only blocks payments that start later.
+- **A store that never answers.** New payments then wait for it, and none is made. Give a store on a network a timeout of its own. `read` has to return `null` only if there is no state yet, never because it failed: that would start the policy from zero.
+- **Payments that already left.** A stop, a freeze or an end date can't call them back. On Mainnet, your own `onSigned` hook gets the signed transfer before the last check. A stop there prevents the SDK's broadcast, but not one by your hook, so don't send it from there.
+- **Unknown outcomes.** If nothing proves whether a payment went through, its amount stays counted for 24 hours, so the policy may block money that was never spent. It is never paid again by itself. Look up its transaction.
+- **A process that ends during a payment.** With a store, a payment whose result was never saved counts for 48 hours from when it was held, not 24, because it could leave up to 24 hours after that. A payment that waits longer than 24 hours is refused.
+- **Other ways to pay.** `payCheckout`, `bridgeFetch`, `createPq402Client`, sessions and the `pq402` command don't use the policy.
+- **A seller with several origins.** Each allowed origin has its own limit as a seller. Only `perDay` covers them together.
+- **Several recipients.** A payment with splits counts as one total, for the origin that asked. The policy doesn't limit single recipients.
+- **Freezes on purpose, or avoided.** A seller or the model can cause a freeze by asking for too much. It can also avoid one, because a small payment that is sent resets the count. The daily limit protects the money. The freeze is an alarm.
+- **Network fees.** They come on top and aren't counted.
+- **Free test SOL.** On the test network without a `signer`, a temporary wallet asks the faucet before the policy is checked. That costs nothing, but it happens even if the payment is then refused.
+- **A wrong clock.** The 24 hours and the end date use the computer's clock. If it is set forward, old payments stop counting early. If it is set back, an end date comes later, and payments dated in the future still count.
+
+The MCP server can apply the same rules, set by the user in its settings. Its apps on one computer share one state, behind a lock. An app without the rules isn't limited, and an agent that can run commands or change files as the user can get around them.
+
+`resume` ends a stop or a freeze. It restores no money, and an expired policy stays expired. Never give it to a model. `status` lists only the limits you set, so an asset without one isn't in it.
+
 ## Webhooks
 
 - **A valid signature shows** that the holder of the key sent this body at this time. It doesn't show that the transaction is final: look it up if it matters.
@@ -149,7 +190,7 @@ What it doesn't do:
 
 | Who | What they can do | What they can't |
 |---|---|---|
-| **Anyone with a checkout's link** | Read what it says, and pay it | See payments, customers, the webhook, promo codes or order IDs |
+| **Anyone with a checkout's link** | Read what it says, pay it, and try promo codes | See payments, customers, the webhook, the list of promo codes or order IDs |
 | **Anyone with a receipt's link** | Read the order, the paying wallet and the transaction, for good | Read customer details, or what the payment unlocked. The order holds only salted hashes |
 | **Anyone who knows a wallet** | List its links and payments, without invoices or receipts | See more than that. The payments are public on the network anyway |
 | **Whoever gets a merchant token** | Read the account's payments, customer details and order IDs, pause links, replace what a checkout unlocks, create checkouts and send webhooks again | Read what a checkout unlocks, move money, or change where an existing checkout pays |
@@ -158,6 +199,7 @@ What it doesn't do:
 - **Sellers aren't verified.** Anyone can create a checkout with any name, and one that pays somebody else's wallet. A page on pq402.com is no recommendation. Buyers should know who they are paying, and there is no refund.
 - **A signed webhook proves that PQ402 sent it, not that the checkout is yours.** Anyone can create one with your URL, any `orderId` and a price of their own. Match `checkoutId` with the checkouts that you created before you deliver.
 - **`onSuccess` is for the interface only.** Whoever uses the browser can call it with anything. Deliver after the signed webhook, or after your server has verified the receipt.
+- **A promo code can be guessed.** After 20 wrong ones in an hour, a visitor can't use codes on that checkout until the hour is over. Visitors are told apart by IP address, or by /64 network with IPv6. Others aren't affected unless they share that address, so someone with many addresses gets more tries. Use a long, random code if a discount isn't for everyone.
 - **An order in a receipt shows what the payment was for.** It doesn't show that the wallet's owner agreed to sell it.
 - **An order can still be paid twice**, for example if a phone sends an old transaction late. Both payments get a receipt, and the seller sees `duplicate`. The same flag marks a payment for a session that a newer one had replaced, because its price may be an old one, and the order stays open. Never deliver for a `duplicate`. Only the seller can send the second one back.
 - **A lost answer is not a failed payment.** The identical request can be sent again and lands at most once. A client that signs a new payment instead can pay twice.
@@ -200,9 +242,9 @@ What it doesn't do:
 
 ## Known limits
 
-1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand.
+1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand. The same goes for a Mainnet transfer whose claim was made late, or while the store could neither answer nor be read.
 2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands. Only `@pq402xyz/sdk/next` then answers with the receipt.
-3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. Keep only what an agent may spend in its wallet.
+3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. From 0.11.0, a [spending policy](#spending-policies) adds limits for 24 hours that a store can keep. Keep only what an agent may spend in its wallet.
 4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. On a network with real money, this would need its own defense.
 5. **Rate limits are counted on each server**, so the real limit can be higher than the published one.
 6. **`confirmed` isn't `finalized`.** This applies to Edgenet. In principle a confirmed transaction could still be dropped.

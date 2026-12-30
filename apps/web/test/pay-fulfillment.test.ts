@@ -19,9 +19,9 @@ vi.mock("../src/lib/ssrf", async (original) => ({
   postPublic: async (_: string, headers: object, body: string) => { hooks.push(body, JSON.stringify(headers)); return { status: 204, latencyMs: 1, problem: null }; },
 }));
 
-const VALUE = "https://files.example.com/private/zebra-4417?key=quagga";
+const VALUE = "https://files.example.com/private/zebra-4417?key=quagga-stripes-4417";
 /** Any of these in an answer or a stored record is a leak. */
-const MARKS = ["zebra-4417", "quagga", "files.example.com"];
+const MARKS = ["zebra-4417", "quagga-stripes-4417", "files.example.com"];
 const fulfillment = { kind: "url", value: VALUE, label: "Course files" };
 const key32 = () => randomBytes(32).toString("base64");
 beforeEach(() => { resetWorld(); vi.stubEnv("PQ402_VAULT_KEY", key32()); });
@@ -41,7 +41,12 @@ function noLeak(text: string): void {
   for (const mark of MARKS) {
     expect(text).not.toContain(mark);
     // Base64 of it, at each of the three offsets.
-    for (let i = 0; i < 3; i += 1) expect(text).not.toContain(Buffer.from("x".repeat(i) + mark).toString("base64").slice(i ? 4 : 0, -4));
+    for (let i = 0; i < 3; i += 1) {
+      const encoded = Buffer.from("x".repeat(i) + mark).toString("base64").slice(i ? 4 : 0, -4);
+      // The text is full of random signatures. Four characters turn up in one by chance, and eight as good as never.
+      expect(encoded.length).toBeGreaterThanOrEqual(8);
+      expect(text).not.toContain(encoded);
+    }
   }
 }
 
@@ -330,7 +335,7 @@ describe("leaks", () => {
   });
   it.each([
     [{ kind: "url", value: "http://zebra-4417.example.com" }], [{ kind: "url", value: "javascript:alert('zebra-4417')" }], [{ kind: "url", value: "https://user:quagga@example.com/zebra-4417" }], [{ kind: "invite", value: `https://e.example/zebra-4417${"a".repeat(2_048)}` }],
-    [{ kind: "license", value: "zebra-4417\nquagga" }], [{ kind: "text", value: "zebra-4417\u202Equagga" }], [{ kind: "text", value: "zebra-4417\u0000" }], [{ kind: "text", value: `zebra-4417${"a".repeat(4_000)}` }], [{ kind: "text", value: "   " }], [{ kind: "text", value: { a: "zebra-4417" } }],
+    [{ kind: "license", value: "zebra-4417\nquagga-stripes-4417" }], [{ kind: "text", value: "zebra-4417\u202Equagga-stripes-4417" }], [{ kind: "text", value: "zebra-4417\u0000" }], [{ kind: "text", value: `zebra-4417${"a".repeat(4_000)}` }], [{ kind: "text", value: "   " }], [{ kind: "text", value: { a: "zebra-4417" } }],
     [{ kind: "zebra-4417", value: "x" }], [{ kind: "text", value: "x", label: "a\u200Bzebra-4417" }], [{ kind: "text", value: "x", label: "a".repeat(81) }], [{ kind: "text", value: "x", extra: "zebra-4417" }], ["zebra-4417"], [[]],
   ])("refuses %j without repeating it", async (bad) => {
     const answer = await call("POST", "/pay/links", { ...PRODUCT, fulfillment: bad });

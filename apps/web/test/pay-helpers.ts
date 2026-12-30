@@ -182,7 +182,7 @@ export function stubRedis(): FakeRedis {
     const key = args[0]!;
     switch (name) {
       case "MGET": return args.map((one) => data.get(one) ?? null);
-      case "INCR": { const next = Number(data.get(key) ?? 0) + 1; data.set(key, String(next)); return next; }
+      case "INCRBY": { const next = Number(data.get(key) ?? 0) + Number(args[1]); data.set(key, String(next)); return next; }
       case "SET": expect([args[1], args[2], args[4]]).toEqual(["0", "EX", "NX"]); if (data.has(key)) return null; data.set(key, "0"); ttl.set(key, Number(args[3])); return "OK";
       case "EXPIRE": expect(args[2] ?? "XX").toBe("XX"); if (args[2] && ttl.get(key) === null) return 0; ttl.set(key, Number(args[1])); return 1;
       case "ZREMRANGEBYRANK": { expect(args[1]).toBe("0"); const set = sets.get(key); const drop = (set?.size ?? 0) + Number(args[2]) + 1; if (set && drop > 0) for (const [member] of [...set].sort((a, b) => a[1] - b[1]).slice(0, drop)) set.delete(member); return 0; }

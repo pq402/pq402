@@ -113,6 +113,9 @@ impl<'a> Transaction<'a> {
             if program >= address_count || accounts.iter().any(|&i| i >= address_count) {
                 return Err(Error::Malformed("an account index is out of range"));
             }
+            if program == 0 {
+                return Err(Error::Malformed("the fee payer can't be a program"));
+            }
         }
         let instruction_payloads = &payloads_start[..payloads_start.len() - rest.len()];
         let message = &wire[..wire.len() - rest.len()];

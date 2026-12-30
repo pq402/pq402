@@ -28,6 +28,7 @@ import {
   type SignedDeliveryReceipt,
   type VerifyReceiptOptions,
 } from "../index.js";
+import { checkBasePath, withBasePath } from "../middleware/request-url.js";
 import { HOSTED_RECEIPT_PUBLIC_KEY } from "./hosted-key.js";
 
 export interface RequireReceiptOptions extends Pick<VerifyReceiptOptions, "trustedKeys" | "maxAgeSeconds" | "order"> {
@@ -36,6 +37,11 @@ export interface RequireReceiptOptions extends Pick<VerifyReceiptOptions, "trust
    * request's `Host` header, another site could pass on a proof that was made for it.
    */
   origin: string;
+  /**
+   * The start of the path, if your framework or proxy takes it out before the request gets here. In Next.js, the `basePath`
+   * of `next.config`, such as `/shop`. The proof is made for the URL that buyers call.
+   */
+  basePath?: string;
   /** Your address. The hosted facilitator signs receipts for every seller, so without this, any payment would do. */
   payTo: string;
   /** Such as `solana-edgenet-pq`, whose SOL has no value, or `solana-mainnet-bridge`. */
@@ -144,7 +150,7 @@ export const targetOf = ({ url }: Request): string => url.slice(url.indexOf("/",
 
 /** Throws if an option is missing or wrong, so that a route never opens because of a missing setting. */
 export function createReceiptGate(options: RequireReceiptOptions): (request: GateRequest) => Promise<GateResult> {
-  const { origin: address, proofMaxAgeSeconds = 60, nonceStore = new MemoryNonceStore(), allowBearer = false, resource, ...constraints } = options;
+  const { origin: address, basePath: givenBasePath, proofMaxAgeSeconds = 60, nonceStore = new MemoryNonceStore(), allowBearer = false, resource, ...constraints } = options;
   for (const name of ["origin", "payTo", "network", "asset", "minAmount"] as const) {
     if (options[name] === undefined || options[name] === "") throw new Error(`requireReceipt needs ${name}`);
   }
@@ -155,6 +161,7 @@ export function createReceiptGate(options: RequireReceiptOptions): (request: Gat
   if (!/^https?:$/.test(protocol)) throw new Error("requireReceipt: origin must be an http or https origin");
   if (!(proofMaxAgeSeconds >= 5 && proofMaxAgeSeconds <= 300)) throw new Error("requireReceipt: proofMaxAgeSeconds must be from 5 to 300");
   if (typeof allowBearer !== "boolean") throw new Error("requireReceipt: allowBearer must be true or false");
+  const basePath = checkBasePath(givenBasePath);
   // Throws on an option that verifyReceipt can't use.
   verifyReceipt(null, constraints);
 
@@ -162,7 +169,7 @@ export function createReceiptGate(options: RequireReceiptOptions): (request: Gat
     // Browsers ask with OPTIONS before they send these headers. It must not reach what is protected.
     if (method === "OPTIONS") return { answer: new Response(null, { status: 204 }) };
     // A router may match "/a/../b" as it is written, while the proof and the receipt are for "/b".
-    const url = `${origin}${target}`;
+    const url = origin + (basePath ? withBasePath(basePath, target) : target);
     if (!target.startsWith("/") || !URL.canParse(url) || new URL(url).href !== url) return refuse("invalid_request");
 
     const sent = header(HEADER_PQ402_RECEIPT);

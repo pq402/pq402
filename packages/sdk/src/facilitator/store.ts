@@ -14,7 +14,10 @@ export interface PaymentStore {
  * `PaymentStore` that only claims and releases, payments work as before and `recoverReceipt` says that it isn't available.
  */
 export interface SettlementStore extends PaymentStore {
-  /** Keeps `holder` with the claim, or `1` without one, so that a record can be tied to the exact claim it belongs to. */
+  /**
+   * Keeps `holder` with the claim, or `1` without one, so that a record can be tied to the exact claim it belongs to. It is new
+   * for each attempt, so `claimHolder` tells whose claim it is if this throws after the claim was made.
+   */
   claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean>;
   /** What `claim` kept for the id, or null if it isn't claimed. */
   claimHolder(id: string): Promise<string | null>;
@@ -118,6 +121,7 @@ export class RedisRestPaymentStore implements SettlementStore {
 
   async claim(id: string, ttlSeconds: number, holder = PLAIN_CLAIM): Promise<boolean> {
     const result = await this.command(["SET", this.prefix + id, holder, "NX", "EX", String(ttlSeconds)]);
+    if (result !== "OK" && result !== null) throw new Error("The payment store gave an unexpected answer");
     return result === "OK";
   }
 
@@ -155,6 +159,8 @@ export class RedisRestPaymentStore implements SettlementStore {
       method: "POST",
       headers: { authorization: `Bearer ${this.options.token}`, "content-type": "application/json" },
       body: JSON.stringify(args),
+      // A claim that is given up on may have been made, and stays.
+      signal: AbortSignal.timeout(10_000),
     });
     if (!response.ok) throw new Error(`Payment store request failed (${response.status})`);
     const body = (await response.json()) as { result?: unknown; error?: string };

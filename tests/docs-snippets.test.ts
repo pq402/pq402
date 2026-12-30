@@ -1,7 +1,9 @@
-import { createServer, type RequestListener } from "node:http";
-import { existsSync, readdirSync } from "node:fs";
+import { once } from "node:events";
+import { createServer, type RequestListener, type Server } from "node:http";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import type { AddressInfo } from "node:net";
+import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import ts from "typescript";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -11,6 +13,9 @@ import * as expressAdapter from "@pq402xyz/sdk/express";
 import * as honoAdapter from "@pq402xyz/sdk/hono";
 import * as nextAdapter from "@pq402xyz/sdk/next";
 import * as reactEntry from "@pq402xyz/sdk/react";
+import { paywallByHand, paywallCors, paywallFastify, paywallNode, paywallStandard, paywallTerms } from "../apps/web/src/content/docs/samples/accept.js";
+import { receiptCheck, receiptSale } from "../apps/web/src/content/docs/samples/agents.js";
+import * as samples from "../apps/web/src/content/docs/samples/agents.js";
 import * as snippets from "../apps/web/src/content/snippets.js";
 import { fakeEdgenet, fill, wallet } from "./support.js";
 
@@ -51,20 +56,27 @@ const modules: Record<string, () => unknown> = {
   "@pq402xyz/sdk": () => ({
     ...sdk,
     createSessionClient: (options: sdk.SessionClientOptions) => sdk.createSessionClient({ ...options, receiptKey: sdk.bytesToBase64(receiptKey.publicKey) }),
+    verifyReceipt: (input: unknown, options: sdk.VerifyReceiptOptions) => sdk.verifyReceipt(input, { ...options, trustedKeys: receiptKey.publicKey }),
     verifyCheckoutReceipt: (record: sdk.CheckoutReceipt) => sdk.verifyCheckoutReceipt(record, receiptKey.publicKey),
   }),
   "@pq402xyz/sdk/react": () => reactEntry,
   "react/jsx-runtime": () => from("../packages/sdk")("react/jsx-runtime"),
   "@pq402xyz/sdk/agents": () => agents,
   "@pq402xyz/sdk/express": () => expressAdapter,
-  "@pq402xyz/sdk/hono": () => honoAdapter,
+  "@pq402xyz/sdk/hono": () => ({
+    ...honoAdapter,
+    pq402Middleware: (options: honoAdapter.PQ402Options) => honoAdapter.pq402Middleware({ ...options, receiptKey: sdk.bytesToBase64(receiptKey.publicKey) }),
+  }),
   "@pq402xyz/sdk/next": () => ({
     ...nextAdapter,
     requireReceipt: (options: nextAdapter.RequireReceiptOptions, handler: () => Response) => nextAdapter.requireReceipt({ ...options, trustedKeys: receiptKey.publicKey }, handler),
   }),
+  "node:fs/promises": () => createRequire(import.meta.url)("node:fs/promises"),
   hono: () => from("hono-paywall")("hono"),
+  "hono/cors": () => from("hono-paywall")("hono/cors"),
   "@hono/node-server": () => from("hono-paywall")("@hono/node-server"),
   express: () => from("express-paywall")("express"),
+  fastify: () => createRequire(import.meta.url)("fastify"),
 };
 let logged: unknown[][];
 type Exports = Record<string, never>;
@@ -122,9 +134,149 @@ async function buy(url: string) {
   expect((await fetch(url)).status).toBe(402);
   const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch(url);
   expect(response.status).toBe(200);
-  expect(await response.json()).toEqual({ report: "paid content", transaction: expect.stringMatching(/^[0-9a-f]{64}$/) });
+  expect(await response.json()).toEqual({ report: expect.stringMatching(/paid content/i), transaction: expect.stringMatching(/^[0-9a-f]{64}$/) });
   expect(edgenet.sent).toHaveLength(1);
 }
+
+it("the first payment prints the status, the transaction and a checked receipt, and the receipts page accepts it", async () => {
+  const seen: Response[] = [];
+  const inner = globalThis.fetch;
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => { const answer = await inner(input, init); seen.push(answer.clone()); return answer; });
+  await run(snippets.pay);
+  expect(logged).toEqual([[200, expect.stringMatching(/^[0-9a-f]{64}$/)], ["The receipt is valid"]]);
+  const { readPayment } = (await run(receiptCheck)) as unknown as { readPayment: (untrusted: unknown) => { amount: string } };
+  const header = seen.map((answer) => answer.headers.get(sdk.HEADER_PQ402_RECEIPT)).find(Boolean);
+  expect(readPayment(header)).toMatchObject({ amount: "1000" });
+});
+
+it("the seller's receipt check refuses a payment to somebody else, and every payment until payTo is filled in", async () => {
+  /** A genuine receipt for the same URL and price, with `payTo` as the one who was paid. */
+  const receiptFor = async (payTo: string) => {
+    const { GET, POST } = (await run(snippets.tabNext.replace("YOUR_SOLANA_ADDRESS", payTo))) as Record<string, (request: Request) => Promise<Response>>;
+    sites["shop.example"] = (request) => (request.method === "GET" ? GET! : POST!)(request);
+    const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch("https://shop.example/api/report");
+    expect(response.status).toBe(200);
+    return response.headers.get(sdk.HEADER_PQ402_RECEIPT);
+  };
+  const load = async (code: string) => ((await run(code)) as unknown as { readSale: (untrusted: unknown) => object }).readSale;
+  const own = await receiptFor(seller);
+  const other = await receiptFor(sdk.base58Encode(wallet(6).address));
+  const readSale = await load(receiptSale);
+  expect(readSale(own)).toMatchObject({ payTo: seller, resource: "https://shop.example/api/report" });
+  expect(() => readSale(other)).toThrow(/^pay_to_mismatch$/);
+  // `run` fills the placeholder in, unless it is split.
+  const unfilled = await load(receiptSale.replace('"YOUR_SOLANA_ADDRESS"', '"YOUR_SOLANA_" + "ADDRESS"'));
+  expect(() => unfilled(own)).toThrow(/^pay_to_mismatch$/);
+});
+
+it.each([["standard", paywallStandard], ["CORS", paywallCors]])("the %s server listens on Node.js and can be paid", async (_name, code) => {
+  let server: { fetch: (request: Request) => Response | Promise<Response>; port: number } | undefined;
+  const real = modules["@hono/node-server"]!;
+  modules["@hono/node-server"] = () => ({ serve: (options: typeof server) => { server = options; } });
+  try { await run(code); } finally { modules["@hono/node-server"] = real; }
+  expect(server?.port).toBe(3000);
+  sites["shop.example"] = (request) => server!.fetch(request);
+  const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch("https://shop.example/report");
+  expect([response.status, await response.json()]).toMatchObject([200, { transaction: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+});
+
+it.each([["Fastify", paywallFastify], ["node:http", paywallNode]])("the %s server can be paid", async (_name, code) => {
+  const servers: Server[] = [];
+  modules["node:http"] = () => ({ createServer: (listener: RequestListener) => { const server = createServer(listener); servers.push(server); return server; } });
+  const { app } = (await run(code.replace("3000", "0").replace("const app", "export const app"))) as unknown as { app?: { server: Server; ready(): Promise<unknown>; close(): Promise<unknown> } };
+  const server = app?.server ?? servers[0]!;
+  try {
+    await app?.ready();
+    if (!server.listening) await once(server, "listening");
+    const { port, family } = server.address() as AddressInfo;
+    const address = family === "IPv6" ? "[::1]" : "127.0.0.1"; // Fastify listens on localhost, which can be either.
+    sites["shop.example"] = async (request) => {
+      const { pathname, search } = new URL(request.url);
+      const body = request.method === "POST" ? await request.text() : undefined;
+      return realFetch(`http://${address}:${port}${pathname}${search}`, { method: request.method, headers: request.headers, body });
+    };
+    expect((await fetch("https://shop.example/other")).status).toBe(404);
+    // This paywall would charge a HEAD request that carries a payment.
+    expect((await fetch("https://shop.example/report", { method: "HEAD" })).status).toBe(404);
+    const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch("https://shop.example/report?page=1");
+    expect([response.status, await response.json()]).toEqual([200, { report: "paid content", transaction: expect.stringMatching(/^[0-9a-f]{64}$/) }]);
+    const receipt = sdk.decodeHeaderJson(response.headers.get(sdk.HEADER_PQ402_RECEIPT)!);
+    expect(sdk.verifyReceipt(receipt, { trustedKeys: receiptKey.publicKey, payTo: seller, resource: "https://shop.example/report?page=1" }).valid).toBe(true);
+  } finally {
+    server.closeAllConnections();
+    if (app) await app.close();
+    else server.close();
+    delete modules["node:http"];
+  }
+});
+
+type Taken = { result: "paid" | "refused" | "unproven" | "unclear"; reason?: string; transaction: string | null; headers?: Record<string, string> };
+type ByHand = { paymentTerms: (url: string) => Promise<sdk.PaymentRequired>; takePayment: (payment: sdk.PaymentPayload, offer: sdk.PaymentRequirements, url: string) => Promise<Taken> };
+const byHand = async () => ({ ...(await run(paywallTerms)), ...(await run(paywallByHand)) }) as unknown as ByHand;
+
+it("terms and settlement by hand: the buyer can pay them, and gets a valid receipt", async () => {
+  const { paymentTerms, takePayment } = await byHand();
+  const taken: Taken[] = [];
+  let used: sdk.PaymentPayload | undefined;
+  sites["shop.example"] = async (request) => {
+    const terms = await paymentTerms(request.url);
+    if (request.method === "GET") return Response.json(terms, { status: 402, headers: { "PAYMENT-REQUIRED": sdk.encodeHeaderJson(terms) } });
+    used = ((await request.json()) as { paymentPayload: sdk.PaymentPayload }).paymentPayload;
+    const outcome = await takePayment(used, terms.accepts[0]!, request.url);
+    taken.push(outcome);
+    if (outcome.result === "paid") return Response.json({ report: "paid content" }, { headers: outcome.headers });
+    return Response.json({ ...terms, error: outcome.reason }, { status: 402 });
+  };
+  const url = "https://shop.example/report";
+  const response = await sdk.createPq402Client({ keys: { agent: wallet(2) }, fetch }).fetch(url);
+  expect([taken.map(({ result }) => result), response.status, await response.json()]).toEqual([["paid"], 200, { report: "paid content" }]);
+  const receipt = sdk.decodeHeaderJson<sdk.SignedDeliveryReceipt>(response.headers.get("X-PQ402-RECEIPT")!);
+  expect(sdk.verifyReceipt(receipt, { trustedKeys: receiptKey.publicKey, payTo: seller, resource: url }).valid).toBe(true);
+  const { transaction } = receipt.fields;
+  expect(response.headers.get("X-PQ402-TRANSACTION")).toBe(transaction);
+  expect(sdk.decodeHeaderJson(response.headers.get("PAYMENT-RESPONSE")!)).toMatchObject({ success: true, transaction, receiptHash: receipt.hash });
+  await fetch(url, { method: "POST", body: JSON.stringify({ paymentPayload: used }) });
+  expect(taken[1]).toEqual({ result: "refused", reason: "transaction_replayed", transaction });
+});
+
+it("settlement by hand: only a clear refusal counts as one, and an old receipt proves nothing", async () => {
+  const { paymentTerms, takePayment } = await byHand();
+  const url = "https://shop.example/report";
+  const offer = (await paymentTerms(url)).accepts[0]!;
+  const settle = globalThis.fetch;
+  let buyer = 10;
+  /** Pays from a new wallet, so that no transaction is the same, and changes what the facilitator answers. */
+  const pay = async (answer: (settled: sdk.SettleResult) => Response | Promise<Response>) => {
+    let payment: sdk.PaymentPayload | undefined;
+    sites["shop.example"] = async (request) => {
+      if (request.method === "GET") return Response.json({ x402Version: 2, resource: { url }, accepts: [offer] }, { status: 402 });
+      payment = ((await request.json()) as { paymentPayload: sdk.PaymentPayload }).paymentPayload;
+      return new Response(null, { status: 204 });
+    };
+    await sdk.createPq402Client({ keys: { agent: wallet(buyer++) }, fetch: settle }).fetch(url);
+    vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => answer((await (await settle(input, init)).json()) as sdk.SettleResult));
+    return takePayment(payment!, offer, url);
+  };
+  let first: sdk.SettleResult | undefined;
+  const { transaction, ...paid } = await pay((settled) => { first = settled; return Response.json(settled); });
+  expect([paid.result, transaction]).toEqual(["paid", first!.transaction]);
+
+  const id = expect.stringMatching(/^[0-9a-f]{64}$/);
+  const mismatch = { result: "unproven", reason: "transaction_mismatch", transaction: id };
+  const old = await pay(() => Response.json(first)); // A genuine receipt for the same price and URL.
+  expect(old).toEqual(mismatch);
+  expect(old.transaction).not.toBe(transaction);
+  expect(await pay((settled) => Response.json({ ...settled, receipt: first!.receipt }))).toEqual(mismatch);
+  expect(await pay((settled) => Response.json({ ...settled, transaction: first!.transaction }))).toEqual(mismatch);
+  expect(await pay(({ receipt: _, ...settled }) => Response.json(settled))).toEqual({ result: "unproven", reason: expect.any(String), transaction: id });
+
+  expect(await pay(() => Response.json({ success: false, errorReason: "settlement_failed" }, { status: 402 }))).toEqual({ result: "refused", reason: "settlement_failed", transaction: id });
+  const unclear = [() => Response.json({ success: false }), () => Response.json({ error: "rate" }, { status: 500 }), () => Response.json(null), () => new Response("<html>", { status: 504 }), () => Promise.reject(new Error("reset"))];
+  for (const answer of unclear) expect(await pay(answer)).toEqual({ result: "unclear", transaction: id });
+
+  vi.stubGlobal("fetch", () => { throw new Error("Nothing may be sent"); });
+  expect(await takePayment({} as sdk.PaymentPayload, offer, url)).toEqual({ result: "refused", reason: "invalid_payload", transaction: null });
+});
 
 it("Next.js", async () => {
   const { GET, POST } = (await run(snippets.tabNext)) as Record<string, (request: Request) => Promise<Response>>;
@@ -138,8 +290,11 @@ it("Hono", async () => {
   await buy("https://shop.example/report");
 });
 
-it("Express", async () => {
-  const code = snippets.tabExpress.replace("app.listen(3000);", "export { app };");
+it.each([
+  ["Express", snippets.tabExpress.replace("app.listen(3000);", "export { app };")],
+  ["the Express example", readFileSync(resolve(root, "examples/express-paywall/src/server.ts"), "utf8").replace(/^app\.listen\(.*$/m, "export { app };")],
+])("%s", async (_name, code) => {
+  vi.stubEnv("PQ402_PAY_TO", seller);
   const { app } = (await run(code)) as unknown as { app: RequestListener };
   const server = createServer(app);
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
@@ -147,6 +302,8 @@ it("Express", async () => {
     const host = `127.0.0.1:${(server.address() as AddressInfo).port}`;
     sites[host] = (request) => realFetch(request);
     await buy(`http://${host}/report`);
+    // Nothing is there, so nothing may have a price.
+    expect((await realFetch(`http://${host}/report/typo`)).status).toBe(404);
   } finally {
     server.closeAllConnections();
     server.close();
@@ -174,6 +331,98 @@ it("AI agents", async () => {
   expect(answer).toMatchObject({ payment: { amount: "1000" } });
   expect(edgenet.sent).toHaveLength(1);
   expect(JSON.parse(await runTool({ url: "https://other.example/", method: "GET" }))).toMatchObject({ ok: false, error: { code: "origin_not_allowed" } });
+});
+
+/** Changes the answer to each request that carries a payment, after the seller has handled it. Returns the payments. */
+function afterPaying(change: (response: Response) => Response): string[] {
+  const real = fetch;
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
+    const { paymentPayload } = (typeof init?.body === "string" ? JSON.parse(init.body) : {}) as { paymentPayload?: sdk.PaymentPayload };
+    const response = await real(input, init);
+    if (!paymentPayload) return response;
+    sent.push(sdk.computeTransactionId(sdk.base64ToBytes((paymentPayload.payload as { transaction: string }).transaction)));
+    return change(response);
+  });
+  return sent;
+}
+const lost = (): Response => { throw new TypeError("fetch failed"); };
+
+it("an agent's own tool names the transaction, also if its answer is lost or unclear", async () => {
+  const { paidFetch } = (await run(snippets.agentTool)) as unknown as { paidFetch: (input: { url: string }) => Promise<object> };
+  const url = "https://pq402.com/api/v1/demo/protected";
+  let change = (response: Response) => response;
+  const sent = afterPaying((response) => change(response));
+  expect(await paidFetch({ url })).toEqual({ status: 200, transaction: sent[0], receiptProblem: null, body: expect.any(String) });
+  for (change of [lost, () => new Response("{}", { status: 500 }), () => new Response("{}", { status: 402 })]) {
+    const answer = await paidFetch({ url });
+    expect(answer).toMatchObject({ error: "payment_outcome_unknown", transaction: sent.at(-1), message: expect.stringContaining("Don't pay again") });
+  }
+  expect(sent).toHaveLength(4);
+  expect(await paidFetch({ url: "https://other.example/" })).toEqual({ error: "host_not_allowed" });
+});
+
+it("the spending policy pays until its limit, freezes, stops, and keeps all of it in the file after a restart", async () => {
+  const dir = mkdtempSync(resolve(tmpdir(), "pq402-docs-"));
+  try {
+    const { fileStore } = (await run(samples.agentPolicyStore)) as unknown as { fileStore: (path: string) => agents.PolicyStore };
+    const store = fileStore(resolve(dir, "policy.json"));
+    expect(await store.read()).toBeNull();
+    // What the page says to add for a restart.
+    const code = samples.agentPolicy.replace("  freezeAfter: 3,", "  store,\n  freezeAfter: 3,").replace("  policy,\n", "  policy,\n  signer,\n");
+    modules["test:own"] = () => ({ store, signer: wallet(2) });
+    const start = async () => (await run(`import { store, signer } from "test:own";\n${code}`)) as unknown as { policy: agents.SpendingPolicy; tool: agents.Pq402Tool };
+    const url = "https://pq402.com/api/v1/demo/protected";
+    const first = await start();
+    expect(await first.tool.execute({ url, method: "GET" })).toMatchObject({ ok: true, error: null });
+    const used = async (policy: agents.SpendingPolicy) => (await policy.status()).limits.map(({ seller, used }) => [seller, used]);
+    expect(await used(first.policy)).toEqual([[null, "1000"], ["https://pq402.com", "1000"]]);
+    await first.policy.stop();
+
+    const second = await start();
+    expect((await second.policy.status()).state).toBe("stopped");
+    expect((await second.tool.execute({ url, method: "GET" })).error?.code).toBe("policy_stopped");
+    // The three lines of the page, with this policy.
+    await run(`import { store } from "test:own";\n${samples.agentPolicy.replace("  freezeAfter: 3,", "  store,\n  freezeAfter: 3,")}\n${samples.agentPolicyControl}`);
+    expect(logged.at(-1)).toEqual([expect.objectContaining({ state: "stopped" })]);
+    const third = await start();
+    expect((await third.policy.status()).state).toBe("active");
+    expect(await used(third.policy)).toEqual([[null, "1000"], ["https://pq402.com", "1000"]]);
+    expect(edgenet.sent).toHaveLength(1);
+
+    const payment = { seller: "https://pq402.com", network: "test", asset: "SOL", amount: 5_000_000n } as const;
+    for (let i = 0; i < 3; i += 1) await expect(third.policy.reserve(payment)).rejects.toMatchObject({ code: "over_seller_limit" });
+    await expect(third.policy.reserve({ ...payment, amount: 1n })).rejects.toMatchObject({ code: "policy_frozen" });
+    await third.policy.resume();
+    // Real money has no limit in the example, so it is refused.
+    await expect(third.policy.reserve({ ...payment, network: "mainnet", amount: 1n })).rejects.toMatchObject({ code: "over_day_limit" });
+  } finally {
+    delete modules["test:own"];
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+it("owner-signed limits: buy, be refused, and learn that an outcome is unknown", async () => {
+  vi.stubEnv("OWNER_SEED", sdk.bytesToHex(fill(8)));
+  const { signLimits } = (await run(samples.policySign)) as unknown as { signLimits: (key: string) => object };
+  const { buyEpoch } = (await run(samples.policyPay)) as unknown as { buyEpoch: (certificate: object) => Promise<object> };
+  const certificate = signLimits(sdk.bytesToBase64(wallet(2).publicKey));
+  let change = (response: Response) => response;
+  const sent = afterPaying((response) => change(response));
+  expect(await buyEpoch(certificate)).toMatchObject({ ok: true, transaction: sent[0], session: { spent: "1000000" } });
+  await expect(buyEpoch({})).rejects.toThrow("Not paid. certificate_invalid: ");
+  change = () => Response.json({ error: "settlement_failed", reservationHeld: false }, { status: 402 });
+  await expect(buyEpoch(certificate)).rejects.toThrow("Not paid. settlement_failed: it wasn't settled");
+  for (change of [
+    lost,
+    () => new Response("bad gateway", { status: 502 }),
+    () => Response.json({ error: "settlement_failed", reservationHeld: true }, { status: 402 }),
+    // The same payment arrived twice, and only the second answer came back.
+    () => Response.json({ error: "payment_already_used", message: "It counts once." }, { status: 403 }),
+  ]) {
+    const error = await buyEpoch(certificate).then(() => expect.fail("expected an error"), (cause: unknown) => cause as Error);
+    expect(error.message).toBe(`Outcome unknown. Don't pay again. Look up transaction ${sent.at(-1)}`);
+  }
 });
 
 it("ML-KEM-768", async () => {
@@ -219,7 +468,9 @@ it("PQ402 Pay: a session, and the webhook that delivers it once", async () => {
   vi.stubEnv("PQ402_MERCHANT_TOKEN", sdk.generateMerchantToken());
   vi.stubEnv("PQ402_RECEIPT_KEY", sdk.bytesToBase64(receiptKey.publicKey));
   const { startCheckout } = (await run(snippets.sellSession)) as unknown as { startCheckout: (order: object) => Promise<{ checkoutId: string; url: string }> };
-  const { POST, checkouts } = (await run(snippets.sellWebhook)) as unknown as { POST: (request: Request) => Promise<Response>; checkouts: Map<string, object> };
+  // `next build` refuses a route file that exports anything else.
+  expect(Object.keys(await run(snippets.sellWebhook))).toEqual(["POST"]);
+  const { POST, checkouts } = (await run(snippets.sellWebhook.replace("const checkouts", "export const checkouts"))) as unknown as { POST: (request: Request) => Promise<Response>; checkouts: Map<string, object> };
   const sent: Array<[string, RequestInit]> = [];
   hook.deliver = async (url, init) => { sent.push([url, init]); return (await POST(new Request(url, init))).status; };
 
@@ -270,4 +521,20 @@ it("PQ402 Pay: the React button renders on a server", async () => {
   const { createElement } = sdkRequire("react") as { createElement: (type: unknown, props: object) => object };
   const { renderToStaticMarkup } = sdkRequire("react-dom/server") as { renderToStaticMarkup: (element: object) => string };
   expect(renderToStaticMarkup(createElement(BuyButton, { linkId: "pl_1111111111111111" }))).toBe('<button type="button" aria-haspopup="dialog">Buy the report</button>');
+});
+
+it("PQ402 Pay: an agent tool signs nothing for a checkout that needs more than a payment", async () => {
+  const link = (change: object) => sdk.createPaymentLink({
+    merchantName: "Example Shop", title: "Report", network: "solana-edgenet-pq", asset: "SOL", payTo: seller, mode: "product",
+    lineItems: [{ description: "Report", quantity: 1, unitAmount: "2000000" }], ...change,
+  } as Parameters<typeof sdk.createPaymentLink>[0]);
+  const signed = vi.fn();
+  const tool = agents.createPq402Tool({ allowedOrigins: ["https://pq402.com"], maxPerCall: 5_000_000n, budget: 20_000_000n, signer: wallet(2), beforeEdgenetSign: signed });
+  const buy = async (change: object) => tool.execute({ url: `https://pq402.com/api/v1/pay/${(await link(change)).link.id}`, method: "GET" });
+  for (const change of [{ customerFields: { email: "required" } }, { mode: "agent-credits" }]) {
+    expect(await buy(change)).toMatchObject({ status: null, error: { code: "checkout_needs_more" }, payment: null });
+  }
+  expect(signed).not.toHaveBeenCalled();
+  expect(tool.budget()[0]!.reserved).toBe("0");
+  expect(await buy({})).toMatchObject({ ok: true, payment: { paid: "yes" } });
 });

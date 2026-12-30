@@ -5,7 +5,7 @@
 Read this before writing code:
 
 - **Beta. No independent security audit.**
-- **Native payments run on the test network**, Solana Edgenet (`solana-edgenet-pq`). They use TransactionV2 (`0x82`) with two ML-DSA-44 signatures. The network is temporary and its test SOL has no value.
+- **Native payments run on the test network**, Solana Edgenet (`solana-edgenet-pq`). They use TransactionV2 (`0x82`) with two ML-DSA-44 signatures. The network is temporary and its test SOL has no value. Solana can end or reset it at any time. If it isn't running, develop with the local simulator, `npx @pq402xyz/sdk dev`. Never switch to Mainnet because the test network is down.
 - **Bridge Mode (`solana-mainnet-bridge`) moves real SOL or USDC on Mainnet.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never tell anyone that a Mainnet wallet or transfer is quantum-safe.
 - Amounts are integers: lamports (1 SOL = 1,000,000,000) or USDC base units (1 USDC = 1,000,000).
 - Never put a wallet seed or key in source code, logs or a prompt.
@@ -23,7 +23,7 @@ Read this before writing code:
 npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected
 ```
 
-This makes a temporary wallet, funds it with test SOL, pays and checks the receipt. To work offline, run `npx @pq402xyz/sdk dev` in one terminal, then `npx @pq402xyz/sdk pay http://localhost:4020/protected` in another. `npx @pq402xyz/sdk --help` lists every command.
+This makes a temporary wallet, funds it with test SOL, pays and checks the receipt. To work offline, or if the test network isn't running, run `npx @pq402xyz/sdk dev` in one terminal, then `npx @pq402xyz/sdk pay http://localhost:4020/protected` in another. `npx @pq402xyz/sdk --help` lists every command.
 
 ## Pay for a request
 
@@ -32,7 +32,8 @@ This makes a temporary wallet, funds it with test SOL, pays and checks the recei
 ```ts
 import {
   agentFromKeypair, base58Encode, createPq402Client,
-  deriveMlDsa44Keypair, PQ402_API_BASE, randomWalletSeed,
+  deriveMlDsa44Keypair, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION,
+  PQ402_API_BASE, randomWalletSeed, verifyReceipt,
 } from "@pq402xyz/sdk";
 
 // A new wallet. Save the seed if you want to use it again.
@@ -48,7 +49,13 @@ await fetch(`${PQ402_API_BASE}/demo/faucet`, {
 // Works like fetch. A 402 is paid and the request is retried.
 const client = createPq402Client({ keys: { agent } });
 const response = await client.fetch(`${PQ402_API_BASE}/demo/protected`);
-console.log(response.status, await response.json());
+console.log(response.status, response.headers.get(HEADER_PQ402_TRANSACTION));
+
+// Check the receipt on your computer. PQ402's key is built in.
+const checked = verifyReceipt(response.headers.get(HEADER_PQ402_RECEIPT), {
+  network: "solana-edgenet-pq", asset: "SOL", minAmount: 1_000,
+});
+console.log(checked.valid ? "The receipt is valid" : checked.reason);
 ```
 
 The client refuses to pay more than 0.01 SOL for a request. Set `maxLamports` to change it.
@@ -73,7 +80,11 @@ export const GET = handler;
 export const POST = handler;
 ```
 
-`withPq402Paywall` does the same for servers that use web-standard requests, and `expressPaywall` for Express.
+`withPq402Paywall` does the same for servers that use web-standard requests. For Express, put `paywall(options)` from `@pq402xyz/sdk/express` on the route itself: `app.all("/report", paywall(options), handler)`. With `app.use`, it would also charge for paths below the route that don't exist.
+
+In a Next.js app with a `basePath`, pass the same `basePath` to the paywall and to `requireReceipt` (from 0.10.2). Otherwise the terms name another URL than the buyer called.
+
+A paid URL can have up to 2,048 characters, percent-encoded and with its query. From 0.10.2, a longer one is refused with 414 `url_too_long` before a price is shown or a payment is read. In older versions, a URL from about 4,000 characters can be charged although the buyer can't read the answer.
 
 ## Sell with Checkout Links
 
@@ -109,6 +120,7 @@ Check the installed version first. Code to copy: [paywalls](https://pq402.com/do
 
 - **Drop-in paywalls:** `withPaywall(options, handler)` from `@pq402xyz/sdk/next`, `paywall(options)` from `@pq402xyz/sdk/hono` or `@pq402xyz/sdk/express`.
 - **Agent tools:** `createPq402Fetch` and `createPq402Tool` from `@pq402xyz/sdk/agents`, for OpenAI and Anthropic tool calling. They need `allowedOrigins`, `maxPerCall` and `budget`, a total that a restart resets.
+- **Spending policies** (from 0.11.0): pass `policy: createSpendingPolicy({ test: { perDay: { lamports: 10_000_000n } }, freezeAfter: 3 })` to either function. It adds limits for any 24 hours, in total and for each seller, an end date, `stop()` and a freeze after repeated blocked payments. Without a `store`, a restart forgets them. Never give `resume()` to a model. The rules run in the agent's program, not on the blockchain, so whoever has the wallet's key can ignore them. [Example and limits](https://pq402.com/docs/agents.md)
 - **Encrypted answers:** send an ML-KEM-768 key in `X-PQ402-KEM-Public-Key`, and the payment in the body. Verify `receipt`, then decrypt `encrypted` with `decryptPaidResponse`. Only the result is encrypted.
 - **Sessions:** `createSessionClient({ wallet })`, then `open({ cap })`, `call(endpoint, input)` and `close()`. Test network only, with test SOL. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit, which the facilitator holds. Always close: without the session key, nobody can claim the unspent balance. `call(endpoint, input, { encrypt: true })` gets the answer encrypted with ML-KEM-768.
 - **Paid MCP tools:** `https://pq402.com/api/v1/mcp` sells the session endpoints as MCP tools over Streamable HTTP. A call without a payment gets x402 terms; a paid one carries the voucher in `_meta["com.pq402/voucher"]`. [Format](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) · [Try it](https://pq402.com/sandbox)
@@ -202,7 +214,7 @@ Optional, and only if the user asks for it: `review: createQavviBridgeReview()` 
 }
 ```
 
-Tools: `pq402_check_wallet`, `pq402_status`, `pq402_keygen`, `pq402_verify_receipt`, `pq402_pay_edgenet`. The user sets the limit for each payment with the `PQ402_MAX_LAMPORTS` environment variable. A model can ask for less, never more.
+Tools: `pq402_check_wallet`, `pq402_status`, `pq402_keygen`, `pq402_verify_receipt`, `pq402_pay_edgenet`. The user sets the limit for each payment with the `PQ402_MAX_LAMPORTS` environment variable. A model can ask for less, never more. From 0.11.0, `PQ402_MAX_LAMPORTS_PER_DAY`, `PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY`, `PQ402_EXPIRES_AT` and `PQ402_FREEZE_AFTER` add spending rules, with the tools `pq402_policy_status` and `pq402_stop_payments`. Only a person can resume payments, in a terminal. The rules run in the MCP server, not on the blockchain: whoever has the wallet's key can ignore them.
 
 ## Install the agent skill
 

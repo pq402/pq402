@@ -26,6 +26,8 @@ export default async function Page(input: Params) {
     <div className={css.page} data-wide={page.wide || undefined}>
       <article className={css.article}>
         <header><p>{page.group}</p><h1>{page.title}</h1><p className={css.lead}>{page.description}</p><CopyPage slug={page.slug} /></header>
+        {/* The column on the right has this list too, on wide screens only. Exactly one of the two is ever displayed. */}
+        {items.length > 1 && <details className={css.contents}><summary>On this page</summary><nav aria-label="On this page"><Toc items={items} /></nav></details>}
         <div className={css.body}>{content}</div>
         <footer className={css.after}>
           <nav aria-label="Previous and next page">

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 import { Block, Card, Cards, Field, Fields, H2, H3, Note, Tab, Table, Tabs } from '@/components/docs/kit';
 import * as code from '@/content/snippets';
+import { agentPolicy } from './samples/agents';
 import * as sample from './samples/reference';
 
 const sig = (text: string) => <Block title="Signature" lang="ts" code={text} />;
@@ -9,7 +10,7 @@ const table = (label: string, head: string[], rows: [string, ReactNode][]) => <T
 const reasons = (label: string, list: string) => <p>{label} {names(list)}.</p>;
 
 export default <>
-  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.10.0 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
+  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.11.1 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
@@ -51,7 +52,10 @@ export default <>
   </Fields>
   <p><strong>Returns</strong> the client. Its <code>fetch</code> returns the server’s answer, which can be a second 402 if the payment was refused. <a href="#more-exports"><code>refusalReason</code></a> reads why.</p>
   <p><strong>Throws</strong> <code>PaymentLimitError</code> if the price is over the limit, and an <code>Error</code> if the URL redirects, isn’t HTTPS, or asks for terms that the client can’t pay. All of these come before anything is signed.</p>
+  <p>It also throws if the request with the payment fails, for example because the connection drops or your <code>signal</code> ends it. The payment may have gone through by then. The message names the transaction ID, <code>name</code> is that of the original error, such as <code>AbortError</code>, and <code>cause</code> is the error itself. If <code>signal</code> is aborted before the payment is signed, nothing is signed. Look the transaction up before you try again, because another call signs a new payment.</p>
   <Note kind="warning" title="The receipt isn’t checked here"><p>This client doesn’t check the receipt in the answer. Pass the <code>X-PQ402-RECEIPT</code> header to <a href="#verify-receipt"><code>verifyReceipt</code></a>, or pay with <a href="#prepare-payment"><code>preparePayment</code></a> and <a href="#send-payment"><code>sendPayment</code></a>, which check it. A payment is usually too large for a header, so it replaces the request’s body, and a <code>GET</code> is sent as <code>POST</code>.</p></Note>
+
+  <Note kind="warning" title="On Deno"><p>If the connection drops after a payment was sent, Deno’s <code>fetch</code> can send the same request again by itself. It is the same transaction, so it can’t be charged twice. But <code>createPq402Client</code>, <code>pq402Fetch</code> and <code>sendPayment</code> then return a 402 with <code>transaction_replayed</code> instead of throwing. The first request probably paid, so don’t pay again: another call signs a new payment. Use <a href="#recover-receipt"><code>recoverReceipt</code></a> with the prepared payment, or look up its transaction.</p></Note>
 
   <H3 id="pq402-fetch">pq402Fetch</H3>
   <p>The same for a single request, without keeping a client.</p>
@@ -79,19 +83,20 @@ export default <>
 
   <H3 id="send-payment">sendPayment</H3>
   <p>Sends a prepared payment once and checks the receipt against the facilitator’s key and the payment’s terms.</p>
-  {sig('function sendPayment(\n  payment: PreparedPayment,\n  options?: { method?: string; headers?: HeadersInit; fetch?: typeof fetch; signal?: AbortSignal },\n): Promise<PaymentResponse>')}
+  {sig('function sendPayment(\n  payment: PreparedPayment,\n  options?: { method?: string; headers?: HeadersInit; fetch?: typeof fetch; signal?: AbortSignal; credentials?: RequestCredentials },\n): Promise<PaymentResponse>')}
   <Fields title="Options">
     <Field name="method" type="string, default GET">The method of the request. <code>GET</code> and <code>HEAD</code> are sent as <code>POST</code>, because the payment is the body.</Field>
     <Field name="headers" type="HeadersInit">Added to the request.</Field>
     <Field name="signal" type="AbortSignal">Ends the wait. It doesn’t take the payment back.</Field>
+    <Field name="credentials" type="RequestCredentials">As in <code>fetch</code>. Use <code>include</code> if a server on another origin needs your cookies.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
   <p><strong>Returns</strong> <code>response</code>, <code>receipt</code> and <code>receiptProblem</code>, which says why the receipt doesn’t prove this payment, or is <code>null</code> if it does.</p>
-  <p><strong>Throws</strong> if no answer starts within two minutes, or the request fails.</p>
+  <p><strong>Throws</strong> if no answer starts within two minutes, or the request fails. Reading the body of <code>response</code> has no time limit, so set one with <code>signal</code> if you need it.</p>
   <Note kind="warning" title="After an error, look first"><p>If <code>sendPayment</code> throws, or <code>receiptProblem</code> is set, the payment may still have gone through. Ask for its receipt with <a href="#recover-receipt"><code>recoverReceipt</code></a>, or look up its transaction, before you pay again.</p></Note>
 
   <H3 id="recover-receipt">recoverReceipt</H3>
-  <p>Asks the facilitator for the receipt of a payment whose answer was lost, and checks it like <code>sendPayment</code>. It never pays, and it doesn’t fetch what you bought. It works for 24 hours on the test network. On Mainnet it works for 7 days on pq402.com, and for 48 hours on your own facilitator. Needs SDK 0.10.0 or later.</p>
+  <p>Asks the facilitator for the receipt of a payment whose answer was lost, and checks it like <code>sendPayment</code>. It never pays, and it doesn’t fetch what you bought. It works for 24 hours on the test network. On Mainnet it works for 7 days on pq402.com, and for 48 hours on your own facilitator. Receipts of PQ402 Pay checkouts and paid Mainnet APIs have no time limit. Needs SDK 0.10.0 or later.</p>
   {sig('function recoverReceipt(\n  payment: PreparedPayment,\n  options?: { api?: string; fetch?: typeof fetch; signal?: AbortSignal },\n): Promise<RecoveredReceipt>')}
   <Block title="recover.ts" code={sample.recoverLostReceipt} />
   <Fields title="Options">
@@ -153,7 +158,8 @@ export default <>
   <p>The options also have <code>idempotencyKey</code>. The same key and input give the same session again for 24 hours. It needs <code>merchantToken</code>.</p>
 
   <H3 id="pay-checkout">payCheckout</H3>
-  <p>Pays a payment link or checkout session once and checks the receipt. The price, the order and the recipients are checked before anything is sent. After a lost answer it sends the identical payment again, never a second one.</p>
+  <p>Pays a payment link or checkout session once and checks the receipt. The price, the order and the recipients are checked before anything is sent. After a lost answer, or a refusal that starts but doesn’t end within two minutes, it sends the identical payment again, never a second one.</p>
+  <p>If the receipt proves the purchase but the rest of the answer doesn’t arrive within two minutes, you get the purchase without extras such as <code>redirectUrl</code>. If the server stalls at every step, the call can take about seven minutes after signing, and a little more after a very long refusal or with agent credits. Opening an instant-access purchase can add one more.</p>
   {sig('function payCheckout(\n  checkout: string,\n  options?: PayCheckoutOptions,\n): Promise<PaidCheckout>')}
   <Block title="buy.mts" code={code.buyCheckout} />
   <p><code>checkout</code> is its ID, its page or its endpoint, on the same site as <code>api</code>. On the test network every option is optional. On Mainnet, <code>wallet</code>, <code>authorizationKey</code> and a limit for the asset are required.</p>
@@ -162,7 +168,7 @@ export default <>
     <Field name="customer" type="{ email?: string; reference?: string }">What the seller asks for. Only the seller sees it. The public receipt holds a salted hash.</Field>
     <Field name="unlockKey" type="UnlockKey">For a checkout with instant access: opens what you buy. Without it a new one is made, and the result has it.</Field>
     <Field name="creditKey" type="MlDsaKeypair">For <code>agent-credits</code>: the ML-DSA-65 key that will sign the vouchers. Without it a new one is made.</Field>
-    <Field name="onSigned" type="(payment, unlockKey?) => Promise<void> | void">Called with the signed payment before it is sent. Save both, and a crash can’t cost you what you paid for.</Field>
+    <Field name="onSigned" type="(payment, unlockKey?, credit?) => Promise<void> | void">Called with the signed payment before it is sent. Save all of them, and a crash can’t cost you what you paid for.</Field>
     <Field name="signer, maxLamports, onTemporaryWallet, beforeEdgenetSign, api, fetch">As in <a href="#prepare-payment"><code>preparePayment</code></a>. On Mainnet, <code>maxLamports</code> has no default.</Field>
     <Field name="wallet, authorizationKey, rpc, maxUsdc, computeUnitPrice, review, bindTransaction, beforeSign">As in <a href="#bridge-fetch"><code>bridgeFetch</code></a>, for Mainnet.</Field>
   </Fields>
@@ -195,7 +201,9 @@ export default <>
     <Field name="paid" type={'"no" | "unknown"'}>Whether money moved. If it is <code>unknown</code>, send <code>payment</code> again with <code>sendPayment</code>, or look up its transaction, before you pay anew.</Field>
     <Field name="payment" type="PreparedPayment | null">The signed payment, if there is one.</Field>
     <Field name="unlockKey" type="UnlockKey | null">For instant access, once a payment was signed. Keep it unless <code>paid</code> is <code>no</code>.</Field>
+    <Field name="credit" type="{ open, key } | null">For <code>agent-credits</code>, once a payment was signed. Its <code>key</code> spends the credit, so keep it secret, and keep it unless <code>paid</code> is <code>no</code>.</Field>
   </Fields>
+  <p><code>unlockKey</code> and <code>credit</code> aren’t enumerable, so loggers don’t save them. Read and save them by name.</p>
 
   <H2 id="paywalls">Paywalls</H2>
   <p>Charge for each request to a route. The guide is <a href="/docs/paywalls">API paywalls</a>. Use <code>withPQ402</code> or <code>pq402Middleware</code> for a new project. The other functions give you more control.</p>
@@ -218,10 +226,11 @@ export default <>
     <Field name="description" type="string">What the buyer gets, in the terms.</Field>
     <Field name="mimeType" type="string, default application/json">The type of the answer, in the terms.</Field>
     <Field name="origin" type="string">Your server’s public origin, such as <code>https://example.com</code>. Set it behind a proxy that changes the address.</Field>
+    <Field name="basePath" type="string">What Next.js or a proxy takes off the start of the path, such as <code>/shop</code>. Needs SDK 0.10.2 or later. See <a href="/docs/paywalls#base-path">Next.js with a basePath</a>.</Field>
     <Field name="fetch" type="typeof fetch">Used to call the facilitator.</Field>
   </Fields>
   <p>The handler gets a <code>VerifiedPayment</code> with <code>settle</code>, <code>requirements</code> and <code>receipt</code>. <strong>Throws</strong> <code>PQ402OptionsError</code> for an option that is wrong, unknown or <code>undefined</code>.</p>
-  {reasons('Answers that aren’t about the payment itself have one of these in error:', 'facilitator_key_mismatch facilitator_unreachable handler_failed invalid_request mainnet_unavailable payment_body_unreadable payment_too_large qavvi_review_required qavvi_verdict_mismatch receipt_not_verified transaction_digest_required')}
+  {reasons('Answers that aren’t about the payment itself have one of these in error:', 'facilitator_key_mismatch facilitator_unreachable handler_failed invalid_request mainnet_unavailable payment_body_unreadable payment_too_large qavvi_review_required qavvi_verdict_mismatch receipt_not_verified transaction_digest_required url_too_long')}
 
   <H3 id="pq402-options-error">PQ402OptionsError</H3>
   <p>The server is set up wrongly. A request never causes it. <code>option</code> names the option to fix. All three framework entry points export it.</p>
@@ -241,6 +250,7 @@ export default <>
     <Field name="facilitator" type="Facilitator">Your own, in this process. Without this and <code>facilitatorUrl</code>, one is made with <a href="#create-facilitator"><code>createFacilitator()</code></a>.</Field>
     <Field name="networks" type={'string[], default ["solana-edgenet-pq"]'}>One network. They can’t be combined, or test money would open what others pay real money for. With <code>facilitator</code>, the default is that facilitator’s network.</Field>
     <Field name="origin" type="string">Your server’s public origin, if a proxy changes the address.</Field>
+    <Field name="basePath" type="string">What Next.js or a proxy takes off the start of the path, such as <code>/shop</code>. Needs SDK 0.10.2 or later. See <a href="/docs/paywalls#base-path">Next.js with a basePath</a>.</Field>
     <Field name="description" type={'string, default "PQ402 protected resource"'}>In the terms.</Field>
     <Field name="mimeType" type="string, default application/json">In the terms.</Field>
     <Field name="maxTimeoutSeconds" type="number, default 60">In the terms. The default is 300 in Bridge Mode.</Field>
@@ -250,14 +260,14 @@ export default <>
   <p><strong>Throws</strong> an <code>Error</code> if the options don’t fit together. With Next.js that happens on the first request, and with Hono and Express when the server starts.</p>
 
   <H3 id="next-paywall">nextPaywall, withPq402Paywall and expressPaywall</H3>
-  <p>The same paywall from the main entry. <code>withPq402Paywall</code> wraps any handler that takes a <code>Request</code> and returns a <code>Response</code>. <code>nextPaywall</code> is the same function under another name. <code>expressPaywall</code> wraps an Express handler, whose return value becomes the answer. Put <code>express.json()</code> before it, or it can’t see the payment in the body.</p>
+  <p>The same paywall from the main entry. <code>withPq402Paywall</code> wraps any handler that takes a <code>Request</code> and returns a <code>Response</code>. <code>nextPaywall</code> is the same function under another name. <code>expressPaywall</code> wraps an Express handler, whose return value becomes the answer unless it has answered through <code>res</code> itself. Put <code>express.json()</code> before it, or it can’t see the payment in the body. For new Express code, use <a href="#with-paywall"><code>paywall</code></a>.</p>
   {sig('function withPq402Paywall(\n  handler: (request: Request, context: PaywallContext) => Promise<Response> | Response,\n  options: PaywallOptions,\n): (request: Request) => Promise<Response>\n\nfunction nextPaywall(handler, options: PaywallOptions): (request: Request) => Promise<Response>\n\nfunction expressPaywall(\n  handler: (req, res) => Promise<unknown> | unknown,\n  options: PaywallOptions,\n): (req, res, next: (error?: unknown) => void) => Promise<void>')}
   <p>The options are those of <a href="#with-paywall"><code>PaywallOptions</code></a> and are checked at once, so they throw when the module loads.</p>
 
   <H3 id="create-paywall">createPaywall</H3>
   <p>What the other paywalls are built on. Use it to write an adapter for another framework.</p>
   {sig('function createPaywall(options: PaywallOptions):\n  (request: Request, handler: (request: Request, context: PaywallContext) => Promise<Response> | Response) => Promise<Response>')}
-  <p>An unpaid request gets HTTP 402 with the terms in the body and in the <code>PAYMENT-REQUIRED</code> header. A paid one runs the handler, and its answer carries <code>PAYMENT-RESPONSE</code>, <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-TRANSACTION</code>. If Mainnet can’t be checked, the answer is HTTP 503 with <code>mainnet_unavailable</code>, and nobody is asked to pay.</p>
+  <p>An unpaid request gets HTTP 402 with the terms in the body and in the <code>PAYMENT-REQUIRED</code> header. A paid one runs the handler, and its answer carries <code>PAYMENT-RESPONSE</code>, <code>X-PQ402-RECEIPT</code> and <code>X-PQ402-TRANSACTION</code>. A URL longer than 2,048 characters gets HTTP 414 with <code>url_too_long</code>, before a price is shown or a payment is read. If Mainnet can’t be checked, the answer is HTTP 503 with <code>mainnet_unavailable</code>, and nobody is asked to pay. If the facilitator gives no clear answer when it settles, or when it checks a Mainnet payment, it is HTTP 502 with <code>facilitator_unreachable</code> and the buyer’s transaction in <code>X-PQ402-TRANSACTION</code>. The handler doesn’t run, and the buyer shouldn’t pay again.</p>
 
   <H2 id="receipts">Receipts</H2>
   <p>A receipt is a JSON object that the facilitator signs with ML-DSA-65. The guides are <a href="/docs/receipts">Verify receipts</a> and <a href="/docs/receipt-access">Access by receipt</a>.</p>
@@ -307,6 +317,7 @@ export default <>
   <Block title="route.ts" code={code.accessServer} />
   <Fields title="Options">
     <Field name="origin" type="string" required>This server’s public origin. A proof is made for one URL. If the address came from the <code>Host</code> header, another site could pass on a proof that was made for it.</Field>
+    <Field name="basePath" type="string">What Next.js or a proxy takes off the start of the path, such as <code>/shop</code>. Needs SDK 0.10.2 or later. See <a href="/docs/paywalls#base-path">Next.js with a basePath</a>.</Field>
     <Field name="payTo" type="string" required>Your address. The hosted facilitator signs receipts for every seller, so without this any payment would do.</Field>
     <Field name="network" type="string" required>Such as <code>solana-edgenet-pq</code>.</Field>
     <Field name="asset" type="string" required><code>SOL</code> or <code>USDC</code>.</Field>
@@ -341,13 +352,14 @@ export default <>
     <Field name="openaiChat">The definition for OpenAI’s Chat Completions API.</Field>
     <Field name="execute(input, options?)" type="Promise<Pq402ToolResult>">Takes the model’s arguments, as JSON text or an object, and an optional <code>signal</code>. It reports failures in the result and never throws.</Field>
     <Field name="budget()" type="BudgetLine[]">What was spent or reserved, and what is left.</Field>
+    <Field name="policy()" type="Promise<PolicyStatus | null>">The status of the spending policy, or null without one. For your code, not for the model. From 0.11.0.</Field>
     <Field name="name" type="string">The tool’s name.</Field>
   </Fields>
   <p>A <code>Pq402ToolResult</code> has <code>ok</code>, <code>status</code>, <code>error</code>, <code>contentType</code>, <code>body</code>, <code>bodyTruncated</code>, <code>payment</code> and <code>budget</code>. The body is untrusted text from the server.</p>
 
   <H3 id="create-pq402-fetch">createPq402Fetch</H3>
   <p>A <code>fetch</code> that pays 402 answers by itself, only at the allowed origins and within a hard budget.</p>
-  {sig('function createPq402Fetch(options: Pq402FetchOptions): typeof fetch & { budget(): BudgetLine[] }')}
+  {sig('function createPq402Fetch(options: Pq402FetchOptions): Pq402AgentFetch')}
   <Block title="agent.mts" code={sample.agentFetch} />
   <Fields title="Options">
     <Field name="allowedOrigins" type="string[]" required>The only origins that may be requested, such as <code>https://api.example.com</code>. HTTPS, or HTTP to this computer. Redirects to any other origin are refused.</Field>
@@ -356,17 +368,37 @@ export default <>
     <Field name="signer" type="TxV2Signer">The wallet that pays on the test network. Without it, each payment uses a temporary wallet with free test SOL.</Field>
     <Field name="allowedMethods" type={'("GET" | "HEAD" | "POST")[], default ["GET"]'}>Methods that may be requested.</Field>
     <Field name="api" type="string, default PQ402_API_BASE">The API base of the facilitator to trust.</Field>
-    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt. After 0.10.0, <code>httpStatus</code> and <code>delivered</code> say <a href="/docs/agents#delivered">what the seller answered</a>, if it did.</Field>
+    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt. After 0.11.1, <code>httpStatus</code> and <code>delivered</code> say <a href="/docs/agents#delivered">what the seller answered</a>, if it did.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top.</Field>
+    <Field name="policy" type="SpendingPolicy">Rules from <a href="#create-spending-policy"><code>createSpendingPolicy</code></a>, on top of the limits above. From 0.11.0.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
-  <p><strong>Returns</strong> a <code>fetch</code> with <code>budget()</code>. <strong>Throws</strong> <code>Pq402AgentError</code> for each refusal or failure.</p>
+  <p><strong>Returns</strong> a <code>fetch</code> with <code>budget()</code> and, from 0.11.0, <code>policy()</code>, which gives the status of the spending policy, or null without one. <strong>Throws</strong> <code>Pq402AgentError</code> for each refusal or failure. That includes an answer without a 2xx status to a payment that no valid receipt proves, which SDK 0.10.1 and earlier return.</p>
   <Note kind="warning" title="The budget is in memory"><p>A new object, or a restart, starts from zero. A payment whose outcome is unknown stays reserved.</p></Note>
 
+  <H3 id="create-spending-policy">createSpendingPolicy</H3>
+  <p>Daily limits, an end date, a stop and an automatic freeze for the two functions above. From 0.11.0. The rules, a store and what a policy doesn’t cover are in <a href="/docs/agents#spending-policy">Set a spending policy</a>.</p>
+  {sig('function createSpendingPolicy(options: SpendingPolicyOptions): SpendingPolicy')}
+  <Block title="tool.ts" code={agentPolicy} />
+  <Fields title="Options">
+    <Field name="test" type="SpendingRules">Rules for test SOL: <code>perDay</code>, <code>perSellerPerDay</code> and <code>sellers</code>.</Field>
+    <Field name="mainnet" type="SpendingRules">The same for real money, in <code>lamports</code>, <code>usdc</code> or both.</Field>
+    <Field name="expiresAt" type="string | Date">No payment is made from this time on.</Field>
+    <Field name="freezeAfter" type="number">Freezes the policy after this many blocked payments in a row.</Field>
+    <Field name="store" type="PolicyStore">Keeps the state after a restart.</Field>
+    <Field name="onEvent" type="(event: PolicyEvent) => void">Called when a payment is blocked, and when the policy freezes, stops or resumes.</Field>
+  </Fields>
+  <Fields title="SpendingPolicy">
+    <Field name="stop()" type="Promise<void>">Blocks every payment that hasn’t left, at once. If the store can’t save that, it rejects, and this process stays stopped.</Field>
+    <Field name="resume()" type="Promise<void>">Ends a stop or a freeze. It restores no money. Never give it to a model.</Field>
+    <Field name="status()" type="Promise<PolicyStatus>">The state, the blocked payments in a row, and what is used and left of each limit you set.</Field>
+    <Field name="reserve(payment)" type="Promise<PolicyHold>">Checks a payment and holds its amount. The functions above call it, and <code>refused</code>, for you.</Field>
+  </Fields>
+
   <H3 id="pq402-agent-error">Pq402AgentError</H3>
-  <p>Its <code>message</code> never quotes a server. The original error is in <code>cause</code>. <code>paid</code> is <code>no</code>, <code>yes</code> or <code>unknown</code>, and <code>payment</code> is an <code>AgentPayment</code> or <code>null</code>. Request the same URL again only if <code>paid</code> is <code>no</code>.</p>
-  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms mainnet_not_enabled over_call_limit over_budget review_failed payment_not_made payment_outcome_unknown paid_without_answer')}
+  <p>Its <code>message</code> never quotes a server. The original error is in <code>cause</code>, or the <code>Response</code> if the seller answered a payment without proving it. <code>paid</code> is <code>no</code>, <code>yes</code> or <code>unknown</code>, and <code>payment</code> is an <code>AgentPayment</code> or <code>null</code>. Request the same URL again only if <code>paid</code> is <code>no</code>.</p>
+  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms checkout_needs_more mainnet_not_enabled over_call_limit over_budget over_day_limit over_seller_limit policy_stopped policy_frozen policy_expired policy_unavailable review_failed payment_not_made payment_outcome_unknown paid_without_answer')}
 
   <H2 id="sessions">Sessions</H2>
   <p>One deposit, then a signed voucher for each call. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit. PQ402’s facilitator holds the deposit and enforces the cap. Sessions use test SOL only. The guide is <a href="/docs/sessions">Sessions and credits</a>.</p>
@@ -386,7 +418,7 @@ export default <>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
   <Fields title="SessionClient">
-    <Field name="open({ cap, lifetimeMs? })" type="Promise<SessionOpenResult>">Pays the deposit once. <code>cap</code> is in lamports. <code>lifetimeMs</code> is 15 minutes by default, and at most what the server allows. After <code>outcome_unknown</code>, call it again with the same cap: it sends the same deposit.</Field>
+    <Field name="open({ cap, lifetimeMs? })" type="Promise<SessionOpenResult>">Pays the deposit once. <code>cap</code> is in lamports. <code>lifetimeMs</code> is 15 minutes by default, and at most what the server allows. After <code>outcome_unknown</code>, call it again with the same cap: it sends the same deposit. If the deposit may have been paid and <code>deposit_already_used</code> stays, look up the transaction in the message, and make a new client to give the deposit up.</Field>
     <Field name="call(endpoint, input?, options?)" type="Promise<SessionCallResult>">Signs the next voucher and makes one call. Calls run one after another, and never go above the cap. With <code>encrypt: true</code>, the answer is encrypted to a new ML-KEM-768 key and decrypted here.</Field>
     <Field name="close()" type="Promise<SessionCloseResult>">Ends the session and waits for the refund. Checks the server’s signed statement. Safe to call again.</Field>
     <Field name="state" type="SessionClientState | null">This client’s own count, not what the server says. <code>null</code> until the session is open.</Field>
@@ -505,10 +537,12 @@ export default <>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
   <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>receipt</code> and <code>receiptProblem</code>. <code>payment</code> is <code>null</code> if the server asked for none.</p>
-  <p><strong>Throws</strong> <code>PaymentLimitError</code> over the limit, an <code>Error</code> for anything that is wrong before the payment is signed, and <code>BridgePaymentError</code> afterwards. A paid request is a <code>POST</code> whose body is the payment, so <code>init</code> can’t have a body.</p>
+  <p><strong>Throws</strong> <code>PaymentLimitError</code> over the limit, an <code>Error</code> for anything that is wrong before the payment is signed, and <code>BridgePaymentError</code> afterwards. If the seller sends the transfer itself, a refusal that doesn’t end within two minutes counts as no clear answer: the same payment is sent again, or the error’s <code>paid</code> says what is known. A paid request is a <code>POST</code> whose body is the payment, so <code>init</code> can’t have a body. Its <code>method</code>, <code>headers</code>, <code>credentials</code> and <code>signal</code> count for the paid request too.</p>
+  <p>Aborting <code>init.signal</code> stops the payment until it is sent. Before the wallet signs, the error is the signal’s reason. After that, it is a <code>BridgePaymentError</code> whose <code>paid</code> is <code>no</code>. Once the payment is sent, aborting only ends the wait for the server’s answer.</p>
+  <p>If this device’s clock and the facilitator’s differ, and this one is more than 5 minutes behind, it throws before anything is signed, because the authorization expires 10 minutes after it is made. A facilitator whose status has no <code>startedAt</code> and <code>uptimeSeconds</code> can’t be compared, and then the payment goes on.</p>
 
   <H3 id="prepare-bridge-payment">prepareBridgePayment and broadcastBridgePayment</H3>
-  <p>The two halves of a Bridge payment, if you want to send the last request yourself with <a href="#send-payment"><code>sendPayment</code></a>. <code>prepareBridgePayment</code> checks the terms, signs the authorization and has the wallet sign. Nothing is sent. <code>broadcastBridgePayment</code> sends the transfer and waits up to three minutes until it is finalized. Sending it again is safe, because the same transaction can land only once.</p>
+  <p>The two halves of a Bridge payment, if you want to send the last request yourself with <a href="#send-payment"><code>sendPayment</code></a>. <code>prepareBridgePayment</code> checks the terms, signs the authorization and has the wallet sign. Nothing is sent. <code>broadcastBridgePayment</code> sends the transfer and waits up to three minutes until it is finalized. Sending it again is safe, because the same transaction can land only once. If the RPC server refuses it, an earlier call may still have sent it, so <code>broadcastBridgePayment</code> goes on looking. It says <code>no</code> only once the transfer has failed on Mainnet or can no longer land, which can take a minute or more. For an old saved payment, use an RPC server with the full history. One without it can’t find an old transfer, and may then say <code>no</code>.</p>
   {sig('function prepareBridgePayment(\n  url: string | URL,\n  answer: Response,\n  options: BridgePaymentOptions,\n): Promise<PreparedBridgePayment>\n\nfunction broadcastBridgePayment(payment: PreparedBridgePayment, rpc: MainnetRpc): Promise<void>')}
   <p>If the terms say <code>extra.submit: &quot;server&quot;</code>, the seller sends the transfer. Skip the broadcast.</p>
 
@@ -603,7 +637,7 @@ export default <>
   <p>If a key is missing, it makes a temporary one for this process, prints a warning and sets <code>ephemeral</code>. Receipts signed with a temporary key can’t be matched to a known key after a restart. <strong>Throws</strong> if a value has the wrong length.</p>
 
   <H3 id="stores">MemoryPaymentStore and RedisRestPaymentStore</H3>
-  <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement. Both also keep what <code>recoverReceipt</code> needs, for as long as the payment counts as used: a hash of the terms and the receipt’s signature, not the URL or the order. The <code>holder</code> ties a record to the claim it belongs to, so if you override <code>claim</code>, pass it on. Set Redis to <code>noeviction</code>: a claim that is evicted lets a payment be used again. A store of your own can leave recovery out. Then <code>recoverReceipt</code> answers <code>recovery_unavailable</code>.</p>
+  <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement. So does a command that gets no answer within 10 seconds. Both also keep what <code>recoverReceipt</code> needs, for as long as the payment counts as used: a hash of the terms and the receipt’s signature, not the URL or the order. The <code>holder</code> ties a record to the claim it belongs to, and shows whose claim it is if the store’s answer is lost, so if you override <code>claim</code>, pass it on. Set Redis to <code>noeviction</code>: a claim that is evicted lets a payment be used again. A store of your own can leave recovery out. Then <code>recoverReceipt</code> answers <code>recovery_unavailable</code>.</p>
   {sig('interface PaymentStore {\n  claim(id: string, ttlSeconds: number): Promise<boolean>;\n  release(id: string): Promise<void>;\n}\n\ninterface SettlementStore extends PaymentStore {\n  claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean>;\n  claimHolder(id: string): Promise<string | null>;\n  readRecord(id: string): Promise<string | null>;\n  replaceRecord(id: string, from: string | null, to: string | null, ttlSeconds: number): Promise<boolean>;\n}\n\nclass MemoryPaymentStore implements SettlementStore {\n  constructor(options?: { now?: () => number; maxRecords?: number });\n}\n\nclass RedisRestPaymentStore implements SettlementStore {\n  constructor(options: { url: string; token: string; prefix?: string; fetch?: typeof fetch });\n}')}
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
 
@@ -630,7 +664,7 @@ export default <>
   <Fields>
     <Field name="url" type="string, default https://edgenet.solana.com">The server.</Field>
     <Field name="timeoutMs" type="number, default 20,000">How long one call may take.</Field>
-    <Field name="confirm(id, attempts?, delayMs?)" type="Promise<SignatureStatus>">Waits until a transaction is confirmed: 40 looks, 500 ms apart, by default.</Field>
+    <Field name="confirm(id, attempts?, delayMs?)" type="Promise<SignatureStatus>">Waits until a transaction is confirmed: 40 looks, 500 ms apart, by default. A look that fails counts as one, and after 19 seconds the next failure ends it. Throws at once if the transaction failed on the chain.</Field>
     <Field name="getBalance(address)" type="Promise<bigint>">The balance in lamports.</Field>
     <Field name="getLatestBlockhash()">A recent <code>blockhash</code> and its <code>lastValidBlockHeight</code>.</Field>
     <Field name="getSignatureStatus(id)" type="Promise<SignatureStatus | null>">The status of a transaction, or <code>null</code> if the server doesn’t know it.</Field>
@@ -692,7 +726,7 @@ export default <>
     ['bytesToHex', 'Lowercase hex from bytes'],
     ['bytesToUtf8', 'Text from UTF-8 bytes'],
     ['callJson', 'Calls an API with a 60-second limit. Returns error statuses, and throws if the answer isn’t a JSON object'],
-    ['canonicalJson', 'JSON with sorted keys, which signatures and hashes cover'],
+    ['canonicalJson', 'JSON with sorted keys, which signatures and hashes cover. Throws on a number that isn’t finite'],
     ['checkBridgeInstructions', 'Decodes a Bridge transaction and compares every byte with what the terms allow'],
     ['checkQavviVerdict', 'Checks offline that a review’s verdict fits the payment around it. Returns null if it does. Checks no signature'],
     ['checkSignedBridgeTransaction', 'Checks a signed Mainnet transaction, and its Ed25519 signature, before anyone sends it'],
@@ -813,7 +847,7 @@ export default <>
     ['unlockFulfillment', 'Decrypts what a buyer paid for, on the buyer’s device, after checking the receipt and the order'],
     ['unlockKeyPair', 'The ML-KEM-768 key pair of an unlock key. Throws unless the key is whole'],
     ['unsignedTypedSignatures', 'Placeholder signatures of zeros, for a transaction that isn’t signed yet'],
-    ['usableOffers', 'Leaves out offers with an asset transfer method, or with a payment flow other than authorization and upfront. Keeps the order. Throws if that leaves none of them. PQ402’s paywalls settle before your handler runs, which is upfront, but don’t declare it yet'],
+    ['usableOffers', 'Leaves out malformed offers, and offers with an asset transfer method, or with a payment flow other than authorization and upfront. Keeps the order. Throws if that leaves none of them. PQ402’s paywalls settle before your handler runs, which is upfront, but don’t declare it yet'],
     ['USDC_DECIMALS', '6'],
     ['USDC_MINT', 'The address of USDC’s mint on Mainnet'],
     ['usdcAccount', 'The account that holds a wallet’s USDC'],
@@ -906,6 +940,12 @@ export default <>
     ['PaywallContext', 'What a handler behind a paywall gets: settle and requirements'],
     ['PaywallOptions', 'The options of every paywall except withPQ402 and pq402Middleware'],
     ['PaywallVariables', 'Types c.get("payment") behind paywall (/hono)'],
+    ['PolicyBlock', 'Why a spending policy or another limit blocked a payment (/agents)'],
+    ['PolicyEvent', 'What the onEvent option of a policy gets (/agents)'],
+    ['PolicyHold', 'What reserve returns: confirm, release and sent (/agents)'],
+    ['PolicyPayment', 'The seller, network, asset and amount that a policy checks (/agents)'],
+    ['PolicyStatus', 'What status returns (/agents)'],
+    ['PolicyStore', 'Keeps a policy’s state: read and write (/agents)'],
     ['PQ402ErrorCode', 'The errors of withPQ402 and pq402Middleware that aren’t about the payment (/next, /hono, /express)'],
     ['PQ402Options', 'The options of withPQ402 and pq402Middleware (/next, /hono, /express)'],
     ['PQ402Variables', 'Types c.get("payment") behind pq402Middleware (/hono)'],
@@ -979,6 +1019,10 @@ export default <>
     ['SignedWebhook', 'What the webhook signers return: eventId, timestamp and headers'],
     ['SignPQ402WebhookInput', 'What signPQ402Webhook takes'],
     ['SignSettlementWebhookInput', 'What signSettlementWebhook takes'],
+    ['SpendingLimits', 'A daily limit of a policy, for lamports, for usdc or for both (/agents)'],
+    ['SpendingPolicy', 'What createSpendingPolicy returns (/agents)'],
+    ['SpendingPolicyOptions', 'The options of createSpendingPolicy (/agents)'],
+    ['SpendingRules', 'The daily limits of a policy on one network (/agents)'],
     ['SplitPayment', 'A recipient of a split, with its amount'],
     ['SplitShare', 'A recipient of a split and its basis points'],
     ['TxV2Signer', 'An ML-DSA-44 key pair with its Solana address'],

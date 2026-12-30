@@ -12,6 +12,7 @@ import {
   nextPaywall,
   PaymentLimitError,
   preparePayment,
+  readTerms,
   selectRequirement,
   usableOffers,
   type PaymentPayload,
@@ -21,6 +22,20 @@ import {
 } from "../src/index.js";
 import { base58Encode } from "../src/base58.js";
 import { FakeRpc } from "./fake-rpc.js";
+
+it("waits 30 seconds for terms in a body, and no longer", async () => {
+  vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+  try {
+    let outcome = "waiting";
+    readTerms(new Response(new ReadableStream(), { status: 402 })).catch((error: Error) => (outcome = error.name));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(outcome).toBe("waiting");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(outcome).toBe("TimeoutError");
+  } finally {
+    vi.useRealTimers();
+  }
+});
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const keypair = deriveMlDsa44Keypair(fill(1));
@@ -104,12 +119,80 @@ describe("client spending limit", () => {
     },
   );
 
+  it.each([Number(undefined), "abc"])("refuses when the limit is %s, which isn't a number", async (limit) => {
+    const maxLamports = limit as unknown as bigint;
+    const server = shop({ amount: "5000000000" });
+    await expect(createPq402Client({ keys: { agent }, fetch: server.fetch, maxLamports }).fetch("https://x.test/")).rejects.toThrow(PaymentLimitError);
+    expect(server.paid()).toBe(0);
+    const answer = await server.fetch("https://x.test/");
+    await expect(preparePayment("https://x.test/", answer, { signer: agent, maxLamports, fetch: server.fetch })).rejects.toThrow(PaymentLimitError);
+    expect(server.paid()).toBe(0);
+  });
+
   it("refuses an amount that would wrap around u64", async () => {
     const server = shop({ amount: "18446744073709551617" });
     await expect(
       createPq402Client({ keys: { agent }, fetch: server.fetch, maxLamports: 2n ** 70n }).fetch("https://x.test/"),
     ).rejects.toThrow(/u64/);
     expect(server.paid()).toBe(0);
+  });
+});
+
+describe("a lost answer to the paid request", () => {
+  /** Settles on a fake chain, then loses the answer. */
+  const losing = (lose: () => never) => {
+    const rpc = new FakeRpc();
+    const paywall = createPaywall({
+      priceLamports: 1000,
+      payTo: base58Encode(fill(7)),
+      rpc,
+      facilitator: createFacilitator({ keys: { mldsa44: { ...signer, keypair }, mldsa65: deriveMlDsa65Keypair(fill(2)), ephemeral: false }, rpc, autoAirdrop: false }),
+    });
+    const fetchImpl = (async (input, init) => {
+      const answer = await paywall(new Request(input, init), () => new Response("report"));
+      if (answer.status === 200) lose();
+      return answer;
+    }) as typeof fetch;
+    return { rpc, fetch: fetchImpl };
+  };
+
+  it.each([new TypeError("fetch failed"), new DOMException("The operation timed out", "TimeoutError")])("names the transaction and keeps the cause: %s", async (cause) => {
+    const server = losing(() => {
+      throw cause;
+    });
+    const error = (await createPq402Client({ keys: { agent }, fetch: server.fetch }).fetch("https://x.test/").catch((reason: unknown) => reason)) as Error;
+    expect(server.rpc.sent).toHaveLength(1);
+    expect(error.message).toMatch(/^The payment may have gone through\. Look up [0-9a-f]{64} before paying again: /);
+    expect(error.message).toContain([...server.rpc.landed][0]);
+    expect(error.message).toContain(cause.message);
+    expect(error.cause).toBe(cause);
+    expect(error.name).toBe(cause.name);
+  });
+
+  it.each(["init", "Request"])("signs nothing if the signal of the %s is aborted before that", async (where) => {
+    const server = losing(() => {
+      throw new Error("not reached");
+    });
+    const { signal, abort } = ((controller) => ({ signal: controller.signal, abort: () => controller.abort() }))(new AbortController());
+    const sent: string[] = [];
+    const client = createPq402Client({
+      keys: { agent },
+      beforeEdgenetSign: abort,
+      fetch: (input, init) => {
+        sent.push(init?.method ?? "GET");
+        return server.fetch(input instanceof Request ? input.url : input, { ...init, signal: undefined });
+      },
+    });
+    const request = where === "init" ? client.fetch("https://x.test/", { signal }) : client.fetch(new Request("https://x.test/", { signal }));
+    await expect(request).rejects.toMatchObject({ name: "AbortError", message: expect.not.stringContaining("may have gone through") as string });
+    expect(sent).toEqual(["GET"]);
+    expect(server.rpc.sent).toHaveLength(0);
+  });
+
+  it("leaves an error of the first request alone", async () => {
+    const cause = new TypeError("fetch failed");
+    const client = createPq402Client({ keys: { agent }, fetch: () => Promise.reject(cause) });
+    await expect(client.fetch("https://x.test/")).rejects.toBe(cause);
   });
 });
 
@@ -188,8 +271,6 @@ describe("payment flows and asset transfer methods", () => {
     const send = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => (init ? Response.json({ ok: true }) : Response.json(upfront, { status: 402 })));
     expect((await createPq402Client({ keys: { agent }, fetch: send }).fetch("https://x.test/")).status).toBe(200);
     expect(send).toHaveBeenCalledTimes(2);
-    const bare = { network: "a" } as PaymentRequirements;
-    expect(usableOffers([bare])).toEqual([bare]);
     expect(usableOffers([])).toEqual([]);
   });
 
@@ -222,16 +303,16 @@ describe("payment flows and asset transfer methods", () => {
     expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts: [upfront!, bare!] })).toBe(upfront);
   });
 
-  it("isn't stopped by an empty item next to an offer that it can pay", async () => {
+  it("skips an empty item, whatever is next to it", async () => {
     const empty = null as unknown as PaymentRequirements;
     const [upfront, bare, escrow] = await Promise.all([{ paymentFlow: "upfront" }, {}, { paymentFlow: "escrow" }].map(async (extra) => (await terms(extra)).accepts[0]!));
     for (const offer of [upfront!, bare!]) {
-      expect(usableOffers([offer, empty])).toEqual([offer, empty]);
-      expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts: [offer, empty] })).toBe(offer);
+      for (const accepts of [[offer, empty], [empty, offer]]) {
+        expect(usableOffers(accepts)).toEqual([offer]);
+        expect(selectRequirement({ x402Version: 2, resource: { url: "x" }, accepts })).toBe(offer);
+      }
     }
-    // Without the fields, the list is left as it is, also when nothing in it is an offer.
-    expect(usableOffers([empty])).toEqual([empty]);
-    for (const accepts of [[escrow!, empty], [empty, escrow!]]) expect(() => usableOffers(accepts)).toThrow(message);
+    for (const accepts of [[empty], [escrow!, empty], [empty, escrow!]]) expect(() => usableOffers(accepts)).toThrow(message);
   });
 });
 

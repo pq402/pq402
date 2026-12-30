@@ -84,14 +84,14 @@ export function AgentTool() {
       setRun((now) => ({ ...now, askMs }));
       const before = await funds;
       setRun((now) => ({ ...now, phase: 'paying', before }));
-      const reply = await payWithCertificate(order, required, agent.agent, signed.certificate);
+      const reply = await payWithCertificate(order, required, agent.agent, signed.certificate, undefined, (_, transaction) => setRun((now) => ({ ...now, transaction })));
       if (reply.session) setSpent(Number(reply.session.spent));
       setRun((now) => ({ ...now, phase: reply.outcome.kind, reply, checks: reply.checks }));
       const back = await readBack(agent.address, reply.outcome.transaction);
       setRun((now) => ({ ...now, back }));
     } catch (caught) {
       if (caught instanceof RunError && caught.session) setSpent(Number(caught.session.spent));
-      setRun((now) => ({ ...now, phase: 'failed', error: explain(caught), checks: (caught instanceof RunError && caught.checks) || now.checks }));
+      setRun((now) => ({ ...now, phase: 'failed', error: explain(caught), checks: (caught instanceof RunError && caught.checks) || now.checks, transaction: caught instanceof RunError && caught.outcome === 'unknown' ? now.transaction : null }));
       recheckTestNetwork();
     } finally { lock.current = false; setBusy(''); }
   }

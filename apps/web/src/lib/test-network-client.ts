@@ -1,5 +1,6 @@
 'use client';
 import { useSyncExternalStore } from 'react';
+import { fetchInTime } from './in-time';
 import { isTestNetworkState, type TestNetworkState } from './test-network-rules';
 
 /**
@@ -12,6 +13,8 @@ const EVERY_MS = 60_000;
 /** While it is gone, and for a minute after a tool failed, because the server needs a few checks to be sure. */
 const SOON_MS = 10_000;
 const WATCH_MS = 60_000;
+/** One request that never ends would stop every later one. */
+const ANSWER_MS = 20_000;
 
 let view = UP;
 let timer: ReturnType<typeof setTimeout> | undefined;
@@ -30,13 +33,21 @@ export function readTestNetwork(body: unknown): void {
   for (const listener of listeners) listener();
 }
 
+/** What the server says right now, or null if it can't be reached. While the network is gone this is a 503, with the same body. */
+export async function askTestNetwork(): Promise<TestNetworkState | null> {
+  try {
+    const body = (await (await fetchInTime('/api/v1/status', { cache: 'no-store' }, ANSWER_MS)).json()) as { testNetwork?: unknown } | null;
+    readTestNetwork(body);
+    return isTestNetworkState(body?.testNetwork) ? body.testNetwork : 'up';
+  } catch { return null; }
+}
+
 async function ask(): Promise<void> {
   if (asking) return;
   asking = true;
   clearTimeout(timer);
   askedAt = Date.now();
-  // While the network is gone this is a 503, with the same body.
-  try { readTestNetwork(await (await fetch('/api/v1/status', { cache: 'no-store' })).json()); } catch { /* Nothing new is known. */ }
+  await askTestNetwork();
   asking = false;
   plan();
 }

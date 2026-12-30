@@ -16,8 +16,9 @@ export function refusal(status: number, error: string, message: string): Respons
   return Response.json({ error, message }, { status, headers: { "cache-control": "no-store" } });
 }
 
+/** Doesn't say that nothing was charged: a Mainnet buyer has usually paid by now. */
 export const unreadablePayment = () =>
-  refusal(500, "payment_body_unreadable", "Something read the request body before the paywall could. Nothing was charged.");
+  refusal(500, "payment_body_unreadable", "Something read the request body before the paywall could. No payment was read. If you already paid, contact the seller.");
 
 /** Runs `createPaywall` with a handler that only takes note of the payment. The framework's own handler comes next. */
 export function createCharge(options: PaywallOptions, steps?: PaywallSteps): (request: Request) => Promise<Charge> {
@@ -36,7 +37,7 @@ export function createCharge(options: PaywallOptions, steps?: PaywallSteps): (re
       });
     } catch {
       // Not passed on: the error may name an internal address.
-      const message = "The facilitator didn't answer. If you sent a payment it may have gone through, so look it up before you pay again.";
+      const message = "The facilitator gave no clear answer. If you sent a payment it may have gone through, so look it up before you pay again.";
       return { answer: refusal(502, "facilitator_unreachable", message) };
     }
     if (paid.payment) return { payment: paid.payment, headers: [...answer.headers] };

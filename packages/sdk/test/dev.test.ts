@@ -179,7 +179,8 @@ describe("pq402 dev", () => {
     const { address } = JSON.parse((await cli("keygen", "--out", key, "--json")).stdout) as { address: string };
     const poor = await cli("pay", `${origin}/protected`, "--key", key);
     expect(poor.code).toBe(5);
-    expect(poor.stderr).toContain("The payment was simulated, so no real money moved.");
+    expect(poor.stderr).toContain("The output of pq402 dev says why. The payment was simulated, so no real money moved.");
+    expect(poor.stderr).not.toContain("890,880");
     await post(`${api}/demo/faucet`, { address, lamports: 5_000 });
     const paid = await cli("pay", `${origin}/protected`, "--key", key, "--json");
     expect(JSON.parse(paid.stdout)).toMatchObject({ status: 200, receiptValid: true, payment: { payer: address, network: NETWORK_LOCAL_SIM } });
@@ -414,6 +415,46 @@ describe("the simulator's server", () => {
     expect((await raw(origin, { headers: { host: host.toUpperCase() } })).status).toBe(200);
   });
 
+  it("answers web pages on this computer, also with refusals", async () => {
+    const { origin } = await dev();
+    for (const page of ["http://localhost", "http://localhost:3000", "http://127.0.0.1:8080", "http://[::1]:5173", "https://localhost:3000", "https://127.0.0.1", "https://[::1]:8443", origin]) {
+      const headers = { origin: page };
+      const cors = { "access-control-allow-origin": page, vary: "Origin" };
+      const preflight = await raw(origin, { method: "OPTIONS", path: "/api/v1/settle", headers });
+      expect([preflight.status, preflight.body]).toEqual([204, ""]);
+      expect(preflight.headers).toMatchObject({ ...cors, "access-control-allow-methods": "GET,POST,OPTIONS", "access-control-allow-headers": expect.stringContaining("Content-Type") });
+      expect(await raw(origin, { path: "/api/v1/status", headers })).toMatchObject({ status: 200, headers: cors });
+      const unpaid = await raw(origin, { path: "/protected", headers });
+      expect(unpaid).toMatchObject({ status: 402, headers: { ...cors, "access-control-expose-headers": expect.stringContaining("PAYMENT-REQUIRED") } });
+      expect(await raw(origin, { path: "/nothing", headers })).toMatchObject({ status: 404, headers: cors });
+      expect(await raw(origin, { method: "OPTIONS", path: "/nothing", headers })).toMatchObject({ status: 404, headers: cors });
+    }
+  });
+
+  it("refuses web pages from anywhere else before it does anything", async () => {
+    const { origin, rpc } = await dev();
+    const foreign = ["https://evil.example", "http://evil.localhost:3000", "http://localhost.evil.example", "http://localhost:3000@evil.example", "https://localhost.evil.example", "ftp://localhost", "http://127.0.0.2", "http://localhost:3000, http://evil.example", "null", ""];
+    for (const page of foreign) {
+      for (const [method, path] of [["GET", "/api/v1/status"], ["OPTIONS", "/api/v1/settle"], ["POST", "/rpc"]]) {
+        const { status, headers, body } = await raw(origin, { method, path, headers: { origin: page } });
+        expect([page, status, JSON.parse(body)]).toEqual([page, 403, { error: "invalid_origin", network: NETWORK_LOCAL_SIM }]);
+        expect(Object.keys(headers).filter((name) => name.startsWith("access-control"))).toEqual([]);
+      }
+    }
+    const airdrop = JSON.stringify({ address: shop });
+    const refused = await fetch(`${origin}/api/v1/demo/faucet`, { method: "POST", headers: { origin: "https://evil.example", "content-type": "text/plain" }, body: airdrop });
+    expect(refused.status).toBe(403);
+    expect(await rpc.getBalance(shop)).toBe(0n);
+  });
+
+  it("treats requests without an Origin as before", async () => {
+    const { origin } = await dev();
+    const { status, headers } = await raw(origin, { path: "/api/v1/status" });
+    expect(status).toBe(200);
+    expect(Object.keys(headers).filter((name) => name.startsWith("access-control") || name === "vary")).toEqual([]);
+    expect((await raw(origin, { method: "OPTIONS", path: "/api/v1/settle" })).status).toBe(405);
+  });
+
   it("refuses a large body, whether or not its length is announced", async () => {
     const { origin } = await dev();
     const path = "/api/v1/settle";
@@ -492,6 +533,35 @@ describe("a seller's own server", () => {
     const paid = await cli("pay", seller, "--api", api);
     expect([paid.code, paid.stdout]).toEqual([0, "the report"]);
     expect(await rpc.getBalance(shop)).toBe(2500n);
+  });
+
+  it("says to name the simulator when the seller's own server isn't one", async () => {
+    const { api } = await dev();
+    const site = "http://localhost:9";
+    const paywall = withPq402Paywall(() => new Response(), options(api));
+    let terms = async () => paywall(new Request(seller));
+    let status = () => new Response("<h1>Not found</h1>", { status: 404 });
+    const inner = globalThis.fetch;
+    vi.stubGlobal("fetch", (async (input, init) => {
+      const url = String(input);
+      if (url === seller) return terms();
+      return url.startsWith(site) || url.startsWith("https://pq402.com/") ? status() : inner(input, init);
+    }) satisfies typeof fetch);
+    const hint = ". No simulator is there. Add --api with the one that pq402 dev prints, such as http://localhost:4020/api/v1";
+
+    const page = await cli("pay", seller);
+    expect(page.code).toBe(4);
+    expect(page.stderr).toContain(`Not paid. ${site}/api/v1/status did not answer with JSON (HTTP 404)${hint}\n`);
+    // An address that was given is only reported, even if it is the same one.
+    expect((await cli("pay", seller, "--api", `${site}/api/v1`)).stderr).toMatch(/did not answer with JSON \(HTTP 404\)\n$/);
+    // The seller's server can also answer with JSON.
+    status = () => Response.json({ error: "not_found" }, { status: 404 });
+    expect((await cli("pay", seller)).stderr).toContain(`${site}/api/v1/status has no receipt key${hint}\n`);
+
+    // Terms for the test network never get the hint, on localhost either.
+    const required = (await (await terms()).json()) as PaymentRequired;
+    terms = async () => Response.json({ ...required, accepts: required.accepts.map((item) => ({ ...item, network: NETWORK_EDGENET_PQ })) }, { status: 402 });
+    expect((await cli("pay", seller)).stderr).toMatch(/Not paid\. https:\/\/pq402\.com\/api\/v1\/status has no receipt key\n$/);
   });
 
   it("asks for nothing it can't take when the simulator is down or isn't one", async () => {

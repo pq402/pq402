@@ -6,7 +6,7 @@ import { NotFound } from '../NotFound';
 import css from './Checkout.module.css';
 
 const TITLE = 'We can’t find this checkout.';
-const TEXT = 'Nothing was charged. Ask the seller for a new link.';
+const TEXT = 'Ask the seller for a new link. If you already paid, ask them before you pay again.';
 
 /** A link that doesn't exist. In the dialog of another site it is only the message, without the site's menu and links. */
 export function MissingCheckout() {

@@ -18,6 +18,15 @@ const VERDICTS = {
     "Not confirmed. This address is an Ed25519 public key, but Mainnet's record of it couldn't be read. The key is exposed if the address has ever been used. Try again later.",
 } as const;
 
+const UNREAD = "couldn't be read";
+
+const BACKUP_KEYS = {
+  registered: "registered",
+  none: "none registered",
+  unread: UNREAD,
+  not_open: "Solana's registry isn't open yet",
+} as const;
+
 const exposure = z.object({
   address: z.string(),
   verdict: z.enum(Object.keys(VERDICTS) as Array<keyof typeof VERDICTS>),
@@ -36,9 +45,12 @@ const exposure = z.object({
     })
     .nullable()
     .describe("What Mainnet shows, or null if it couldn't be read"),
+  backupKey: z
+    .enum(Object.keys(BACKUP_KEYS) as Array<keyof typeof BACKUP_KEYS>)
+    .nullish()
+    .catch(null)
+    .describe("Whether Solana's key registry has post-quantum backup keys for this wallet. They don't protect its funds today"),
 });
-
-const UNREAD = "couldn't be read";
 
 type History = NonNullable<NonNullable<z.infer<typeof exposure>["chain"]>["history"]>;
 
@@ -88,6 +100,7 @@ export function registerCheckWallet(server: McpServer, { config, fetch }: Contex
               ["has signed", history ? signedText(history) : UNREAD],
             ] as Array<[string, string]>)
           : ([["Mainnet data", UNREAD]] as Array<[string, string]>)),
+        ...(data.backupKey ? ([["backup keys", BACKUP_KEYS[data.backupKey]]] as Array<[string, string]>) : []),
       ]);
       return {
         structuredContent: data,

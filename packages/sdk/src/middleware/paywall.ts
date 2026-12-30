@@ -1,4 +1,4 @@
-import { base58Encode } from "../base58.js";
+import { base58Encode, decodeFixedBase58 } from "../base58.js";
 import { base64ToBytes, bytesToBase64 } from "../bytes.js";
 import {
   ASSET_SOL,
@@ -13,15 +13,17 @@ import {
   NETWORK_LOCAL_SIM,
   NETWORK_MAINNET_BRIDGE,
   SCHEME_EXACT,
-  U64_MAX,
   USDC_DECIMALS,
   USDC_MINT,
   X402_VERSION,
 } from "../constants.js";
+import { isDigest } from "../checks.js";
+import { isPaymentAmount } from "../checkout/splits.js";
 import { createFacilitator, type Facilitator, type FacilitatorStatus } from "../facilitator/core.js";
 import { isMainnetSignature, isMainnetWallet } from "../bridge/mainnet.js";
+import { hold } from "../client/hold.js";
 import { readShortBody } from "../client/payment.js";
-import { requestUrl } from "./request-url.js";
+import { checkBasePath, requestUrl, withBasePath } from "./request-url.js";
 import { isLoopback, isSecureUrl } from "../client/url.js";
 import { EdgenetRpc } from "../solana/rpc.js";
 import { transactionIdHex } from "../solana/txid.js";
@@ -36,6 +38,12 @@ import type {
 } from "../x402/types.js";
 
 type Price = bigint | number | string;
+
+/**
+ * The longest URL that can be sold, in characters as it is sent, so percent-encoded. A paid answer repeats it in the
+ * receipt's header. From about 4,000, the headers pass the 16 KB that Node.js reads, and the buyer loses the answer.
+ */
+const MAX_RESOURCE_URL = 2_048;
 
 export interface PaywallOptions {
   /** The price in lamports. Optional only with a `priceUsdc`. */
@@ -56,6 +64,11 @@ export interface PaywallOptions {
   networks?: Array<typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM | typeof NETWORK_MAINNET_BRIDGE>;
   /** This server's public origin, such as `https://example.com`. Set it behind a proxy that changes the address. */
   origin?: string;
+  /**
+   * The start of the path, if your framework or proxy takes it out before the request gets here. In Next.js, the `basePath`
+   * of `next.config`, such as `/shop`. Then the terms and the receipt name the URL that buyers call.
+   */
+  basePath?: string;
   maxTimeoutSeconds?: number;
   rpc?: EdgenetRpc;
   fetch?: typeof fetch;
@@ -82,31 +95,28 @@ export interface PaywallSteps {
 type Networks = NonNullable<PaywallOptions["networks"]>;
 type WebHandler = (request: Request, context: PaywallContext) => Promise<Response> | Response;
 
-function priceString(value: bigint | number | string): string {
-  return typeof value === "bigint" ? value.toString() : String(value);
-}
-
 function envPayTo(): string | undefined {
   return (typeof process !== "undefined" && process.env?.PQ402_PAY_TO?.trim()) || undefined;
 }
 
 /** The address that payers see. A Bridge Mode authorization has to name exactly this. */
-function resourceUrl(request: Request, origin?: string): string {
+function resourceUrl(request: Request, origin: string | undefined, basePath: string): string {
   const url = new URL(request.url);
   url.hash = "";
   if (origin) {
     const { protocol, hostname, port } = new URL(origin);
     Object.assign(url, { protocol, hostname, port });
   }
+  if (basePath) url.pathname = withBasePath(basePath, url.pathname);
   return url.href;
 }
 
 /** Null when the facilitator can't check Mainnet now, so that nobody is asked to pay for nothing. */
-async function buildBridgeRequirements(request: Request, options: PaywallOptions, facilitator: Facilitator | null): Promise<PaymentRequired | null> {
+async function buildBridgeRequirements(options: PaywallOptions, facilitator: Facilitator | null): Promise<PaymentRequirements[] | null> {
   let receiptPublicKey: string;
   if (options.facilitatorUrl) {
     // A 503 also has a body. It means that Edgenet is down, which doesn't matter here.
-    const status = (await (options.fetch ?? fetch)(`${options.facilitatorUrl.replace(/\/$/, "")}/status`)
+    const status = (await ask(options, "status")
       .then((response) => response.json())
       .catch(() => null)) as Partial<FacilitatorStatus> | null;
     if (!status?.modes?.includes(NETWORK_MAINNET_BRIDGE) || !status.receiptPublicKey) return null;
@@ -119,50 +129,36 @@ async function buildBridgeRequirements(request: Request, options: PaywallOptions
     [ASSET_SOL, options.priceLamports],
     [ASSET_USDC, options.priceUsdc],
   ] as const;
-  return {
-    x402Version: X402_VERSION,
-    error: "PAYMENT-SIGNATURE header is required",
-    resource: {
-      url: resourceUrl(request, options.origin),
-      description: options.description ?? "PQ402 protected resource",
-      mimeType: options.mimeType ?? "application/json",
-    },
-    accepts: prices.flatMap(([asset, price]) =>
-      price === undefined
-        ? []
-        : [
-            {
-              scheme: SCHEME_EXACT,
-              network: NETWORK_MAINNET_BRIDGE,
-              amount: priceString(price),
-              asset,
-              payTo: options.payTo!,
-              maxTimeoutSeconds: options.maxTimeoutSeconds ?? 300,
-              extra: {
-                notice: BRIDGE_NOTICE,
-                ...(asset === ASSET_USDC && { mint: USDC_MINT, decimals: USDC_DECIMALS }),
-                authorizationScheme: "ml-dsa-65",
-                transferScheme: "ed25519",
-                commitment: "finalized",
-                receiptPublicKey,
-              },
+  return prices.flatMap(([asset, price]) =>
+    price === undefined
+      ? []
+      : [
+          {
+            scheme: SCHEME_EXACT,
+            network: NETWORK_MAINNET_BRIDGE,
+            amount: String(price),
+            asset,
+            payTo: options.payTo!,
+            maxTimeoutSeconds: options.maxTimeoutSeconds ?? 300,
+            extra: {
+              notice: BRIDGE_NOTICE,
+              ...(asset === ASSET_USDC && { mint: USDC_MINT, decimals: USDC_DECIMALS }),
+              authorizationScheme: "ml-dsa-65",
+              transferScheme: "ed25519",
+              commitment: "finalized",
+              receiptPublicKey,
             },
-          ],
-    ),
-  };
+          },
+        ],
+  );
 }
 
 async function buildRequirements(
-  request: Request,
   options: PaywallOptions,
   facilitator: Facilitator | null,
   networks: Networks,
-): Promise<PaymentRequired> {
-  const payTo =
-    options.payTo ??
-    facilitator?.payTo ??
-    envPayTo() ??
-    "";
+): Promise<PaymentRequirements[]> {
+  const payTo = options.payTo ?? facilitator?.payTo ?? envPayTo();
   let feePayer = facilitator ? base58Encode(facilitator.keys.mldsa44.address) : undefined;
   let feePayerPublicKey = facilitator ? bytesToBase64(facilitator.keys.mldsa44.publicKey) : undefined;
   let feePayerBump = facilitator?.keys.mldsa44.bump;
@@ -172,8 +168,7 @@ async function buildRequirements(
 
   if (!facilitator && options.facilitatorUrl) {
     try {
-      const fetchImpl = options.fetch ?? fetch;
-      const statusResponse = await fetchImpl(`${options.facilitatorUrl.replace(/\/$/, "")}/status`);
+      const statusResponse = await ask(options, "status");
       if (statusResponse.ok) {
         const status = (await statusResponse.json()) as {
           facilitator?: { address?: string; publicKey?: string; bump?: number };
@@ -200,50 +195,39 @@ async function buildRequirements(
     () => undefined,
   );
 
-  const accepts: PaymentRequirements[] = [];
-  for (const network of networks) {
-    const extra: Record<string, unknown> = {
+  return networks.map((network) => ({
+    scheme: SCHEME_EXACT,
+    network,
+    amount: String(options.priceLamports!),
+    asset: ASSET_SOL,
+    payTo: resolvedPayTo,
+    maxTimeoutSeconds: options.maxTimeoutSeconds ?? 60,
+    extra: {
       asset: ASSET_SOL,
-    };
-    extra.feePayer = feePayer;
-    extra.feePayerPublicKey = feePayerPublicKey;
-    extra.feePayerBump = feePayerBump;
-    extra.recentBlockhash = recentBlockhash;
-    extra.transactionVersion = 2;
-    extra.signatureScheme = "ml-dsa-44";
-    extra.receiptPublicKey = receiptPublicKey;
-    accepts.push({
-      scheme: SCHEME_EXACT,
-      network,
-      amount: priceString(options.priceLamports!),
-      asset: ASSET_SOL,
-      payTo: resolvedPayTo,
-      maxTimeoutSeconds: options.maxTimeoutSeconds ?? 60,
-      extra,
-    });
-  }
-
-  return {
-    x402Version: X402_VERSION,
-    error: "PAYMENT-SIGNATURE header is required",
-    resource: {
-      url: options.origin ? resourceUrl(request, options.origin) : request.url,
-      description: options.description ?? "PQ402 protected resource",
-      mimeType: options.mimeType ?? "application/json",
+      feePayer,
+      feePayerPublicKey,
+      feePayerBump,
+      recentBlockhash,
+      transactionVersion: 2,
+      signatureScheme: "ml-dsa-44",
+      receiptPublicKey,
     },
-    accepts,
-  };
+  }));
 }
 
 function paymentRequiredResponse(required: PaymentRequired, transaction?: string): Response {
-  return new Response(JSON.stringify(required), {
+  return Response.json(required, {
     status: 402,
     headers: {
-      "content-type": "application/json",
       [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(required),
       ...(transaction && { [HEADER_PQ402_TRANSACTION]: transaction }),
     },
   });
+}
+
+/** Shorter than `sendPayment` waits. A settlement on a slow RPC server can take longer, and is then unknown. */
+function ask({ facilitatorUrl, fetch: fetchImpl = fetch }: PaywallOptions, path: string, init?: RequestInit): Promise<Response> {
+  return fetchImpl(`${facilitatorUrl!.replace(/\/$/, "")}/${path}`, { ...init, signal: AbortSignal.timeout(90_000) });
 }
 
 async function callFacilitator(
@@ -252,13 +236,8 @@ async function callFacilitator(
   options: PaywallOptions,
   facilitator: Facilitator | null,
 ): Promise<unknown> {
-  if (facilitator && !options.facilitatorUrl) {
-    return path === "verify" ? facilitator.verify(body) : facilitator.settle(body);
-  }
-  const base = (options.facilitatorUrl ?? "").replace(/\/$/, "");
-  if (!base) throw new Error("facilitatorUrl is required when no local facilitator is provided");
-  const fetchImpl = options.fetch ?? fetch;
-  const response = await fetchImpl(`${base}/${path}`, {
+  if (!options.facilitatorUrl) return facilitator![path](body);
+  const response = await ask(options, path, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify(body),
@@ -280,7 +259,7 @@ async function readPaymentPayload(request: Request): Promise<PaymentPayload | nu
   const contentType = request.headers.get("content-type") ?? "";
   if (!contentType.includes("application/json")) return null;
   try {
-    const body = JSON.parse(await readShortBody(request.clone())) as PaymentPayload | { paymentPayload?: PaymentPayload };
+    const body = JSON.parse(await readShortBody(hold(request, request.clone()))) as PaymentPayload | { paymentPayload?: PaymentPayload };
     if (body && typeof body === "object" && "paymentPayload" in body && body.paymentPayload) {
       return body.paymentPayload;
     }
@@ -330,7 +309,7 @@ function assertBridgeSetup(networks: Networks, { payTo, priceLamports, priceUsdc
 }
 
 function assertPrice(name: string, price: Price): void {
-  if (!/^[1-9][0-9]{0,19}$/.test(priceString(price)) || BigInt(price) > U64_MAX) {
+  if (!isPaymentAmount(String(price))) {
     throw new Error(`${name} must be a positive whole number of ${name === "priceUsdc" ? "millionths of a USDC" : "lamports"}`);
   }
 }
@@ -350,29 +329,60 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
   if (options.origin !== undefined && new URL(options.origin).origin !== options.origin) {
     throw new Error("origin must be only a scheme and a host, such as https://example.com");
   }
+  const basePath = checkBasePath(options.basePath);
   const networks = options.networks ?? [options.facilitator?.network ?? NETWORK_EDGENET_PQ];
   if (bridge) assertBridgeSetup(networks, options);
-  else assertNotSimulatedByAccident(networks, options);
+  else {
+    assertNotSimulatedByAccident(networks, options);
+    // If it is empty, a facilitator in this process is paid itself.
+    const payTo = options.payTo ?? options.facilitator?.payTo ?? envPayTo();
+    try {
+      if (payTo) decodeFixedBase58(payTo, 32, "payTo");
+    } catch {
+      throw new Error("payTo must be the Solana address to pay");
+    }
+  }
   const facilitator = options.facilitator ?? (options.facilitatorUrl ? null : createFacilitator());
 
   return async function paywall(request: Request, handler: WebHandler): Promise<Response> {
-    const required = bridge
-      ? await buildBridgeRequirements(request, options, facilitator)
-      : await buildRequirements(request, options, facilitator, networks);
-    if (!required) {
+    const url = bridge || options.origin || basePath ? resourceUrl(request, options.origin, basePath) : request.url;
+    // Without the quotes. A backslash counts twice, as it does in the receipt. Nothing is settled here, but a Mainnet buyer can
+    // have paid already, if the terms came from a version without this limit.
+    if (JSON.stringify(url).length - 2 > MAX_RESOURCE_URL) {
+      const message = `The URL is longer than ${MAX_RESOURCE_URL} characters. No payment was read. If you already paid for it, contact the seller.`;
+      return Response.json({ error: "url_too_long", message }, { status: 414, headers: { "cache-control": "no-store" } });
+    }
+    const accepts = await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
+    if (!accepts) {
       // Whoever has already paid keeps the proof and can send it again.
       return Response.json({ error: "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
     }
+    const required: PaymentRequired = {
+      x402Version: X402_VERSION,
+      error: "PAYMENT-SIGNATURE header is required",
+      resource: { url, description: options.description ?? "PQ402 protected resource", mimeType: options.mimeType ?? "application/json" },
+      accepts,
+    };
     const stopped = steps.terms?.(required);
     if (stopped) return stopped;
     const payload = await readPaymentPayload(request);
     if (!payload) return paymentRequiredResponse(required);
 
+    const submitted = submittedTransaction(payload, bridge);
+    // On Mainnet the buyer has usually paid by now. On Edgenet nothing is sent before `settle`.
+    const paid = bridge ? submitted : undefined;
+    // A custom facilitator may leave the ID out, or write it its own way. Only a real one can be compared.
+    const isId = (id: unknown): id is string => (bridge ? isMainnetSignature(id) : isDigest(id));
+    const unproven = (id: unknown, error = "facilitator_unreachable", message = "The facilitator gave no clear answer.") =>
+      Response.json({ error, message: `${message} Don't pay again. Look up the transaction, and contact the seller.` }, { status: 502, headers: isId(id) ? { [HEADER_PQ402_TRANSACTION]: id } : {} });
+    // Only a refusal with a reason is one. Anything else is unknown, never "not paid".
+    const reasonOf = (ok: unknown, reason: unknown) => ok === false && typeof reason === "string" && reason;
+
     const accepted = required.accepts.find(
       // Bridge Mode can have two prices, and the amount means nothing without its asset.
       (item) => item.network === payload.accepted?.network && (!bridge || item.asset === payload.accepted.asset),
     );
-    if (!accepted) return paymentRequiredResponse({ ...required, error: "unsupported_network" });
+    if (!accepted) return paymentRequiredResponse({ ...required, error: "unsupported_network" }, paid);
 
     const envelope: FacilitatorRequest = {
       x402Version: X402_VERSION,
@@ -381,42 +391,35 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       paymentRequirements: accepted,
     };
 
-    const verified = (await callFacilitator("verify", envelope, options, facilitator)) as {
-      isValid?: boolean;
-      invalidReason?: string;
-      payer?: string;
-    };
-    if (!verified?.isValid) {
-      const denied = {
-        ...required,
-        error: verified?.invalidReason ?? "payment verification failed",
-      };
-      return paymentRequiredResponse(denied);
+    const verified = (await callFacilitator("verify", envelope, options, facilitator).catch((error) => {
+      if (!bridge) throw error;
+    })) as { isValid?: boolean; invalidReason?: string; payer?: string } | undefined;
+    if (verified?.isValid !== true) {
+      const error = reasonOf(verified?.isValid, verified?.invalidReason);
+      if (bridge && !error) return unproven(paid);
+      return paymentRequiredResponse({ ...required, error: error || "payment verification failed" }, paid);
     }
 
     const refused = steps.beforeSettle?.(payload, verified.payer, accepted);
-    if (refused) return refused;
+    if (refused) {
+      if (paid) refused.headers.set(HEADER_PQ402_TRANSACTION, paid);
+      return refused;
+    }
 
-    const submitted = submittedTransaction(payload, bridge);
     // Nothing could prove it later. On Mainnet the buyer may have paid already.
     if (steps.proven && !bridge && !submitted) return paymentRequiredResponse({ ...required, error: "invalid_payload" });
 
-    const settled = (await callFacilitator("settle", envelope, options, facilitator)) as SettleResult;
-    if (!settled?.success) {
-      const denied = {
-        ...required,
-        error: settled?.errorReason ?? "payment settlement failed",
-      };
+    const settled = (await callFacilitator("settle", envelope, options, facilitator).catch(() => null)) as SettleResult | null;
+    const transaction = submitted ?? settled?.transaction;
+    if (settled?.success !== true) {
+      const error = reasonOf(settled?.success, settled?.errorReason);
+      if (!error) return unproven(transaction);
       // The payment may still land, so the payer needs the ID to look it up.
-      return paymentRequiredResponse(denied, settled?.transaction);
+      return paymentRequiredResponse({ ...required, error }, isId(transaction) ? transaction : undefined);
     }
 
-    // A custom facilitator may leave the ID out, or write it its own way. Only a real one can be compared.
-    const isId = (id: string) => (bridge ? isMainnetSignature(id) : /^[0-9a-f]{64}$/.test(id));
-    const transaction = submitted ?? settled.transaction;
     if ((settled.transaction !== transaction && isId(settled.transaction)) || steps.proven?.(settled, accepted, required.resource!.url, submitted) === false) {
-      const message = "The facilitator took the payment, but its answer doesn't prove it. Don't pay again. Look up the transaction, and contact the seller.";
-      return Response.json({ error: "receipt_not_verified", message }, { status: 502, headers: isId(transaction) ? { [HEADER_PQ402_TRANSACTION]: transaction } : {} });
+      return unproven(transaction, "receipt_not_verified", "The facilitator took the payment, but its answer doesn't prove it.");
     }
 
     const response = await handler(request, { settle: settled, requirements: accepted });
@@ -435,8 +438,8 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     };
     headers.set(HEADER_PAYMENT_RESPONSE, encodeHeaderJson(compactSettle));
     if (settled.receipt) headers.set(HEADER_PQ402_RECEIPT, encodeHeaderJson(settled.receipt));
-    if (settled.transaction) headers.set(HEADER_PQ402_TRANSACTION, settled.transaction);
-    return new Response(response.body, {
+    if (isId(transaction)) headers.set(HEADER_PQ402_TRANSACTION, transaction);
+    return new Response(hold(response, response).body, {
       status: response.status,
       statusText: response.statusText,
       headers,
@@ -466,9 +469,11 @@ export interface ExpressLikeRequest {
 
 export interface ExpressLikeResponse {
   status(code: number): ExpressLikeResponse;
-  setHeader(name: string, value: string): void;
+  setHeader(name: string, value: string | string[]): void;
   json(body: unknown): void;
   send(body: unknown): void;
+  /** Whether the answer has started, as Node.js says. */
+  readonly headersSent?: boolean;
 }
 
 type ExpressHandler = (
@@ -476,7 +481,11 @@ type ExpressHandler = (
   res: ExpressLikeResponse,
 ) => Promise<unknown> | unknown;
 
-/** Express adapter. Unpaid requests receive HTTP 402; paid requests invoke `handler`. */
+/**
+ * Express adapter. Unpaid requests receive HTTP 402; paid requests invoke `handler`. What it returns is the answer: a
+ * `Response`, or a value that is sent as JSON. It can also answer through `res` before it returns. For new code, use
+ * `paywall` from `@pq402xyz/sdk/express`.
+ */
 export function expressPaywall(handler: ExpressHandler, options: PaywallOptions) {
   const paywall = createPaywall(options);
   return async function pq402Express(
@@ -506,14 +515,28 @@ export function expressPaywall(handler: ExpressHandler, options: PaywallOptions)
           ? (req.body as BodyInit)
           : JSON.stringify(req.body);
       const request = new Request(url, { method: req.method, headers, body });
-      const response = await paywall(request, async (_request, context) => {
-        const result = await handler(req, res);
-        if (result instanceof Response) return result;
-        return Response.json(result ?? { ok: true, transaction: context.settle.transaction });
+      const paid: { context?: PaywallContext } = {};
+      let answer = await paywall(request, (_request, context) => {
+        paid.context = context;
+        return new Response(null);
       });
-      res.status(response.status);
-      response.headers.forEach((value, key) => res.setHeader(key, value));
-      res.send(await response.text());
+      const settlement = answer.headers;
+      // Before the handler runs, so that an answer or an error page of its own has them too.
+      settlement.forEach((value, name) => res.setHeader(name, value));
+      if (paid.context) {
+        const result = await handler(req, res);
+        if (res.headersSent) return;
+        answer = result instanceof Response ? result : Response.json(result ?? { ok: true, transaction: paid.context.settle.transaction });
+      }
+      res.status(answer.status);
+      const { headers: added } = answer;
+      added.forEach((value, name) => {
+        if (!settlement.has(name)) res.setHeader(name, name === "set-cookie" ? added.getSetCookie() : value);
+      });
+      const bytes = Buffer.from(await answer.arrayBuffer());
+      const text = bytes.toString();
+      // Express adds a charset to text, so only what isn't UTF-8 is sent as bytes.
+      res.send(bytes.equals(Buffer.from(text)) ? text : bytes);
     } catch (error) {
       next(error);
     }

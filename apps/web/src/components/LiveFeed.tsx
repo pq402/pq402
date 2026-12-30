@@ -5,6 +5,7 @@ import type { Feed, FeedItem } from '@/lib/feed';
 import { loadSdk, runLivePayment, SETTLED_EVENT, type PaymentStep, type Settled } from '@/lib/live-payment';
 import { receiptPath, transactionPath } from '@/lib/receipt-link';
 import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
+import { feedNotice } from '@/lib/test-network-rules';
 import { useLive } from './tools/use-live';
 import { Heading, Unbroken } from './ui';
 import css from './LiveFeed.module.css';
@@ -28,7 +29,8 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
   const [receipts, setReceipts] = useState<Record<string, string>>({});
   const [late, setLate] = useState(false);
   const [now, setNow] = useState(0);
-  const off = useTestNetwork().state !== 'up';
+  const { state } = useTestNetwork();
+  const off = state !== 'up';
   const busy = useRef(false);
 
   // Only asks for the feed while it is on screen, or about to be.
@@ -94,6 +96,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
           <p className={css.progress} role="status">{status}{late && !listed && <> <a href={inspect(mine)}>Inspect it</a></>}</p>
           <button type="button" className={css.action} aria-disabled={Boolean(step) || off} data-off={off || undefined} onClick={() => void settle()} onPointerEnter={warm} onFocus={warm}>{step ? words.busy : words.action}</button>
         </div>
+        {off && <p className={css.error} role="status">{feedNotice(state, items.some((item) => item.mode === 'solana-edgenet-pq'))}</p>}
         {error && <p className={css.error} role="alert">{error}</p>}
         {items.length ? (
           <ul className={css.list} style={{ '--rows': rows } as React.CSSProperties}>
@@ -109,7 +112,7 @@ export function LiveFeed({ rows, more }: { rows: number; more?: boolean }) {
         ) : (
           <div className={css.empty} style={{ '--rows': rows } as React.CSSProperties}>
             {unread ? <><p className="title">The feed can’t be read right now</p><p>Settlement doesn’t depend on it. We’ll keep trying while this page is open.</p></>
-              : data ? <><p className="title">No settlements yet</p><p>Settle the first one. It’s a real test network transaction, made in this browser with test SOL.</p></>
+              : data ? <><p className="title">No settlements yet</p>{!off && <p>Settle the first one. It’s a real test network transaction, made in this browser with test SOL.</p>}</>
               : null}
           </div>
         )}

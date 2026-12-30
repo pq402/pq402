@@ -269,7 +269,7 @@
           "Facilitator"
         ],
         "summary": "Settle a payment and get a receipt",
-        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n",
+        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n",
         "x-rate-limit": {
           "requests": 30,
           "windowSeconds": 60
@@ -366,7 +366,7 @@
           "Facilitator"
         ],
         "summary": "Get the receipt of a settled payment again",
-        "description": "For a payment that `/settle` took, when its answer was lost. Send the body that `/settle` got: the whole payment\nand the terms. Every term has to be the same. A public transaction ID isn't enough.\n\nThis settles nothing and never sends a transaction. Don't deliver anything again for a recovered receipt.\nReceipts can be recovered for 24 hours on the test network and for 7 days on Mainnet. Bridge Mode requests with a\nvalid authorization have a limit of their own: 60 a minute for everyone together, on each server.\n",
+        "description": "For a payment that `/settle` took, when its answer was lost. Send the body that `/settle` got: the whole payment\nand the terms. Every term has to be the same. A public transaction ID isn't enough. It also finds the receipt of a\npayment to a PQ402 Pay checkout or a paid Mainnet API. For those, `paymentRequirements.extra.orderDigest` has to be the\ndigest from the terms that were paid. What was bought isn't in the answer: for that, send the identical request\nthere again.\n\nThis settles nothing and never sends a transaction. Don't deliver anything again for a recovered receipt.\nReceipts can be recovered for 24 hours on the test network and for 7 days on Mainnet, and those of checkouts and\npaid Mainnet APIs without a limit. Bridge Mode requests with a\nvalid authorization have a limit of their own: 60 a minute for everyone together, on each server.\n",
         "x-rate-limit": {
           "requests": 30,
           "windowSeconds": 60
@@ -2606,6 +2606,9 @@
           "402": {
             "$ref": "#/components/responses/PaymentRequired"
           },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -2696,6 +2699,9 @@
           },
           "402": {
             "$ref": "#/components/responses/PaymentRequired"
+          },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -2923,6 +2929,7 @@
                       "address": "9Bq1b5KSDK43XyZbLSVxnx5iFnSiRZmxW1SFQ7kqRmwv",
                       "verdict": "no_key",
                       "chain": null,
+                      "backupKey": null,
                       "checkedAt": "2026-12-23T21:40:00.000Z"
                     }
                   }
@@ -3582,7 +3589,7 @@
             }
           },
           "402": {
-            "description": "The terms of the deposit, or a refusal of the one that was sent. Nothing was paid.",
+            "description": "The terms of the deposit, or a refusal of the one that was sent. Nothing was paid. `deposit_not_settled` means that the wallet can't pay it.",
             "headers": {
               "PAYMENT-REQUIRED": {
                 "description": "Base64 of the terms. Only with them.",
@@ -3648,7 +3655,7 @@
             }
           },
           "409": {
-            "description": "The deposit can't open a session. This request paid nothing.",
+            "description": "The deposit can't open a session. With `deposit_expired` and `deposit_failed`, nothing was paid. With `deposit_already_used` and `charged` `unknown`, the deposit is on the chain and may have been paid for this session. Sending it again gets the same answer, so look the transaction up before you sign another.",
             "content": {
               "application/json": {
                 "schema": {
@@ -3677,7 +3684,7 @@
             "$ref": "#/components/responses/RateLimited"
           },
           "503": {
-            "description": "The outcome isn't known. Send the identical request again.",
+            "description": "The outcome isn't known. Send the identical request again. If the deposit was never paid, the answer is `deposit_expired` after about two minutes.",
             "headers": {
               "Retry-After": {
                 "$ref": "#/components/headers/RetryAfter"
@@ -3840,7 +3847,7 @@
                             "ageMs": {
                               "type": "integer",
                               "minimum": 0,
-                              "description": "Readings can be shared between calls for a few seconds."
+                              "description": "Counted from when the test network was asked. Readings can be shared between calls for a few seconds."
                             }
                           }
                         },
@@ -4965,6 +4972,9 @@
           "402": {
             "$ref": "#/components/responses/PaymentRequired"
           },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -5157,6 +5167,9 @@
               }
             }
           },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -5228,6 +5241,9 @@
           },
           "402": {
             "$ref": "#/components/responses/PaymentRequired"
+          },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -5423,6 +5439,9 @@
               }
             }
           },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           },
@@ -5496,6 +5515,9 @@
           "402": {
             "$ref": "#/components/responses/PaymentRequired"
           },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -5507,7 +5529,7 @@
           "Paid APIs"
         ],
         "summary": "A Solana snapshot, for 1,000,000 lamports",
-        "description": "Reads Mainnet and Edgenet. Requests within about five seconds share one reading. `readAt` says when it was taken.\n\nWithout a payment, the answer is 402 with the terms. To pay, send the payment and the input together. The input\nand the payment are checked, then the work is done, and only then does the payment settle. An answer with\n`charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.\n",
+        "description": "Reads Mainnet and Edgenet. Requests within about five seconds share one reading. `readAt` says when it was asked for.\n\nWithout a payment, the answer is 402 with the terms. To pay, send the payment and the input together. The input\nand the payment are checked, then the work is done, and only then does the payment settle. An answer with\n`charged: false` cost nothing. All paid APIs share one rate limit, and the 402 counts towards it.\n",
         "x-rate-limit": {
           "requests": 30,
           "windowSeconds": 60
@@ -5682,6 +5704,9 @@
                 }
               }
             }
+          },
+          "414": {
+            "$ref": "#/components/responses/UrlTooLong"
           },
           "429": {
             "$ref": "#/components/responses/RateLimited"
@@ -6866,6 +6891,28 @@
           }
         }
       },
+      "UrlTooLong": {
+        "description": "The URL is longer than 2,048 characters, percent-encoded and with its query. No terms were sent and no payment was read.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "type": "object",
+              "required": [
+                "error",
+                "message"
+              ],
+              "properties": {
+                "error": {
+                  "const": "url_too_long"
+                },
+                "message": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
       "PaymentRequired": {
         "description": "Payment is needed, or the payment was refused. `error` says which.",
         "headers": {
@@ -7494,7 +7541,7 @@
               false,
               "unknown"
             ],
-            "description": "`unknown` means that the outcome isn't known. Send the identical request again: it can't pay twice."
+            "description": "`unknown` means that the outcome isn't known. Send the identical request again: it can't pay twice. After `deposit_already_used`, look the deposit up instead."
           },
           "serverMs": {
             "$ref": "#/components/schemas/ServerMs"
@@ -8729,7 +8776,7 @@
               },
               "customerSalt": {
                 "$ref": "#/components/schemas/Digest",
-                "description": "Opens the order's commitment to the customer's details."
+                "description": "Opens the order's commitment to the customer's details, or to `{}` for a discount without any."
               },
               "requireQavviCapsule": {
                 "const": true,
@@ -8944,7 +8991,7 @@
               "null"
             ],
             "pattern": "^[0-9a-f]{64}$",
-            "description": "Salted hash of the customer's details."
+            "description": "Salted hash of the customer's details. A discounted order always has one."
           },
           "creditSessionId": {
             "type": [
@@ -10937,7 +10984,7 @@
               },
               "amount": {
                 "$ref": "#/components/schemas/Lamports",
-                "description": "The price. The payer may have sent more."
+                "description": "On Edgenet, the price, and the payer may have sent more. In Bridge Mode, what the transfer sent."
               },
               "asset": {
                 "enum": [
@@ -11008,6 +11055,7 @@
           "address",
           "verdict",
           "chain",
+          "backupKey",
           "checkedAt"
         ],
         "properties": {
@@ -11023,6 +11071,16 @@
               "unconfirmed"
             ],
             "description": "`exposed`: a wallet, whose address is its Ed25519 public key.\n`unused`: an Ed25519 key with no account and no history.\n`no_key`: not an Ed25519 public key.\n`not_wallet`: a program, token or stake account.\n`unconfirmed`: an Ed25519 key, but not enough could be read to say more.\n"
+          },
+          "backupKey": {
+            "enum": [
+              "registered",
+              "none",
+              "unread",
+              "not_open",
+              null
+            ],
+            "description": "Whether the wallet has recorded post-quantum backup keys in Solana's key registry. It doesn't affect the verdict or protect funds today.\n`registered`: the registry has a record for this wallet.\n`none`: it has none.\n`unread`: the registry couldn't be read.\n`not_open`: Solana's registry isn't on Mainnet yet.\nNull for an address that isn't an ordinary wallet.\n"
           },
           "chain": {
             "description": "Null when Mainnet can't be read.",

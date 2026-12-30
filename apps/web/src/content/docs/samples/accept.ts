@@ -69,7 +69,8 @@ try {
 export const webhookHono = `import { Hono } from "hono";
 import { verifySettlementWebhook, type CheckoutEvent } from "@pq402xyz/sdk";
 
-// The checkouts you created, and whether they are paid. In production, use your database.
+// Stands in for your database, and starts empty. Save session.id there when you create a checkout.
+// Without it, nothing is delivered.
 export const checkouts = new Map<string, { orderId: string; paid: boolean }>();
 
 const app = new Hono();
@@ -99,7 +100,8 @@ export default app;`;
 export const webhookExpress = `import express from "express";
 import { verifySettlementWebhook, type CheckoutEvent } from "@pq402xyz/sdk";
 
-// The checkouts you created, and whether they are paid. In production, use your database.
+// Stands in for your database, and starts empty. Save session.id there when you create a checkout.
+// Without it, nothing is delivered.
 export const checkouts = new Map<string, { orderId: string; paid: boolean }>();
 
 const app = express();
@@ -214,7 +216,23 @@ const handler = withPQ402({
 
 export { handler as GET, handler as POST };`;
 
-export const paywallCors = `import { Hono } from "hono";
+/** The server that runs a Request and Response handler on Node.js. */
+export const standardInstall = `npm install @pq402xyz/sdk @hono/node-server`;
+
+export const paywallBasePath = `import { withPQ402 } from "@pq402xyz/sdk/next";
+
+const handler = withPQ402({
+  price: "0.001",
+  asset: "SOL",
+  recipient: "YOUR_SOLANA_ADDRESS",
+  origin: "https://example.com",
+  basePath: "/shop", // as in next.config, from SDK 0.10.2
+}, () => Response.json({ report: "paid content" }));
+
+export { handler as GET, handler as POST };`;
+
+export const paywallCors = `import { serve } from "@hono/node-server";
+import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { pq402Middleware, type PQ402Variables } from "@pq402xyz/sdk/hono";
 
@@ -230,9 +248,10 @@ app.use("/report", cors({
 app.use("/report", pq402Middleware({ price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS" }));
 app.on(["GET", "POST"], "/report", (c) => c.json({ transaction: c.get("payment").settle.transaction }));
 
-export default app;`;
+serve({ fetch: app.fetch, port: 3000 });`;
 
-export const paywallStandard = `import { PQ402_API_BASE, withPq402Paywall } from "@pq402xyz/sdk";
+export const paywallStandard = `import { serve } from "@hono/node-server";
+import { PQ402_API_BASE, withPq402Paywall } from "@pq402xyz/sdk";
 
 const report = withPq402Paywall(
   (_request, { settle }) => Response.json({ report: "paid content", transaction: settle.transaction }),
@@ -243,12 +262,41 @@ const report = withPq402Paywall(
   },
 );
 
-export default {
-  fetch(request: Request) {
-    if (new URL(request.url).pathname === "/report") return report(request);
-    return new Response("Not found", { status: 404 });
-  },
-};`;
+function handle(request: Request) {
+  if (new URL(request.url).pathname === "/report") return report(request);
+  return new Response("Not found", { status: 404 });
+}
+
+// Runs it on Node.js.
+serve({ fetch: handle, port: 3000 });`;
+
+export const paywallRefusals = `import { withPQ402 } from "@pq402xyz/sdk/next";
+
+// The text comes from another server, so only plain characters are printed, and not too many.
+const warn = (label: string, details: object) =>
+  console.warn(label, JSON.stringify(details).replace(/[^ -~]/g, "?").slice(0, 600));
+
+const logRefusals: typeof fetch = async (input, init) => {
+  const settling = String(input).endsWith("/settle");
+  const response = await fetch(input, init).catch((error: unknown) => {
+    if (settling) warn("No answer, may have settled:", { error: String(error) });
+    throw error;
+  });
+  if (settling) {
+    const answer = await response.clone().json().catch(() => null);
+    const { success, errorReason, errorMessage, transaction } = answer ?? {};
+    if (success === false && errorReason && typeof errorReason === "string") warn("Not settled:", { errorReason, errorMessage, transaction });
+    else if (success !== true) warn("Unclear answer, may have settled:", { status: response.status });
+  }
+  return response;
+};
+
+const handler = withPQ402(
+  { price: "0.001", asset: "SOL", recipient: "YOUR_SOLANA_ADDRESS", fetch: logRefusals },
+  () => Response.json({ report: "paid content" }),
+);
+
+export { handler as GET, handler as POST };`;
 
 export const paywallOwnFacilitator = `import { createFacilitator, nextPaywall, RedisRestPaymentStore } from "@pq402xyz/sdk";
 
@@ -269,14 +317,107 @@ const handler = nextPaywall(async () => Response.json({ report: "paid content" }
 export const GET = handler;
 export const POST = handler;`;
 
+export const fastifyInstall = `npm install @pq402xyz/sdk fastify`;
+
+export const paywallFastify = `import Fastify from "fastify";
+import { PQ402_API_BASE, withPq402Paywall } from "@pq402xyz/sdk";
+
+const origin = "https://shop.example"; // this server, as buyers see it
+const report = withPq402Paywall(
+  (_request, { settle }) => Response.json({ report: "paid content", transaction: settle.transaction }),
+  { priceLamports: 1_000_000, payTo: "YOUR_SOLANA_ADDRESS", facilitatorUrl: PQ402_API_BASE, origin },
+);
+
+const app = Fastify();
+app.route({
+  method: ["GET", "POST"],
+  url: "/report",
+  exposeHeadRoute: false, // Otherwise Fastify adds HEAD, and a HEAD request with a payment would be charged.
+  handler: (req) => report(new Request(new URL(req.url, origin), {
+    method: req.method,
+    headers: req.headers as Record<string, string>,
+    // Fastify has parsed the payment already.
+    body: req.method === "POST" ? JSON.stringify(req.body) : undefined,
+  })),
+});
+
+app.listen({ port: 3000 });`;
+
+export const paywallNode = `import { createServer } from "node:http";
+import { getRequestListener } from "@hono/node-server";
+import { PQ402_API_BASE, withPq402Paywall } from "@pq402xyz/sdk";
+
+// Turns a Request and Response handler into one for node:http.
+const report = getRequestListener(withPq402Paywall(
+  (_request, { settle }) => Response.json({ report: "paid content", transaction: settle.transaction }),
+  {
+    priceLamports: 1_000_000,
+    payTo: "YOUR_SOLANA_ADDRESS",
+    facilitatorUrl: PQ402_API_BASE,
+    origin: "https://shop.example", // this server, as buyers see it
+  },
+));
+
+createServer((req, res) => {
+  // Only these two. A HEAD request with a payment would be charged.
+  const allowed = req.method === "GET" || req.method === "POST";
+  if (allowed && req.url?.split("?")[0] === "/report") return void report(req, res);
+  res.writeHead(404).end("Not found");
+}).listen(3000);`;
+
+export const paywallTerms = `import {
+  EdgenetRpc, PQ402_API_BASE, X402_VERSION,
+  type FacilitatorStatus, type PaymentRequired,
+} from "@pq402xyz/sdk";
+
+/** The body of your 402 answer. \`url\` is the address that buyers call. */
+export async function paymentTerms(url: string): Promise<PaymentRequired> {
+  const response = await fetch(\`\${PQ402_API_BASE}/status\`);
+  const { facilitator, receiptPublicKey } = (await response.json()) as FacilitatorStatus;
+  const { blockhash } = await new EdgenetRpc().getLatestBlockhash();
+  return {
+    x402Version: X402_VERSION,
+    error: "PAYMENT-SIGNATURE header is required",
+    resource: { url },
+    accepts: [{
+      scheme: "exact",
+      network: "solana-edgenet-pq",
+      asset: "SOL",
+      amount: "1000000", // 0.001 SOL
+      payTo: "YOUR_SOLANA_ADDRESS",
+      maxTimeoutSeconds: 60,
+      extra: {
+        feePayer: facilitator.address,
+        feePayerPublicKey: facilitator.publicKey,
+        feePayerBump: facilitator.bump,
+        recentBlockhash: blockhash,
+        receiptPublicKey,
+      },
+    }],
+  };
+}`;
+
 export const paywallByHand = `import {
-  PQ402_API_BASE, verifyReceipt, X402_VERSION,
+  base64ToBytes, encodeHeaderJson, parseTransactionV2, PQ402_API_BASE, transactionIdHex, verifyReceipt, X402_VERSION,
   type PaymentPayload, type PaymentRequirements, type SettleResult,
 } from "@pq402xyz/sdk";
 
-/** \`requirements\` are the terms from your own 402 answer. Never take them from the buyer. */
+/** The ID of the transaction that the buyer sent. It comes from the payment, not from the facilitator's answer. */
+function transactionOf(payment: PaymentPayload): string | null {
+  try {
+    return transactionIdHex(parseTransactionV2(base64ToBytes(payment.payload.transaction!)).message);
+  } catch {
+    return null;
+  }
+}
+
+/** \`requirements\` is the offer from your own terms. Never take it from the buyer. */
 export async function takePayment(payment: PaymentPayload, requirements: PaymentRequirements, url: string) {
-  const response = await fetch(\`\${PQ402_API_BASE}/settle\`, {
+  const transaction = transactionOf(payment);
+  // Nothing has been sent yet.
+  if (!transaction) return { result: "refused" as const, reason: "invalid_payload", transaction };
+
+  const answer = (await fetch(\`\${PQ402_API_BASE}/settle\`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     body: JSON.stringify({
@@ -284,14 +425,31 @@ export async function takePayment(payment: PaymentPayload, requirements: Payment
       paymentPayload: { ...payment, resource: { url } },
       paymentRequirements: requirements,
     }),
-  });
-  const settled = (await response.json()) as SettleResult;
-  if (!settled.success) return { paid: false as const, reason: settled.errorReason, transaction: settled.transaction };
+    signal: AbortSignal.timeout(90_000),
+  }).then((response) => response.json()).catch(() => null)) as SettleResult | null;
 
+  // Only a refusal with a reason is one. Without a clear answer, the payment may have settled.
+  if (answer?.success === false && answer.errorReason && typeof answer.errorReason === "string") {
+    return { result: "refused" as const, reason: answer.errorReason, transaction };
+  }
+  if (answer?.success !== true) return { result: "unclear" as const, transaction };
+
+  // The payment was taken. The receipt has to prove it, and name the buyer's transaction.
+  const { receipt, ...settled } = answer;
   const { network, asset, payTo, amount } = requirements;
-  const checked = verifyReceipt(settled.receipt, { network, asset, payTo, minAmount: amount, resource: url });
-  if (!checked.valid) return { paid: false as const, reason: checked.reason, transaction: settled.transaction };
-  return { paid: true as const, receipt: checked.receipt }; // Only now serve the content.
+  const checked = verifyReceipt(receipt, { network, asset, payTo, minAmount: amount, resource: url });
+  if (!checked.valid) return { result: "unproven" as const, reason: checked.reason, transaction };
+  if (settled.transaction !== transaction || checked.receipt.fields.transaction !== transaction) {
+    return { result: "unproven" as const, reason: "transaction_mismatch", transaction };
+  }
+
+  // Only now serve the content, with these headers.
+  const headers = {
+    "PAYMENT-RESPONSE": encodeHeaderJson({ ...settled, receiptHash: checked.receipt.hash }),
+    "X-PQ402-RECEIPT": encodeHeaderJson(checked.receipt),
+    "X-PQ402-TRANSACTION": transaction,
+  };
+  return { result: "paid" as const, receipt: checked.receipt, transaction, headers };
 }`;
 
 /** /docs/receipt-access */

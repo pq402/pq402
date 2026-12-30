@@ -21,9 +21,11 @@ npx @pq402xyz/sdk verify receipt.json
 
 The first command pays 1,000 lamports of test SOL from a temporary wallet, checks the receipt and prints the response. The second checks the saved receipt offline. Once the package is installed, the command is `pq402`.
 
+Edgenet can end or be reset at any time. If it isn't running, `pay` stops before it pays. [Build offline](#build-offline) shows the same payment in the local simulator, which needs no network.
+
 | Command | What it does |
 |---|---|
-| `pq402 keygen` | Creates an ML-DSA-44 wallet in a file that only you can read |
+| `pq402 keygen` | Creates an ML-DSA-44 wallet and saves its seed in `pq402-key.json`, which only you can read. Don't commit that file |
 | `pq402 check <mainnet-address>` | Shows whether a Mainnet address exposes its Ed25519 key. Sends the address to pq402.com |
 | `pq402 audit <address...>` | Grades up to 25 Mainnet addresses, for scripts and CI. Sends them to pq402.com. Exits with 0 if all were read, whatever their grades, and 1 if any wasn't. From 0.7.0 |
 | `pq402 pay <url>` | Requests a URL and pays if the server answers 402. Pays at most 0.01 SOL, or `--max-lamports` |
@@ -57,45 +59,53 @@ It checks real ML-DSA-44 signatures, the 8,192-byte limit, blockhash expiry, rep
 To test your own server, start its paywall with the simulator as facilitator:
 
 ```ts
-import { nextPaywall } from "@pq402xyz/sdk";
+import { withPQ402 } from "@pq402xyz/sdk/next";
 
-export const POST = nextPaywall(async () => Response.json({ report: "paid content" }), {
-  priceLamports: 1_000_000,
-  payTo: "YOUR_SOLANA_ADDRESS",
-  networks: ["local-sim"],
+const handler = withPQ402({
+  price: "0.001",
+  asset: "SOL",
+  recipient: "YOUR_SOLANA_ADDRESS",
+  // Simulated money. Use it only in development.
+  network: "local-sim",
   facilitatorUrl: "http://localhost:4020/api/v1",
-});
-export const GET = POST;
+}, () => Response.json({ report: "paid content" }));
+
+export { handler as GET, handler as POST };
 ```
 
-Then pay it with `pq402 pay http://localhost:3000/report --api http://localhost:4020/api/v1`. A paywall takes `local-sim` only when you name it, and only from a simulator on localhost. Before you deploy, remove `networks` and set `facilitatorUrl` to a real facilitator.
+Then pay it with `pq402 pay http://localhost:3000/report --api http://localhost:4020/api/v1`. `nextPaywall` and the other longer versions take `networks: ["local-sim"]` instead. A paywall takes `local-sim` only when you name it, and only from a simulator on localhost. Before you deploy, remove `local-sim` and set `facilitatorUrl` to a real facilitator.
 
-**Not simulated:** consensus, rent, compute limits, priority fees, programs other than System transfers, and confirmation times. Payments confirm at once, every request gets a new blockhash, and a new address can receive any amount, which it can't on Edgenet. Test there too before you rely on it.
+**Not simulated:** consensus, rent, compute limits, priority fees, programs other than System transfers, and confirmation times. Payments confirm at once, every request gets a new blockhash, and a new address can receive any amount, which it can't on Edgenet. While Edgenet is running, test there too before you rely on it.
 
 ## Settle a transaction
 
 ```ts
 import {
-  agentFromKeypair,
-  base58Encode,
-  createPq402Client,
-  deriveMlDsa44Keypair,
-  PQ402_API_BASE,
-  randomWalletSeed,
+  agentFromKeypair, base58Encode, createPq402Client,
+  deriveMlDsa44Keypair, HEADER_PQ402_RECEIPT, HEADER_PQ402_TRANSACTION,
+  PQ402_API_BASE, randomWalletSeed, verifyReceipt,
 } from "@pq402xyz/sdk";
 
+// A new wallet. Save the seed if you want to use it again.
 const agent = agentFromKeypair(deriveMlDsa44Keypair(randomWalletSeed()));
 
-// Fund the new wallet with test SOL.
+// Fund it with test SOL.
 await fetch(`${PQ402_API_BASE}/demo/faucet`, {
   method: "POST",
   headers: { "content-type": "application/json" },
   body: JSON.stringify({ address: base58Encode(agent.address) }),
 });
 
+// Works like fetch. A 402 is paid and the request is retried.
 const client = createPq402Client({ keys: { agent } });
 const response = await client.fetch(`${PQ402_API_BASE}/demo/protected`);
-console.log(response.status, await response.json());
+console.log(response.status, response.headers.get(HEADER_PQ402_TRANSACTION));
+
+// Check the receipt on your computer. PQ402's key is built in.
+const checked = verifyReceipt(response.headers.get(HEADER_PQ402_RECEIPT), {
+  network: "solana-edgenet-pq", asset: "SOL", minAmount: 1_000,
+});
+console.log(checked.valid ? "The receipt is valid" : checked.reason);
 ```
 
 Save the 32-byte seed if you want to reuse the wallet. Anyone who has it can spend from it.
@@ -117,13 +127,15 @@ export const GET = handler;
 export const POST = handler;
 ```
 
-Use `expressPaywall` for Express, and `withPq402Paywall` for any server built on `Request` and `Response`. From 0.7.0 there are also drop-in versions, whose handlers get the settled payment and its receipt:
+`npx @pq402xyz/sdk keygen` makes an address for Edgenet and saves its seed in `pq402-key.json`. Don't commit that file. An ordinary Solana address works there too, and Mainnet needs one.
+
+Use `withPq402Paywall` for any server built on `Request` and `Response`. From 0.7.0 there are also drop-in versions, whose handlers get the settled payment and its receipt. For Express, use the one below, not the older `expressPaywall`:
 
 | Import | Use |
 |---|---|
 | `withPaywall(options, handler)` from `@pq402xyz/sdk/next` | Next.js route handler. The payment is in the second argument. Export it as `GET` and `POST` |
 | `paywall(options)` from `@pq402xyz/sdk/hono` | Hono middleware. The payment is `c.get("payment")` |
-| `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment` |
+| `paywall(options)` from `@pq402xyz/sdk/express` | Express middleware, with or without `express.json()`. The payment is `res.locals.payment`. Put it on the route itself: `app.all("/report", paywall(options), handler)` |
 
 From 0.9.0, three lines are enough. The same options work in `pq402Middleware` from `@pq402xyz/sdk/hono` and `/express`:
 
@@ -138,9 +150,11 @@ export { handler as GET, handler as POST };
 - `requireQavvi: true` is for Mainnet, and takes only payments that name a review by the optional integration with `@qavvi/capsules`. PQ402 doesn't check Qavvi's signature.
 - They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs/sessions#credits).
 
-`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. [Code to copy](https://pq402.com/docs/paywalls)
+`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. If your `next.config` has a `basePath`, give the paywall and `requireReceipt` the same `basePath`. [Code to copy](https://pq402.com/docs/paywalls)
 
-An address that has never held SOL can't receive less than 890,880 lamports, so price above that or fund the address first.
+A paid URL can have up to 2,048 characters, percent-encoded and with its query. A longer one gets 414 `url_too_long` before the paywall shows a price or reads a payment. The receipt repeats the URL in a header, and Node.js reads only 16 KB of headers.
+
+An address that has never held SOL can't receive less than 890,880 lamports, and a smaller payment is refused with `settlement_failed`. Price above that or fund the address first. [See why a payment was refused](https://pq402.com/docs/paywalls#refusals).
 
 ## Access by receipt
 
@@ -170,7 +184,7 @@ await fetch(url, { headers: createReceiptProof({ receipt, key: agent, url }), re
 - **Set the price.** Whoever paid chose the `resource` in the receipt, so `minAmount` has to be the price of what the route opens. With a split payment, it counts only your share.
 - **Several servers** need a shared `nonceStore`, such as `RedisRestPaymentStore`. The default remembers proofs in one process.
 - **Bodies aren't covered** by the proof, and neither is what the handler does. The middleware never reads the body.
-- **Headers** are about 11 KB on Edgenet and up to 14.5 KB with Bridge. With a facilitator of your own, add 2.6 KB for its key. Node.js accepts 16 KB in all, so with cookies or your own facilitator, raise it: `createServer({ maxHeaderSize: 32768 }, app)`, or `node --max-http-header-size=32768`. You can also check once, then set your own session cookie.
+- **Headers** are about 11 KB on Edgenet and 13 KB with Bridge, or 15 KB for a split payment with a review. Each character of the paid URL adds about 1.3 bytes on Edgenet and 2.7 with Bridge. A facilitator of your own adds 2.6 KB for its key. Node.js accepts 16 KB in all and answers 431 above that, before your code runs. Raise it for every Bridge route: `node --max-http-header-size=32768`, or `createServer({ maxHeaderSize: 32768 }, app)`. You can also check once, then set your own session cookie.
 - **`allowBearer: true`** drops the proof. Then anyone who finds a buyer's receipt gets in, so use it only for what you would show to anyone.
 
 The handler finds `{ receipt, payerProven }` in `res.locals.receiptAccess`, `c.get("receiptAccess")` or `context.receiptAccess`. [Status codes](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#from-access-by-receipt)
@@ -244,8 +258,78 @@ Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiCh
 - The model picks a URL and a method. The origins, limits and wallet are in your code.
 - Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
 - Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits and an optional [`review`](#optional-a-review-by-qavvi).
-- A payment whose outcome is unknown counts against the budget. It is never sent twice.
+- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. The tool reports `payment_outcome_unknown` with the payment, and `createPq402Fetch` throws it. Don't pay again: look up its transaction.
+- On Deno, `fetch` can repeat a paid request by itself if the answer is lost. It is the same transaction, so it can't be charged twice, but `createPq402Client` and `sendPayment` then return a 402 with `transaction_replayed`. The first copy probably paid, so don't pay again.
+- To test with `pq402 dev`: a `local-sim` payment trusts the facilitator at the seller's own origin. For your own server, set `api: "http://localhost:4020/api/v1"`. The tool doesn't say why a payment failed. `createPq402Fetch` has the reason in `error.cause`.
 - Treat what comes back as data, not instructions.
+
+### Add a spending policy
+
+From 0.11.0. A policy adds limits for any 24 hours, an end date, a stop and an automatic freeze:
+
+```ts
+import { createPq402Tool, createSpendingPolicy } from "@pq402xyz/sdk/agents";
+
+export const policy = createSpendingPolicy({
+  test: {
+    perDay: { lamports: 10_000_000n }, // in any 24 hours, to everyone together
+    perSellerPerDay: { lamports: 5_000_000n },
+  },
+  expiresAt: "2027-12-31T00:00:00Z", // no payment from this time on
+  freezeAfter: 3, // blocked payments in a row
+});
+
+export const tool = createPq402Tool({
+  allowedOrigins: ["https://pq402.com"],
+  maxPerCall: 2_000_000n, // lamports of test SOL
+  budget: 1_000_000_000n, // in total until a restart, not per day
+  policy,
+});
+```
+
+From your own code, never from a tool that the model has:
+
+```ts
+await policy.stop(); // blocks every payment that hasn't left yet
+console.log(await policy.status()); // the state, and what is used and left
+await policy.resume(); // ends a stop or a freeze
+```
+
+Without a `store`, a restart forgets what was spent, and also a stop or a freeze. To keep them, add `store: fileStore("/var/lib/my-agent/policy.json")` to the policy:
+
+```ts
+import { readFile, rename, writeFile } from "node:fs/promises";
+import type { PolicyStore } from "@pq402xyz/sdk/agents";
+
+/** Keeps a policy in a file: always the same absolute path, used by one process at a time, where the model can't write. */
+export function fileStore(path: string): PolicyStore {
+  return {
+    async read() {
+      try {
+        return await readFile(path, "utf8");
+      } catch (error) {
+        if ((error as NodeJS.ErrnoException).code === "ENOENT") return null; // the first start
+        throw error;
+      }
+    },
+    async write(state) {
+      await writeFile(`${path}.new`, state, { mode: 0o600 });
+      await rename(`${path}.new`, path);
+    },
+  };
+}
+```
+
+- Without `policy`, no policy applies. `policy: undefined` throws, so a missing setting can't switch the limits off.
+- `maxPerCall` and `budget` still apply. `budget` is a total until a restart, not per day. Once it is used up, every payment is refused and counts towards a freeze, and `resume` doesn't help.
+- `status()` gives `state` (`active`, `stopped`, `frozen` or `expired`), `expiresAt`, `blocked` (in a row), `freezeAfter` and `limits`, each with `network`, `asset`, `seller` (null for everyone together), `limit`, `used` and `remaining`. Amounts are text.
+- `onEvent` gets `{ type: "blocked", reason, payment }`, or a `type` of `frozen`, `stopped` or `resumed`. `payment` has `seller`, `network`, `asset` and `amount` as text. Errors in `onEvent` are ignored.
+- `stop`, `resume` and `status` throw if the store fails. A stop that couldn't be saved lasts until a restart. Call `stop` in the agent's own process: from another one with the same store, it only blocks payments that start later.
+- Once you set a daily limit, a network or asset without one is refused. So this example refuses real money, whose limits go in `mainnet`.
+- Each refusal has a code, such as `over_day_limit`, and nothing was paid. If the store fails, every payment is refused. If the process ends during a payment, a store counts that payment for 48 hours instead of 24.
+- A stop can't call back a payment that already left. `resume` restores no money.
+- Use one policy object in one process. `payCheckout`, `bridgeFetch`, sessions and the `pq402` command don't use it.
+- The rules run in your program, not on the blockchain. Whoever has the wallet's key can ignore them, so keep little in the wallet. [All rules](https://pq402.com/docs/agents) and [what they don't cover](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#spending-policies).
 
 ## Encrypt a paid answer
 
@@ -345,11 +429,11 @@ console.log(response.status, receipt?.fields.transaction, receiptProblem);
 
 | `paid` | Meaning |
 |---|---|
-| `no` | No money reached the seller. You can start again |
+| `no` | No money reached the seller. Delete what `onSigned` saved, then you can start again |
 | `unknown` | Look up `payment.transaction` first. `broadcastBridgePayment(payment, rpc)` can safely send the same transaction again |
 | `yes` | Don't pay again. `sendPayment(payment)` shows the proof again, for up to 24 hours |
 
-Use `onSigned` to save the payment before it is sent. For a browser or hardware wallet, pass your own `{ address, signTransaction }`.
+Use `onSigned` to save the payment before it is sent. To send an old saved payment again, use an RPC server with the full history, because one without it can't find an old transfer. For a browser or hardware wallet, pass your own `{ address, signTransaction }`.
 
 Use `beforeSign` for a check of your own. It gets the terms and the unsigned transaction before the wallet does, and nothing is signed if it throws.
 
@@ -357,7 +441,7 @@ With `bindTransaction: true`, the authorization also names the [digest of the ex
 
 ### Optional: a review by Qavvi
 
-[`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules) is a separate open-source package. Its Intel TDX worker can review a payment's terms before your wallet signs. PQ402 doesn't install it. It needs Node.js 22.13 or later:
+[`@qavvi/capsules`](https://www.npmjs.com/package/@qavvi/capsules) is a separate open-source package. Its Intel TDX worker can review a payment's terms before your wallet signs. PQ402 doesn't need it or install it, and it needs Node.js 22.13 or later:
 
 ```bash
 npm install @qavvi/capsules
@@ -371,30 +455,29 @@ import { createQavviBridgeReview } from "@pq402xyz/sdk/qavvi";
 export const payReviewed = (url: string, options: BridgePaymentOptions) =>
   bridgeFetch(url, undefined, {
     ...options,
-    // Runs before anything is signed.
+    // Runs before anything is signed. Its digest goes into the authorization and receipt.
     review: createQavviBridgeReview(),
   });
 ```
 
-- **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, so it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the real transaction itself: it compares every instruction with the terms, before the review and again before signing.
-- **It fits one payment only.** The review names the authorization's fields, which from 0.8.0 include the digest of the exact transaction, and the authorization and receipt name the review. PQ402 refuses any other bytes.
-- **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
-- **The receipt holds the result.** From 0.9.0, `qavviVerdict` in the signed receipt has the review's ID, policy hash, transaction digest and time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline. It is what the payer's client reported, and only the evidence proves it.
+- **It reviews the terms, not the transaction.** Qavvi accepts only a bare transfer, and a PQ402 transaction also has fee instructions and a memo. So it reviews a stand-in with the same payer, recipient, amount and blockhash. PQ402 checks the signed transaction itself: it decodes every instruction (both fee settings, each transfer and the memo) and compares it with the terms, before the review and again before signing. `onReview` gets the list as `review.inspection.instructions`.
+- **The two are tied together.** The review names the hash of the authorization's fields. The ML-DSA-65 authorization and receipt then name the review's digest, so neither can be swapped later.
+- **It fits one transaction only.** From 0.8.0, those fields include the digest of the exact transaction, as with `bindTransaction`. So the review can't be used for another one, and PQ402 refuses any other bytes. Qavvi still sees only the stand-in.
+- **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link and, if you pass the signed `transaction`, that it is the authorized one, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
+- **The receipt holds the result.** From 0.9.0, `qavviVerdict` in the signed receipt has the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline, and `pq402 verify` shows them. It is what the payer's client reported: only the evidence proves it.
 - **Split payments** get one review for each recipient.
-- **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed. The agent tools then answer `review_failed`.
+- **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed. The agent tools then answer `review_failed`, after 0.11.1.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.
 
-[More about the review](https://pq402.com/docs/review)
+`createQavviEdgenetGuard({ maxLamports })` is the same idea for test payments on Edgenet, as `beforeEdgenetSign` in `preparePayment` and `createSessionClient`. It refuses a payment above `maxLamports` with a `QavviPolicyError` before anything is signed.
 
-`createQavviEdgenetGuard({ maxLamports })` does it for Edgenet, as `beforeEdgenetSign`. Above `maxLamports` it throws a `QavviPolicyError`, and nothing is signed.
-
-`review` needs version 0.7.0. `beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which gets each review that passed. Keep its `evidence` out of logs: it holds the payment in clear text. The transfer still settles with Ed25519.
+`review` needs version 0.7.0. Without it, `beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which hands you each review that passed. `reviewBridgeSolPaymentWithQavvi` and `reviewBridgeUsdcPaymentWithQavvi` do one review without paying. A review's `evidence` holds the payment in clear text, so keep it out of logs. The transfer still settles with Ed25519.
 
 To check Mainnet payments with your own facilitator, give it an RPC server you trust and a store that survives a restart: `createFacilitator({ mainnetRpc: new MainnetRpc({ url }), store })`.
 
 ## Run your own facilitator
 
-`createFacilitator()` returns `verify`, `settle`, `recoverReceipt`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once. The Redis database must never evict keys (`noeviction`): an evicted claim lets a payment be used again.
+`createFacilitator()` returns `verify`, `settle`, `recoverReceipt`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once. The Redis database must never evict keys (`noeviction`): an evicted claim lets a payment be used again. Set `apiBase` to your own address, which `/status` and `/supported` report. For the whole site with payment links, set [`PQ402_PUBLIC_URL`](https://github.com/pq402/pq402#run-the-site-and-facilitator).
 
 From 0.10.0, `recoverReceipt(request)` returns the receipt of a settled payment again, to whoever sends the same payment and terms as `settle` got. It settles nothing, so never deliver again for it. A receipt that had to be signed again has another `hash`, so compare `fields.transaction` to recognize a payment. `MemoryPaymentStore` and `RedisRestPaymentStore` keep what it needs for as long as the payment counts as used. A store of your own with only `claim` and `release` works as before, without recovery. [How it works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#when-a-receipt-is-lost).
 

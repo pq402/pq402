@@ -1,33 +1,45 @@
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js";
 import {
+  ASSET_SOL,
   isSecureUrl,
   NETWORK_LOCAL_SIM,
+  NETWORK_MAINNET_BRIDGE,
+  PaymentLimitError,
+  PQ402_API_BASE,
   preparePayment,
+  readTerms,
   recoverReceipt,
   refusalReason,
   paymentRecipients,
   sendPayment,
   type EdgenetSignRequest,
+  type PaymentRequired,
   type PaymentResponse,
   type PreparedPayment,
 } from "@pq402xyz/sdk";
+import type { PolicyPayment } from "@pq402xyz/sdk/agents";
 import type { QavviEdgenetReview } from "@pq402xyz/sdk/qavvi";
 import { z } from "zod";
 import type { Context } from "../server.js";
 import { clean, cleanLines, errorText, paidTo, rows } from "../text.js";
+import { PolicyRefusal, type Hold } from "../policy.js";
 import { isAddress, readWallet } from "../wallet.js";
 
+/** Reads a transaction from Edgenet in the user's browser. */
+const LOOKUP_PAGE = "https://pq402.com/verify";
 const MAX_BODY_CHARACTERS = 4_000;
 /** Many clients give up on a tool after 60 seconds. Answering first is how they learn the transaction ID. */
 const DEADLINE_MS = 50_000;
-/** Of those, for the seller's answer. The rest is left for asking the facilitator for the receipt. */
+/** For the first answer. Nothing is signed yet, so giving up costs nothing. */
+const FIRST_TIMEOUT_MS = 30_000;
+/** Of the 50 seconds, for the answer to a payment. The rest is left for asking the facilitator for the receipt. */
 const SEND_TIMEOUT_MS = 42_000;
 
 const outputSchema = z.object({
   outcome: z
     .enum(["no_payment", "paid", "unproven", "blocked"])
-    .describe("no_payment: the URL asked for none. blocked: the operator's guard stopped it before anything was signed. paid: the receipt proves it. unproven: sent, and it may have gone through"),
+    .describe("no_payment: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. blocked: the user's spending rules or the optional Qavvi guard stopped it, and nothing was paid. paid: the receipt proves it. unproven: sent, and it may have gone through"),
   httpStatus: z.number().nullable().describe("The seller's last answer, or null if there was none"),
   payment: z
     .object({
@@ -47,14 +59,14 @@ const outputSchema = z.object({
   bodyTruncated: z.boolean(),
   blocked: z
     .object({
-      code: z.string().describe("qavvi_policy_refused: outside the operator's policy. qavvi_review_failed: no review, for example because Qavvi couldn't be reached"),
+      code: z.string().describe("qavvi_policy_refused: outside the operator's policy. qavvi_review_failed: no review, for example because Qavvi couldn't be reached. Others are from the user's spending rules: policy_stopped, policy_frozen, policy_expired, policy_unavailable, over_day_limit, over_seller_limit"),
       reason: z.string().describe("The exact reason"),
       amount: z.string().nullable().describe("Lamports"),
-      maxLamports: z.string().describe("The guard's limit"),
-      signed: z.literal(false),
+      maxLamports: z.string().optional().describe("The Qavvi guard's limit"),
+      signed: z.boolean().describe("True if it was signed before it was stopped. It wasn't sent"),
     })
     .optional()
-    .describe("Only if the optional Qavvi guard stopped the payment"),
+    .describe("Only if the spending rules or the optional Qavvi guard stopped the payment"),
   qavviReview: z
     .object({
       reviewIds: z.array(z.string()),
@@ -92,6 +104,49 @@ async function readStart(response: Response, maxBytes: number): Promise<string> 
   return text;
 }
 
+/** What a PQ402 checkout can ask for before its price is final, by the `error` of its 402. */
+const CHECKOUT_NEEDS = new Map([
+  ["customer_required", "details from the buyer"],
+  ["fulfillment_key_required", "a key to encrypt what it delivers"],
+  ["credit_required", "a signed session for its agent credits"],
+  ["qavvi_review_required", "a review by the optional @qavvi/capsules"],
+]);
+
+/** The API address or the page of a checkout, and its ID. */
+const CHECKOUT_PATH = /^(\/api\/v1)?\/pay\/((?:pl|cs)_[1-9A-HJ-NP-Za-km-z]{16})\/?$/;
+
+/** Why a payment alone can't pay this checkout, or null. The server would refuse it, or this client can't sign it. */
+function checkoutProblem({ origin, pathname }: URL, { error, accepts }: PaymentRequired): string | null {
+  const id = CHECKOUT_PATH.exec(pathname)?.[2];
+  const [offer] = accepts;
+  // A checkout makes one offer, or none if an older client could lose real money. Other sellers may use the same codes and fields.
+  if (!id || accepts.length > 1 || (offer && offer.extra?.checkoutId !== id)) return null;
+  const needs =
+    CHECKOUT_NEEDS.get(error ?? "") ??
+    // Its terms name the order once it can be paid.
+    (offer && offer.extra!.orderDigest === undefined ? "more than a payment" : offer?.network === NETWORK_MAINNET_BRIDGE ? "a payment on Mainnet" : null);
+  return needs && `This checkout needs ${needs}, which this tool can't send. Pay it in a browser at ${origin}/pay/${id}, or with payCheckout from @pq402xyz/sdk`;
+}
+
+/** How to pay a PQ402 checkout, from the address of its page. Null unless this site really answers for it with terms. */
+async function pageHint(page: URL, fetchImpl: typeof fetch): Promise<string | null> {
+  const [, api, id] = CHECKOUT_PATH.exec(page.pathname) ?? [];
+  if (api || !id) return null;
+  const endpoint = `${page.origin}/api/v1/pay/${id}`;
+  try {
+    const answer = await fetchImpl(endpoint, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    if (answer.status === 402) {
+      const required = await readTerms(answer);
+      if (!required.resource.url.endsWith(`/api/v1/pay/${id}`)) return null;
+      return checkoutProblem(page, required) ?? `This is the page of a PQ402 checkout. To pay it, use its API address: ${endpoint}`;
+    }
+    void answer.body?.cancel().catch(() => undefined);
+  } catch {
+    // Then it isn't known to be a checkout.
+  }
+  return null;
+}
+
 /** The optional guard didn't let a payment through. Nothing was signed. */
 class Blocked extends Error {
   constructor(readonly details: NonNullable<Output["blocked"]>) {
@@ -99,7 +154,7 @@ class Blocked extends Error {
   }
 }
 
-export function registerPay(server: McpServer, { config, fetch, log, createGuard }: Context): void {
+export function registerPay(server: McpServer, { config, fetch, log, createGuard, policy }: Context): void {
   const { qavviMaxLamports } = config;
   /** Called with the exact transaction before it is signed. Whatever goes wrong in it, nothing is signed. */
   const guardWith = (onReview: (review: QavviEdgenetReview) => void) => async (request: EdgenetSignRequest) => {
@@ -118,9 +173,9 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
     }
   };
   /** Asks the facilitator for the receipt once. That sends no payment, and it tells the user whether the first one settled. */
-  const recovered = (deadline: AbortSignal): Unproven => async (payment, httpStatus, problem, body) => {
+  const recovered = (deadline: AbortSignal): Unproven => async (payment, httpStatus, problem, body, hint) => {
     const { receipt } = await recoverReceipt(payment, { api: config.api, fetch, signal: deadline }).catch(() => ({ receipt: null }));
-    if (!receipt) return unproven(payment, httpStatus, problem, body);
+    if (!receipt) return unproven(payment, httpStatus, problem, body, hint);
     const headline = `The payment settled: the facilitator returned its receipt. The server's own answer had a problem: ${problem}. Don't pay again: it would be a second payment.`;
     return result(payment, body, failedStatus(httpStatus), headline, { outcome: "paid", httpStatus, receiptValid: true, receiptProblem: null, receipt: { ...receipt } });
   };
@@ -129,11 +184,14 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
     {
       title: "Pay for a URL with test SOL",
       description:
-        "Requests a URL with GET. If it answers HTTP 402, pays once with an ML-DSA-44 signature, checks the ML-DSA-65 receipt and returns the content. " +
+        "Requests a URL with GET. If it answers HTTP 402, pays once with an ML-DSA-44 signature, checks the ML-DSA-65 receipt itself and returns the content. " +
         "Payments use test SOL on Solana Edgenet, or a local simulator started with `pq402 dev`, never Mainnet. " +
-        `Pays at most ${config.maxLamports} lamports, a limit only the user can raise. If a payment is unproven, don't pay again before looking up its transaction. ` +
+        `Pays at most ${config.maxLamports} lamports, a limit only the user can raise. ` +
+        "If a call times out, is cancelled or says unproven, it may have paid. Don't call this again for that URL: tell the user, who can look up the transaction ID at " +
+        `${LOOKUP_PAGE} and decide. If it paid and no ID came back, the ID is in this server's log, which only the user can open. ` +
         "If the URL asks for no payment, only its status is returned." +
-        (qavviMaxLamports === undefined ? "" : ` The user has turned on the optional Qavvi guard: each payment is reviewed before it is signed, and one above ${qavviMaxLamports} lamports is blocked. Only the user can change that.`),
+        (qavviMaxLamports === undefined ? "" : ` The user has turned on the optional Qavvi guard: each payment is reviewed before it is signed, and one above ${qavviMaxLamports} lamports is blocked. Only the user can change that.`) +
+        (policy ? " The user has set spending rules, which pq402_policy_status shows. If they block a payment, don't try again: tell the user. Only a person can change them or resume payments." : ""),
       inputSchema: z.strictObject({
         url: z
           .string()
@@ -146,12 +204,12 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
           .min(1)
           .max(config.maxLamports, `The limit is ${config.maxLamports} lamports. Only the user can raise it, with PQ402_MAX_LAMPORTS.`)
           .optional()
-          .describe(`Refuse a higher price. Can only lower the limit of ${config.maxLamports} lamports`),
+          .describe(`Refuse a higher price, and show it. Nothing is paid then, so 1 shows the price of anything that costs more. Can only lower the limit of ${config.maxLamports} lamports`),
         from: z
           .string()
           .refine(isAddress, "Not an address")
           .optional()
-          .describe("Address of a wallet made by pq402_keygen, with test SOL in it. Without it, a temporary wallet is funded from the faucet"),
+          .describe("Address of a wallet made by pq402_keygen. It must have test SOL in it: a new one is empty, and paying from it fails. Leave this out to pay from a temporary wallet that is funded for you"),
       }),
       outputSchema,
       annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
@@ -159,23 +217,51 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
     async ({ url, maxLamports = config.maxLamports, from }, { signal }) => {
       let payment: PreparedPayment;
       let review: QavviEdgenetReview | undefined;
+      let hold: Hold | undefined;
+      let signed = false;
+      let price: string | undefined;
+      const guard = qavviMaxLamports === undefined ? undefined : guardWith((passed) => void (review = passed));
+      const asked = (amount: bigint): PolicyPayment => ({ seller: new URL(url).origin, network: "test", asset: ASSET_SOL, amount });
       try {
         const signer = from === undefined ? undefined : await readWallet(config.keyDir, from);
-        const first = await fetch(url, { redirect: "manual" });
+        const limit = AbortSignal.timeout(FIRST_TIMEOUT_MS);
+        const tooLate = (error: Error): never => {
+          throw limit.aborted || error.name === "TimeoutError" ? new Error("The seller didn't answer within 30 seconds. Nothing was signed, so you can try again") : error;
+        };
+        const first = await fetch(url, { redirect: "manual", signal: limit }).catch(tooLate);
         if (first.status !== 402) {
           // The body stays here. Otherwise this tool could read any page on this computer or its network.
           void first.body?.cancel().catch(() => undefined);
-          return noPayment(first.status);
+          return noPayment(first.status, first.ok ? await pageHint(new URL(url), fetch) : null);
         }
+        const missing = checkoutProblem(new URL(url), await readTerms(first.clone()).catch(tooLate));
+        if (missing) {
+          void first.body?.cancel().catch(() => undefined);
+          throw new Error(missing);
+        }
+        // Before the faucet is asked for test SOL that nobody could spend.
+        await policy?.assertActive();
         payment = await preparePayment(url, first, {
           api: config.api, signer, maxLamports: BigInt(maxLamports), fetch,
-          beforeEdgenetSign: qavviMaxLamports === undefined ? undefined : guardWith((passed) => void (review = passed)),
+          beforeEdgenetSign: async (request) => {
+            price = request.amount;
+            hold = await policy?.reserve(asked(BigInt(price)));
+            await guard?.(request);
+          },
         });
+        signed = true;
         // A client that gave up would never see the result.
         signal.throwIfAborted();
+        // The last step: nothing may wait between this and sending.
+        hold?.confirm();
       } catch (error) {
+        await hold?.release();
         if (error instanceof Blocked) return blocked(error.details);
-        return { isError: true, content: [{ type: "text", text: `Not paid. ${errorText(error)}` }] };
+        if (error instanceof PolicyRefusal) return blocked({ code: error.code, reason: error.message, amount: price ?? null, signed });
+        // A lower limit that the model chose doesn't count, unless the user's own would refuse too.
+        if (error instanceof PaymentLimitError && error.amount > BigInt(config.maxLamports)) await policy?.refused(asked(error.amount));
+        const problem = errorText(error);
+        return { isError: true, content: [{ type: "text", text: `Not paid. ${problem}${simulatorHint(problem, new URL(url), config.api)}${limitHint(error, config.maxLamports)}` }] };
       }
 
       // From here on the payment may land, whatever the server answers. The log keeps its ID if the client goes away.
@@ -183,7 +269,10 @@ export function registerPay(server: McpServer, { config, fetch, log, createGuard
       const askUntil = recovered(AbortSignal.timeout(DEADLINE_MS));
       let answer: PaymentResponse;
       try {
-        answer = await sendPayment(payment, { fetch, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        const sending = sendPayment(payment, { fetch, signal: AbortSignal.timeout(SEND_TIMEOUT_MS) });
+        // Ends the lock now, so that other apps can pay while this seller answers. It never rejects.
+        const counted = hold?.sent();
+        answer = await sending.finally(() => counted);
       } catch (error) {
         return withReview(await askUntil(payment, null, `no answer from the server (${errorText(error)})`, null), review);
       }
@@ -198,8 +287,14 @@ function blocked(details: NonNullable<Output["blocked"]>): CallToolResult {
     untrustedBody: null, bodyTruncated: false, blocked: details,
   };
   const text = [
-    `Blocked by the optional Qavvi guard. Nothing was signed, and nothing was paid. ${details.reason}`,
-    rows([["code", details.code], ["amount", `${clean(details.amount ?? "unknown")} lamports`], ["guard's limit", `${details.maxLamports} lamports. Only the user can change it`]]),
+    details.maxLamports === undefined
+      ? `Blocked by the user's spending rules. ${details.signed ? "Nothing was sent" : "Nothing was signed"}, and nothing was paid. ${details.reason}.`
+      : `Blocked by the optional Qavvi guard. Nothing was signed, and nothing was paid. ${details.reason}`,
+    rows([
+      ["code", details.code],
+      ["amount", details.amount === null ? "unknown" : `${clean(details.amount)} lamports`],
+      ...(details.maxLamports === undefined ? [] : [["guard's limit", `${details.maxLamports} lamports. Only the user can change it`] as [string, string]]),
+    ]),
   ].join("\n");
   return { isError: true, structuredContent: output, content: [{ type: "text", text }] };
 }
@@ -218,7 +313,7 @@ function withReview(result: CallToolResult, review: QavviEdgenetReview | undefin
   };
 }
 
-function noPayment(httpStatus: number): CallToolResult {
+function noPayment(httpStatus: number, hint: string | null): CallToolResult {
   const redirect = httpStatus >= 300 && httpStatus < 400;
   const output: Output = {
     outcome: "no_payment",
@@ -230,10 +325,11 @@ function noPayment(httpStatus: number): CallToolResult {
     untrustedBody: null,
     bodyTruncated: false,
   };
-  const text =
-    `HTTP ${httpStatus}. No payment was asked for, and nothing was paid. ` +
-    (redirect ? "The URL redirects, and redirects aren't followed." : "The content isn't returned, because this tool only fetches what it pays for.");
-  return { isError: httpStatus >= 300, structuredContent: output, content: [{ type: "text", text }] };
+  const text = hint
+    ? `Not paid. ${hint}`
+    : `HTTP ${httpStatus}. No payment was asked for, and nothing was paid. ` +
+      (redirect ? "The URL redirects, and redirects aren't followed. Use the final URL." : "The content isn't returned, because this tool only fetches what it pays for.");
+  return { isError: httpStatus >= 300 || hint !== null, structuredContent: output, content: [{ type: "text", text }] };
 }
 
 /** A settled payment isn't an error, because a model might then pay again. Only the seller's own error status makes it one. */
@@ -252,8 +348,9 @@ async function report(payment: PreparedPayment, { response, receipt, receiptProb
         () => null,
       );
   if (receiptProblem !== null || !receipt) {
-    const problem = refused ? `the server refused it, saying "${clean(refusalReason(response))}"` : `its receipt is ${receiptProblem}`;
-    return withoutReceipt(payment, status, problem, body);
+    const reason = refused ? refusalReason(response) : "";
+    const problem = refused ? `the server refused it, saying "${clean(reason)}"` : `its receipt is ${receiptProblem}`;
+    return withoutReceipt(payment, status, problem, body, commonCauses(reason, payment.terms));
   }
   const failed = status >= 300 || body === null;
   const headline = failed
@@ -268,10 +365,39 @@ async function report(payment: PreparedPayment, { response, receipt, receiptProb
   });
 }
 
-function unproven(payment: PreparedPayment, httpStatus: number | null, problem: string, body: Body): CallToolResult {
+/** The SDK looks for a simulator on the server that is paid only if its terms are local-sim and nobody named another. */
+function simulatorHint(problem: string, { origin }: URL, api: string | undefined): string {
+  const guessed = api === undefined && `${origin}/api/v1` !== PQ402_API_BASE && problem.startsWith(`${origin}/api/v1/status `);
+  return guessed ? ". No simulator is there. The user has to set PQ402_API to the one that pq402 dev prints, such as http://localhost:4020/api/v1" : "";
+}
+
+/** Only a hint: the 402 doesn't have the facilitator's own reason. */
+function commonCauses(reason: string, terms: PreparedPayment["terms"]): string {
+  if (reason !== "settlement_failed") return "";
+  if (terms.network === NETWORK_LOCAL_SIM) return " The output of pq402 dev says why.";
+  // Edgenet's rent minimum for an account without data: (128 + 0) bytes * 6,960 lamports.
+  const small = (paymentRecipients(terms).splits ?? [terms]).some(({ amount }) => BigInt(amount) < 890_880n);
+  return ` Common causes: no confirmation in time (it may still land), ${small ? "" : "or "}too little test SOL in the paying wallet${small ? ", or a price under 890,880 lamports for an address that has never held SOL" : ""}.`;
+}
+
+/** No tool here can look up a transaction, so this names the page that can. */
+function lookupHint({ terms, transaction }: PreparedPayment): string {
+  if (terms.network === NETWORK_LOCAL_SIM) return "Tell the user, and ask before you try again.";
+  return `No tool here can look it up. Give the user this link, which shows whether it was confirmed, and ask before you try again. If it shows no record, wait two minutes and look again, because the payment can still land: ${LOOKUP_PAGE}?tx=${transaction}`;
+}
+
+/** Says whose limit stopped the payment, because a model can change only its own. */
+function limitHint(error: unknown, userLimit: number): string {
+  if (!(error instanceof PaymentLimitError)) return "";
+  return error.amount > BigInt(userLimit)
+    ? `. The user's limit is ${userLimit} lamports. Only the user can raise it, with PQ402_MAX_LAMPORTS`
+    : ". That limit is the maxLamports of this call. Raise it only if the price fits what the user asked for";
+}
+
+function unproven(payment: PreparedPayment, httpStatus: number | null, problem: string, body: Body, hint = ""): CallToolResult {
   const headline =
-    `The payment was sent, but isn't proven: ${problem}. It may have gone through. ` +
-    `Don't pay again before looking up transaction ${payment.transaction}.`;
+    `The payment was sent, but isn't proven: ${problem}.${hint} It may have gone through. ` +
+    `Don't pay again before looking up transaction ${payment.transaction}. ${lookupHint(payment)}`;
   return result(payment, body, true, headline, {
     outcome: "unproven",
     httpStatus,
@@ -308,7 +434,7 @@ function result(
       ["amount", `${amount} lamports`],
       ["payer", payer],
       ["paid to", paidTo(recipients)],
-      ["receipt", output.receiptValid ? "valid, signed by the facilitator for this payment. It doesn't show what the seller delivered" : "doesn't prove this payment"],
+      ["receipt", output.receiptValid ? "valid. This tool checked that the facilitator signed it for this payment, so pq402_verify_receipt is optional. It doesn't show what the seller delivered" : "doesn't prove this payment"],
     ]),
   ].join("\n");
   return {

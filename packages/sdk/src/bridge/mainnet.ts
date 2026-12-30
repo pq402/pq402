@@ -1,10 +1,11 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base58Decode, base58Encode } from "../base58.js";
-import { base64ToBytes, bytesToHex, bytesToUtf8, concatBytes, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
+import { base64ToBytes, bytesToHex, bytesToUtf8, concatBytes, readUint, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
+import { isDigest } from "../checks.js";
 import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, MAINNET_GENESIS_HASH, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
 import { blake3Hash, sha256Hash } from "../crypto/hash.js";
 import { createProgramAddress, isOnCurve } from "../solana/address.js";
-import { EdgenetRpc, type RpcClientOptions, type SignatureStatus } from "../solana/rpc.js";
+import { EdgenetRpc, sleep, type RpcClientOptions, type SignatureStatus } from "../solana/rpc.js";
 import { checkQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
 import type { SplitPayment } from "../checkout/types.js";
 import { checkBridgeInstructions } from "./instructions.js";
@@ -141,10 +142,6 @@ export class MainnetRpc extends EdgenetRpc {
     }
     return null;
   }
-}
-
-export function sleep(ms: number): Promise<void> {
-  return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
 /** An ordinary wallet: the address is an Ed25519 public key. An ML-DSA-44 address can't spend on Mainnet. */
@@ -338,7 +335,7 @@ export function digestBridgeTransaction(transaction: Uint8Array): BridgeTransact
 function pq402Memo({ accountKeys, instructions }: MainnetMessage): Uint8Array {
   const memos = instructions.filter(({ programIdIndex, data }) => accountKeys[programIdIndex] === MEMO_PROGRAM && bytesToUtf8(data).startsWith(MEMO_PREFIX));
   const memo = memos[0]?.data;
-  if (memos.length !== 1 || memo!.length !== MEMO_PREFIX.length + 64 || !/^[0-9a-f]{64}$/.test(bytesToUtf8(memo!).slice(MEMO_PREFIX.length))) {
+  if (memos.length !== 1 || memo!.length !== MEMO_PREFIX.length + 64 || !isDigest(bytesToUtf8(memo!).slice(MEMO_PREFIX.length))) {
     throw new Error("The transaction needs exactly one PQ402 memo");
   }
   return memo!;
@@ -427,12 +424,6 @@ function readUsdcTransfer({ accounts, data }: MainnetInstruction, keys: string[]
   if (data.length !== 10 || data[0] !== 12 || data[9] !== USDC_DECIMALS) return null;
   if (accounts.length < 4 || keys[accounts[1]!] !== USDC_MINT) return null;
   return { from: accounts[3]!, to: accounts[2]!, amount: readUint(data, 1, 8) };
-}
-
-function readUint(data: Uint8Array, offset: number, length: number): bigint {
-  let value = 0n;
-  for (let i = length - 1; i >= 0; i -= 1) value = (value << 8n) | BigInt(data[offset + i]!);
-  return value;
 }
 
 /**

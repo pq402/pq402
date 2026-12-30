@@ -30,6 +30,8 @@ export type SavedPayment =
   | { v: 1; state: 'qr'; at: number; attemptId: string; order: CheckoutOrder; details: PrivateDetails | null; unlockKey?: UnlockKey }
   | { v: 1; state: 'paid'; at: number; receipt: CheckoutReceipt; redirectUrl: string | null; credit: CreditKey | null; details: PrivateDetails | null; unlockKey?: UnlockKey; envelope?: EncryptedResponse; review?: ReviewProof };
 
+export type SavedCode = Extract<SavedPayment, { state: 'qr' }>;
+
 const key = (checkoutId: string) => `pq402:pay:${checkoutId}`;
 type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 /** Reading the property itself throws where a browser blocks storage, such as in some frames. */
@@ -54,8 +56,13 @@ export function readSaved(checkoutId: string, store: Store | null = tab()): Save
     return whole ? (value as unknown as SavedPayment) : null;
   } catch { return null; }
 }
+/** The same for text that came from somewhere else. */
+export const parseSaved = (checkoutId: string, text: string): SavedPayment | null => readSaved(checkoutId, { getItem: () => text, setItem: () => {}, removeItem: () => {} });
 /** False if this browser keeps nothing. The payment can still go on, but a reload would lose it. */
-export function save(checkoutId: string, value: SavedPayment, store: Store | null = tab()): boolean {
+export function save(checkoutId: string, value: Exclude<SavedPayment, SavedCode>, store: Store | null = tab()): boolean {
+  // Pages used to keep a QR code in this place.
+  const old = readSaved(checkoutId, store);
+  if (old?.state === 'qr') keepCode(checkoutId, old, store);
   try { store!.setItem(key(checkoutId), JSON.stringify(value)); return true; } catch { return false; }
 }
 /** Whether a payment could be kept here. Asked before anything is signed, with as much text as a large payment has. */
@@ -65,6 +72,59 @@ export function canSave(store: Store | null = tab()): boolean {
 }
 export function forget(checkoutId: string, store: Store | null = tab()): void {
   try { store?.removeItem(key(checkoutId)); } catch { /* Nothing was kept. */ }
+}
+/** Only if it is still about such a payment. */
+export function forgetOnly(checkoutId: string, state: SavedPayment['state'], store: Store | null = tab()): void {
+  if (readSaved(checkoutId, store)?.state === state) forget(checkoutId, store);
+}
+
+/**
+ * QR codes have a place of their own, because a phone can pay one while this page pays in another way. Neither may delete the
+ * other. It holds every code whose end isn't known yet, so a new one doesn't replace one that can still be paid.
+ */
+const codesAt = (checkoutId: string) => `pq402:qr:${checkoutId}`;
+export function readCodes(checkoutId: string, store: Store | null = tab()): SavedCode[] {
+  let kept: unknown = null;
+  try { kept = JSON.parse(store?.getItem(codesAt(checkoutId)) ?? 'null'); } catch { /* Not a list. */ }
+  const codes = [readSaved(checkoutId, store), ...(Array.isArray(kept) ? kept : []).map((one) => parseSaved(checkoutId, JSON.stringify(one)))].filter((one) => one?.state === 'qr');
+  return codes.filter((one, i) => codes.findIndex(({ attemptId }) => attemptId === one.attemptId) === i);
+}
+function writeCodes(checkoutId: string, codes: SavedCode[], store: Store | null) {
+  try { if (codes.length) store?.setItem(codesAt(checkoutId), JSON.stringify(codes)); else store?.removeItem(codesAt(checkoutId)); } catch { /* The page says so already. */ }
+}
+export function keepCode(checkoutId: string, code: SavedCode, store: Store | null = tab()): void {
+  writeCodes(checkoutId, [...readCodes(checkoutId, store).filter(({ attemptId }) => attemptId !== code.attemptId), code], store);
+}
+export function dropCode(checkoutId: string, attemptId: string, store: Store | null = tab()): void {
+  writeCodes(checkoutId, readCodes(checkoutId, store).filter((one) => one.attemptId !== attemptId), store);
+  // The others are in the new place now.
+  forgetOnly(checkoutId, 'qr', store);
+}
+
+/**
+ * What a frame remembers of the window it opened, apart from any payment. It proves only that a window was opened. Whether it
+ * is still there, and whether anything was paid in it, has to be asked.
+ */
+export interface OpenedWindow {
+  /** The window's name, by which a frame that was loaded again can reach it. Random, so no other site can guess it. */
+  name: string;
+  /** Nobody has seen how it ended yet. */
+  open: boolean;
+}
+const windowAt = (checkoutId: string) => `pq402:window:${checkoutId}`;
+export const newWindowName = () => `pq402_${[...crypto.getRandomValues(new Uint8Array(16))].map((byte) => byte.toString(16).padStart(2, '0')).join('')}`;
+export function readWindow(checkoutId: string, store: Store | null = tab()): OpenedWindow | null {
+  try {
+    const value: unknown = JSON.parse(store?.getItem(windowAt(checkoutId)) ?? 'null');
+    if (!isObject(value) || typeof value.name !== 'string' || !/^pq402_[0-9a-f]{32}$/.test(value.name)) return null;
+    return { name: value.name, open: value.open === true };
+  } catch { return null; }
+}
+export function saveWindow(checkoutId: string, value: OpenedWindow, store: Store | null = tab()): void {
+  try { store?.setItem(windowAt(checkoutId), JSON.stringify(value)); } catch { /* The page says so already. */ }
+}
+export function forgetWindow(checkoutId: string, store: Store | null = tab()): void {
+  try { store?.removeItem(windowAt(checkoutId)); } catch { /* Nothing was kept. */ }
 }
 
 /**

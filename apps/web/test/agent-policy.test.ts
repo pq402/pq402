@@ -18,6 +18,7 @@ class StubRpc extends EdgenetRpc {
   sent: string[] = [];
   sendError: Error | null = null;
   resourceError = false;
+  epoch: object = {};
   /** What a simulation of the payment finds wrong with it. */
   simulated: unknown = null;
   override async getLatestBlockhash() { return { blockhash: base58Encode(crypto.getRandomValues(new Uint8Array(32))), lastValidBlockHeight: 1 }; }
@@ -32,7 +33,7 @@ class StubRpc extends EdgenetRpc {
   override async call<T>(method: string): Promise<T> {
     if (method === "simulateTransaction") return { value: this.simulated === undefined ? undefined : { err: this.simulated } } as T;
     if (this.resourceError) throw new Error("https://rpc.example/?key=secret");
-    return { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10, transactionCount: 5 } as T;
+    return { absoluteSlot: 9, blockHeight: 8, epoch: 1, slotIndex: 1, slotsInEpoch: 10, transactionCount: 5, ...this.epoch } as T;
   }
 }
 class BrokenStore extends MemoryPaymentStore { override async claim(): Promise<boolean> { throw new Error("down"); } }
@@ -247,12 +248,27 @@ describe("POST /api/v1/agent-policy/execute", () => {
     expect(broadcastNothing({ ...failed(""), success: true })).toBe(false);
   });
 
+  it("sells no performance sample that isn't whole numbers", async () => {
+    const { readEndpoint } = await import("../src/lib/agent-policy-endpoints");
+    const sample = { slot: 9, numSlots: 4, numTransactions: 5, samplePeriodSecs: 2 };
+    const reading = (samples: unknown) => readEndpoint["edgenet/performance"]({ call: async () => samples } as unknown as EdgenetRpc, {});
+    expect(await reading([sample])).toEqual({ samples: [{ slot: 9, seconds: 2, slots: 4, transactions: 5, averageSlotMs: 500 }] });
+    for (const bad of [null, [], [null], [sample, { ...sample, slot: -1 }], [{ ...sample, numSlots: "4" }], [{ ...sample, numTransactions: 2 ** 53 }], [{ ...sample, samplePeriodSecs: undefined }]]) {
+      await expect(reading(bad), JSON.stringify(bad)).rejects.toThrow();
+    }
+  });
+
   it("takes no payment when the lookup or the session store fails", async () => {
     const certificate = issue(), paid = await payment();
     rpc.resourceError = true;
     const lookup = await send(certificate, paid);
     expect([lookup.status, await lookup.text()]).toEqual([503, '{"ok":false,"error":"resource_unavailable"}']);
     rpc.resourceError = false;
+    for (const bad of [{ absoluteSlot: -9 }, { transactionCount: -1 }]) {
+      rpc.epoch = bad;
+      expect((await send(certificate, paid)).status).toBe(503);
+    }
+    rpc.epoch = {};
     vi.stubEnv("VERCEL", "1");
     const unshared = await send(certificate, paid);
     expect([unshared.status, ((await unshared.json()) as Body).error]).toEqual([503, "policy_store_unavailable"]);
@@ -327,6 +343,15 @@ describe("Mainnet lookups under a certificate", () => {
     ];
     for (const [order, code] of cases) expect(await error(await post(order)), JSON.stringify(order)).toEqual([400, code]);
     expect(lookups.audit).not.toHaveBeenCalled();
+  });
+
+  it("refuses a very long resource URL without parsing it", async () => {
+    const certificate = certify(), paid = await sign(audit(ALICE)), url = (paid as { resource: { url: string } }).resource.url;
+    const send = (long: string) => post({ ...audit(ALICE), certificate, paymentPayload: { ...paid, resource: { url: long } } });
+    // Both match the order. Only their length differs.
+    const padded = (length: number) => url.replace("https://", `https://${"a".repeat(length - url.length - 1)}@`);
+    expect(await error(await send(padded(2_049)))).toEqual([400, "resource_mismatch"]);
+    expect((await send(padded(2_048))).status).toBe(200);
   });
 
   it("doesn't let a payment quoted for one lookup buy another", async () => {

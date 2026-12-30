@@ -31,13 +31,15 @@ export interface ExpressRequest {
 /** The parts of Express's response that are used here. */
 export interface ExpressResponse {
   statusCode: number;
-  locals: Record<string, unknown>;
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any -- as Express types it, or a handler in the same call couldn't read `locals.payment`
+  locals: Record<string, any>;
   setHeader(name: string, value: string): unknown;
   end(body?: Uint8Array): unknown;
 }
 
 /**
- * Express middleware that charges for the routes after it. Use it for `GET`, which returns the price, and for `POST`,
+ * Express middleware that charges for the handler after it. Put it on the route: `app.all("/report", paywall(options), handler)`.
+ * With `app.use`, it also charges for paths below that don't exist. Use it for `GET`, which returns the price, and for `POST`,
  * which carries the payment. It works with or without `express.json()`. Handlers find the payment in
  * `res.locals.payment`. If one fails, Express's error response still has the receipt. Put CORS middleware before this one.
  */
@@ -46,7 +48,8 @@ export function paywall(options: PaywallOptions) {
 }
 
 /**
- * Express middleware that charges for the routes after it, in one call. Use it for `GET`, which returns the price, and for
+ * Express middleware that charges for the handler after it, in one call. Put it on the route:
+ * `app.all("/report", pq402Middleware(options), handler)`. Use it for `GET`, which returns the price, and for
  * `POST`, which carries the payment. It works with or without `express.json()`. Handlers run once the payment has settled
  * and its receipt has been verified, and find both in `res.locals.payment`, a `VerifiedPayment`. Runs on Edgenet, with test
  * SOL, unless `network` says otherwise. Put CORS middleware before this one. Needs SDK 0.9.0. A wrong option throws a
@@ -119,7 +122,7 @@ async function toRequest(req: ExpressRequest): Promise<Request | Response> {
   if (!/^(GET|HEAD|OPTIONS)$/.test(req.method)) {
     if (req.body === undefined && !req.readableEnded && headers.get("content-type")?.includes("application/json")) {
       const read = await readBody(req);
-      if (read === null) return refusal(413, "payment_too_large", "The request body is too long to be a payment. Nothing was charged.");
+      if (read === null) return refusal(413, "payment_too_large", "The request body is too long to be a payment. No payment was read. If you already paid, contact the seller.");
       body = read;
       // The stream is used up, so whoever comes next gets what a body parser would have left.
       try {

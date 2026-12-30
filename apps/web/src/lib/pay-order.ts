@@ -23,7 +23,7 @@ export function buildOrder({ id, terms, orderId, salt }: CheckoutRecord, { promo
     v: 1, checkoutId: id, mode: terms.mode, merchantName: terms.merchantName, title: terms.title, invoiceNumber: terms.invoiceNumber, lineItems: terms.lineItems,
     subtotal: terms.subtotal, discount: String(discount), total: String(total), network: terms.network, asset: terms.asset, payTo: terms.payTo,
     splits: terms.splits ? splitAmounts(total, terms.splits) : null,
-    customerCommitment: Object.keys(details).length > 0 ? customerCommitment(details, customer?.salt ?? salt!) : null,
+    customerCommitment: customer || orderId !== null ? customerCommitment(details, customer?.salt ?? salt!) : null,
     creditSessionId: credit ? sessionIdOf(credit.fields) : null,
     ...keys,
   };

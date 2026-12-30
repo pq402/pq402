@@ -56,6 +56,10 @@ it("each state of a payment shows only what is known", () => {
   expect(refused).toContain("Above the limit.");
   expect(refused).not.toContain("Settled on");
 
+  const sent = { transaction: bought.transaction, reason: "Why." };
+  expect(show({ entries: [paid({ ...sent, state: "unknown" })] })).toContain(`/verify?tx=${bought.transaction}`);
+  for (const state of ["refused", "failed"] as const) expect(show({ entries: [paid({ ...sent, state })] })).not.toContain(bought.transaction);
+
   // Turned down in the browser, stopped, or never confirmed: no steps are claimed.
   for (const state of ["refused", "failed", "unknown"] as const) {
     const html = show({ entries: [paid({ state, reason: "Why." })] });

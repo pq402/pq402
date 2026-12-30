@@ -1,5 +1,6 @@
 import { encodeHeaderJson, HEADER_PAYMENT_REQUIRED, type PaymentPayload, type SignedSessionOpen } from "@pq402xyz/sdk";
 import { optionsResponse, withCors } from "@/lib/cors";
+import { publicUrl } from "@/lib/public-origin";
 import { sessionOpenRateLimiter } from "@/lib/rate-limit";
 import { openSession, SessionRefusal } from "@/lib/session";
 import { isObject, sessionRoute, signedMessage } from "@/lib/session-http";
@@ -27,7 +28,7 @@ export async function POST(request: Request) {
 
 /** What the terms and the receipt name. */
 function resource(request: Request): string {
-  const url = new URL(request.url);
+  const url = new URL(publicUrl(request));
   return `${url.origin}${url.pathname}`;
 }
 

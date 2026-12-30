@@ -109,7 +109,7 @@ fn set_heap(message: &mut [u8], bytes: u32) {
 fn malformed_messages_are_refused_even_when_signed() {
     verify(&payment()).unwrap();
     // The detail shows that the intended rule refused it, and not a later one.
-    let cases: [(&str, Change); 15] = [
+    let cases: [(&str, Change); 16] = [
         ("bytes after the last signature", |m| m[1] = 1),
         ("cut short", |m| (m[1], m[3]) = (3, 0)),
         ("too many signers", |m| m[1] = 13),
@@ -126,6 +126,7 @@ fn malformed_messages_are_refused_even_when_signed() {
         ("bad heap size", |m| set_heap(m, 257 * 1024)),
         ("bad heap size", |m| set_heap(m, 32 * 1024 + 1)),
         ("an account index is out of range", |m| m[PROGRAM_INDEX] = 3),
+        ("the fee payer can't be a program", |m| m[PROGRAM_INDEX] = 0),
         ("an account index is out of range", |m| {
             m[FROM_INDEX + 1] = 3
         }),
@@ -305,6 +306,34 @@ fn receipts() {
         &public_key,
         &signature
     ));
+}
+
+/// Verification keeps its large tables on the heap. A stack overflow would abort the process.
+#[test]
+fn verifies_on_a_small_stack() {
+    let wire = payment();
+    let signer = ExpandedSigningKey::<MlDsa65>::from_seed(&[3; 32].into());
+    let public_key = signer.verifying_key().encode();
+    let bytes = b"pq402-delivery-receipt-v1\0{}";
+    let signature = signer
+        .sign_deterministic(bytes, b"pq402-archival-receipt")
+        .unwrap()
+        .encode();
+    std::thread::Builder::new()
+        .stack_size(96 * 1024)
+        .spawn(move || {
+            verify(&wire).unwrap();
+            let hash = pq402_wire::receipt_hash(bytes);
+            assert!(pq402_wire::verify_receipt(
+                bytes,
+                &hash,
+                &public_key,
+                &signature
+            ));
+        })
+        .unwrap()
+        .join()
+        .unwrap();
 }
 
 proptest! {

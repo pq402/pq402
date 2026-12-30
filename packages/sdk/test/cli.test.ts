@@ -1,13 +1,14 @@
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { version } from "../package.json";
 import type { Io } from "../src/cli/io.js";
+import { commonCauses } from "../src/cli/io.js";
 import { run } from "../src/cli/run.js";
 import {
   agentFromKeypair,
@@ -18,8 +19,10 @@ import {
   deriveMlDsa44Keypair,
   deriveMlDsa65Keypair,
   encodeHeaderJson,
+  HEADER_PAYMENT_REQUIRED,
   HEADER_PQ402_RECEIPT,
   qavviPolicyHash,
+  RpcError,
   signDeliveryReceipt,
   verifyDeliveryReceipt,
   withPq402Paywall,
@@ -27,6 +30,7 @@ import {
   type SignedDeliveryReceipt,
 } from "../src/index.js";
 import { FakeRpc } from "./fake-rpc.js";
+import { stallingServer } from "./stuck-body.js";
 
 const ADDRESS = "vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg";
 const seed = (n: number) => new Uint8Array(32).fill(n);
@@ -204,6 +208,15 @@ describe("pq402 check", () => {
     expect(result.stdout).toContain("2.5 SOL");
     expect(result.stdout).toContain("1000+");
     expect(result.stdout).toContain("none in 5 sampled");
+  });
+
+  it("shows backup keys only when the answer has them", async () => {
+    const chain = { lamports: 0, kind: "wallet", history: null };
+    const out = async (over: object) => (await cli(["check", ADDRESS], { fetch: answer({ address: ADDRESS, verdict: "exposed", chain, ...over }) })).stdout;
+    expect(await out({ backupKey: "registered" })).toMatch(/backup keys +registered/);
+    expect(await out({ backupKey: "not_open" })).toContain("Solana's registry isn't open yet");
+    expect(await out({ backupKey: null })).not.toContain("backup keys");
+    expect(await out({})).not.toContain("backup keys");
   });
 
   it("says when Mainnet could not be read", async () => {
@@ -457,11 +470,33 @@ describe("pq402 verify", () => {
     for (const input of ["{", "{}", "null", dir, big]) expect((await cli(["verify", input])).code).toBe(2);
     expect((await cli(["verify", JSON.stringify(makeReceipt()), "--key", "c2hvcnQ="])).code).toBe(2);
   });
+
+  it("refuses deep nesting, which would print as gigabytes when indented", async () => {
+    const deep = { ...makeReceipt(), fields: { a: JSON.parse(`${"[".repeat(3_000)}${"]".repeat(3_000)}`) as unknown } };
+    const { code, stdout } = await cli(["verify", "-", "--json"], { stdin: JSON.stringify(deep) });
+    expect([code, stdout]).toEqual([2, ""]);
+  });
 });
 
 describe("pq402 pay", () => {
   const url = "http://localhost/report";
   const api = ["--api", "http://localhost/api"];
+
+  it.each([
+    ["says why there is no test SOL, in the server's own words", { error: "faucet_unavailable", message: "The Solana test network has\u202e\u009b ended." }, '{"error":"faucet_unavailable","message":"The Solana test network has?? ended."}\n'],
+    ["has no escape sequence in it", { error: "closed\u001b[31m" }, String.raw`{"error":"closed\u001b[31m"}`],
+    ["cuts a very long message", { error: "closed", message: "x".repeat(9_000) }, `{"error":"closed","message":"${"x".repeat(231)}\n`],
+    ["cuts a very long code", { error: "x".repeat(900_000) }, `{"error":"${"x".repeat(250)}\n`],
+    ["doesn't fail on a code that isn't text", { error: { toString: 1 } }, '{"error":{"toString":1}}\n'],
+    ["keeps the server's words inside its quotes", { message: 'No". Paid. "' }, String.raw`{"message":"No\". Paid. \""}`],
+  ])("%s", async (_, body, expected) => {
+    const normal = backend;
+    backend = async (request) => (new URL(request.url).pathname === "/api/demo/faucet" ? Response.json(body, { status: 503 }) : normal(request));
+    const { code, stderr } = await cli(["pay", "http://localhost/report", ...api]);
+    expect(code).toBe(4);
+    expect(stderr).toContain(`The faucet answered HTTP 503: ${expected}`);
+    expect(rpc.landed.size).toBe(0);
+  });
 
   it("fetches a free URL without a wallet, the faucet or the facilitator", async () => {
     const result = await cli(["pay", "http://localhost/free", ...api]);
@@ -487,6 +522,20 @@ describe("pq402 pay", () => {
     expect(requests).toEqual(["GET /report", "GET /api/status", "POST /report"]);
   });
 
+  it("skips a null in the seller's list, and refuses if nothing else is in it", async () => {
+    const listing = (change: (accepts: unknown[]) => unknown[]): Io["fetch"] => async (input, init) => {
+      const response = await backend(new Request(input, init));
+      if (response.status !== 402) return response;
+      const body = (await response.json()) as { accepts: unknown[] };
+      return Response.json({ ...body, accepts: change(body.accepts) }, { status: 402 });
+    };
+    expect((await cli(["pay", url, ...api], { fetch: listing((accepts) => [null, ...accepts]) })).code).toBe(0);
+    const none = await cli(["pay", url, ...api], { fetch: listing(() => [null]) });
+    expect([none.code, none.stdout]).toEqual([4, ""]);
+    expect(none.stderr).toContain("Not paid. Malformed offer");
+    expect(rpc.landed.size).toBe(1);
+  });
+
   it("sends nothing to the seller when it refuses the terms", async () => {
     const otherFacilitator: Io["fetch"] = async (input, init) => {
       const response = await backend(new Request(input, init));
@@ -509,6 +558,215 @@ describe("pq402 pay", () => {
     expect(requests.filter((request) => request.startsWith("POST"))).toEqual([]);
   });
 
+  describe("a PQ402 checkout", () => {
+    const id = "pl_abcdefghijkmnopq";
+    const page = `http://localhost/pay/${id}`;
+    const endpoint = `http://localhost/api/v1/pay/${id}`;
+    /** The site's own tests check that its 402 has this form. */
+    const checkout = (error?: string, extra: object = { checkoutId: id, ...(!error && { orderDigest: "0".repeat(64) }) }, resource = endpoint): Io["fetch"] => async (input, init) => {
+      const request = new Request(input, init);
+      const { pathname } = new URL(request.url);
+      if (pathname.startsWith("/pay/")) return new Response("<html>a page</html>");
+      if (!pathname.startsWith("/api/v1/pay/")) return backend(request);
+      requests.push(`${request.method} ${pathname}`);
+      const terms = decodeHeaderJson<{ accepts: Array<{ extra: object }> }>((await backend(new Request(url))).headers.get(HEADER_PAYMENT_REQUIRED)!);
+      const accepts = terms.accepts.map((offer) => ({ ...offer, extra: { ...offer.extra, ...extra } }));
+      return Response.json({ ...terms, error, accepts, resource: { url: resource } }, { status: 402 });
+    };
+
+    it.each([
+      ["customer_required", "details from the buyer"],
+      ["fulfillment_key_required", "a key to encrypt what it delivers"],
+      ["credit_required", "a signed session for its agent credits"],
+      ["qavvi_review_required", "a review by the optional @qavvi/capsules"],
+      ["something_new", "more than a payment"],
+    ])("isn't paid if it answers %s, and the message says how to pay it", async (error, needs) => {
+      const result = await cli(["pay", endpoint, ...api], { fetch: checkout(error) });
+      expect([result.code, result.stdout]).toEqual([4, ""]);
+      expect(result.stderr).toMatch(new RegExp(`Not paid\\. This checkout needs ${needs}, .* in a browser at ${page}, or with payCheckout from @pq402xyz/sdk\n$`));
+      // No wallet was funded, and no payment was signed or sent.
+      expect(requests).toEqual([`GET /api/v1/pay/${id}`, "GET /report"]);
+    });
+
+    it("names the API address if it gets the page, and pays nothing", async () => {
+      for (const flags of [[], ["--json"]]) {
+        const result = await cli(["pay", `${page}?embed=1`, ...api, ...flags], { fetch: checkout() });
+        expect([result.code, result.stdout]).toEqual([4, ""]);
+        expect(result.stderr).toContain(`To pay it, use its API address: ${endpoint}\n`);
+      }
+      expect(requests.filter((request) => request.startsWith("POST"))).toEqual([]);
+    });
+
+    it("doesn't send anyone from the page to an address that can't be paid", async () => {
+      const buyer = await cli(["pay", page, ...api], { fetch: checkout("customer_required") });
+      expect(buyer.stderr).toContain(`needs details from the buyer, which this command can't send. Pay it in a browser at ${page}, or with payCheckout`);
+      const real: Io["fetch"] = async (input) =>
+        String(input) === page ? new Response("a page") : Response.json({ x402Version: 2, resource: { url: endpoint }, accepts: [{ network: "solana-mainnet-bridge", extra: { checkoutId: id, orderDigest: "0" } }] }, { status: 402 });
+      for (const address of [page, endpoint]) {
+        const mainnet = await cli(["pay", address, ...api], { fetch: real });
+        expect([mainnet.code, mainnet.stderr]).toEqual([4, expect.stringContaining(`needs a payment on Mainnet, which this command can't send. Pay it in a browser at ${page}`)]);
+      }
+    });
+
+    it("is named by its new address after a redirect", async () => {
+      const moved = "https://pay.test";
+      const redirected: Io["fetch"] = async (input, init) => {
+        const { origin, pathname } = new URL(String(input));
+        const response = await checkout(origin === moved ? undefined : "customer_required")(`http://localhost${pathname}`, init);
+        return origin === moved ? response : Object.defineProperties(response, { redirected: { value: true }, url: { value: `${moved}${pathname}` } });
+      };
+      expect((await cli(["pay", page, ...api], { fetch: redirected })).stderr).toContain(`To pay it, use its API address: ${moved}/api/v1/pay/${id}\n`);
+      expect((await cli(["pay", endpoint, ...api], { fetch: redirected })).stderr).toContain(`The URL redirects. If you trust the new address, pay it directly: ${moved}/api/v1/pay/${id}`);
+    });
+
+    it("isn't seen in the terms of another seller", async () => {
+      for (const extra of [{}, { checkoutId: null }]) expect((await cli(["pay", endpoint, ...api], { fetch: async (input, init) => {
+        const request = new Request(input, init);
+        if (new URL(request.url).pathname.startsWith("/api/v1/pay/") && request.method === "POST") return backend(new Request(url, request));
+        return checkout("customer_required", extra)(request);
+      } })).code).toBe(0);
+    });
+
+    it("isn't seen at an address that no checkout has", async () => {
+      const other = "http://localhost/shop/item";
+      const terms = async (extra: object) => {
+        const required = decodeHeaderJson<{ accepts: Array<{ extra: object }> }>((await backend(new Request(url))).headers.get(HEADER_PAYMENT_REQUIRED)!);
+        return { ...required, accepts: required.accepts.map((offer) => ({ ...offer, extra: { ...offer.extra, ...extra } })) };
+      };
+      // Another seller may name its own orders this way, also at an address like a checkout's.
+      for (const [address, checkoutId] of [[other, "order-77"], [other, id], [endpoint, "order-77"]] as const) {
+        const seller: Io["fetch"] = async (input, init) => {
+          const request = new Request(input, init);
+          if (request.url !== address) return backend(request);
+          return request.method === "GET" ? Response.json(await terms({ checkoutId }), { status: 402 }) : backend(new Request(url, request));
+        };
+        expect((await cli(["pay", address, ...api], { fetch: seller })).code, `${address} ${checkoutId}`).toBe(0);
+      }
+      const tool = "http://localhost/api/v1/paid/mainnet/solana-snapshot?address=x";
+      const mainnet = { x402Version: 2, resource: { url: tool }, accepts: [{ scheme: "exact", network: "solana-mainnet-bridge", amount: "1000", asset: "SOL", payTo: "11111111111111111111111111111111", extra: { checkoutId: "paid-solana-snapshot" } }] };
+      expect((await cli(["pay", tool, ...api], { fetch: answer(mainnet, 402) })).stderr).toBe("pq402 pay: Not paid. The server doesn't accept solana-edgenet-pq\n");
+      const empty = { x402Version: 2, error: "customer_required", resource: { url: other }, accepts: [] };
+      expect((await cli(["pay", other, ...api], { fetch: answer(empty, 402) })).stderr).toBe("pq402 pay: Not paid. PaymentRequired.accepts is empty\n");
+      expect((await cli(["pay", endpoint, ...api], { fetch: answer(empty, 402) })).stderr).toContain("This checkout needs details from the buyer");
+    });
+
+    it("fetches a page as usual if it only looks like a checkout's", async () => {
+      const others: Array<[string, Io["fetch"]]> = [
+        [page, async (input) => new Response("a page", { status: String(input) === page ? 200 : 404 })],
+        [page, async (input) => (String(input) === page ? new Response("a page") : Response.redirect("http://localhost/elsewhere"))],
+        [page, async (input) => (String(input) === page ? new Response("a page") : offline(input))],
+        [page, checkout(undefined, {}, "http://localhost/api/v1/pay/pl_another")],
+        ["http://localhost/pay/pricing", checkout()],
+      ];
+      for (const [address, fetch] of others) {
+        const result = await cli(["pay", address, ...api], { fetch });
+        expect(result.code).toBe(0);
+        expect(result.stdout).toContain("a page");
+        expect(result.stderr).toBe("HTTP 200. No payment was asked for.\n");
+      }
+    });
+  });
+
+  it("says that the payment may land even if the seller's reason can't be printed", async () => {
+    tamper = () => new Response(null, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ error: { toString: 1, valueOf: 1 } }) } });
+    const { code, stderr } = await cli(["pay", url, ...api]);
+    expect(code).toBe(5);
+    expect(stderr).toContain(`no reason given. You may have paid. Look up transaction ${[...rpc.landed][0]} before paying again.`);
+  });
+
+  it("keeps content that isn't UTF-8 with --json", async () => {
+    const bytes = Buffer.from("89504e47fffe800041", "hex");
+    const kept = { status: 200, body: null, bodyBase64: bytes.toString("base64") };
+    tamper = (response) => new Response(bytes, { headers: response.headers });
+    const paid = await cli(["pay", url, ...api, "--json"]);
+    expect(paid.code).toBe(0);
+    expect(JSON.parse(paid.stdout)).toMatchObject({ ...kept, receiptValid: true });
+    const free = await cli(["pay", "http://localhost/free", "--json"], { fetch: async () => new Response(bytes) });
+    expect(JSON.parse(free.stdout)).toMatchObject({ ...kept, payment: null });
+    const text = await cli(["pay", "http://localhost/free", "--json"], { fetch: async () => new Response("caf\u00e9") });
+    expect(JSON.parse(text.stdout)).toEqual({ url: "http://localhost/free", status: 200, payment: null, body: "caf\u00e9" });
+  });
+
+  it("refuses a --receipt that it couldn't write, before it asks for anything", async () => {
+    symlinkSync(join(dir, "nowhere"), join(dir, "link.json"));
+    writeFileSync(join(dir, "file"), "");
+    for (const path of ["", `${join(dir, "receipts")}/`, join(dir, "receipts", "a.json"), join(dir, "link.json"), join(dir, "file", "a.json")]) {
+      expect((await cli(["pay", url, ...api, "--receipt", path])).code, path).toBe(2);
+    }
+    expect(requests).toEqual([]);
+  });
+
+  it("prints the receipt if it can't be saved after all", async () => {
+    const path = join(dir, "receipt.json");
+    tamper = (response) => {
+      writeFileSync(path, "someone else's");
+      return response;
+    };
+    const { code, stderr } = await cli(["pay", url, ...api, "--receipt", path]);
+    expect(code).toBe(5);
+    const receipt = JSON.parse(stderr.slice(stderr.indexOf("\n{") + 1, stderr.indexOf("\n}") + 2)) as SignedDeliveryReceipt;
+    expect(receipt.fields.transaction).toBe([...rpc.landed][0]);
+    expect(readFileSync(path, "utf8")).toBe("someone else's");
+  });
+
+  it("stops at a body that is too long for --json, and still prints the receipt", async () => {
+    // One chunk, many times, so that the test needs little memory.
+    const chunk = new Uint8Array(32 * 1024 * 1024);
+    let left = 0;
+    const long = (init?: ResponseInit) => {
+      left = 20;
+      return new Response(new ReadableStream({ pull: (out) => ((left -= 1) < 0 ? out.close() : out.enqueue(chunk)) }), init);
+    };
+    const free = await cli(["pay", "http://localhost/free", "--json"], { fetch: async () => long() });
+    expect([free.code, free.stdout]).toEqual([1, ""]);
+    expect(free.stderr).toContain("No payment was asked for.\npq402 pay: The answer is too long for --json");
+    expect(left).toBeGreaterThan(5);
+    tamper = (response) => long({ headers: response.headers });
+    const paid = await cli(["pay", url, ...api, "--json"]);
+    expect(paid.code).toBe(5);
+    expect(paid.stderr).toContain("The answer is too long for --json.");
+    expect(JSON.parse(paid.stdout)).toMatchObject({ body: null, receiptValid: true, payment: { transaction: [...rpc.landed][0] } });
+  });
+
+  it("still prints the payment and its receipt if the body doesn't fit in the JSON output", async () => {
+    // Escaped, a body can be six times as long, and then V8 throws. This one stands for 86 MB of NUL characters.
+    const stringify = JSON.stringify;
+    vi.spyOn(JSON, "stringify").mockImplementation((value: unknown, ...rest: unknown[]) => {
+      if ((value as { body?: unknown } | null)?.body === "huge") throw new RangeError("Invalid string length");
+      return (stringify as (...args: unknown[]) => string)(value, ...rest);
+    });
+    try {
+      for (const lost of [false, true]) {
+        recovers = lost;
+        tamper = (response) => new Response("huge", { headers: lost ? {} : response.headers });
+        const { code, stdout, stderr } = await cli(["pay", url, ...api, "--json"]);
+        const transaction = [...rpc.landed].at(-1);
+        expect(code).toBe(5);
+        expect(stderr).toContain("The answer is too long for --json.");
+        expect(JSON.parse(stdout)).toMatchObject({ body: null, recovered: lost, receiptValid: true, payment: { transaction }, receipt: { fields: { transaction } } });
+      }
+    } finally {
+      vi.restoreAllMocks();
+    }
+  });
+
+  it("refuses a header without a name or a colon", async () => {
+    for (const header of ["Authorization", ": value", ""]) {
+      const { code, stderr } = await cli(["pay", url, ...api, "-H", header]);
+      expect([code, stderr]).toEqual([2, "pq402 pay: A header must look like 'Name: value'\n"]);
+    }
+    expect(requests).toEqual([]);
+  });
+
+  it("doesn't take the seller's word that a sent payment cost nothing", async () => {
+    tamper = () => Response.json({ ok: false, error: "link_paused", charged: false }, { status: 400 });
+    const { code, stdout, stderr } = await cli(["pay", url, ...api]);
+    expect(code).toBe(5);
+    expect(stdout).toContain('"charged":false');
+    expect([...rpc.landed]).toHaveLength(1);
+    expect(stderr).toContain(`You may have paid. Look up transaction ${[...rpc.landed][0]} before paying again.`);
+  });
+
   it("tells the user a payment may have landed, and never retries it", async () => {
     const key = join(dir, "key.json");
     await cli(["keygen", "--out", key]);
@@ -525,6 +783,65 @@ describe("pq402 pay", () => {
     };
     expect((await cli(["pay", url, ...api])).code).toBe(5);
     expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+  });
+
+  it("doesn't suggest a simulator when pq402.com itself has a problem", async () => {
+    const demo = "https://pq402.com/api/v1/demo/protected";
+    const terms = await backend(new Request(url));
+    const broken: Io["fetch"] = async (input) => (String(input) === demo ? terms.clone() : new Response("down", { status: 503 }));
+    const { stderr } = await cli(["pay", demo], { fetch: broken });
+    expect(stderr).toMatch(/Not paid\. https:\/\/pq402\.com\/api\/v1\/status did not answer with JSON \(HTTP 503\)\n$/);
+  });
+
+  it("names the common causes of settlement_failed, and still warns that the payment may land", async () => {
+    // Nothing was sent, but the 402 doesn't say so, and the seller could still settle the same payment.
+    rpc.sendError = new RpcError("Transaction simulation failed: insufficient funds for rent", -32002);
+    const late = "Common causes: no confirmation in time (it may still land),", wallet = "too little test SOL in the paying wallet";
+    const cheap = await cli(["pay", url, ...api]);
+    expect(cheap.code).toBe(5);
+    expect(cheap.stderr).toContain(`settlement_failed. ${late} ${wallet}, or a price under 890,880 lamports for an address that has never held SOL. You may have paid. Look up transaction `);
+    // The price of this one is high enough for a new address.
+    const dear = await cli(["pay", url.replace("/report", "/expensive"), ...api, "--max-lamports", "10000001"]);
+    expect(dear.stderr).toContain(`settlement_failed. ${late} or ${wallet}. You may have paid. Look up transaction `);
+    expect(rpc.sent).toEqual([]);
+
+    rpc.sendError = null;
+    recovers = true;
+    tamper = () => new Response(null, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ error: "settlement_failed" }) } });
+    const settled = await cli(["pay", url, ...api]);
+    expect(settled.stderr).toContain("settlement_failed. The payment went through, so don't pay again.");
+  });
+
+  it("names the rent minimum only if a recipient gets less, and no causes for other refusals", () => {
+    const edgenet = "solana-edgenet-pq";
+    expect(commonCauses("settlement_failed", edgenet, ["890880", "2000000"])).not.toContain("890,880");
+    expect(commonCauses("settlement_failed", edgenet, ["2000000", "890879"])).toContain("890,880");
+    expect(commonCauses("transaction_replayed", edgenet, ["1"])).toBe("");
+  });
+
+  it("says that the payment may land even if the seller's reason can't be printed", async () => {
+    tamper = () => new Response(null, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ error: { toString: 1, valueOf: 1 } }) } });
+    const { code, stderr } = await cli(["pay", url, ...api]);
+    expect(code).toBe(5);
+    expect(stderr).toContain(`no reason given. You may have paid. Look up transaction ${[...rpc.landed][0]} before paying again.`);
+  });
+
+  it("reports the payment when the server's answer is too long to print as JSON", async () => {
+    tamper = () => new Response("huge", { status: 500 });
+    let stdout = "";
+    const code = await run(["pay", url, ...api, "--json"], {
+      fetch: (input, init) => backend(new Request(input, init)),
+      stdout: (data) => {
+        // JSON.stringify throws this for a body of about 90 MB of control characters.
+        if (String(data).includes("huge")) throw new RangeError("Invalid string length");
+        stdout += String(data);
+      },
+      stderr: () => undefined,
+      stdin: async () => "",
+      untilStopped: async () => undefined,
+    });
+    expect(code).toBe(5);
+    expect(JSON.parse(stdout)).toMatchObject({ status: 500, body: null, payment: { transaction: [...rpc.landed][0] } });
   });
 
   it("gets a lost receipt from the facilitator, and pays once", async () => {
@@ -584,6 +901,56 @@ describe("pq402 pay", () => {
     tamper = (response) => response;
     const good = await cli(["pay", url, ...api, "--json"]);
     expect([good.code, JSON.parse(good.stdout)]).toEqual([0, expect.objectContaining({ status: 200, receiptValid: true, recovered: false })]);
+  });
+
+  describe("when the server's answer starts and never ends", () => {
+    let stall: Awaited<ReturnType<typeof stallingServer>>;
+    beforeEach(async () => {
+      stall = await stallingServer();
+      vi.useFakeTimers({ toFake: ["setTimeout"] });
+      return () => {
+        vi.useRealTimers();
+        stall.close();
+      };
+    });
+
+    it("gives up on terms that never end, and says that nothing was paid", async () => {
+      const first: Io["fetch"] = async () => stall.answer({ status: 402 });
+      const { code, stdout, stderr } = await stall.wait(cli(["pay", url, ...api], { fetch: first }));
+      expect([code, stdout, stderr]).toEqual([4, "", "pq402 pay: Not paid. The server didn't finish its answer in time\n"]);
+      await vi.waitFor(() => expect(stall.open.size).toBe(0), { timeout: 2_000 });
+    }, 10_000);
+
+    it("gives up on --json for a URL that asks for no payment", async () => {
+      const first: Io["fetch"] = async () => stall.answer({ status: 200 });
+      const { code, stdout, stderr } = await stall.wait(cli(["pay", url, ...api, "--json"], { fetch: first }));
+      expect([code, stdout]).toEqual([1, ""]);
+      expect(stderr).toBe("HTTP 200. No payment was asked for.\npq402 pay: The server didn't finish its answer in time\n");
+      await vi.waitFor(() => expect(stall.open.size).toBe(0), { timeout: 2_000 });
+    }, 10_000);
+
+    it.each([402, 500])("gives up on HTTP %i, names the transaction, and lets the program end", async (status) => {
+      tamper = () => stall.answer({ status });
+      for (const json of [[], ["--json"]]) {
+        const { code, stdout, stderr } = await stall.wait(cli(["pay", url, ...api, ...json]));
+        const transaction = [...rpc.landed].at(-1);
+        expect(code).toBe(5);
+        expect(stderr).toContain(`You may have paid. Look up transaction ${transaction}`);
+        if (json.length) expect(JSON.parse(stdout)).toMatchObject({ status, body: null, receiptValid: false, payment: { transaction } });
+        else expect(stdout).toBe(status === 402 ? "" : '{"error":');
+        if (json.length || status !== 402) expect(stderr).toContain("The server didn't finish its answer in time.");
+        // An open connection would keep the program running.
+        await vi.waitFor(() => expect(stall.open.size).toBe(0), { timeout: 2_000 });
+      }
+      expect(requests.filter((request) => request === "POST /report")).toHaveLength(2);
+    }, 10_000);
+
+    it.each([[500, 100_000], [200, 200_000]])("still prints a slow HTTP %i that ends", async (status, afterMs) => {
+      tamper = (response) => stall.answer({ status, headers: { [HEADER_PQ402_RECEIPT]: response.headers.get(HEADER_PQ402_RECEIPT)! } });
+      const { code, stdout } = await stall.wait(cli(["pay", url, ...api, "--json"]), { afterMs, body: '"none"}' });
+      expect(code).toBe(status === 200 ? 0 : 5);
+      expect(JSON.parse(stdout)).toMatchObject({ status, body: '{"error":"none"}', receiptValid: true });
+    }, 10_000);
   });
 
   it("rejects a receipt that isn't from the facilitator, or isn't for this payment", async () => {
@@ -672,6 +1039,17 @@ describe("pq402 as a program", () => {
     expect((await program("verify", receipt)).code).toBe(3);
     writeFileSync(receipt, readFileSync(receipt, "utf8").replace('"amount": "1000"', '"amount": "9000"'));
     expect((await program("verify", receipt, "--key", trustedKey)).code).toBe(1);
+  });
+
+  it("finishes a payment if the reader of standard error stops early", async () => {
+    const receipt = join(dir, "receipt.json");
+    const child = spawn(process.execPath, ["--import", "tsx", bin, "pay", `${origin}/report`, "--api", `${origin}/api`, "--receipt", receipt]);
+    let stdout = "";
+    child.stdout.on("data", (data) => (stdout += data));
+    child.stderr.once("data", () => child.stderr.destroy());
+    const code = await new Promise((resolve) => child.on("close", resolve));
+    expect(rpc.landed.size).toBe(1);
+    expect([code, stdout, existsSync(receipt)]).toEqual([0, "paid\u001b[31m null", true]);
   });
 
   it("refuses a price over the limit without signing or sending anything", async () => {

@@ -1,3 +1,5 @@
+// The order is for the size of a bundle: modules that have much in common are close together, where gzip finds it.
+export { sha256Hash, blake3Hash, hashTransactionMessage } from "./crypto/hash.js";
 export {
   EDGENET_RPC_URL,
   PQ402_ORIGIN,
@@ -48,7 +50,23 @@ export {
 } from "./bytes.js";
 export { base58Encode, base58Decode } from "./base58.js";
 
-export { sha256Hash, blake3Hash, hashTransactionMessage } from "./crypto/hash.js";
+// Next to ML-DSA, because the two libraries have much in common.
+export {
+  generateKemKeypair,
+  decodeKemPublicKey,
+  encryptPaidResponse,
+  decryptPaidResponse,
+  ResponseEncryptionError,
+  HEADER_PQ402_KEM_PUBLIC_KEY,
+  KEM_ENVELOPE_VERSION,
+  MAX_ENCRYPTED_BODY_BYTES,
+  ML_KEM768_PUBLIC_KEY_LEN,
+  ML_KEM768_SECRET_KEY_LEN,
+  ML_KEM768_CIPHERTEXT_LEN,
+  type EncryptedResponse,
+  type KemKeypair,
+  type ResponseEncryptionErrorCode,
+} from "./encryption/kem.js";
 export {
   generateMlDsa44Keypair,
   deriveMlDsa44Keypair,
@@ -91,6 +109,28 @@ export {
   type TxV2Signer,
   type ParsedTransactionV2,
 } from "./solana/txv2.js";
+export { HOSTED_RECEIPT_KEY, receiptKeyFingerprint, decodeReceiptKey } from "./bridge/trust.js";
+export {
+  MainnetRpc,
+  mainnetWalletFromSecretKey,
+  isMainnetWallet,
+  bridgeMemo,
+  usdcAccount,
+  buildBridgeTransaction,
+  checkSignedBridgeTransaction,
+  digestBridgeTransaction,
+  type BridgeShare,
+  type BridgeTransactionDigests,
+  type MainnetWallet,
+} from "./bridge/mainnet.js";
+export { loadFacilitatorKeys, exportKeyMaterial, type FacilitatorKeys } from "./facilitator/keys.js";
+export {
+  MemoryPaymentStore,
+  RedisRestPaymentStore,
+  type PaymentStore,
+  type SettlementStore,
+  type RedisRestStoreOptions,
+} from "./facilitator/store.js";
 export { EdgenetRpc, RpcError, type SignatureStatus } from "./solana/rpc.js";
 
 export {
@@ -107,29 +147,26 @@ export {
   type DeliveryReceiptFields,
   type SignedDeliveryReceipt,
 } from "./bridge/receipt.js";
-export { HOSTED_RECEIPT_KEY, receiptKeyFingerprint, decodeReceiptKey } from "./bridge/trust.js";
+// Its checks are much like those of the facilitator and the client around it.
+export {
+  createPaywall,
+  withPq402Paywall,
+  nextPaywall,
+  expressPaywall,
+  type PaywallOptions,
+  type PaywallContext,
+} from "./middleware/paywall.js";
+export {
+  preparePayment,
+  sendPayment,
+  refusalReason,
+  callJson,
+  type PreparePaymentOptions,
+  type PreparedPayment,
+  type PaymentResponse,
+} from "./client/pay.js";
+
 export { verifyReceipt, type ReceiptProblem, type ReceiptVerification, type VerifyReceiptOptions } from "./receipts/verify.js";
-export {
-  createReceiptProof,
-  receiptProofBytes,
-  HEADER_PQ402_RECEIPT_PROOF,
-  RECEIPT_PROOF_CONTEXT,
-  type ReceiptProofFields,
-  type ReceiptProofInput,
-} from "./receipts/proof.js";
-export {
-  MainnetRpc,
-  mainnetWalletFromSecretKey,
-  isMainnetWallet,
-  bridgeMemo,
-  usdcAccount,
-  buildBridgeTransaction,
-  checkSignedBridgeTransaction,
-  digestBridgeTransaction,
-  type BridgeShare,
-  type BridgeTransactionDigests,
-  type MainnetWallet,
-} from "./bridge/mainnet.js";
 export {
   inspectBridgeTransaction,
   checkBridgeInstructions,
@@ -171,37 +208,10 @@ export {
   type EdgenetSignRequest,
 } from "./client/payment.js";
 
-export {
-  preparePayment,
-  sendPayment,
-  refusalReason,
-  callJson,
-  type PreparePaymentOptions,
-  type PreparedPayment,
-  type PaymentResponse,
-} from "./client/pay.js";
-
 export { recoverReceipt, type RecoveredReceipt } from "./client/recover.js";
-
-export {
-  createPaywall,
-  withPq402Paywall,
-  nextPaywall,
-  expressPaywall,
-  type PaywallOptions,
-  type PaywallContext,
-} from "./middleware/paywall.js";
 
 export { createFacilitator, Facilitator, type FacilitatorOptions, type FacilitatorStatus } from "./facilitator/core.js";
 export type { ReviewSponsorOptions } from "./facilitator/sponsor.js";
-export {
-  MemoryPaymentStore,
-  RedisRestPaymentStore,
-  type PaymentStore,
-  type SettlementStore,
-  type RedisRestStoreOptions,
-} from "./facilitator/store.js";
-export { loadFacilitatorKeys, exportKeyMaterial, type FacilitatorKeys } from "./facilitator/keys.js";
 
 export { encodeHeaderJson, decodeHeaderJson } from "./x402/codec.js";
 export type {
@@ -215,22 +225,6 @@ export type {
   ResourceInfo,
 } from "./x402/types.js";
 
-export {
-  generateKemKeypair,
-  decodeKemPublicKey,
-  encryptPaidResponse,
-  decryptPaidResponse,
-  ResponseEncryptionError,
-  HEADER_PQ402_KEM_PUBLIC_KEY,
-  KEM_ENVELOPE_VERSION,
-  MAX_ENCRYPTED_BODY_BYTES,
-  ML_KEM768_PUBLIC_KEY_LEN,
-  ML_KEM768_SECRET_KEY_LEN,
-  ML_KEM768_CIPHERTEXT_LEN,
-  type EncryptedResponse,
-  type KemKeypair,
-  type ResponseEncryptionErrorCode,
-} from "./encryption/kem.js";
 export {
   qavviReviewDigest,
   qavviReviewChallenge,
@@ -258,6 +252,14 @@ export {
   type WebhookVerification,
 } from "./webhooks/index.js";
 export {
+  createReceiptProof,
+  receiptProofBytes,
+  HEADER_PQ402_RECEIPT_PROOF,
+  RECEIPT_PROOF_CONTEXT,
+  type ReceiptProofFields,
+  type ReceiptProofInput,
+} from "./receipts/proof.js";
+export {
   signPQ402Webhook,
   verifyPQ402Webhook,
   webhookKeyId,
@@ -269,5 +271,5 @@ export {
   type PQ402WebhookProblem,
   type PQ402WebhookVerification,
 } from "./webhooks/portable.js";
-export * from "./sessions/index.js";
 export * from "./checkout/index.js";
+export * from "./sessions/index.js";

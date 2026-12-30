@@ -1,3 +1,5 @@
+import { inTime } from './in-time';
+
 /**
  * Finds browser wallets through the Wallet Standard's two window events, without a dependency. Phantom, Solflare and most
  * other Solana wallets announce themselves this way. Everything a wallet hands over is checked before it is used.
@@ -8,6 +10,9 @@ const DISCONNECT = 'standard:disconnect';
 const SIGN = 'solana:signTransaction';
 /** An inline image only, so a wallet's icon can't make the page call another server. */
 const ICON = /^data:image\/(?:svg\+xml|png|webp|gif|jpeg);base64,[A-Za-z0-9+/=]+$/;
+
+/** A wallet can close its window without an answer. By then the payment's blockhash has expired too, so a later signature is worth nothing. */
+const WALLET_MS = 180_000;
 
 export interface WalletAccount { address: string; chains: readonly string[]; features?: readonly string[] }
 interface Features {
@@ -76,7 +81,7 @@ export interface ConnectedWallet {
 /** Asks the wallet for an account. Throws a WalletError if there is none or the person declines. */
 export async function connectWallet(wallet: StandardWallet): Promise<ConnectedWallet> {
   let accounts: readonly WalletAccount[];
-  try { accounts = (await wallet.features[CONNECT]!.connect()).accounts; } catch (error) { throw toWalletError(error, wallet.name); }
+  try { accounts = (await inTime(wallet.features[CONNECT]!.connect(), WALLET_MS)).accounts; } catch (error) { throw toWalletError(error, wallet.name); }
   const account = (Array.isArray(accounts) ? accounts : []).find((item: WalletAccount) =>
     typeof item?.address === 'string' && Array.isArray(item.chains) && item.chains.includes(CHAIN) && (!Array.isArray(item.features) || item.features.includes(SIGN)));
   if (!account) throw new WalletError('no_account', `${wallet.name} didn’t share a Solana Mainnet account that can sign.`);
@@ -85,7 +90,7 @@ export async function connectWallet(wallet: StandardWallet): Promise<ConnectedWa
     address: account.address,
     async signTransaction(transaction) {
       let signed: unknown;
-      try { signed = (await wallet.features[SIGN]!.signTransaction({ account, transaction, chain: CHAIN }))[0]?.signedTransaction; } catch (error) { throw toWalletError(error, wallet.name); }
+      try { signed = (await inTime(wallet.features[SIGN]!.signTransaction({ account, transaction, chain: CHAIN }), WALLET_MS))[0]?.signedTransaction; } catch (error) { throw toWalletError(error, wallet.name); }
       // Bytes made in an extension's own realm aren't an instance of this page's Uint8Array.
       if (!ArrayBuffer.isView(signed)) throw new WalletError('failed', `${wallet.name} didn’t return a signed transaction. Nothing was sent.`);
       return new Uint8Array(signed.buffer, signed.byteOffset, signed.byteLength).slice();

@@ -1,5 +1,6 @@
-import { bytesToUtf8, concatBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../index.js";
-import { createPayer, Pq402AgentError, type AgentErrorCode, type AgentPayment, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
+import { NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../index.js";
+import { createPayer, isOutcomeUnknown, Pq402AgentError, type AgentErrorCode, type AgentPayment, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
+import type { PolicyStatus } from "./policy.js";
 
 export interface Pq402ToolOptions extends Pq402FetchOptions {
   /** Up to 64 letters, digits, `_` or `-`. Defaults to `pay_and_fetch`. */
@@ -29,7 +30,7 @@ export interface Pq402ToolResult {
   status: number | null;
   error: { code: AgentErrorCode; message: string } | null;
   contentType: string | null;
-  /** Untrusted text from the server. Null if it isn't text. */
+  /** Untrusted text from the server. Null if it isn't text, or if it asks for another payment after one was sent. */
   body: string | null;
   bodyTruncated: boolean;
   payment: (Omit<AgentPayment, "receipt" | "url" | "httpStatus" | "delivered"> & { networkLabel: string; receiptVerified: boolean }) | null;
@@ -47,6 +48,8 @@ export interface Pq402Tool {
   /** Takes the model's arguments, as OpenAI's JSON text or Anthropic's object. Reports failures in the result and never throws. */
   execute(input: unknown, options?: { signal?: AbortSignal }): Promise<Pq402ToolResult>;
   budget(): BudgetLine[];
+  /** The status of the spending policy, or null without one. For your code: the model gets only the code and message of a refusal. */
+  policy(): Promise<PolicyStatus | null>;
 }
 
 const MAX_ARGUMENT_CHARS = 8_192;
@@ -87,13 +90,13 @@ export function createPq402Tool(options: Pq402ToolOptions): Pq402Tool {
     const { url, method } = readArguments(input);
     const { response, payment } = await payer.request({ url, method, headers: new Headers(own), signal, timeoutMs });
     const contentType = response.headers.get("content-type");
-    const isText = contentType === null || TEXT.test(contentType);
+    const isText = !(payment && response.status === 402) && (contentType === null || TEXT.test(contentType));
     if (!isText) void response.body?.cancel().catch(() => undefined);
     const { text, truncated } = isText ? await readText(response, maxResponseBytes, timeoutMs) : { text: null, truncated: false };
     return {
       ok: response.ok,
       status: response.status,
-      error: null,
+      error: isOutcomeUnknown(response, payment) ? describeError(new Pq402AgentError("payment_outcome_unknown")) : null,
       contentType,
       body: text,
       bodyTruncated: truncated,
@@ -115,7 +118,7 @@ export function createPq402Tool(options: Pq402ToolOptions): Pq402Tool {
         return {
           ok: false,
           status: null,
-          error: { code: error.code, message: error.message },
+          error: describeError(error),
           contentType: null,
           body: null,
           bodyTruncated: false,
@@ -125,6 +128,7 @@ export function createPq402Tool(options: Pq402ToolOptions): Pq402Tool {
       }
     },
     budget: payer.budget,
+    policy: payer.policy,
   };
 }
 
@@ -147,6 +151,8 @@ function readArguments(input: unknown): { url: string; method: string } {
   return { url, method };
 }
 
+const describeError = ({ code, message }: Pq402AgentError) => ({ code, message });
+
 function describe(payment: AgentPayment | null): Pq402ToolResult["payment"] {
   if (!payment) return null;
   const { network, amount, asset, payTo, splits, payer, transaction, paid, receiptProblem } = payment;
@@ -159,7 +165,8 @@ function describe(payment: AgentPayment | null): Pq402ToolResult["payment"] {
 async function readText(response: Response, limit: number, timeoutMs: number): Promise<{ text: string; truncated: boolean }> {
   if (!response.body) return { text: "", truncated: false };
   const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
+  const decoder = new TextDecoder();
+  let text = "";
   let size = 0;
   let truncated = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -169,7 +176,7 @@ async function readText(response: Response, limit: number, timeoutMs: number): P
       const read = await Promise.race([reader.read(), timeout]);
       if (read !== "late" && read.done) break;
       if (read !== "late") {
-        chunks.push(read.value.subarray(0, limit - size));
+        text += decoder.decode(read.value.subarray(0, limit - size), { stream: true });
         size += read.value.length;
       }
       if (read === "late" || size > limit) {
@@ -183,5 +190,5 @@ async function readText(response: Response, limit: number, timeoutMs: number): P
     clearTimeout(timer);
   }
   if (truncated) void reader.cancel().catch(() => undefined);
-  return { text: bytesToUtf8(concatBytes(...chunks)), truncated };
+  return { text: text + decoder.decode(), truncated };
 }

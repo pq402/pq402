@@ -5,7 +5,7 @@ import { isObject, type Fields } from './pay-input';
 import { parse, type PricedOrder, type QrRecord, type SentAttempt, type Stored } from './pay-records';
 import { invalid, orElse, PayRefusal, storeDown } from './pay-refusal';
 import { DIGEST, PAY_KEEP } from './pay-rules';
-import { currentStatus, holdChanges, loadCheckout, mustLoad, record, releaseLive } from './pay-settle';
+import { currentStatus, holdChanges, loadCheckout, mustLoad, orderUnknown, record, releaseLive } from './pay-settle';
 import { freeCheckout, refusalFor } from './pay-state';
 import { commit, KEEP_TTL, payKeys, read } from './pay-store';
 import { assertOpens } from './pay-vault';
@@ -33,10 +33,13 @@ export async function createQr(id: string, body: Fields, resource: string, origi
   if (typeof digest !== 'string' || !DIGEST.test(digest)) throw invalid('invalid_orderDigest', 'Ask for the terms first, and send their orderDigest.');
   if (!isObject(authorization) || !isObject(authorization.fields)) throw invalid('invalid_authorization', 'authorization is missing or malformed.');
 
-  const stored = parse<PricedOrder>((await orElse(read([payKeys.order(digest)]), storeDown))[0])?.value;
+  const [text, paidBy] = await orElse(read([payKeys.order(digest), payKeys.discountPaid(digest)]), storeDown);
+  // Its digest is in a public receipt by now, and nobody knows yet which wallet will scan the code.
+  if (paidBy) throw orderUnknown();
+  const stored = parse<PricedOrder>(text)?.value;
   const base = stored ? null : await priceOrder(checkout, {}, visitor).catch(() => null);
   const priced = stored ?? (base?.digest === digest ? base.priced : null);
-  if (!priced || priced.checkoutId !== id || Date.now() - Date.parse(priced.pricedAt) > PAY_KEEP.orderValid * 1000) throw new PayRefusal(410, 'order_expired', 'This order isn’t known any more. Ask for the terms again.');
+  if (!priced || priced.checkoutId !== id || Date.now() - Date.parse(priced.pricedAt) > PAY_KEEP.orderValid * 1000) throw orderUnknown();
   const auth = checkAuthorization(authorization as unknown as SignedBridgeAuthorization, priced.order, digest, false, resource);
   if (auth.fields.transactionDigest !== undefined) throw invalid('invalid_authorization', 'A QR code’s transaction depends on the phone’s wallet, so its authorization can’t name a transactionDigest.');
   const now = Date.now();
@@ -66,9 +69,12 @@ export async function transactionFor(id: string, account: unknown): Promise<{ tr
     const qr = await loadQr(id);
     const { value } = qr;
     const { order, authorization } = value;
+    const paid = payKeys.discountPaid(value.digest);
     const answer = (transaction: string) => ({ transaction, message: `${order.merchantName}: ${order.title}`.slice(0, 140) });
     if (value.receiptId) throw new PayRefusal(409, 'order_already_paid', 'This is already paid.');
     if (Date.parse(value.expiresAt) <= Date.now()) throw new PayRefusal(410, 'qr_expired', 'This QR code has expired. Show a new one.');
+    // A second phone would only pay for a duplicate.
+    if (order.discount !== '0' && (await orElse(read([paid]), storeDown))[0]) throw new PayRefusal(409, 'order_already_paid', 'This order is already paid. If it wasn’t by you, load the checkout again.');
     if (recipientsOf(order).includes(account)) throw invalid('invalid_account', 'The paying wallet is the one that gets paid.');
     const checkout = await mustLoad(value.checkoutId);
     const rpc = await rpcFor(order.network);
@@ -99,6 +105,7 @@ export async function transactionFor(id: string, account: unknown): Promise<{ tr
     const next: QrRecord = { ...value, handed: { account, transaction, lastValidHeight: lastValidBlockHeight, at: new Date().toISOString() } };
     const done = await orElse(commit([
       { key: payKeys.qr(id), from: qr.text, to: JSON.stringify(next), ttl: PAY_KEEP.qrRecord },
+      ...(order.discount !== '0' ? [{ key: paid, from: null, to: null }] : []),
       ...holdChanges({ ...checkout, value: checkout.value.kind === 'session' ? { ...checkout.value, qrHolds: holds } : checkout.value }, { kind: 'qr', id }),
     ], [{ key: payKeys.unsettled, member: `qr:${id}`, score: Date.now() + 60_000 }]), storeDown);
     if (done) return answer(transaction);

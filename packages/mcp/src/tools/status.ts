@@ -63,7 +63,7 @@ export function registerStatus(server: McpServer, { config, fetch }: Context): v
         ["network", result.simulated ? "local simulator, no real payments" : result.cluster ? `Solana ${result.cluster}` : "unknown"],
         ["slot", result.slot ?? "unknown"],
         ["fee payer", result.feePayer ?? "unknown"],
-        ["balance", result.balanceLamports ? `${result.balanceLamports} lamports of ${result.simulated ? "simulated" : "test"} SOL` : "unknown"],
+        ["fee payer's balance", result.balanceLamports ? `${result.balanceLamports} lamports of ${result.simulated ? "simulated" : "test"} SOL` : "unknown"],
         ["receipt key", `${fingerprint ?? "unknown"} (${result.isHostedReceiptKey ? "pq402.com's key" : "not pq402.com's key"})`],
       ]);
       return { structuredContent: result, content: [{ type: "text", text }] };

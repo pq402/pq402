@@ -1,4 +1,4 @@
-import { rmSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { defineConfig, type Options } from "tsup";
 
 /** The CLI and the subpaths load the library next to them instead of carrying a second copy of it and its state. */
@@ -14,6 +14,12 @@ const externalSdk = (extension: ".js" | ".cjs"): NonNullable<Options["esbuildPlu
 export default defineConfig((): Options[] => {
   // tsup runs all builds at once. With `clean`, one could delete files another has just written.
   rmSync("dist", { recursive: true, force: true });
+  mkdirSync("dist");
+  // Both formats have the same types, so the package holds them once. An ES module may import CommonJS types, but not the
+  // other way round, so the CommonJS ones are the full ones.
+  for (const name of ["index", "qavvi", "next", "hono", "express", "agents", "react"]) {
+    writeFileSync(`dist/${name}.d.ts`, `export * from "./${name}.cjs";\n`);
+  }
   return [
     // One build for each format, because the library's file name differs between them. Only one gets source maps,
     // because they are more than half of the package and hold the same sources.
@@ -32,14 +38,12 @@ export default defineConfig((): Options[] => {
           "drop-in": "src/middleware/drop-in.ts",
         },
         format: [format],
-        dts: true,
+        dts: format === "cjs",
         sourcemap: format === "esm",
-        // No source map to keep in step, and names stay readable in a stack trace.
-        minifyWhitespace: format === "cjs",
+        // The package has a size budget. Names stay readable in a stack trace, and the source maps have the original code.
+        minifyWhitespace: true,
         // Node prints the whole source line when an error isn't caught.
-        esbuildOptions: (options) => {
-          if (format === "cjs") options.lineLimit = 160;
-        },
+        esbuildOptions: (options) => void (options.lineLimit = 160),
         splitting: false,
         treeshake: true,
         target: "es2022",
@@ -51,7 +55,7 @@ export default defineConfig((): Options[] => {
     ...(["esm", "cjs"] as const).map((format): Options => ({
       entry: { react: "src/react/index.ts" },
       format: [format],
-      dts: true,
+      dts: format === "cjs",
       sourcemap: format === "esm",
       splitting: false,
       target: "es2022",

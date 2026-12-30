@@ -3,6 +3,7 @@
 // X keeps an image for as long as its URL stays the same. The hash in the query gives a changed card a new URL,
 // and the plain path keeps working for posts that already point at it.
 // `pnpm og video` draws every card as a short MP4 that loops, and `pnpm og video docs` draws one. Messages plays it in place of the still card. It needs ffmpeg.
+// The still cards need pngquant, which makes each one a half to a third of its size.
 import { execFileSync } from 'node:child_process'; import { createHash } from 'node:crypto';
 import fs from 'node:fs'; import { registerHooks } from 'node:module'; import os from 'node:os'; import path from 'node:path'; import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -228,6 +229,8 @@ try {
     const html = path.join(tmp, `${name}.html`), png = path.join(tmp, `${name}.png`);
     fs.writeFileSync(html, page(card));
     execFileSync(chrome, ['--headless=new', '--disable-gpu', '--hide-scrollbars', '--no-first-run', '--force-color-profile=srgb', `--user-data-dir=${path.join(tmp, 'profile')}`, `--force-device-scale-factor=${SCALE}`, `--window-size=${WIDTH},${HEIGHT}`, '--virtual-time-budget=3000', `--screenshot=${png}`, pathToFileURL(html).href], { stdio: 'ignore', timeout: 60_000 });
+    // Dot art has few colors, so a palette fits it. pngquant stops with an error if 256 can't hold the card at this quality.
+    execFileSync('pngquant', ['--quality=95-100', '--speed=1', '--strip', '--force', '--output', png, '256', png]);
     const image = fs.readFileSync(png), size = `${image.readUInt32BE(16)}x${image.readUInt32BE(20)}`;
     if (size !== `${WIDTH * SCALE}x${HEIGHT * SCALE}`) throw new Error(`${name}: Chrome returned ${size}`);
     hashes[name] = createHash('sha256').update(image).digest('hex').slice(0, 8);

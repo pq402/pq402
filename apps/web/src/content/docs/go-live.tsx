@@ -12,7 +12,7 @@ export default <>
 
   <H2 id="test-first">1. Finish on the test network</H2>
   <ul>
-    <li>Pay your own checkout or route on <a href="/docs/networks#edgenet">the test network</a>, not only in the simulator. The simulator has no minimum amounts and no waiting time.</li>
+    <li>Pay your own checkout or route on <a href="/docs/networks#edgenet">the test network</a>, not only in the simulator. The simulator has no minimum amounts and no waiting time. The test network is temporary. If it isn’t running, test a route in the <a href="/docs/local">local simulator</a> and make your first Mainnet payment a very small one.</li>
     <li>Send the same payment twice. A paywall has to refuse the second one with <code>transaction_replayed</code>. A checkout answers with the same receipt and charges nothing.</li>
     <li>Make your handler fail after a payment, and decide what the buyer sees. The payment stands, because the paywall settles before your code runs.</li>
     <li>If you use webhooks, send a test event after you create a link in <a href="/pay">Checkout Links</a>. Then give your handler the same payment event twice, and check that it delivers once.</li>
@@ -46,7 +46,7 @@ export default <>
     <li><strong>Verify the webhook’s signature</strong> with the key you saved in your settings, not with one that comes in the request.</li>
     <li><strong>Match the checkout ID to your own records.</strong> Anyone can create a checkout that names your webhook URL and any order ID.</li>
     <li><strong>Handle repeats.</strong> The same event can arrive again with the same ID. If <code>duplicate</code> is <code>true</code>, don’t deliver. Send that payment back.</li>
-    <li><strong>Watch for missed webhooks.</strong> PQ402 sends each event once. If a delivery failed, resend it from the <a href="/pay/dashboard">Dashboard</a>.</li>
+    <li><strong>Watch for missed webhooks.</strong> PQ402 sends each event once. If a delivery failed, resend it from the <a href="/pay/dashboard">Dashboard</a>. If a session got no event at all, <a href="/docs/webhooks#no-event">read its status</a>.</li>
   </ul>
   <p>See <a href="/docs/webhooks">Webhooks</a> for the code.</p>
 

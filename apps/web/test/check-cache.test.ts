@@ -6,12 +6,12 @@ import { ed25519 } from "../../../packages/sdk/node_modules/@noble/curves/ed2551
 const wallet = base58Encode(ed25519.getPublicKey(new Uint8Array(32).fill(1)));
 const SYSTEM = "11111111111111111111111111111111";
 const TOKEN = "test-store-token";
-const KEY = `pq402:check:v2:${createHmac("sha256", TOKEN).update(wallet).digest("hex")}`;
+const KEY = `pq402:check:v3:${createHmac("sha256", TOKEN).update(wallet).digest("hex")}`;
 const NOW = Date.parse("2026-12-24T10:00:00.000Z");
 
 const signedTx = { transaction: { message: { header: { numRequiredSignatures: 1 }, accountKeys: [wallet, SYSTEM] } } };
 const stored = (over: object = {}, chain: object = {}, history: object = {}) => JSON.stringify({
-  verdict: "exposed", checkedAt: new Date(NOW - 60_000).toISOString(), ...over,
+  verdict: "exposed", backupKey: "not_open", checkedAt: new Date(NOW - 60_000).toISOString(), ...over,
   chain: { lamports: 7, kind: "wallet", history: { transactions: 3, capped: false, signed: true, read: 3, oldestAt: "2026-01-02T03:04:05.000Z", newestAt: null, ...history }, ...chain },
 });
 
@@ -60,7 +60,7 @@ describe("shared check cache", () => {
     expect(commands).toEqual([["GET", KEY], ["SET", KEY, expect.any(String), "EX", "300"]]);
     for (const body of bodies) expect(body).not.toContain(wallet);
     const value = JSON.parse(commands[1]![2]!);
-    expect(Object.keys(value).sort()).toEqual(["chain", "checkedAt", "verdict"]);
+    expect(Object.keys(value).sort()).toEqual(["backupKey", "chain", "checkedAt", "verdict"]);
     expect({ address: wallet, ...value }).toEqual(result);
   });
 
@@ -87,6 +87,7 @@ describe("shared check cache", () => {
     ["an unknown account type", stored({}, { kind: "x" })], ["a negative balance", stored({}, { lamports: -1 })],
     ["a balance as text", stored({}, { lamports: "7" })], ["more read than found", stored({}, {}, { read: 9 })],
     ["nothing read", stored({}, {}, { read: 0, signed: null })], ["a bad flag", stored({}, {}, { signed: "yes" })],
+    ["an unread backup key", stored({ backupKey: "unread" })], ["an unknown backup key", stored({ backupKey: "yes" })], ["no backup key", stored({ backupKey: undefined })],
     ["a bad time", stored({ checkedAt: "today" })], ["an old time", stored({ checkedAt: new Date(NOW - 301_000).toISOString() })],
     ["a bad activity time", stored({}, {}, { oldestAt: "long ago" })], ["a missing activity time", stored({}, {}, { newestAt: undefined })],
     ["a future time", stored({ checkedAt: new Date(NOW + 60_000).toISOString() })],

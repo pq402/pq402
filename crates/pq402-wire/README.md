@@ -72,3 +72,5 @@ cargo test --workspace --locked
 ```
 
 It needs Rust 1.88 or later.
+
+On Rust 1.88, Cargo can pick a version of the `keccak` dependency that needs Rust 1.89. This happens in a project whose edition is 2021 or older. If it does, run `cargo update keccak --precise 0.2.2`.

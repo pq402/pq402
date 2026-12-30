@@ -1169,6 +1169,7 @@ export const examples: Record<string, Example> = {
         answer: {
           address: '4vJ9JU1bJJE96FWSJKvHsmmFADCg4gpZQff4P3bkLKi', verdict: 'exposed',
           chain: { lamports: 5, kind: 'wallet', history: { transactions: 1, capped: false, signed: true, read: 1, oldestAt: null, newestAt: null } },
+          backupKey: 'not_open',
           checkedAt: '2026-12-28T06:22:36.272Z',
         },
       },

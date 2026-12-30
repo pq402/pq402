@@ -1,3 +1,5 @@
+import { hold } from "./hold.js";
+import { inTime } from "./in-time.js";
 import { refusalReason } from "./pay.js";
 import { readShortBody } from "./payment.js";
 
@@ -15,9 +17,9 @@ export async function isUnclear(response: Response, resendable: boolean): Promis
   if (status >= 500 || [202, 408, 425, 429].includes(status)) return true;
   if (status < 400) return false;
   try {
-    const { charged, error } = JSON.parse(await readShortBody(response.clone())) as { charged?: unknown; error?: unknown };
+    const { charged, error } = JSON.parse(await readShortBody(inTime(hold(response, response.clone())))) as { charged?: unknown; error?: unknown };
     return charged === "unknown" || (typeof error === "string" && TEMPORARY.includes(error));
-  } catch {
-    return false;
+  } catch (error) {
+    return (error as Error).name === "TimeoutError";
   }
 }

@@ -10,18 +10,68 @@ export interface Config {
   keyDir: string;
   /** The most that one payment may cost under the optional Qavvi guard. Undefined: the guard is off. */
   qavviMaxLamports?: number;
+  /** The user's spending rules. Undefined unless one is set. */
+  policy?: PolicyConfig;
+}
+
+export interface PolicyConfig {
+  /** Holds the state that every server with these rules shares. */
+  dir: string;
+  maxLamportsPerDay?: number;
+  maxLamportsPerSellerPerDay?: number;
+  expiresAt?: string;
+  freezeAfter?: number;
 }
 
 export function loadConfig(env: Record<string, string | undefined>, argv: string[] = []): Config {
   // A misspelled option must not start a server without the guard that someone asked for.
-  if (argv.some((arg) => arg !== "--qavvi-guard")) throw new Error("The only option is --qavvi-guard. Everything else is set with environment variables");
+  if (argv.some((arg) => arg !== "--qavvi-guard")) throw new Error("The only option is --qavvi-guard. The commands stop and resume are typed alone. Everything else is set with environment variables");
   const maxLamports = env.PQ402_MAX_LAMPORTS ? lamports("PQ402_MAX_LAMPORTS", env.PQ402_MAX_LAMPORTS) : Number(DEFAULT_MAX_LAMPORTS);
   return {
     api: env.PQ402_API ? apiBase(env.PQ402_API) : undefined,
     maxLamports,
-    keyDir: env.PQ402_KEY_DIR ? directory(env.PQ402_KEY_DIR) : join(homedir(), ".pq402", "keys"),
+    keyDir: env.PQ402_KEY_DIR ? directory("PQ402_KEY_DIR", env.PQ402_KEY_DIR) : join(homedir(), ".pq402", "keys"),
     qavviMaxLamports: qavviLimit(env, argv.length > 0, maxLamports),
+    ...policy(env),
   };
+}
+
+/** An empty value is an error here, unlike above: nobody should lose a limit to a variable that wasn't filled in. */
+function policy(env: Record<string, string | undefined>): { policy?: PolicyConfig } {
+  const day = env.PQ402_MAX_LAMPORTS_PER_DAY;
+  const seller = env.PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY;
+  const { PQ402_EXPIRES_AT: end, PQ402_FREEZE_AFTER: freeze } = env;
+  if ([day, seller, end, freeze].every((value) => value === undefined)) {
+    if (env.PQ402_POLICY_DIR !== undefined) throw new Error("PQ402_POLICY_DIR does nothing without a spending rule, such as PQ402_MAX_LAMPORTS_PER_DAY");
+    return {};
+  }
+  return {
+    policy: {
+      dir: policyDir(env),
+      ...(day !== undefined && { maxLamportsPerDay: lamports("PQ402_MAX_LAMPORTS_PER_DAY", day) }),
+      ...(seller !== undefined && { maxLamportsPerSellerPerDay: lamports("PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY", seller) }),
+      ...(end !== undefined && { expiresAt: time("PQ402_EXPIRES_AT", end) }),
+      ...(freeze !== undefined && { freezeAfter: count("PQ402_FREEZE_AFTER", freeze) }),
+    },
+  };
+}
+
+export function policyDir({ PQ402_POLICY_DIR: dir }: Record<string, string | undefined>): string {
+  return dir === undefined ? join(homedir(), ".pq402", "policy") : directory("PQ402_POLICY_DIR", dir);
+}
+
+function count(name: string, value: string): number {
+  const amount = Number(value);
+  if (!/^[0-9]+$/.test(value) || amount < 1 || !Number.isSafeInteger(amount)) throw new Error(`${name} must be a whole number, 1 or more`);
+  return amount;
+}
+
+function time(name: string, value: string): string {
+  const [, day] = /^(\d{4}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.exec(value) ?? [];
+  // Date turns February 30 into March 2.
+  const real = day !== undefined && !Number.isNaN(Date.parse(value)) && new Date(`${day}T00:00:00Z`).toISOString().startsWith(day);
+  if (!real) throw new Error(`${name} must be a date and time with a time zone, such as 2027-01-31T18:00:00Z`);
+  return value;
 }
 
 function qavviLimit({ PQ402_QAVVI_GUARD: flag, PQ402_QAVVI_MAX_LAMPORTS: limit }: Record<string, string | undefined>, asked: boolean, maxLamports: number): number | undefined {
@@ -50,8 +100,8 @@ function lamports(name: string, value: string): number {
   return amount;
 }
 
-function directory(value: string): string {
+function directory(name: string, value: string): string {
   // An app starts the server in a folder of its own choice, and nothing expands ~ in its settings.
-  if (!isAbsolute(value)) throw new Error("PQ402_KEY_DIR must be an absolute path");
+  if (!isAbsolute(value)) throw new Error(`${name} must be an absolute path`);
   return value;
 }

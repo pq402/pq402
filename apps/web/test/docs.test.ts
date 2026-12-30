@@ -1,6 +1,8 @@
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import Page from "@/app/docs/[...slug]/page";
 import { rank } from "@/components/docs/client";
 import { highlight } from "@/components/docs/highlight";
 import { docHref, docPages, oldDocAnchors } from "@/content/docs/nav";
@@ -21,6 +23,12 @@ describe("the documentation", () => {
   it.each(docPages.map((p) => p.slug))("%s has one id for each heading", (slug) => {
     expect(new Set(ids[slug]).size).toBe(ids[slug]!.length);
     for (const id of ids[slug]!) expect(id).toMatch(/^[a-z0-9][a-z0-9-]*$/i);
+  });
+  it.each(["sdk", "api/pay"])("%s lists its headings in a closed panel above the text", async (slug) => {
+    const html = renderToStaticMarkup(await Page({ params: Promise.resolve({ slug: slug.split("/") }) }));
+    const panel = /<\/header>(<details[^>]*>)<summary>On this page<\/summary>([\s\S]*?)<\/details>/.exec(html)!;
+    expect(panel[1]).not.toMatch(/\sopen\b/);
+    expect([...panel[2]!.matchAll(/href="#([^"]+)"/g)].map((m) => m[1])).toEqual(ids[slug]);
   });
   it.each(docPages.map((p) => p.slug))("%s links only to pages and headings that exist", (slug) => {
     for (const [, href] of text[slug]!.matchAll(/\]\((https:\/\/pq402\.com[^)\s]*)\)/g)) {
@@ -43,6 +51,22 @@ describe("the documentation", () => {
       expect(`${p.title} ${p.description} ${text[p.slug]}`, p.slug).not.toMatch(/—|\bCA\b|buyback|treasury|pump\.fun|\$PQ(?!402_)/i);
       expect(prose(text[p.slug]!), p.slug).not.toMatch(/\b(seamless|robust|unlock (?:the|your|new)|empower|leverag|cutting-edge|effortless|supercharge|game-chang|revolutioni|partnered)/i);
     }
+  });
+  it("tells a newcomer how to get an address, start each server and read a refusal", () => {
+    const at = (slug: string, part: string) => { const i = text[slug]!.indexOf(part); expect(i, `${slug}: ${part}`).toBeGreaterThan(-1); return i; };
+    expect(at("paywalls", "npx @pq402xyz/sdk keygen")).toBeLessThan(at("paywalls", "YOUR_SOLANA_ADDRESS"));
+    at("paywalls", "npm install @pq402xyz/sdk express");
+    const servers = [...text.paywalls!.matchAll(/```\w*\n([\s\S]*?)```/g)].map((m) => m[1]!).filter((code) => /new Hono|express\(\)|withPq402Paywall\(/.test(code));
+    expect(servers.length).toBeGreaterThan(5);
+    for (const code of servers) expect(code).toMatch(/serve\(\{ fetch: [\w.]+, port: 3000 \}\)|\.listen\((?:3000|\{ port: 3000 \})\)/);
+    expect(at("local", 'network: "local-sim"')).toBeLessThan(at("local", 'networks: ["local-sim"]'));
+    const root = resolve(web, "../.."), readme = (file: string) => readFileSync(resolve(root, file), "utf8");
+    for (const [name, page] of Object.entries({ agents: text.agents!, local: text.local!, paywalls: text.paywalls!, "README.md": readme("README.md"), "packages/sdk/README.md": readme("packages/sdk/README.md") })) {
+      expect(page, name).toMatch(/pq402-key\.json`[^\n]*(?:Don['’]t commit|out of version control)/);
+    }
+    for (const part of ["pq402-key.json", "export AGENT_SEED=", "/demo/faucet"]) at("agents", part);
+    expect(text.errors).toMatch(/settlement_failed[^\n]*refused[^\n]*too little test SOL[^\n]*890,880 lamports/);
+    expect(text.paywalls).toMatch(/Small prices on a new address[^\n]*settlement_failed/);
   });
   it("colors code without changing it", () => {
     for (const file of readdirSync(resolve(web, "src/content/docs/samples"))) { const code = readFileSync(resolve(web, "src/content/docs/samples", file), "utf8"); expect(highlight(code, "tsx").map((l) => l.map((t) => t.content).join("")).join("\n")).toBe(code); }

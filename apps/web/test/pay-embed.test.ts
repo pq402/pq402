@@ -141,6 +141,33 @@ describe("embed.js", () => {
     page.send({ type: "close" });
     expect(onClose).toHaveBeenCalledOnce();
   });
+  it("stays open while a payment is being confirmed, also if the browser closes the dialog, and reports the payment", () => {
+    const page = load(), onSuccess = vi.fn(), onClose = vi.fn();
+    const escape = () => {
+      const event = { key: "Escape", preventDefault: vi.fn() };
+      for (const handler of [...page.handlers]) handler(event);
+      return event.preventDefault.mock.calls.length > 0;
+    };
+    page.api!.open(ID, { onSuccess, onClose });
+    expect(escape()).toBe(false);
+    page.send({ type: "busy", busy: true });
+    expect([escape(), escape(), escape()]).toEqual([true, true, true]);
+    page.dialog().close();
+    expect(page.dialog().opened).toBe(true);
+    expect(onClose).not.toHaveBeenCalled();
+    page.send({ type: "success", receipt: receipt() });
+    expect(onSuccess).toHaveBeenCalledOnce();
+    page.dialog().close();
+    expect(onClose).toHaveBeenCalledOnce();
+    expect(page.handlers.size).toBe(0);
+  });
+  it("closes during a payment when the buyer chooses to", () => {
+    const page = load(), onClose = vi.fn();
+    page.api!.open(ID, { onClose });
+    page.send({ type: "busy", busy: true });
+    page.all.find((node) => node.textContent === "Close anyway")!.fire("click");
+    expect(onClose).toHaveBeenCalledOnce();
+  });
   it("leaves clicks alone that the site or the browser handles", () => {
     for (const extra of [{ defaultPrevented: true }, { metaKey: true }, { ctrlKey: true }, { button: 1 }]) {
       const page = load(), link = new Node("a", page.all);

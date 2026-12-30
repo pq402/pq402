@@ -1,13 +1,16 @@
 import type { SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { bridgeFetch, BridgePaymentError, type BridgePaymentOptions, type PreparedBridgePayment } from "../client/bridge.js";
 import { claimed, prepareWithSigner, sendPayment, type PaymentResponse, type PreparedPayment, type PreparePaymentOptions } from "../client/pay.js";
-import { isUsable, readTerms } from "../client/payment.js";
+import { isUsable, readJson, readTerms } from "../client/payment.js";
+import { hold } from "../client/hold.js";
+import { inTime } from "../client/in-time.js";
 import { isUnclear } from "../client/unclear.js";
 import { isSecureUrl } from "../client/url.js";
 import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE, PQ402_API_BASE } from "../constants.js";
 import { bytesToBase64, trimEndChar } from "../bytes.js";
 import { deriveMlDsa65Keypair, randomWalletSeed, type MlDsaKeypair } from "../crypto/mldsa.js";
 import { sessionIdOf, signSessionOpen, type SignedSessionOpen } from "../sessions/messages.js";
+import { sleep } from "../solana/rpc.js";
 import { createUnlockKey, unlockFulfillment, unlockKeyPair, type UnlockProblem } from "./fulfillment.js";
 import { assertOwnFulfillment, orderFromTerms } from "./order.js";
 import { isMerchantToken } from "./token.js";
@@ -28,13 +31,17 @@ export class CheckoutError extends Error {
   readonly payment: PreparedPayment | null;
   /** For a checkout with instant access, once a payment was signed. Keep it unless `paid` is "no". */
   unlockKey: UnlockKey | null = null;
+  /** For `agent-credits`, once a payment was signed: its `key` spends the credit. Keep it secret, and keep it unless `paid` is "no". */
+  credit: PaidCheckout["credit"] | null = null;
   constructor(code: string, message: string, more: { status?: number; paid?: "no" | "unknown"; payment?: PreparedPayment; cause?: unknown } = {}) {
     super(message, { cause: more.cause });
-    this.name = "CheckoutError";
     this.code = code;
     this.status = more.status ?? null;
     this.paid = more.paid ?? "no";
     this.payment = more.payment ?? null;
+    this.name = "CheckoutError";
+    // Loggers copy what is enumerable, and these hold secrets.
+    Object.defineProperties(this, { unlockKey: { enumerable: false }, credit: { enumerable: false } });
   }
 }
 
@@ -68,7 +75,7 @@ function apiBase({ api = PQ402_API_BASE }: CheckoutApiOptions): string {
 }
 
 async function answered(response: Response): Promise<Record<string, unknown>> {
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await readJson(response).catch(() => null);
   if (typeof body === "object" && body !== null && response.ok) return body as Record<string, unknown>;
   throw refusal(response.status, body);
 }
@@ -140,8 +147,8 @@ export interface PayCheckoutOptions extends PreparePaymentOptions, Partial<Omit<
   creditKey?: MlDsaKeypair;
   /** For a checkout with instant access: opens what you buy. A new one is made without it, and the result has it. */
   unlockKey?: UnlockKey;
-  /** Called with the signed payment before it is sent. Save it, and the unlock key if there is one, and a crash can't cost you what you paid for. */
-  onSigned?: (payment: PreparedPayment | PreparedBridgePayment, unlockKey?: UnlockKey) => Promise<void> | void;
+  /** Called with the signed payment before it is sent. Save it, and the unlock key and credit if there are any, and a crash can't cost you what you paid for. */
+  onSigned?: (payment: PreparedPayment | PreparedBridgePayment, unlockKey?: UnlockKey, credit?: PaidCheckout["credit"]) => Promise<void> | void;
 }
 
 export interface PaidCheckout {
@@ -178,6 +185,7 @@ export async function payCheckout(checkout: string, options: PayCheckoutOptions 
   const { promoCode, customer } = options;
 
   let { unlockKey } = options;
+  let credit: PaidCheckout["credit"];
 
   const quote = async (credit?: SignedSessionOpen): Promise<Quote> => {
     const answer = await fetchImpl(endpoint, {
@@ -194,13 +202,25 @@ export async function payCheckout(checkout: string, options: PayCheckoutOptions 
     unlockKey = createUnlockKey(id);
     return quote();
   });
-  const ready: Ready = { ...options, unlockKey, api, fetch: fetchImpl, onSigned: (payment) => options.onSigned?.(payment, unlockKey) };
+  const ready: Ready = {
+    ...options,
+    unlockKey,
+    api,
+    fetch: fetchImpl,
+    onSigned: (payment, _, made) => {
+      credit = made;
+      return options.onSigned?.(payment, unlockKey, made);
+    },
+  };
   const paying = first.terms.network === NETWORK_MAINNET_BRIDGE ? payMainnet(endpoint, first, ready) : payEdgenet(endpoint, first, quote, ready);
-  const { result, payment, credit } = await paying.catch((error: unknown) => {
-    if (error instanceof CheckoutError && error.payment) error.unlockKey = unlockKey ?? null;
+  const { result, payment } = await paying.catch((error: unknown) => {
+    if (error instanceof CheckoutError && error.payment) {
+      error.unlockKey = unlockKey ?? null;
+      error.credit = credit ?? null;
+    }
     throw error;
   });
-  const body = (await result.response.json().catch(() => ({}))) as { redirectUrl?: unknown; fulfillment?: unknown } | null;
+  const body = (await paidBody(result.response)) as { redirectUrl?: unknown; fulfillment?: unknown } | null;
   const { customerSalt, order } = payment.terms.extra!;
   return {
     ...(unlockKey && { unlockKey, ...(await opened(body?.fulfillment, { order: order as CheckoutOrder, receipt: result.receipt! }, unlockKey, payment.receiptKey, options)) }),
@@ -265,15 +285,14 @@ interface Quote {
 interface Paid {
   result: PaymentResponse;
   payment: PreparedPayment;
-  credit?: PaidCheckout["credit"];
 }
 type Ready = PayCheckoutOptions & { api: string; fetch: typeof fetch };
 
 const invalidAnswer = (message: string) => new CheckoutError("invalid_answer", message);
 
 async function readQuote(answer: Response, id: string): Promise<Quote> {
-  if (answer.status !== 402) throw refusal(answer.status, await answer.json().catch(() => null));
-  const { accepts } = await readTerms(answer.clone());
+  if (answer.status !== 402) throw refusal(answer.status, await readJson(answer).catch(() => null));
+  const { accepts } = await readTerms(hold(answer, answer.clone()));
   const terms = accepts[0];
   if (accepts.length !== 1 || !terms || !isUsable(terms)) throw invalidAnswer("The checkout offers no terms that this client can pay, so nothing was paid");
   const order = orderFromTerms(terms) === undefined ? undefined : (terms.extra!.order as CheckoutOrder);
@@ -334,7 +353,7 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
     const { terms, order: named } = await quote(open);
     // The transaction is signed already, so its terms have to be the same.
     const same = (["scheme", "network", "amount", "asset", "payTo"] as const).every((name) => terms[name] === asked[name]);
-    if (!same || terms.extra!.feePayer !== asked.extra!.feePayer || named?.creditSessionId !== sessionIdOf(open.fields)) {
+    if (!same || terms.extra?.feePayer !== asked.extra!.feePayer || named?.creditSessionId !== sessionIdOf(open.fields)) {
       throw invalidAnswer("The checkout changed its terms after the payment was signed, so nothing was sent");
     }
     assertOwnFulfillment(terms, options.unlockKey?.fulfillmentKey);
@@ -342,7 +361,7 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
   } else if (!order) {
     throw invalidAnswer("The checkout names no order, so nothing was sent");
   }
-  await options.onSigned?.(payment);
+  await options.onSigned?.(payment, undefined, credit);
 
   const deadline = Date.now() + RESEND_MS;
   for (;;) {
@@ -353,13 +372,22 @@ async function payEdgenet(endpoint: string, quoted: Quote, quote: (credit: Signe
     } catch (error) {
       cause = error;
     }
-    if (result && (result.receipt || !(await isUnclear(result.response, true)))) return { result: await proven(result, payment), payment, credit };
+    if (result && (result.receipt || !(await isUnclear(result.response, true)))) return { result: await proven(result, payment), payment };
+    // Not awaited: the payment is sent, so a body that won't close must not stop this.
+    void result?.response.body?.cancel().catch(() => undefined);
     if (Date.now() > deadline) {
       throw new CheckoutError("outcome_unknown", "The checkout gave no clear answer. Send the same payment again before you pay anew", { paid: "unknown", payment, cause });
     }
-    // Not awaited: the payment is sent, so a body that won't close must not stop this.
-    void result?.response.body?.cancel().catch(() => undefined);
-    await new Promise((resolve) => setTimeout(resolve, RESEND_PAUSE_MS));
+    await sleep(RESEND_PAUSE_MS);
+  }
+}
+
+/** Null if it isn't JSON or doesn't end in time. */
+async function paidBody(response: Response): Promise<unknown> {
+  try {
+    return await inTime(response).json();
+  } catch {
+    return null;
   }
 }
 
@@ -370,7 +398,7 @@ async function proven(result: PaymentResponse, payment: PreparedPayment): Promis
   if (result.receipt || response.ok) {
     throw new CheckoutError("invalid_receipt", `The receipt is ${result.receiptProblem}. Look up ${payment.transaction} before you pay anew`, { status: response.status, paid: "unknown", payment });
   }
-  const body: unknown = await response.json().catch(() => null);
+  const body: unknown = await readJson(inTime(response)).catch(() => null);
   throw refusal(response.status, body, payment, (body as { charged?: unknown } | null)?.charged === false ? "no" : "unknown");
 }
 

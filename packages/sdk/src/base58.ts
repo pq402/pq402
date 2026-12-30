@@ -26,7 +26,11 @@ export function base58Encode(bytes: Uint8Array): string {
   return out;
 }
 
+/** Characters of 8,192 bytes, the longest transaction. Decoding takes quadratic time, so it needs a limit. */
+const MAX_LENGTH = 11_188;
+
 export function base58Decode(value: string): Uint8Array {
+  if (value.length > MAX_LENGTH) throw new Error("Base58 is too long");
   if (value.length === 0) return new Uint8Array();
 
   let zeros = 0;
@@ -56,8 +60,9 @@ export function base58Decode(value: string): Uint8Array {
 }
 
 export function decodeFixedBase58(value: string, length: number, label: string): Uint8Array {
-  const bytes = base58Decode(value);
-  if (bytes.length !== length) {
+  // A byte takes less than 1.4 characters.
+  const bytes = value.length < length * 1.4 && base58Decode(value);
+  if (!bytes || bytes.length !== length) {
     throw new Error(`${label} must decode to ${length} bytes`);
   }
   return bytes;

@@ -2,7 +2,8 @@ import {
   blake3Hash, bytesToHex, canonicalJson, checkQavviVerdict, deliveryReceiptBytes, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE,
   verifyQavviReviewBinding, verifyReceipt as checkReceipt, type CheckoutOrder, type QavviReviewProblem, type QavviVerdict, type SignedBridgeAuthorization, type SignedDeliveryReceipt,
 } from '@pq402xyz/sdk';
-import { fetchTransaction, inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
+import { inspectTransaction, type ChainTransaction, type Inspection } from './inspect';
+import { lookUp } from './look-up';
 import { PQ402_RECEIPT_KEY } from './receipt-key';
 import { isTransactionId, jsonOf, parseReceiptInput } from './receipt-link';
 
@@ -125,13 +126,20 @@ export function verifyReceipt(receipt: SignedDeliveryReceipt, issuerKey: string 
     detail: !reason ? 'Every line matches the signed SHA-256 digest, and the amount and recipients are those that were paid. Whoever paid supplied this order, so it doesn’t show that the checkout exists on PQ402.' : reason === 'payment_mismatch' ? 'The order was signed for, but the payment has another amount or recipient.' : 'The order shown isn’t the one that was signed for. Don’t rely on its lines.',
   });
 
+  let payload = '', hash = '';
+  try {
+    payload = canonicalJson(receipt.fields);
+    hash = bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields)));
+  } catch {
+    // Fields that can't be signed, such as the number 1e999. The signature check has failed above.
+  }
   const verdict = hashed && receipt.fields.qavviVerdict !== undefined ? checkVerdict(receipt.fields, result.valid && ours) : undefined;
   return {
     ...(verdict && { verdict }),
     ...(hashed && isDigest(receipt.fields.qavviCapsuleReview) && { review: receipt.fields.qavviCapsuleReview }),
     ...(result.valid && order && { order }),
     kind: 'receipt', ok: result.valid && ours && verdict?.status !== 'mismatch', status: !result.valid ? 'invalid' : ours ? 'genuine' : 'foreign', checks, receipt, network: networkOf(receipt.fields),
-    payload: canonicalJson(receipt.fields), hash: bytesToHex(blake3Hash(deliveryReceiptBytes(receipt.fields))),
+    payload, hash,
   };
 }
 
@@ -155,7 +163,7 @@ async function chainChecks(id: string, lookup: Lookup): Promise<{ checks: Check[
 }
 
 /** Uses the network: Edgenet's copy of the transaction is fetched, then checked here. */
-export async function verifyTransaction(input: string, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
+export async function verifyTransaction(input: string, lookup: Lookup = lookUp): Promise<TransactionProof> {
   const id = input.trim().toLowerCase();
   if (!isTransactionId(id)) throw new Error('That is not a transaction ID. It should be 64 hex characters.');
   const { checks, inspection, missing } = await chainChecks(id, lookup);
@@ -164,7 +172,7 @@ export async function verifyTransaction(input: string, lookup: Lookup = fetchTra
 }
 
 /** Uses the network, and only when asked: compares an Edgenet receipt with the transaction it names. */
-export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: Lookup = fetchTransaction): Promise<TransactionProof> {
+export async function checkOnEdgenet({ fields }: SignedDeliveryReceipt, lookup: Lookup = lookUp): Promise<TransactionProof> {
   const id = fields.transaction.toLowerCase();
   if (!isTransactionId(id)) return { kind: 'transaction', ok: false, title: 'The test network does not match this receipt', checks: [{ label: 'Test network', state: 'fail', detail: 'The receipt does not name a valid transaction ID.' }] };
   const { checks, inspection, missing } = await chainChecks(id, lookup);

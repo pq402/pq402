@@ -1,4 +1,5 @@
 import type { EncryptedResponse, PaymentRequired, PaymentRequirements, SignedDeliveryReceipt, TxV2Signer } from '@pq402xyz/sdk';
+import { fetchInTime } from './in-time';
 import { loadSdk, newAgent, requestFaucet } from './live-payment';
 import { formatSol, type PaidEndpoint } from './paid-endpoints';
 
@@ -28,7 +29,7 @@ const words: Record<string, string> = {
 export const needsSample = (code: string) => code === 'feed_unavailable' || code === 'no_settlement';
 
 const post = (path: string, body: object, headers?: HeadersInit) =>
-  fetch(path, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  fetchInTime(path, { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
 
 /** Null unless this is a 402 that someone could pay now, at the price on the page. */
 async function readTerms(response: Response, { lamports }: PaidEndpoint): Promise<{ required: PaymentRequired; requirements: PaymentRequirements } | null> {

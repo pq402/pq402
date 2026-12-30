@@ -1,6 +1,6 @@
 [package]
 name = "pq402-wire"
-version = "0.10.0"
+version = "0.11.1"
 authors = ["PQ402 <dev@pq402.com>"]
 description = "Parses and verifies PQ402 payments: Solana TransactionV2 with two ML-DSA-44 signers"
 edition = "2024"
@@ -19,9 +19,13 @@ include = ["/src", "/README.md", "/LICENSE"]
 name = "verify_txv2"
 test = true
 
+[[example]]
+name = "verify_merchant_payment"
+test = true
+
 [dependencies]
 blake3 = { version = "1.8.9", default-features = false, features = ["pure"] }
 bs58.workspace = true
 curve25519-dalek = { version = "5.1.0", default-features = false }
-ml-dsa.workspace = true
+ml-dsa = { workspace = true, features = ["alloc"] }
 sha2.workspace = true

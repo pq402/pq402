@@ -1,4 +1,5 @@
 import { base58Decode, base58Encode, isOnCurve } from '@pq402xyz/sdk';
+import { readBackupKey, type BackupKey } from './backup-key';
 
 /**
  * Quantum exposure of one Mainnet address. Read-only.
@@ -24,7 +25,14 @@ export type Chain = {
     newestAt: string | null;
   };
 };
-export type Exposure = { address: string; verdict: Verdict; chain: Chain | null; checkedAt: string };
+export type Exposure = {
+  address: string;
+  verdict: Verdict;
+  chain: Chain | null;
+  /** Null for an address that no wallet key controls directly. Left out by callers that don't look it up. It never changes the verdict or the grade. */
+  backupKey?: BackupKey | null;
+  checkedAt: string;
+};
 export type Rpc = (method: string, params: unknown[]) => Promise<unknown>;
 
 const SYSTEM = '11111111111111111111111111111111';
@@ -32,7 +40,11 @@ const STAKE = 'Stake11111111111111111111111111111111111111';
 const TOKEN = ['TokenkegQfeZyiNwAJbNbGKPFXCWuBvf9Ss623VQ5DA', 'TokenzQdBNbLqP5VEhdkAS6EPFLC1PHnBqCXEpPxuEb'];
 const LIMIT = 1000, SAMPLE = 5;
 
-export type Account = { lamports: number; owner: string; executable: boolean; data?: unknown };
+export type Account = { lamports: number; owner: string; executable: boolean; space?: unknown; data?: unknown };
+/** In both token programs a plain mint has 82 bytes. A Token-2022 mint with extensions says so in byte 165. A multisig, 355 bytes, has no such byte. */
+const TYPE_AT = 165, MINT_BYTES = 82, MULTISIG_BYTES = 355;
+/** How accounts are read: one byte of data for each. A program or a large account could otherwise make the answer many megabytes. */
+export const READ_ACCOUNT = { encoding: 'base64', dataSlice: { offset: TYPE_AT, length: 1 }, commitment: 'confirmed' } as const;
 /** One entry of getSignaturesForAddress, newest first. */
 type Seen = { signature: string; blockTime?: number | null };
 const timeOf = (seen: Seen | undefined) => (seen?.blockTime ? new Date(seen.blockTime * 1000).toISOString() : null);
@@ -46,16 +58,18 @@ export function parseAddress(value: unknown): string | null {
 /** With `history` off this is one fast lookup, so the page can show a result while the slower history loads. */
 export async function checkExposure(address: string, rpc: Rpc, history = true): Promise<Exposure> {
   const onCurve = isOnCurve(base58Decode(address));
-  const [account, list] = await Promise.all([
-    (rpc('getAccountInfo', [address, { encoding: 'jsonParsed', commitment: 'confirmed' }]) as Promise<{ value: Account | null }>).catch(() => null),
+  const [account, list, backupKey] = await Promise.all([
+    (rpc('getAccountInfo', [address, READ_ACCOUNT]) as Promise<{ value: Account | null }>).catch(() => null),
     history ? (rpc('getSignaturesForAddress', [address, { limit: LIMIT, commitment: 'confirmed' }]) as Promise<Seen[]>).catch(() => null) : null,
+    onCurve ? readBackupKey(address, rpc) : null,
   ]);
   const kind = account && kindOf(account.value);
   const chain: Chain | null = account && kind ? {
     lamports: account.value?.lamports ?? 0, kind,
     history: list && { transactions: list.length, capped: list.length >= LIMIT, ...(await findSigned(address, list, rpc)), oldestAt: timeOf(list.at(-1)), newestAt: timeOf(list[0]) },
   } : null;
-  return { address, verdict: verdictOf(onCurve, kind, list && list.length > 0), chain, checkedAt: new Date().toISOString() };
+  const verdict = verdictOf(onCurve, kind, list && list.length > 0);
+  return { address, verdict, chain, backupKey: verdict === 'not_wallet' ? null : backupKey, checkedAt: new Date().toISOString() };
 }
 
 /** `kind` and `used` (does Mainnet have a transaction that names the address?) are null when they couldn't be read. */
@@ -81,12 +95,19 @@ export function signedBy(tx: Tx, address: string): boolean {
   return (message?.accountKeys ?? []).slice(0, message?.header?.numRequiredSignatures ?? 0).includes(address);
 }
 
+function isMint({ space, data }: Account): boolean {
+  if (space === MINT_BYTES) return true;
+  const byte = Array.isArray(data) && typeof data[0] === 'string' ? Buffer.from(data[0], 'base64')[0] : undefined;
+  return space !== MULTISIG_BYTES && byte === 1;
+}
+
+/** Of an account that was read with `READ_ACCOUNT`. */
 export function kindOf(account: Account | null): Chain['kind'] {
   if (!account) return 'none';
   if (account.executable) return 'program';
   if (account.owner === SYSTEM) return 'wallet';
   if (account.owner === STAKE) return 'stake account';
-  if (TOKEN.includes(account.owner)) return (account.data as { parsed?: { type?: string } })?.parsed?.type === 'mint' ? 'token mint' : 'token account';
+  if (TOKEN.includes(account.owner)) return isMint(account) ? 'token mint' : 'token account';
   return 'program account';
 }
 

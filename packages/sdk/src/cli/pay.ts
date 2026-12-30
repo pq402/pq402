@@ -1,8 +1,10 @@
-import { access, constants, writeFile } from "node:fs/promises";
-import { dirname } from "node:path";
+import { access, constants, lstat, writeFile } from "node:fs/promises";
+import { dirname, sep } from "node:path";
 import { parseArgs } from "node:util";
-import { DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, paymentRecipients, preparePayment, recoverReceipt, refusalReason, sendPayment } from "../index.js";
-import { apiBase, CliError, errorText, EXIT, parseUrl, printJson, rows, say, solName, type Command, type Io } from "./io.js";
+import { hold } from "../client/hold.js";
+import { inTime } from "../client/in-time.js";
+import { bytesToBase64, concatBytes, DEFAULT_MAX_LAMPORTS, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE, paymentRecipients, preparePayment, readTerms, recoverReceipt, refusalReason, sendPayment, type PaymentRequired } from "../index.js";
+import { apiBase, CliError, commonCauses, errorText, EXIT, parseUrl, printJson, rows, say, simulatorHint, solName, type Command, type Io } from "./io.js";
 import { jsonText } from "./text.js";
 import { readWalletFile } from "./wallet.js";
 
@@ -11,6 +13,7 @@ function parseHeaders(lines: string[]): Headers {
   for (const line of lines) {
     const colon = line.indexOf(":");
     try {
+      if (colon < 1) throw new TypeError("No name");
       headers.append(line.slice(0, colon), line.slice(colon + 1).trim());
     } catch {
       throw new CliError(EXIT.usage, "A header must look like 'Name: value'");
@@ -21,7 +24,12 @@ function parseHeaders(lines: string[]): Headers {
 
 /** Runs before paying, because a receipt that can't be saved would be lost. */
 async function assertCanCreate(path: string): Promise<void> {
-  const exists = await access(path).then(() => true, () => false);
+  if (path === "" || path.endsWith("/") || path.endsWith(sep)) throw new CliError(EXIT.usage, "--receipt must name a file");
+  // Not access(), which follows links and so doesn't see one that leads nowhere.
+  const exists = await lstat(path).then(() => true, (error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return false;
+    throw new CliError(EXIT.usage, errorText(error));
+  });
   if (exists) throw new CliError(EXIT.usage, `${path} already exists. Choose another file with --receipt.`);
   await access(dirname(path), constants.W_OK).catch((error: unknown) => {
     throw new CliError(EXIT.usage, errorText(error));
@@ -32,6 +40,70 @@ async function printBody(response: Response, io: Io): Promise<void> {
   // Node.js can iterate the body. The DOM types don't say so.
   const body = response.body as unknown as AsyncIterable<Uint8Array> | null;
   if (body) for await (const chunk of body) io.stdout(chunk);
+}
+
+/** What a PQ402 checkout can ask for before its price is final, by the `error` of its 402. */
+const CHECKOUT_NEEDS = new Map([
+  ["customer_required", "details from the buyer"],
+  ["fulfillment_key_required", "a key to encrypt what it delivers"],
+  ["credit_required", "a signed session for its agent credits"],
+  ["qavvi_review_required", "a review by the optional @qavvi/capsules"],
+]);
+
+/** The API address or the page of a checkout, and its ID. */
+const CHECKOUT_PATH = /^(\/api\/v1)?\/pay\/((?:pl|cs)_[1-9A-HJ-NP-Za-km-z]{16})\/?$/;
+
+/** Why a payment alone can't pay this checkout, or null. The server would refuse it, or this client can't sign it. */
+function checkoutProblem({ origin, pathname }: URL, { error, accepts }: PaymentRequired): string | null {
+  const id = CHECKOUT_PATH.exec(pathname)?.[2];
+  const [offer] = accepts;
+  // A checkout makes one offer, or none if an older client could lose real money. Other sellers may use the same codes and fields.
+  if (!id || accepts.length > 1 || (offer && offer.extra?.checkoutId !== id)) return null;
+  const needs =
+    CHECKOUT_NEEDS.get(error ?? "") ??
+    // Its terms name the order once it can be paid.
+    (offer && offer.extra!.orderDigest === undefined ? "more than a payment" : offer?.network === NETWORK_MAINNET_BRIDGE ? "a payment on Mainnet" : null);
+  return needs && `This checkout needs ${needs}, which this command can't send. Pay it in a browser at ${origin}/pay/${id}, or with payCheckout from @pq402xyz/sdk`;
+}
+
+/** How to pay a PQ402 checkout, from the address of its page. Null unless this site really answers for it with terms. */
+async function pageHint(page: URL, fetchImpl: typeof fetch): Promise<string | null> {
+  const [, api, id] = CHECKOUT_PATH.exec(page.pathname) ?? [];
+  if (api || !id) return null;
+  const endpoint = `${page.origin}/api/v1/pay/${id}`;
+  try {
+    const answer = await fetchImpl(endpoint, { redirect: "manual", signal: AbortSignal.timeout(10_000) });
+    if (answer.status === 402) {
+      const required = await readTerms(answer);
+      if (!required.resource.url.endsWith(`/api/v1/pay/${id}`)) return null;
+      return checkoutProblem(page, required) ?? `This is the page of a PQ402 checkout. To pay it, use its API address: ${endpoint}`;
+    }
+    void answer.body?.cancel().catch(() => undefined);
+  } catch {
+    // Then it isn't known to be a checkout.
+  }
+  return null;
+}
+
+/** Stops an endless body. A shorter one may still not fit in one string, because JSON writes some characters as six. */
+const MAX_JSON_BODY_BYTES = 256 * 1024 * 1024;
+const TOO_LONG = "The answer is too long for --json";
+
+/** The body for --json. Bytes that aren't UTF-8 would be lost in a string. */
+async function jsonBody(response: Response): Promise<{ body: string | null; bodyBase64?: string }> {
+  const chunks: Uint8Array[] = [];
+  let size = 0;
+  for await (const chunk of (response.body ?? []) as unknown as AsyncIterable<Uint8Array>) {
+    size += chunk.length;
+    if (size > MAX_JSON_BODY_BYTES) throw new Error(TOO_LONG);
+    chunks.push(chunk);
+  }
+  const bytes = concatBytes(...chunks);
+  try {
+    return { body: new TextDecoder("utf-8", { fatal: true }).decode(bytes) };
+  } catch {
+    return { body: null, bodyBase64: bytesToBase64(bytes) };
+  }
 }
 
 export const pay: Command = {
@@ -53,7 +125,8 @@ Options:
   -X, --method <method>  HTTP method (default: GET). A payment travels in the
                          request body, so a paid GET is sent as POST.
   -H, --header <header>  Add a request header, 'Name: value'. Can be repeated.
-  --json                 Print one JSON object with the body, payment and receipt
+  --json                 Print one JSON object with the body, payment and receipt.
+                         A body that isn't UTF-8 is in bodyBase64, and body is null.
   --api <url>            The seller's facilitator (default: https://pq402.com/api/v1).
                          When a server on localhost asks for simulated SOL, the
                          default is /api/v1 on that same server.
@@ -91,21 +164,34 @@ before paying again.`,
 
     const first = await io.fetch(url, { method, headers });
     if (first.status !== 402) {
+      const hint = first.ok ? await pageHint(first.redirected ? new URL(first.url) : url, io.fetch) : null;
+      if (hint) {
+        void first.body?.cancel().catch(() => undefined);
+        throw new CliError(EXIT.notPaid, `Not paid. ${hint}`);
+      }
       say(io.stderr, `HTTP ${first.status}. No payment was asked for.`);
-      if (values.json) printJson(io, { url: url.href, status: first.status, payment: null, body: await first.text() });
+      if (values.json) printJson(io, { url: url.href, status: first.status, payment: null, ...(await jsonBody(inTime(first))) });
       else await printBody(first, io);
       return first.status < 400 ? EXIT.ok : EXIT.failed;
     }
 
-    const payment = await preparePayment(url, first, {
+    const refuseCheckout = async () => {
+      // preparePayment refuses a redirect, and names the new address.
+      const problem = first.redirected ? null : checkoutProblem(url, await readTerms(hold(first, first.clone())));
+      if (problem) throw new Error(problem);
+    };
+    const payment = await refuseCheckout().then(() => preparePayment(url, first, {
       api,
       signer: wallet?.signer,
       maxLamports: BigInt(values["max-lamports"]),
       fetch: io.fetch,
       onTemporaryWallet: (address, network) =>
         say(io.stderr, `No --key given. Funding a temporary wallet with ${solName(network)}: ${address}`),
-    }).catch((error: unknown) => {
-      throw new CliError(EXIT.notPaid, `Not paid. ${errorText(error)}`);
+    })).catch((error: unknown) => {
+      // Left open, it would keep the program running.
+      void first.body?.cancel().catch(() => undefined);
+      const problem = errorText(error);
+      throw new CliError(EXIT.notPaid, `Not paid. ${problem}${simulatorHint(problem, url, api)}`);
     });
     const { terms, transaction, payer } = payment;
     const { payTo, splits } = paymentRecipients(terms);
@@ -133,25 +219,42 @@ before paying again.`,
       ...(recovered ? [["receipt", `recovered from the ${signedBy}, and valid for this payment`]] as [string, string][] : []),
       ...(simulated ? [["note", "simulated: no real network, SOL or value"]] as [string, string][] : []),
     ]);
-    if (receipt && values.receipt !== undefined) await writeFile(values.receipt, `${JSON.stringify(receipt, null, 2)}\n`, { flag: "wx" }).catch(failed);
+    const save = async (path: string) => {
+      await writeFile(path, `${JSON.stringify(receipt, null, 2)}\n`, { flag: "wx" });
+      return true;
+    };
+    const saved = receipt && values.receipt !== undefined && (await save(values.receipt).catch(failed));
     // Nothing else would keep it. Standard output is only for the seller's answer.
-    else if (recovered && !values.json) io.stderr(`${jsonText(recovered)}\n`);
+    if (receipt && !saved && !values.json && (recovered || values.receipt !== undefined)) io.stderr(`${jsonText(receipt)}\n`);
 
     const refused = response?.status === 402;
+    // What was paid for may be long, or a stream. Any other answer must not keep the result from the user.
+    const shown = response && (response.ok ? response : inTime(response));
     if (values.json) {
-      printJson(io, {
+      const body = shown && (await jsonBody(shown).catch(failed));
+      const output = {
         url: url.href,
         status: response?.status ?? null,
         payment: { transaction, payer, payTo, ...(splits && { splits }), amount: terms.amount, network: terms.network },
         receiptValid: valid,
         recovered: recovered !== null,
         receipt,
-        body: (await response?.text().catch(failed)) ?? null,
-      });
-    } else if (response && !refused) await printBody(response, io).catch(failed);
+        body: null,
+      };
+      try {
+        printJson(io, { ...output, ...body });
+      } catch {
+        failed(new Error(TOO_LONG));
+        printJson(io, output);
+      }
+    } else if (shown && !refused) await printBody(shown, io).catch(failed);
+    // Left open, it would keep the program running.
+    else void shown?.body?.cancel().catch(() => undefined);
 
-    if (response && refused) problems.push(`The server refused the payment: ${refusalReason(response)}.`);
-    else if (sent?.receiptProblem) problems.push(recovered ? "The server's answer had no receipt that proves this payment." : "The receipt doesn't prove this payment.");
+    if (response && refused) {
+      const reason = refusalReason(response);
+      problems.push(`The server refused the payment: ${reason}.${recovered ? "" : commonCauses(reason, terms.network, (splits ?? [terms]).map((item) => item.amount))}`);
+    } else if (sent?.receiptProblem) problems.push(recovered ? "The server's answer had no receipt that proves this payment." : "The receipt doesn't prove this payment.");
     else if (response && response.status >= 400) problems.push("The payment settled, but the request failed.");
     if (problems.length === 0) return EXIT.ok;
     const problem = problems.join(" ");

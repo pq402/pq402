@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   agentFromKeypair,
   base58Encode,
+  base64ToBytes,
   createPq402Client,
   deriveMlDsa44Keypair,
   EdgenetRpc,
@@ -102,5 +103,16 @@ describe("a server that never answers", () => {
     timeout.abort(new Error("too slow"));
     await call;
     expect(spy).toHaveBeenCalledWith(20_000);
+  });
+});
+
+describe("base64 from parsed JSON", () => {
+  it.each([[{ length: 8 }], [[1, 2, 3]], [{ type: "Buffer", data: [1] }], [8], [null], [undefined]])("refuses %j, which isn't text", (value) => {
+    expect(() => base64ToBytes(value as unknown as string)).toThrow(TypeError);
+  });
+
+  it("still reads text", () => {
+    expect(base64ToBytes("AQID")).toEqual(new Uint8Array([1, 2, 3]));
+    expect(base64ToBytes("")).toEqual(new Uint8Array());
   });
 });

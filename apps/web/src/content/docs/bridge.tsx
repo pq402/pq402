@@ -97,7 +97,7 @@ export default <>
   <H2 id="recover">Recover an interrupted payment</H2>
   <p>If the connection drops after signing, <code>bridgeFetch</code> throws a <code>BridgePaymentError</code>. Its <code>paid</code> says whether the money moved, and its <code>payment</code> holds the proof.</p>
   <Table label="What to do after a BridgePaymentError" head={['paid', 'Meaning', 'What to do']} rows={[
-    ['no', 'No money reached the seller', 'You can start again'],
+    ['no', 'No money reached the seller', 'Delete what onSigned saved. Then you can start again'],
     ['unknown', 'The transfer may still land', 'Don’t pay again. Send the same payment, or look up its transaction'],
     ['yes', 'The seller has the money, but gave no answer', 'Don’t pay again. Pass payment to sendPayment within 24 hours'],
   ]} />
@@ -106,7 +106,8 @@ export default <>
   <H3 id="paid-without-receipt">Paid without a receipt</H3>
   <p><code>bridgeFetch</code> can also return an answer that has a <code>payment</code> and a <code>receiptProblem</code>, for example when the seller keeps answering 503. The money may have moved. Keep the <code>payment</code> and give it to <code>sendPayment</code> again. Don’t call <code>bridgeFetch</code> a second time, because that signs a new payment.</p>
   <H3 id="save-a-payment">Save a payment</H3>
-  <p>A payment holds <code>receiptKey</code> and <code>signedTransaction</code> as bytes. <code>JSON.stringify</code> doesn’t keep them as bytes, so store both as base64 and turn them back with <code>base64ToBytes</code>. Keep the file private until you have claimed the payment.</p>
+  <p>A payment holds <code>receiptKey</code> and <code>signedTransaction</code> as bytes. <code>JSON.stringify</code> doesn’t keep them as bytes, so store both as base64 and turn them back with <code>base64ToBytes</code>. Keep the file private until you have claimed the payment. If <code>paid</code> is <code>no</code>, delete it.</p>
+  <p>To send an old saved payment again, use an RPC server with the full history. One without it can’t find an old transfer, and may then say that it wasn’t paid.</p>
 
   <H2 id="errors">Common errors</H2>
   <Fields>

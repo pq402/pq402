@@ -11,6 +11,8 @@ interface Exposure {
     kind: string;
     history: null | { transactions: number; capped: boolean; signed: boolean | null; read: number };
   };
+  /** Missing in answers from before 0.10.3. */
+  backupKey?: string | null;
 }
 
 export const VERDICTS = new Map<string, [title: string, ...body: string[]]>([
@@ -42,6 +44,12 @@ export const VERDICTS = new Map<string, [title: string, ...body: string[]]>([
 ]);
 
 const UNREAD = "couldn't be read";
+const BACKUP_KEYS = new Map<unknown, string>([
+  ["registered", "registered"],
+  ["none", "none registered"],
+  ["unread", UNREAD],
+  ["not_open", "Solana's registry isn't open yet"],
+]);
 
 function signedText({ signed, read }: { signed: boolean | null; read: number }): string {
   if (signed) return "yes";
@@ -51,7 +59,7 @@ function signedText({ signed, read }: { signed: boolean | null; read: number }):
 
 export function isAddress(value: string): boolean {
   try {
-    return base58Decode(value).length === 32;
+    return value.length <= 44 && base58Decode(value).length === 32;
   } catch {
     return false;
   }
@@ -105,6 +113,7 @@ couldn't be read.`,
       say(io.stdout, title, ...text, "");
       const { chain } = result;
       const history = chain?.history;
+      const backupKey = BACKUP_KEYS.get(result.backupKey);
       rows(io.stdout, [
         ["address", address],
         ...(chain
@@ -115,6 +124,7 @@ couldn't be read.`,
               ["has signed", history ? signedText(history) : UNREAD],
             ] as Array<[string, string]>)
           : ([["Mainnet data", UNREAD]] as Array<[string, string]>)),
+        ...(backupKey ? ([["backup keys", backupKey]] as Array<[string, string]>) : []),
       ]);
     }
     return result.verdict === "unconfirmed" ? EXIT.failed : EXIT.ok;

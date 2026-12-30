@@ -16,6 +16,7 @@ export default <>
   <H2 id="agents">Agents and paid APIs</H2>
   <Cards>
     {tool(pages.agent, 'Give an AI agent a spending limit and a task. Pay with test SOL, or with SOL from your own wallet on Mainnet.')}
+    {tool(pages.limits, 'Set an agent’s spending rules and watch test payments go through or get blocked.')}
     {tool(pages.sandbox, 'Watch one program pay another for a tool call over MCP.')}
     {tool(pages.directory, 'Call three APIs that charge by the request.')}
   </Cards>

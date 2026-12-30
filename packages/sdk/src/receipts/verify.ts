@@ -1,11 +1,11 @@
-import { base64ToBytes, bytesToBase64 } from "../bytes.js";
+import { base64ToBytes, bytesToBase64, bytesToUtf8 } from "../bytes.js";
 import { verifyDeliveryReceipt, type DeliveryReceiptFields, type SignedDeliveryReceipt } from "../bridge/receipt.js";
 import { decodeReceiptKey, HOSTED_RECEIPT_KEY, receiptKeyFingerprint } from "../bridge/trust.js";
-import { isDigest, orderDigest } from "../checkout/order.js";
+import { isDigest, isObject, isWholeNumber } from "../checks.js";
+import { orderDigest } from "../checkout/order.js";
 import { verifyCheckoutReceipt } from "../checkout/receipt.js";
 import { isPaymentAmount } from "../checkout/splits.js";
 import type { CheckoutOrder, SplitPayment } from "../checkout/types.js";
-import { decodeHeaderJson } from "../x402/codec.js";
 
 /** A receipt is about 7.5 KB as JSON. One with a long order, or inside an API answer, is longer. */
 const MAX_RECEIPT_CHARS = 100_000;
@@ -133,7 +133,7 @@ function readConstraints(options: VerifyReceiptOptions) {
   const { maxAgeSeconds, network, asset, payTo, resource, checkoutId, at = Date.now() } = options;
   const whole = (name: "minAmount" | "amount") => {
     const text = String(options[name]);
-    if (options[name] !== undefined && !/^[0-9]{1,20}$/.test(text)) throw new Error(`${name} must be a whole number in the asset's smallest unit`);
+    if (options[name] !== undefined && !isWholeNumber(text)) throw new Error(`${name} must be a whole number in the asset's smallest unit`);
     return options[name] === undefined ? null : BigInt(text);
   };
   const minAmount = whole("minAmount");
@@ -173,7 +173,6 @@ function receivedBy(address: string, { payTo, amount, splits }: DeliveryReceiptF
 }
 
 const FIELDS = ["mode", "network", "transaction", "payer", "payTo", "amount", "asset", "resource", "settledAt"] as const;
-const isObject = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 /** One accepted spelling, so the same receipt can't be written in two ways. */
 const isStandardBase64 = (value: unknown) => typeof value === "string" && bytesToBase64(base64ToBytes(value)) === value;
 
@@ -189,7 +188,7 @@ function readReceipt(input: unknown): GivenReceipt | "receipt_too_large" | "inva
     if (typeof input === "string") {
       const text = input.trim();
       if (text.length > MAX_RECEIPT_CHARS) return "receipt_too_large";
-      value = text.startsWith("{") ? parseOnce(text) : decodeHeaderJson(text);
+      value = parseOnce(text.startsWith("{") ? text : bytesToUtf8(base64ToBytes(text)));
     } else {
       // A copy as plain data: what isn't in the JSON, such as an inherited field, isn't signed either.
       const text = JSON.stringify(input);
@@ -202,7 +201,7 @@ function readReceipt(input: unknown): GivenReceipt | "receipt_too_large" | "inva
     const complete =
       isObject(fields) &&
       FIELDS.every((name) => typeof fields[name] === "string") &&
-      /^[0-9]{1,20}$/.test(fields.amount) &&
+      isWholeNumber(fields.amount) &&
       isDigest(hash) &&
       isStandardBase64(signature) &&
       isStandardBase64(publicKey) &&

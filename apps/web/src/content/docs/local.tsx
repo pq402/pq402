@@ -12,11 +12,13 @@ export default <>
   <p>Press Ctrl+C to stop. Everything is in memory and is forgotten: wallets, balances, payments and the receipt key.</p>
 
   <H2 id="paywall">Test your own paywall</H2>
-  <p>Point the paywall at the simulator and name <code>local-sim</code> as its only network.</p>
-  <Block title="app/report/route.ts" code={code.devPaywall} />
-  <p>Start your Next.js app on port 3000, then pay the route. Pass the simulator’s address with <code>--api</code>, because your server runs on another port.</p>
+  <p>Point the paywall at the simulator with <code>network</code> and <code>facilitatorUrl</code>. For <code>recipient</code>, use any Solana address, or make one with <code>{code.keygen}</code>. That saves the wallet’s seed in <code>pq402-key.json</code>. Don’t commit that file.</p>
+  <Block title="app/report/route.ts" code={code.devDropIn} />
+  <p>Start your Next.js app on port 3000, then pay the route. Pass the simulator’s address with <code>--api</code>, because your server runs on another port. If a payment is refused, <code>pq402 dev</code> prints the reason.</p>
   <Block title="Terminal" lang="bash" code="npx @pq402xyz/sdk pay http://localhost:3000/report --api http://localhost:4020/api/v1" />
-  <Note kind="warning" title="Before you deploy"><p>Remove <code>networks: [&quot;local-sim&quot;]</code> and set <code>facilitatorUrl</code> to a real facilitator. A paywall takes <code>local-sim</code> only when you name it, only from a simulator on localhost, and never together with another network.</p></Note>
+  <p><code>pq402Middleware</code> for Hono and Express takes the same options. The longer versions name <code>local-sim</code> in <code>networks</code>, as the only one:</p>
+  <Block title="app/report/route.ts" code={code.devPaywall} />
+  <Note kind="warning" title="Before you deploy"><p>Remove <code>network: &quot;local-sim&quot;</code> or <code>networks: [&quot;local-sim&quot;]</code>, and set <code>facilitatorUrl</code> to a real facilitator. A paywall takes <code>local-sim</code> only when you name it, only from a simulator on localhost, and never together with another network.</p></Note>
 
   <H2 id="tests">Use it in automated tests</H2>
   <p>With the simulator running, a test can use the same client as production. This one funds a wallet, pays and verifies the receipt with the simulator’s own key.</p>
@@ -34,6 +36,7 @@ export default <>
     [<code key="4">/rpc</code>, 'The ledger’s JSON-RPC, with the methods that PQ402 uses'],
   ]} />
   <p>It doesn’t simulate checkout links, sessions, the paid APIs or Mainnet Bridge Mode.</p>
+  <p>Web pages on <code>localhost</code>, <code>127.0.0.1</code> or <code>[::1]</code> can call it from the browser, over http or https and on any port. A request from a page on any other origin gets 403 <code>invalid_origin</code>.</p>
 
   <H2 id="simulated">What is real and what isn’t</H2>
   <p>The simulator enforces the same rules as the hosted facilitator, with the same code.</p>
@@ -50,7 +53,7 @@ export default <>
     <li>Rent. A new address can receive any amount here, but not on the test network.</li>
     <li>Compute limits, priority fees and programs other than System transfers.</li>
   </ul>
-  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development, and try the test network before you release.</p></Note>
+  <Note title="A local receipt proves no payment"><p>The ledger and its money are simulated, so every payment and receipt is labeled <code>local-sim</code>. The hosted facilitator refuses these payments. Use <code>local-sim</code> receipts only for development. While the test network is running, try your code there too before you release.</p></Note>
 
   <H2 id="next">Next steps</H2>
   <Cards>

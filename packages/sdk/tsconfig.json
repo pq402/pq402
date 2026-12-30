@@ -3,7 +3,9 @@
   "compilerOptions": {
     "rootDir": ".",
     "noEmit": true,
-    "types": ["node"]
+    "types": ["node"],
+    // Constructors set the fields, so a class needn't list their names a second time in the bundle.
+    "useDefineForClassFields": false
   },
   "include": ["src", "test", "scripts", "tsup.config.ts", "vitest.config.ts"],
   "exclude": ["test/fixtures"]

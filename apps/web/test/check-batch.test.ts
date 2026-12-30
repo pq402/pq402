@@ -211,7 +211,7 @@ describe("the migration plan", () => {
   it("is honest for every verdict", () => {
     for (const verdict of verdicts) {
       const { summary, stages } = planFor(verdict);
-      expect(stages.map((stage) => stage.when)).toEqual(["Now", "When Mainnet activates it", "At any time"]);
+      expect(stages.map((stage) => stage.when)).toEqual(["Now", ...(["no_key", "not_wallet"].includes(verdict) ? [] : ["When Solana’s key registry opens"]), "When Mainnet activates it", "At any time"]);
       expect(summary, verdict).toContain("Mainnet doesn’t accept post-quantum signatures yet");
       expect(text(verdict)).toContain(OFFICIAL);
       expect(text(verdict)).toContain("Solana targets February 2027 for Solana 3.0. The date can change, and the Mainnet feature gate isn’t assigned yet");

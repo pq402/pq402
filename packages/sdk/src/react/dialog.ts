@@ -76,7 +76,13 @@ export function isReceiptMessage(value: unknown, id: string): value is CheckoutR
 
 /** HTTPS, or plain HTTP on this computer while developing. */
 export function checkoutOrigin(origin: string): string {
-  const url = URL.canParse(origin) ? new URL(origin) : null;
+  let url: URL | undefined;
+  try {
+    // Safari 16 has no `URL.canParse`.
+    url = new URL(origin);
+  } catch {
+    // Refused below.
+  }
   const local = /^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(url?.hostname ?? "");
   if (!url || !(url.protocol === "https:" || (url.protocol === "http:" && local))) throw new TypeError("PQ402: origin must be an https address");
   return url.origin;
@@ -213,13 +219,23 @@ export function openCheckout(id: string, options: CheckoutDialogOptions = {}, op
       call(options.onSuccess, { id: receiptId, order, receipt });
     }
   };
+  // Chromium lets a page refuse only one Escape in a row. The next one closes the dialog, unless its key press is refused.
+  const onKey = (event: KeyboardEvent) => {
+    if (!busy || event.key !== "Escape") return;
+    event.preventDefault();
+    requestClose();
+  };
   const slow = setTimeout(() => {
     wait.textContent = "The checkout hasn’t answered yet. You can open it in a new tab.";
   }, SLOW_MS);
   const unlock = lockScroll();
   window.addEventListener("message", onMessage);
+  window.addEventListener("keydown", onKey, true);
   closer.addEventListener("click", requestClose);
-  leave.addEventListener("click", () => dialog.close());
+  leave.addEventListener("click", () => {
+    busy = false;
+    dialog.close();
+  });
   stay.addEventListener("click", () => {
     ask.hidden = true;
     panel.focus();
@@ -229,8 +245,14 @@ export function openCheckout(id: string, options: CheckoutDialogOptions = {}, op
     requestClose();
   });
   dialog.addEventListener("close", () => {
+    // The browser closed it, for example with Android's back button. The frame is still there.
+    if (busy && host.isConnected) {
+      dialog.showModal();
+      return requestClose();
+    }
     clearTimeout(slow);
     window.removeEventListener("message", onMessage);
+    window.removeEventListener("keydown", onKey, true);
     host.remove();
     unlock();
     current = null;

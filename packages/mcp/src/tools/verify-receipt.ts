@@ -54,7 +54,7 @@ function parseReceipt(input: string | z.infer<typeof receiptObject>): z.infer<ty
   try {
     return receiptObject.parse(text.startsWith("{") ? JSON.parse(text) : decodeHeaderJson(text));
   } catch {
-    throw new Error("That is not a PQ402 receipt as JSON or base64");
+    throw new Error("That is not a PQ402 receipt as JSON or base64. It needs fields, signature, publicKey and hash, and may have been cut short. This says nothing about the payment, so don't pay again because of it");
   }
 }
 
@@ -111,7 +111,7 @@ export function registerVerifyReceipt(server: McpServer): void {
       if (!valid || !key) {
         return {
           structuredContent: { result: "invalid" as const, reason, simulated: false, signer: null, qavvi: null, fields: null },
-          content: [{ type: "text", text: `Invalid receipt: ${reason}. It proves nothing.` }],
+          content: [{ type: "text", text: `Invalid receipt: ${reason}. It proves nothing. One wrong character in a copy is enough for that, and the payment may still have settled, so don't pay again because of it.` }],
         };
       }
       const problem = verdictProblem(fields);

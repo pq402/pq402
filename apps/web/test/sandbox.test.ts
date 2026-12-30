@@ -49,7 +49,8 @@ beforeEach(() => {
   vi.stubGlobal("addEventListener", vi.fn()); vi.stubGlobal("removeEventListener", vi.fn());
   vi.stubGlobal("navigator", { locks: { request: async (_: string, __: object, work: (lock: object) => unknown) => work({}) } });
   vi.stubGlobal("localStorage", { get length() { return storage.size; }, key: (i: number) => [...storage.keys()][i] ?? null, getItem: (k: string) => storage.get(k) ?? null, setItem: (k: string, v: string) => void storage.set(k, v), removeItem: (k: string) => void storage.delete(k) });
-  vi.stubGlobal("setTimeout", ((run: () => void) => { queueMicrotask(run); return 0; }) as unknown as typeof setTimeout);
+  // Pauses are over at once. The time limits on an answer, 10 seconds and more, aren't pauses and never run out.
+  vi.stubGlobal("setTimeout", ((run: () => void, ms = 0) => { if (ms < 10_000) queueMicrotask(run); return 0; }) as unknown as typeof setTimeout);
   vi.stubGlobal("fetch", async (input: string, init: RequestInit = {}) => {
     const url = new URL(input, "http://localhost"), body = init.body ? (JSON.parse(String(init.body)) as Json) : {};
     if (url.hostname === "qavvi.xyz") { qavvi.asked += 1; return offline(); }
@@ -243,6 +244,12 @@ describe("a deposit is never lost", () => {
     };
     expect(await recover(saved!, lie, 0)).toMatchObject({ outcome: "later", message: expect.stringContaining("statement is wrong") as string });
     expect(savedRuns()).toHaveLength(1);
+  });
+  it("keeps a deposit that is on the chain but that PQ402 can't account for", async () => {
+    intercept = (call, pass) => (isDeposit(call) ? Promise.resolve(Response.json({ ok: false, error: "deposit_already_used", message: "This deposit has already been used.", charged: "unknown" }, { status: 409 })) : pass());
+    const { state, open } = await run();
+    expect([state.failedAt, state.error, state.refund, open !== null, savedRuns().length]).toEqual(["open", "PQ402 can’t tell what the deposit was used for.", "later", true, 1]);
+    expect(new Set(calls.filter(isDeposit).map(({ body }) => (body.open as { fields: { depositTransaction: string } }).fields.depositTransaction)).size).toBe(1);
   });
   it("sends the signed close when the page goes away", async () => {
     let leave = () => {};

@@ -37,6 +37,10 @@ describe("offline receipt check", () => {
     Object.assign(receipt.fields, { [field]: `${String(receipt.fields[field])}1` });
     expect(verifyReceipt(receipt)).toMatchObject({ ok: false, status: "invalid", checks: [{ label: "Signature", state: "fail" }, { label: "Receipt hash", state: "skip" }, { label: "Signer", state: "skip" }] });
   });
+  it("fails a number that can't be signed, without an error", async () => {
+    const proof = await verifyInput(JSON.stringify(SAMPLE_RECEIPT).replace('"fields":{', '"fields":{"x":1e999,'));
+    expect(proof).toMatchObject({ ok: false, status: "invalid", hash: "" });
+  });
   it("fails when a field is added", () => {
     const receipt = copy();
     receipt.fields.authorizationHash = "00";

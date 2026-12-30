@@ -66,10 +66,10 @@ export class QavviPolicyError extends Error {
   readonly maxLamports: string;
   constructor(reason: string, amount: string, maxLamports: string) {
     super(`The Qavvi guard refused the payment before signing: ${reason} Amount: ${amount} lamports. Limit: ${maxLamports} lamports.`);
-    this.name = "QavviPolicyError";
     this.reason = reason;
     this.amount = amount;
     this.maxLamports = maxLamports;
+    this.name = "QavviPolicyError";
   }
 }
 
@@ -83,7 +83,7 @@ export class QavviPolicyError extends Error {
  */
 export function createQavviEdgenetGuard(options: QavviEdgenetGuardOptions): (request: EdgenetSignRequest) => Promise<void> {
   const { maxLamports, onReview } = options;
-  if (maxLamports < 1n) throw new Error("maxLamports must be above zero");
+  if (!(maxLamports >= 1n)) throw new Error("maxLamports must be above zero");
   const limit = String(maxLamports);
   return async (request) => {
     const { network, payer: sender, amount, recentBlockhash, message, transaction } = request;

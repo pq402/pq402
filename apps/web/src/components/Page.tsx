@@ -10,7 +10,7 @@ import css from './page.module.css';
 const whole = (children: ReactNode) => Children.map(children, (child) => (typeof child === 'string' ? <Unbroken>{child}</Unbroken> : child));
 
 /** The pink band at the top of a page, behind the floating navigation. `render` puts one 3D object at the right of the header and `art` one dot drawing, on wide screens only. `stage` is one large drawing that every screen gets. */
-export function PageIntro({ page, eyebrow, title, render, art, stage, children }: { page: AnyPageKey; eyebrow: string; title?: string; render?: RenderName; art?: Matrix | Sheet[]; stage?: Matrix; children: ReactNode }) {
+export function PageIntro({ page, eyebrow, title, render, art, stage, children }: { page: AnyPageKey; eyebrow: string; title?: ReactNode; render?: RenderName; art?: Matrix | Sheet[]; stage?: Matrix; children: ReactNode }) {
   return (
     <header className={css.intro}>
       <div className="grid" data-render={render || art ? '' : undefined} data-stage={stage ? '' : undefined}>

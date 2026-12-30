@@ -9,6 +9,7 @@ import { later } from './pay-later';
 import { invalid, outcomeUnknown, PayRefusal } from './pay-refusal';
 import { PAY_LIMITS } from './pay-rules';
 import { sweep } from './pay-settle';
+import { publicOrigin, publicUrl } from './public-origin';
 import { clientIp, networkOf, payMainnetTotalLimiter, rateLimitExceeded, type SlidingWindowRateLimiter } from './rate-limit';
 
 const NO_STORE = { 'Cache-Control': 'no-store' };
@@ -17,10 +18,12 @@ const MAX_TERMS_HEADER = 12_000;
 const PRODUCTION = 'https://pq402.com';
 
 /**
- * The origin in links, terms and receipts. A visitor writes the Host header, so only this site's own names and local addresses
- * count, and anything else becomes the production address.
+ * The origin in links, terms and receipts: `PQ402_PUBLIC_URL` if it is set. Otherwise the request's own. A visitor writes the Host
+ * header, so then only this site's own names and local addresses count, and anything else becomes the production address.
  */
 export function payOrigin(request: Request): string {
+  const set = publicOrigin();
+  if (set !== null) return set;
   const { origin, hostname } = new URL(request.url);
   const own = ['pq402.com', 'www.pq402.com', process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL];
   return own.includes(hostname) || (!process.env.VERCEL && ['localhost', '127.0.0.1'].includes(hostname)) ? origin : PRODUCTION;
@@ -63,7 +66,7 @@ function refusal(request: Request, { status, code, message, charged, more }: Pay
     ...NO_STORE,
     ...(seconds !== undefined ? { 'Retry-After': String(seconds) } : status === 503 && { 'Retry-After': '2' }),
     // Where x402 clients look for the reason.
-    ...(status === 402 && { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ x402Version: X402_VERSION, error: code, resource: { url: request.url }, accepts: [] } satisfies PaymentRequired) }),
+    ...(status === 402 && { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson({ x402Version: X402_VERSION, error: code, resource: { url: publicUrl(request) }, accepts: [] } satisfies PaymentRequired) }),
     ...(transaction && { [HEADER_PQ402_TRANSACTION]: transaction }),
   }, request);
 }
