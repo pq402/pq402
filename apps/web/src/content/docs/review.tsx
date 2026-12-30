@@ -68,7 +68,7 @@ export default <>
   <p>It doesn’t check Qavvi’s own signature. <code>verifySolanaReview</code> from @qavvi/capsules does that.</p>
 
   <H2 id="agents">Require it for an agent</H2>
-  <p>The <a href="/docs/agents#review">agent tools</a> take the same <code>review</code> for Mainnet. They check your spending limits first.</p>
+  <p>The <a href="/docs/agents#review">agent tools</a> take the same <code>review</code> for Mainnet. From SDK 0.12.0, they check all your spending limits first.</p>
 
   <H2 id="require">Require a review as a seller</H2>
   <p>Set <code>requireQavviCapsule</code> on a Mainnet checkout, or <code>requireQavvi</code> in <code>withPQ402</code>. With <code>requireQavvi</code>, PQ402’s client signs nothing without a review. A checkout refuses a payment without one with <code>qavvi_review_required</code> before it sends the transfer, so nothing is charged.</p>

@@ -467,7 +467,7 @@ export default <>
     ['checkout_needs_more', 'The checkout needs buyer details, a delivery key, a credit session or a review', <>Pay it on its page, or with <a href="/docs/sdk#pay-checkout"><code>payCheckout</code></a>.</>],
     ['mainnet_not_enabled', 'The server asks for real money', <>Set <code>mainnet</code> with limits if you want that.</>],
     ['over_call_limit', <>The price is above <code>maxPerCall</code></>, 'Raise the limit only if the price is right.'],
-    ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget. If another payment is still being reviewed, try again when it is done, because it holds its amount until then.'],
+    ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget. If another payment is still being reviewed, try again when it is done. From SDK 0.12.0, it always holds its amount until then.'],
     ['over_day_limit', <>The price is more than what is left of the <a href="/docs/agents#spending-policy">spending policy’s</a> limit for 24 hours, or the policy has no limit for this network and asset</>, 'Wait until earlier payments are 24 hours old, or set the missing limit.'],
     ['over_seller_limit', 'The price is more than what is left for this seller in 24 hours', 'Wait, or use another seller.'],
     ['policy_stopped', 'Someone stopped the policy', <>A person can call <code>resume</code>.</>],
@@ -475,7 +475,7 @@ export default <>
     ['policy_expired', 'The policy’s end date has passed', <>Create a policy with a later <code>expiresAt</code>.</>],
     ['policy_unavailable', 'The policy’s store can’t be read or written, or its state is damaged', <>Read <code>cause</code>, then repair the store. Deleting a damaged state also forgets what was spent, a stop and a freeze. It can also mean that the payment waited more than 24 hours, or that the policy already counts about 1,000 separate payments.</>],
     ['request_failed', 'The server didn’t answer the first request', 'Try again.'],
-    ['review_failed', <>The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached</>, <>Read <code>cause</code>. This payment wasn’t signed.</>],
+    ['review_failed', <>The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached</>, <>Read <code>cause</code>. This payment wasn’t signed. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</>],
     ['payment_not_made', 'The payment couldn’t be made', <>Read <code>cause</code>, then try again.</>],
   ])}
   <H3 id="agent-paid">A payment was sent</H3>

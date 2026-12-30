@@ -83,6 +83,7 @@ export default <>
 
   <H3 id="review">Require a review</H3>
   <p>To have each Mainnet payment’s terms reviewed first, set <code>review: createQavviBridgeReview()</code> inside <code>mainnet</code>. It is an optional integration with <code>@qavvi/capsules</code>, a separate open-source package. The model can’t turn it off.</p>
+  <p>This describes SDK 0.12.0. In 0.11.1 and earlier, a failed review is <code>payment_not_made</code>, aborting doesn’t end the review, and without a spending policy the budget is checked after the review.</p>
   <ul>
     <li><strong>The order is fixed.</strong> <code>maxPerCall</code>, then <code>budget</code>, then a <a href="#spending-policy">spending policy</a> if you set one, then the review, then your <code>beforeSign</code>, then the wallet. A payment above a limit is never sent for review.</li>
     <li><strong>Ask a person in <code>onReview</code>.</strong> The review’s expiry is checked again after it. If it throws, nothing is signed.</li>
@@ -90,7 +91,7 @@ export default <>
     <li><strong>It fails closed.</strong> If the review fails or Qavvi can’t be reached, the code is <code>review_failed</code> and nothing is signed.</li>
     <li><strong>Qavvi sees the terms.</strong> The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for its worker, in a stand-in with the same terms. It never sees the transaction your wallet signs, which PQ402’s own code checks. See <a href="/docs/review#scope">what the review covers</a>.</li>
   </ul>
-  <p>In SDK 0.11.1 and earlier, a failed review is <code>payment_not_made</code>, aborting doesn’t end the review, and without a spending policy the budget is checked after the review. The <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge#give-it-to-an-agent`}>example</a> has a check that runs a real review and spends nothing.</p>
+  <p>The <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge#give-it-to-an-agent`}>example</a> has a check that runs a real review and spends nothing.</p>
   <H2 id="spending-policy">Set a spending policy</H2>
   <p>A policy limits what the agent pays in any 24 hours, in total and to each seller. It can have an end date, you can stop it at any time, and it can freeze after repeated blocked payments. It comes on top of <code>maxPerCall</code> and <code>budget</code>. The budget is a total until a restart, not per day: once it is used up, every payment is refused and counts towards a freeze, and <code>resume</code> doesn’t help. The policy is part of the SDK from 0.11.0.</p>
   <p>To see one work, <a href="/limits">set the rules in your browser</a> and watch a test payment get blocked. The page gives you the code for your rules.</p>
