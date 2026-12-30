@@ -5,7 +5,7 @@
 Read this before writing code:
 
 - **Beta. No independent security audit.**
-- **Native payments run on the test network**, Solana Edgenet (`solana-edgenet-pq`). They use TransactionV2 (`0x82`) with two ML-DSA-44 signatures. The network is temporary and its test SOL has no value. Solana can end or reset it at any time. If it isn't running, develop with the local simulator, `npx @pq402xyz/sdk dev`. Never switch to Mainnet because the test network is down.
+- **Native payments run only on the test network**, Solana Edgenet (`solana-edgenet-pq`). They use TransactionV2 (`0x82`) with two ML-DSA-44 signatures. The network is temporary and its test SOL has no value. Solana can end or reset it at any time. If it isn't running, develop with the local simulator, `npx @pq402xyz/sdk dev`. Never switch to Mainnet because the test network is down.
 - **Bridge Mode (`solana-mainnet-bridge`) moves real SOL or USDC on Mainnet.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never tell anyone that a Mainnet wallet or transfer is quantum-safe.
 - Amounts are integers: lamports (1 SOL = 1,000,000,000) or USDC base units (1 USDC = 1,000,000).
 - Never put a wallet seed or key in source code, logs or a prompt.
@@ -290,7 +290,7 @@ Every docs page listed here is also a web page at the same address without `.md`
 
 ### Get started
 
-- [Quickstart](https://pq402.com/docs/quickstart.md): Make a real post-quantum payment on the test network in about ten lines of TypeScript.
+- [Quickstart](https://pq402.com/docs/quickstart.md): Make a post-quantum payment in about ten lines of TypeScript.
 - [How PQ402 works](https://pq402.com/docs/how-it-works.md): What happens between a request, an HTTP 402 answer, a signed payment and a receipt.
 - [Networks](https://pq402.com/docs/networks.md): Where payments settle: the test network, Mainnet Bridge Mode and the local simulator.
 - [Go-live checklist](https://pq402.com/docs/go-live.md): What to check before you accept real SOL or USDC.

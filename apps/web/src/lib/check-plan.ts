@@ -11,7 +11,7 @@ const NOTHING_TODAY = 'Mainnet doesn’t accept post-quantum signatures yet. Unt
 
 const list: Step = { title: 'List your wallets and who controls them', body: 'Include hardware wallets, multisig members, and any wallet that controls stake, tokens or a program.' };
 const able: Step = { title: 'Keep every key and signer able to act', body: 'Moving funds later will take a signature from today’s key. Test your backups, and don’t lock funds where you couldn’t move them.' };
-const practice: Step = { title: 'Try an ML-DSA-44 wallet on the test network', body: 'Solana test network · Test SOL. See how a post-quantum wallet signs and pays. It doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Generate a wallet' } };
+const practice: Step = { title: 'Try an ML-DSA-44 test wallet', body: 'See what a post-quantum key and its Solana address look like. It’s for testing only and doesn’t protect a Mainnet wallet.', link: { href: '/wallet', text: 'Generate a wallet' } };
 const watch: Step = { title: 'Follow Solana’s official page', body: 'Solana targets February 2027 for Solana 3.0. The date can change, and the Mainnet feature gate isn’t assigned yet.', link: { href: OFFICIAL, text: 'Post-quantum signing on solana.com' } };
 const backup: Step = { title: 'Register backup keys', body: 'Solana’s registry records a fingerprint of your post-quantum keys. Your address stays the same, and the small deposit is refundable. Use your wallet’s own feature or Solana’s official tool, and never type a seed phrase into a website.', link: { href: 'https://github.com/solana-program/pq-key-registry', text: 'The registry’s source code' } };
 const OPENS = 'When Solana’s key registry opens';

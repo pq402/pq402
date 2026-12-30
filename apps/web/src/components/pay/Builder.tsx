@@ -13,6 +13,7 @@ import { Choices, Field, Select } from './fields';
 import { useReady } from './use-ready';
 import page from '../page.module.css';
 import css from './Builder.module.css';
+import { useNetworkEnded } from '../site/ByNetwork';
 
 const MODES: readonly (readonly [CheckoutMode, string])[] = [['product', 'Product'], ['invoice', 'Invoice'], ['agent-credits', 'Prepaid API credit']];
 const UNLOCKS = [['', 'Nothing'], ...(Object.entries(UNLOCK_KINDS) as [FulfillmentKind, string][])] as const;
@@ -29,6 +30,7 @@ export function Builder() {
   const [busy, setBusy] = useState(false);
   const [made, setMade] = useState<Made | null>(null);
   const off = useTestNetwork().state !== 'up' && form.network === EDGENET;
+  const ended = useNetworkEnded();
   const root = useRef<HTMLFormElement>(null);
   const result = useRef<HTMLDivElement>(null);
   const ready = useReady(() => {
@@ -116,10 +118,10 @@ export function Builder() {
         <div className={css.fields}>
           <Choices name={`${id}mode`} legend="What are you selling?" value={form.mode} options={MODES} onChange={(mode) => { change({ mode, ...(mode === 'agent-credits' && form.mode !== mode && { price: '0.005' }) }); setChosen(null); }} />
           <Choices name={`${id}pays`} legend="Paid in" value={`${form.network}/${form.asset}`} onChange={(value) => { const [network, asset] = value.split('/') as [BuilderForm['network'], BuilderForm['asset']]; change({ network, asset }); }}
-            options={[[`${MAINNET}/USDC`, 'USDC', credits], [`${MAINNET}/SOL`, 'SOL', credits], [`${EDGENET}/SOL`, 'Test SOL']]} />
+            options={[[`${MAINNET}/USDC`, 'USDC', credits], [`${MAINNET}/SOL`, 'SOL', credits], ...(ended && form.network !== EDGENET ? [] : [[`${EDGENET}/SOL`, 'Test SOL'] as [string, string]])]} />
           <p className={page.note} data-wide>
-            {credits ? 'Solana test network · Test SOL. Buyers pay you now and spend the credit on your API with signed vouchers. Your server accepts the vouchers, and you handle any refund.'
-              : form.network === MAINNET ? 'Real money on Solana Mainnet.' : 'Solana test network · Test SOL. Try a full checkout with free test SOL, which has no value.'}
+            {credits ? ended ? 'Agent credits took test SOL on Solana’s test network, which has ended.' : 'Solana test network · Test SOL. Buyers pay you now and spend the credit on your API with signed vouchers. Your server accepts the vouchers, and you handle any refund.'
+              : form.network === MAINNET ? 'Real money on Solana Mainnet.' : ended ? 'Test SOL ran on Solana’s test network, which has ended.' : 'Solana test network · Test SOL. Try a full checkout with free test SOL, which has no value.'}
           </p>
           {off && <div data-wide><TestNetworkNotice brief>{!credits && 'Choose USDC or SOL above to accept payments on Mainnet.'}</TestNetworkNotice></div>}
           <Field {...text('merchantName')} label="Business name" placeholder="Acme Studio" maxLength={PAY_LIMITS.merchantName} autoComplete="organization" />

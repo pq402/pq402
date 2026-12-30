@@ -122,7 +122,7 @@ export const roadmap = {
     { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.11.1', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
       'Checkout links, split payments and public receipts, paid straight to the seller’s wallet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
-      'TransactionV2 (0x82) with two ML-DSA-44 signers, on Solana’s test network',
+      'TransactionV2 (0x82) with two ML-DSA-44 signers, in the local simulator and on Solana’s test network while it runs',
       'Paywalls for Next.js, Hono and Express, and payment tools for OpenAI and Anthropic models',
       'Prepaid agent sessions: off-chain ML-DSA-65 vouchers, settled against a test SOL deposit',
       'Instant access: a checkout can deliver a link, license key or text, encrypted to the buyer’s ML-KEM-768 key',
@@ -150,6 +150,9 @@ export const demo = {
   eyebrow: 'Live demo',
   title: 'Settle a post-quantum payment from your browser',
   body: 'One click creates an ML-DSA-44 wallet, funds it with test SOL and settles a real transaction on the Solana test network. You get the BLAKE3 transaction ID and a signed receipt. Most runs take a few seconds.',
+  endedEyebrow: 'Demo',
+  endedTitle: 'How a post-quantum payment settles',
+  endedBody: 'This demo ran on the Solana test network, which has ended. Run npx @pq402xyz/sdk dev to make the same payment on your computer, with simulated money.',
   action: 'Run a live payment',
   busy: 'Settling the payment',
   sdk: '@pq402xyz/sdk is open source.',
@@ -170,7 +173,7 @@ export const budget = {
   eyebrow: 'TransactionV2',
   title: 'A post-quantum signer needs 57 times the space. TransactionV2 makes room.',
   body: 'An Ed25519 signer takes 65 bytes in TransactionV2. An ML-DSA-44 signer takes 3,734, key included. A PQ402 payment carries two: the buyer, and the facilitator that pays the fee. Choose a limit to see what fits.',
-  note: 'One SOL transfer, measured in the TransactionV2 layout. Older limits are shown for scale. The test network runs the 8,192-byte limit today, and Mainnet runs 4,096.',
+  note: 'One SOL transfer, measured in the TransactionV2 layout. Older limits are shown for scale. The test network’s limit is 8,192 bytes, and Mainnet’s is 4,096 today.',
   more: link('Compare the signature schemes', '/quantum#schemes'),
 };
 

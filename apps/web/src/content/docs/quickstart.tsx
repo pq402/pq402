@@ -15,7 +15,7 @@ export default <>
     <Step title="Run it"><Block title="Terminal" lang="bash" code="npx tsx pay.mts" /><p>It prints <code>200</code>, a BLAKE3 transaction ID and <code>The receipt is valid</code>. The paid content is in <code>response</code>.</p></Step>
     <Step title="Verify the receipt"><p>The last lines of <code>pay.mts</code> did this with <a href="/docs/receipts">verifyReceipt</a>. It has pq402.com’s key built in, so it works offline. A valid receipt proves that pq402.com confirmed the payment. It doesn’t prove what the seller delivered. You can also save a receipt and check it from your terminal:</p><Block title="Terminal" lang="bash" code={sample.receiptCli} /></Step>
   </Steps>
-  <Note kind="tip" title="No code yet?"><p>Run the same payment from your terminal with <code>npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected</code>. To give an agent a task instead, open <a href="/agent">pq402.com/agent</a> and pay from your wallet or with free test SOL.</p></Note>
+  <Note kind="tip" title="No code yet?"><p>Run the same payment from your terminal with <code>npx @pq402xyz/sdk pay https://pq402.com/api/v1/demo/protected</code>. To give an agent a task instead, open <a href="/agent">pq402.com/agent</a> and pay from your wallet.</p></Note>
   <H2 id="next">Next steps</H2>
   <Cards>
     <Card href="/docs/checkout" title="Sell something">Create a checkout link that people and agents can pay.</Card>

@@ -72,7 +72,7 @@ export default <>
   <H3 id="mainnet">Receipts for Mainnet payments</H3>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. The receipt can’t be forged later, even by someone who can break Ed25519, but it doesn’t make the wallets quantum-safe. Bridge Mode is in beta and hasn’t been independently audited.</p>
   <H3 id="edgenet">After the test network resets</H3>
-  <p>The test network is temporary, and transactions disappear when Solana resets it. A receipt can still be verified afterwards, but its transaction can’t be looked up.</p>
+  <p>The test network is temporary, and transactions disappear when Solana resets or ends it. A receipt can still be verified afterwards, but its transaction can’t be looked up.</p>
 
   <H2 id="next">Next steps</H2>
   <Cards>

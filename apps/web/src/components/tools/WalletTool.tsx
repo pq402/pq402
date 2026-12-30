@@ -6,6 +6,7 @@ import { Code, Copy } from '../Code';
 import css from '../page.module.css';
 import { TestNetworkNotice } from './TestNetworkNotice';
 import kit from './Tool.module.css';
+import { useNetworkEnded } from '../site/ByNetwork';
 
 type Scheme = 'ML-DSA-44' | 'ML-DSA-65';
 type Wallet = { scheme: Scheme; seed: string; publicKey: string; publicKeyBytes: number; secretKeyBytes: number; signatureBytes: number; address: string | null };
@@ -18,7 +19,7 @@ export function WalletTool() {
   const [busy, setBusy] = useState<'' | 'make' | 'fund'>('');
   const [error, setError] = useState('');
   const [funding, setFunding] = useState<{ balance: string | null; signature: string } | null>(null);
-  const off = useTestNetwork().state !== 'up';
+  const off = useTestNetwork().state !== 'up', ended = useNetworkEnded();
   const current = useRef(0);
 
   async function generate() {
@@ -94,7 +95,7 @@ export function WalletTool() {
               {funding && <div><dt>Faucet transaction</dt><dd data-mono>{funding.signature}</dd></div>}
             </dl>
             <div className={css.actions}>
-              {wallet.address && <button type="button" className={css.button} disabled={Boolean(busy) || off} onClick={() => void fund(wallet.address!)}>{busy === 'fund' ? 'Adding' : 'Add 1 test SOL'}</button>}
+              {wallet.address && !ended && <button type="button" className={css.button} disabled={Boolean(busy) || off} onClick={() => void fund(wallet.address!)}>{busy === 'fund' ? 'Adding' : 'Add 1 test SOL'}</button>}
               <button type="button" className={css.button} data-quiet aria-pressed={shown} onClick={() => setShown(!shown)}>{shown ? 'Hide seed' : 'Show seed'}</button>
               {wallet.address && <Copy text={wallet.address} label="Copy address" />}
               <Copy text={wallet.seed} label="Copy seed" />

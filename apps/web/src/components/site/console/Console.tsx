@@ -4,14 +4,16 @@ import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 
 import type { Feed, FeedItem } from '@/lib/feed';
 import { HalftoneGradient } from '../../dot-matrix';
 import { recheckTestNetwork, useTestNetwork } from '@/lib/test-network-client';
+import { useProofCheck } from '../../proof/use-proof-check';
 import { TestNetworkNotice } from '../../tools/TestNetworkNotice';
 import { useLive } from '../../tools/use-live';
 import { Mark } from '../../ui';
+import { useNetworkEnded } from '../ByNetwork';
 import site from '../site.module.css';
 import css from './console.module.css';
 import { PayPanel, ReceiptsPanel, VerifyPanel } from './panels';
 import { n, short } from './parts';
-import { LiveRun, NoSettlement, Settlement, stepOf, STEPS } from './SettlePanel';
+import { LiveRun, NoSettlement, SavedPayment, Settlement, stepOf, STEPS, type Saved } from './SettlePanel';
 import { useLiveRun, warm, type Payment } from './use-live-run';
 
 /** Its own file, asked for once the window is near the screen. The space is kept meanwhile. */
@@ -28,7 +30,7 @@ const PLACES = [
 ];
 /** Rows that fit beside the inspector. */
 const ROWS = 7;
-const RUN = 'run';
+const RUN = 'run', SAVED = 'saved';
 
 function ago(iso: string, now: number): string {
   const seconds = Math.max(0, Math.floor((now - Date.parse(iso)) / 1000));
@@ -40,14 +42,15 @@ function ago(iso: string, now: number): string {
 /** A payment made here, in the shape of a feed entry, until the feed has its own. */
 const asItem = ({ transaction, bytes, receipt: { fields } }: Payment): FeedItem => ({ id: transaction, mode: 'solana-edgenet-pq', scheme: 'ML-DSA-44 · TxV2 0x82', bytes, asset: fields.asset === 'USDC' ? 'USDC' : 'SOL', link: `/inspector?tx=${transaction}`, settledAt: fields.settledAt });
 
-export function Console({ children }: { children: ReactNode }) {
+/** `saved` is the payment from /proof. It takes the place of the live run when the test network has ended. */
+export function Console({ children, saved }: { children: ReactNode; saved: Saved }) {
   const root = useRef<HTMLDivElement>(null), tabs = useRef<HTMLDivElement>(null), runButton = useRef<HTMLButtonElement>(null), panel = useRef<HTMLElement>(null);
   const [near, setNear] = useState(false);
   /** Stays true, so the chat keeps its conversation when the window leaves the screen. */
   const [opened, setOpened] = useState(false);
   const [tab, setTab] = useState<Tab>('agent');
   const agent = tab === 'agent';
-  const [picked, setPicked] = useState<FeedItem | typeof RUN | null>(null);
+  const [picked, setPicked] = useState<FeedItem | typeof RUN | typeof SAVED | null>(null);
   const [now, setNow] = useState(0);
   const { data, failed, refresh } = useLive<Feed>('/api/v1/feed', near && !agent, 15_000);
   const { data: supported } = useLive<{ signers?: Record<string, string> }>('/api/v1/supported', near && !agent, 600_000);
@@ -75,11 +78,14 @@ export function Console({ children }: { children: ReactNode }) {
     return () => window.removeEventListener('pq402:demo', open);
   }, []);
 
+  const ended = useNetworkEnded(), proof = useProofCheck(saved.file);
   const feed = data?.available ? data.items : [];
-  const items = [...payments.filter((p) => !feed.some((f) => f.id === p.transaction)).map(asItem), ...feed].slice(0, run ? ROWS - 1 : ROWS);
+  const items = [...payments.filter((p) => !feed.some((f) => f.id === p.transaction)).map(asItem), ...feed].slice(0, ROWS - (run ? 1 : 0) - (ended ? 1 : 0));
   const mineOf = (id?: string) => payments.find((p) => p.transaction === id);
   const showRun = run && (picked === RUN || (picked === null && !settled));
-  const chosen = showRun ? null : (picked && picked !== RUN ? picked : items.find((i) => i.id === settled) ?? items[0]) ?? null;
+  /** Once the network has ended it comes first. A payment made here before that still wins. */
+  const showSaved = ended && !showRun && (picked === SAVED || picked === RUN || (picked === null && !settled));
+  const chosen = showRun || showSaved ? null : (picked && picked !== RUN && picked !== SAVED ? picked : items.find((i) => i.id === settled) ?? items[0]) ?? null;
   // The entry that was picked, refreshed: a payment's size arrives a moment after it.
   const item = chosen && (items.find((i) => i.id === chosen.id) ?? chosen);
   const receiptOf = mineOf(item?.id) ?? payments[0];
@@ -94,8 +100,13 @@ export function Console({ children }: { children: ReactNode }) {
     setTab('settle'); setPicked(RUN);
     void start();
   }
+  /** Loads the saved file and checks its signatures here. It pays nothing. */
+  function check() {
+    setTab('settle'); setPicked(SAVED);
+    void proof.start();
+  }
   /** On a phone the inspector is above the list. Bring it up when a row changes it. */
-  function pick(next: FeedItem | typeof RUN) {
+  function pick(next: FeedItem | typeof RUN | typeof SAVED) {
     setPicked(next); setTab('settle');
     if (panel.current && panel.current.getBoundingClientRect().top < 0) panel.current.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
   }
@@ -143,32 +154,40 @@ export function Console({ children }: { children: ReactNode }) {
             <div className={css.bar}>
               <div>
                 <h3>HTTP 402 dual <span className={site.whole}>ML-DSA-44</span> settlement</h3>
-                <p>Solana test network, test SOL{facilitator && <>. Facilitator <code title={facilitator}>{short(facilitator, 5, 4)}</code></>}</p>
+                <p>{ended ? 'Saved from Solana’s test network, which has ended' : 'Solana test network, test SOL'}{!ended && facilitator && <>. Facilitator <code title={facilitator}>{short(facilitator, 5, 4)}</code></>}</p>
               </div>
               {/* aria-disabled rather than disabled, so a keyboard keeps its place while it runs. */}
-              <button ref={runButton} type="button" className={`${site.button} ${site.accent} ${css.run}`} data-running={running || undefined} aria-disabled={running || paused} onClick={pay} onPointerEnter={warm} onFocus={warm}>{running ? 'Running' : 'Run live tx'}</button>
+              {ended && !running
+                ? <button type="button" className={`${site.button} ${site.accent} ${css.run}`} aria-disabled={proof.working} onClick={check} onPointerEnter={warm} onFocus={warm}>{proof.working ? 'Checking' : 'Check the payment'}</button>
+                : <button ref={runButton} type="button" className={`${site.button} ${site.accent} ${css.run}`} data-running={running || undefined} aria-disabled={running || paused} onClick={pay} onPointerEnter={warm} onFocus={warm}>{running ? 'Running' : 'Run live tx'}</button>}
             </div>
 
-            <TestNetworkNotice brief className={css.outage} />
+            {!ended && <TestNetworkNotice brief className={css.outage} />}
             <div className={css.body}>
               <section ref={panel} id="console-panel" role="tabpanel" aria-labelledby={`console-${agent ? 'settle' : tab}`} className={css.inspector}>
                 <div key={tab} className={css.view}>
-                  {tab === 'verify' ? <VerifyPanel mine={receiptOf} />
+                  {tab === 'verify' ? <VerifyPanel mine={receiptOf} ended={ended} />
                     : tab === 'pay' ? <PayPanel />
-                    : tab === 'receipts' ? <ReceiptsPanel mine={receiptOf} />
-                    : showRun ? <LiveRun run={run} paused={paused} retry={() => { runButton.current?.focus({ preventScroll: true }); pay(); }} />
-                    : item ? <Settlement item={item} mine={mineOf(item.id)} when={now ? ago(item.settledAt, now) : ''} onReceipt={() => setTab('receipts')} />
+                    : tab === 'receipts' ? <ReceiptsPanel mine={receiptOf} ended={ended} />
+                    : showRun ? <LiveRun run={run} paused={paused || ended} retry={() => { runButton.current?.focus({ preventScroll: true }); pay(); }} />
+                    : showSaved ? <SavedPayment saved={saved} run={proof.run} check={check} />
+                    : item ? <Settlement ended={ended} item={item} mine={mineOf(item.id)} when={now ? ago(item.settledAt, now) : ''} onReceipt={() => setTab('receipts')} />
                     : <NoSettlement reading={!data && !failed} paused={paused} />}
                 </div>
               </section>
 
               <section className={css.list} aria-labelledby="console-list">
-                <div className={css.pair}><h4 id="console-list">{items.every((i) => i.mode === 'solana-edgenet-pq') ? 'Recent test settlements' : 'Recent settlements'}</h4>{items.length > 0 && <span>Of 8,192 bytes</span>}</div>
+                <div className={css.pair}><h4 id="console-list">{items.every((i) => i.mode === 'solana-edgenet-pq') ? (ended ? 'Past test settlements' : 'Recent test settlements') : 'Recent settlements'}</h4>{(items.length > 0 || ended) && <span>Of 8,192 bytes</span>}</div>
                 <ul>
                   {run && <li><button type="button" aria-pressed={Boolean(showRun)} onClick={() => pick(RUN)}>
                     <time>now</time>
                     <span><strong>Your payment</strong><small>{running ? `In progress, step ${stepOf(run) + 1} of ${STEPS.length}` : `Stopped at step ${stepOf(run) + 1}`}</small></span>
                     <Dots on={run.steps.length - 1} label={`${Math.max(0, run.steps.length - 1)} of ${STEPS.length} steps done`} />
+                  </button></li>}
+                  {ended && <li><button type="button" aria-pressed={Boolean(showSaved)} onClick={() => pick(SAVED)}>
+                    <time dateTime={saved.settledAt} title={saved.settledAt}>{now ? ago(saved.settledAt, now) : ''}</time>
+                    <span><strong>Saved payment</strong><small>ML-DSA-44, SOL, {n(saved.bytes)} B</small></span>
+                    <Dots on={Math.round((saved.bytes / 8192) * 5)} label={`${Math.round((saved.bytes / 8192) * 100)}% of the 8,192-byte limit`} />
                   </button></li>}
                   {items.map((i) => {
                     const mine = mineOf(i.id), bytes = i.bytes ?? mine?.bytes ?? null;
@@ -181,14 +200,14 @@ export function Console({ children }: { children: ReactNode }) {
                     );
                   })}
                 </ul>
-                {!items.length && !run && (
+                {!items.length && !run && !ended && (
                   <div className={css.empty}>
                     <p><strong>{unread ? 'The feed isn’t available right now' : data ? 'No settlements yet' : 'Reading the feed'}</strong></p>
                     {(unread || data) && !paused && <><p>{unread ? 'Payments don’t depend on it. Run a live one and it appears here.' : 'Run a live one and it appears here.'}</p>
                       <button type="button" className={css.small} onClick={pay} onPointerEnter={warm} onFocus={warm}>Run live tx</button></>}
                   </div>
                 )}
-                {!items.length ? null : unread ? <p className={css.quiet}>The public feed isn’t available right now. This list has only payments made here.</p> : <a className={css.more} href="/status#feed">See the live feed</a>}
+                {!items.length && !ended ? null : unread ? <p className={css.quiet}>The public feed isn’t available right now.{!ended && ' This list has only payments made here.'}</p> : <a className={css.more} href="/status#feed">See the live feed</a>}
               </section>
             </div>
           </div>

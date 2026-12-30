@@ -5,7 +5,7 @@ const page = (slug: string, title: string, description: string, wide?: boolean):
 
 export const docGroups: DocGroup[] = [
   { title: 'Get started', pages: [
-    page('quickstart', 'Quickstart', 'Make a real post-quantum payment on the test network in about ten lines of TypeScript.'),
+    page('quickstart', 'Quickstart', 'Make a post-quantum payment in about ten lines of TypeScript.'),
     page('how-it-works', 'How PQ402 works', 'What happens between a request, an HTTP 402 answer, a signed payment and a receipt.'),
     page('networks', 'Networks', 'Where payments settle: Mainnet Bridge Mode, the test network and the local simulator.'),
     page('go-live', 'Go-live checklist', 'What to check before you accept real SOL or USDC.'),

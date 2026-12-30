@@ -26,15 +26,16 @@ const date = (iso: string) => `${iso.slice(0, 10)}, ${iso.slice(11, 16)} UTC`;
 const handOver = (receipt: SignedDeliveryReceipt) => { try { sessionStorage.setItem(RECEIPT_KEY, JSON.stringify(receipt, null, 2)); } catch { /* The verifier opens empty instead. */ } };
 const VerifierLink = ({ receipt }: { receipt: SignedDeliveryReceipt }) => <a className={css.more} href="/verify" onClick={() => handOver(receipt)}>Open in the Receipt Verifier</a>;
 
-export function VerifyPanel({ mine }: { mine?: Payment }) {
+/** `ended`: the test network is gone for good, so nothing here offers to ask it or to make a payment on it. */
+export function VerifyPanel({ mine, ended }: { mine?: Payment; ended: boolean }) {
   const shown = useReceipt(mine);
-  return shown ? <Verifier key={shown.receipt.hash} {...shown} /> : <Loading />;
+  return shown ? <Verifier key={shown.receipt.hash} {...shown} ended={ended} /> : <Loading />;
 }
 const Loading = () => <p className={css.quiet}>Loading the receipt.</p>;
 const verdicts: Record<ReceiptProof['status'], string> = { genuine: 'Valid. PQ402 signed this receipt.', foreign: 'The signature is valid, but the key isn’t the one PQ402 publishes.', invalid: 'Not valid. Don’t rely on this receipt.' };
 const RESULT = { pass: 'passed', fail: 'failed', skip: 'not checked' };
 
-function Verifier({ receipt, own }: Shown) {
+function Verifier({ receipt, own, ended }: Shown & { ended: boolean }) {
   const [proof, setProof] = useState<ReceiptProof | null>(null);
   const [chain, setChain] = useState<TransactionProof | null>(null);
   const [busy, setBusy] = useState<'' | 'receipt' | 'chain'>('');
@@ -74,14 +75,14 @@ function Verifier({ receipt, own }: Shown) {
         {error && <p role="alert">{error}</p>}
         {!proof
           ? <button type="button" className={css.small} aria-disabled={Boolean(busy)} onClick={() => void check('receipt')}>{busy ? 'Checking' : 'Verify receipt'}</button>
-          : !chain && <button type="button" className={css.small} aria-disabled={Boolean(busy)} onClick={() => void check('chain')}>{busy ? 'Checking the test network' : 'Check the test network too'}</button>}
+          : !chain && !ended && <button type="button" className={css.small} aria-disabled={Boolean(busy)} onClick={() => void check('chain')}>{busy ? 'Checking the test network' : 'Check the test network too'}</button>}
       </div>
       <VerifierLink receipt={receipt} />
     </>
   );
 }
 
-export function ReceiptsPanel({ mine }: { mine?: Payment }) {
+export function ReceiptsPanel({ mine, ended }: { mine?: Payment; ended: boolean }) {
   const shown = useReceipt(mine);
   if (!shown) return <Loading />;
   const { receipt, own } = shown, { fields } = receipt;
@@ -99,7 +100,7 @@ export function ReceiptsPanel({ mine }: { mine?: Payment }) {
       <div className={css.panel}>
         <p className={css.pair}><strong>BLAKE3 receipt hash</strong><CopyButton text={receipt.hash} what="the receipt hash" /></p>
         <code className={css.id}>{receipt.hash}</code>
-        {!own && <p className={css.quiet}>A real receipt for a test payment. Run live tx to get your own.</p>}
+        {!own && <p className={css.quiet}>{ended ? 'PQ402 signed this receipt for a payment on Solana’s test network, which has ended.' : 'A real receipt for a test payment. Run live tx to get your own.'}</p>}
       </div>
       <VerifierLink receipt={receipt} />
     </>

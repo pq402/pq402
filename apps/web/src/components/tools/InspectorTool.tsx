@@ -8,6 +8,7 @@ import { InspectorVerify } from './InspectorVerify';
 import css from '../page.module.css';
 import kit from './Tool.module.css';
 import tool from './InspectorTool.module.css';
+import { ByNetwork } from '../site/ByNetwork';
 
 export type InspectorLib = typeof import('@/lib/inspect-dissect');
 /** Where the bytes came from. `id` is there only when someone asked for that ID. */
@@ -83,21 +84,21 @@ export function InspectorTool() {
     <div className={`${css.row} ${tool.layout}`}>
       <form className={`${css.side} ${kit.panel} ${tool.form}`} onSubmit={(e) => { e.preventDefault(); void run('decode', input); }}>
         <div className={css.field}>
-          <label htmlFor={field}>Transaction ID from the test network, or TransactionV2 bytes in hex or base64</label>
+          <label htmlFor={field}><ByNetwork up="Transaction ID from the test network, or TransactionV2 bytes in hex or base64" ended="TransactionV2 bytes in hex or base64" /></label>
           <textarea id={field} className={css.input} value={input} onChange={(e) => { setInput(e.target.value); clear(); }} spellCheck={false} autoCapitalize="off" autoCorrect="off" placeholder="820200010c000000…" data-lenis-prevent />
         </div>
         <div className={`${css.actions} ${kit.actions}`}>
           <button className={css.button} disabled={Boolean(busy)}>{busy === 'decode' ? 'Opening' : 'Inspect transaction'}</button>
-          <button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void run('sample', '')}>{busy === 'sample' ? 'Loading' : 'Open the latest payment'}</button>
+          <ByNetwork up={<button type="button" className={css.button} data-quiet disabled={Boolean(busy)} onClick={() => void run('sample', '')}>{busy === 'sample' ? 'Loading' : 'Open the latest payment'}</button>} ended={null} />
         </div>
-        <p className={css.note}>Transaction IDs are looked up on the test network. Pasted bytes stay in this browser.</p>
+        <p className={css.note}><ByNetwork up="Transaction IDs are looked up on the test network." ended={<>Transaction IDs can’t be looked up, because Solana’s test network has ended. A <a href="/proof">saved payment</a> has the bytes of a real one.</>} /> Pasted bytes stay in this browser.</p>
       </form>
       <div className={`${css.main} ${tool.result}`}>
         <p className="sr-only" role="status">{busy ? 'Loading the transaction' : ''}</p>
         {error && <p className={css.error} role="alert">{error}</p>}
         {mainnet && (
           <p className={css.error} role="alert">
-            This is a Mainnet transaction ID. The inspector reads TransactionV2, which runs on the test network today.{' '}
+            This is a Mainnet transaction ID. The inspector reads TransactionV2, which Mainnet doesn’t accept yet.{' '}
             <a className={tool.link} href={`https://explorer.solana.com/tx/${mainnet}`} target="_blank" rel="noopener">Open it in Solana Explorer<span className="sr-only"> (opens in a new tab)</span></a>
           </p>
         )}

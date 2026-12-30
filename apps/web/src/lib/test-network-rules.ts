@@ -2,7 +2,8 @@
 
 /**
  * `down` and `ended` both mean that several checks in a row failed. `ended` adds that the network was due to end by then.
- * If it answers again, it is `up` again, whatever the date.
+ * If it answers again, it is `up` again, whatever the date. The words for `ended` say that it is over. If Solana
+ * starts another test network, change them and `TEST_NETWORK_DUE_TO_END` first.
  */
 export type TestNetworkState = 'up' | 'down' | 'ended';
 
@@ -31,3 +32,6 @@ export function feedNotice(state: TestNetworkState, listed: boolean): string {
     ? `The test network has ended, so no new test payments can be made.${listed ? ' Its payments below settled while it was running. They can’t be looked up any more.' : ''}`
     : `The test network isn’t answering, so test payments are paused.${listed ? ' Its payments below can’t be looked up right now.' : ''}`;
 }
+
+/** The networks to list. The SDK always names the test network, which can't settle anything once it has ended. During an outage it stays, because it comes back. */
+export const offered = (modes: string[], state: TestNetworkState): string[] => (state === 'ended' ? modes.filter((mode) => mode !== 'solana-edgenet-pq') : modes);
