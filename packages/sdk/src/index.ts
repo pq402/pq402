@@ -49,6 +49,12 @@ export {
   randomBytes,
 } from "./bytes.js";
 export { base58Encode, base58Decode } from "./base58.js";
+export {
+  isOnCurve,
+  createProgramAddress,
+  typedSignerAddressAtBump,
+  findTypedSignerAddress,
+} from "./solana/address.js";
 
 // Next to ML-DSA, because the two libraries have much in common.
 export {
@@ -82,12 +88,6 @@ export {
   type MlDsaKeypair,
 } from "./crypto/mldsa.js";
 
-export {
-  isOnCurve,
-  createProgramAddress,
-  typedSignerAddressAtBump,
-  findTypedSignerAddress,
-} from "./solana/address.js";
 export { transactionIdBytes, transactionIdHex, transactionIndexKey } from "./solana/txid.js";
 export {
   parseTransactionV2,
@@ -125,6 +125,13 @@ export {
 } from "./bridge/mainnet.js";
 export { loadFacilitatorKeys, exportKeyMaterial, type FacilitatorKeys } from "./facilitator/keys.js";
 export {
+  signDeliveryReceipt,
+  verifyDeliveryReceipt,
+  deliveryReceiptBytes,
+  type DeliveryReceiptFields,
+  type SignedDeliveryReceipt,
+} from "./bridge/receipt.js";
+export {
   MemoryPaymentStore,
   RedisRestPaymentStore,
   type PaymentStore,
@@ -140,13 +147,6 @@ export {
   type BridgeAuthorizationFields,
   type SignedBridgeAuthorization,
 } from "./bridge/authorization.js";
-export {
-  signDeliveryReceipt,
-  verifyDeliveryReceipt,
-  deliveryReceiptBytes,
-  type DeliveryReceiptFields,
-  type SignedDeliveryReceipt,
-} from "./bridge/receipt.js";
 // Its checks are much like those of the facilitator and the client around it.
 export {
   createPaywall,
