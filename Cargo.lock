@@ -287,6 +287,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "payment-channel-sizes"
+version = "0.0.0"
+dependencies = [
+ "bs58",
+ "ml-dsa",
+ "pq402-wire",
+ "sha2",
+]
+
+[[package]]
 name = "pkcs8"
 version = "0.11.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
