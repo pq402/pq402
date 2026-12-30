@@ -694,8 +694,10 @@ export default <>
     <Field name="assets" type="Record<string, bigint>">The token mints to accept, each with the smallest payment. Required on Mainnet. On devnet, the default is any amount of USDC.</Field>
     <Field name="maxComputeUnits" type="number, default 200,000">The most compute units of one payment.</Field>
     <Field name="maxComputeUnitPrice" type="number, default 50,000">The highest priority fee, in millionths of a lamport for each compute unit.</Field>
-    <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed.</Field>
+    <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed once it is sent. The whole call can take longer, because the checks before, sending, and slow answers of the RPC server or the store come on top. To limit those, pass a <code>fetch</code> with a timeout.</Field>
     <Field name="fetch" type="typeof fetch">Used to call the RPC server.</Field>
+    <Field name="admit" type="() => boolean | Promise<boolean>">Called before a payment with a good signature and good terms makes the facilitator ask the RPC server. If it returns false, the answer is <code>rate_limited</code>.</Field>
+    <Field name="reserve" type="(payment) => Promise<(() => Promise<unknown>) | null>">Called for each new payment just before it is recorded and sent, with <code>id</code>, <code>payer</code>, <code>payTo</code> and <code>fee</code>. Return null to refuse it with <code>rate_limited</code>, or a function that takes the reservation back, which is called only if nothing was sent.</Field>
   </Fields>
   <p><strong>Returns</strong> an <code>ExactFacilitator</code> with <code>verify</code>, <code>settle</code>, <code>supported</code>, <code>isReady</code> and the address <code>feePayer</code>. Pass it to <code>standardExact</code> as <code>facilitator</code>, or to <code>createFacilitator</code> as <code>exact</code>.</p>
 

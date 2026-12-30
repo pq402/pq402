@@ -100,6 +100,7 @@ export default <>
   {list('Verify errors about the request', [
     ['invalid_payload', 'The request is malformed, or its parts disagree', <>Read <code>invalidMessage</code>. The payment’s <code>accepted</code> terms must have the same network, amount and <code>payTo</code> as <code>paymentRequirements</code>.</>],
     ['invalid_json', 'The hosted API couldn’t read the body', 'Send valid JSON.'],
+    ['body_too_large', 'Hosted API only: the body is over 131,072 bytes', 'Send only the payment and its terms.'],
     ['unsupported_network', 'The facilitator doesn’t settle on this network, or the paywall doesn’t offer it', <>Pay on a network that <code>accepts</code> lists.</>],
     ['unsupported_asset', 'Not SOL, or in Bridge Mode not SOL or USDC', 'Pay in an asset that the network takes.'],
     ['mode_mismatch', <>The payload’s <code>mode</code> names another network</>, 'Build the payment again for the network in the terms.'],
@@ -158,11 +159,12 @@ export default <>
   <p>Only for <a href="/docs/paywalls#standard-x402">standard x402 payments</a>. Other codes that start with <code>invalid_exact_svm_</code>, <code>split_</code> or <code>unsupported_</code> say which rule the transaction broke. They have the names that x402 gives them.</p>
   {list('Errors about standard x402 payments', [
     ['settlement_pending', 'The payment was sent and isn’t confirmed yet', <>{stop} Send the same payment again shortly.</>],
-    ['duplicate_settlement', 'This payment was already settled, or is being settled now', <>{stop} Look up the transaction.</>],
+    ['duplicate_settlement', 'This payment was already settled, or it was sent for other terms', <>{stop} Look up the transaction.</>],
     ['pay_to_not_allowed', 'The facilitator doesn’t pay network fees for this seller', 'As the seller, use another facilitator or have your wallet added.'],
     ['solana_unavailable', 'The facilitator’s RPC server gave no usable answer, so nothing was sent this time', 'Send the same payment again later.'],
     ['amount_below_minimum', 'The facilitator doesn’t pay network fees for so small a payment', 'As the seller, use another facilitator or raise the price.'],
     ['fee_budget_exhausted', 'The facilitator’s budget for network fees is used up for now, so nothing was sent', <>{stop} Send the same payment again shortly. As the seller, raise the budget or use another facilitator.</>],
+    ['invalid_exact_svm_transaction_failed', 'The transaction failed on the chain, or expired before it got there, so nothing was paid', 'Sign a new payment.'],
     ['invalid_exact_svm_recipient_ata_missing', 'The seller’s wallet has no account for the token', 'As the seller, create it first.'],
     ['invalid_exact_svm_transaction_simulation_failed', 'The transaction would fail, so it wasn’t sent. Often the buyer has too little money, or the blockhash is too old', 'Check the balance and sign a new payment.'],
   ])}

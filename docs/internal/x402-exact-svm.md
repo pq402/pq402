@@ -63,5 +63,5 @@ This is the policy of PQ402's implementation, not the spec. The spec lets a spon
 - Only mints on an allowlist. The default is USDC.
 - Lower caps on compute units and their price, a smallest amount for each token, and a budget for all fees together.
 - The fee payer's own token account can't be the source, even for a buyer who may spend from it.
-- Payments are recorded for a day instead of 120 seconds, before they are sent, and the chain decides what became of them.
+- Payments are recorded for a day instead of 120 seconds, before they are sent, and the chain decides what became of them. The record is read before any setting applies.
 - A memo that starts with `pq402:` is refused. Bridge Mode finds its payments by that memo, so one Mainnet transfer must not count as both.
