@@ -16,11 +16,26 @@ const RETRY_WITHIN_MS = 30_000;
 /** Longer than a facilitator remembers a payment. */
 const DELIVERED_MS = 2 * 86_400_000;
 
-/** Refusals that come from the payment's own bytes and terms, whoever says them. */
-const STATIC = "invalid_exact_svm_payload_.+|invalid_exact_svm_(unsupported_scheme|network_mismatch|fee_payer_mismatch|fee_payer_not_managed_by_facilitator|splits_invalid|smart_wallet_alt_resolution_not_available)|unsupported_transaction_version|split_.+|invalid_payment_requirements|invalid_x402_version|pay_to_not_allowed|amount_below_minimum";
-const UNSENT_ANYWHERE = new RegExp(`^(${STATIC})$`);
-/** `createExactFacilitator` says these only after it looked at its records and the chain. Others say them of a payment that has landed, too. */
-const UNSENT = new RegExp(`^(${STATIC}|invalid_payload|invalid_exact_svm_(recipient_ata_missing|transaction_simulation_failed|transaction_failed))$`);
+const FAILED = "invalid_exact_svm_transaction_failed";
+/**
+ * What the payment's own bytes and the seller's terms decide, whoever says it. For the same terms it can't have been otherwise
+ * before. Others that look like these depend on the chain, such as `..._payload_transaction_simulation_failed`, or on settings,
+ * such as `..._compute_price_instruction_too_high`, so a facilitator can say them of a payment that has landed.
+ */
+const FROM_BYTES = new Set([
+  "amount_mismatch", "excessive_signers", "invalid_lighthouse_instruction", "memo_count", "memo_mismatch", "mint_mismatch", "missing_fee_payer",
+  "no_transfer_instruction", "recipient_mismatch", "signature_invalid", "transaction_amount_mismatch", "transaction_could_not_be_decoded",
+  "transaction_fee_payer_included_in_instruction_accounts", "transaction_fee_payer_transferring_funds", "transaction_instructions_compute_limit_instruction",
+  "transaction_instructions_compute_price_instruction", "transaction_instructions_length", "transaction_instructions_order", "transaction_size_exceeded",
+  "transaction_transfer_to_incorrect_ata", "unknown_instruction",
+].map((name) => `invalid_exact_svm_payload_${name}`));
+/** `createExactFacilitator` says these only after it looked for a record of the payment and, where it matters, at the chain. */
+const FROM_OURS = new Set([
+  "amount_below_minimum", "invalid_exact_svm_fee_payer_mismatch", "invalid_exact_svm_fee_payer_not_managed_by_facilitator", "invalid_exact_svm_network_mismatch",
+  "invalid_exact_svm_payload_transaction_instructions_compute_limit_instruction_too_high", "invalid_exact_svm_payload_transaction_instructions_compute_price_instruction_too_high",
+  "invalid_exact_svm_recipient_ata_missing", "invalid_exact_svm_smart_wallet_alt_resolution_not_available", "invalid_exact_svm_transaction_simulation_failed",
+  "invalid_exact_svm_unsupported_scheme", "invalid_payload", "invalid_payment_requirements", "invalid_x402_version", "pay_to_not_allowed", "unsupported_transaction_version",
+]);
 
 export interface StandardExactOptions {
   network: ExactNetwork;
@@ -52,6 +67,8 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   if (facilitator && facilitator.network !== network) throw new Error(`This facilitator settles only ${facilitator.network}`);
   if (facilitatorUrl && !isSecureUrl(new URL(facilitatorUrl))) throw new Error("facilitatorUrl needs https, unless it is localhost");
   const secret = randomBytes(32);
+  /** Whether the facilitator last said that it keeps records and knows `attempt`, as `createExactFacilitator` does. */
+  let isOurs = facilitator !== undefined;
   /** The payments that a request here was served for, oldest first. */
   const delivered = new Map<string, number>();
   let cached: { at: number; kind: Promise<Record<string, unknown> | null> } | null = null;
@@ -63,6 +80,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     if (!response.ok) return null;
     const { kinds } = (await response.json()) as { kinds?: unknown };
     const kind = (Array.isArray(kinds) ? kinds : []).find((item) => item?.x402Version === 2 && item.scheme === "exact" && item.network === network);
+    if (isObject(kind?.extra)) isOurs = kind.extra.attempts === true;
     return isObject(kind?.extra) && isAddress(kind.extra.feePayer) && takesVersion0(kind.extra.transactionVersions) ? kind.extra : null;
   }
 
@@ -99,7 +117,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       return terms({ feePayer: kind.feePayer });
     },
     async respond(payload, required, handler) {
-      const { settle, requirements } = await settlePayment(payload, required.resource);
+      const { settle, requirements, unsent } = await settlePayment(payload, required.resource);
       const answer = (status: number, body: object) => withResult(Response.json(body, { status, headers: { "cache-control": "no-store" } }), settle);
       if (settle?.success === true) {
         try {
@@ -116,7 +134,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
         return answer(409, { error, message: `This payment was used already. ${DONT_PAY_AGAIN}`, ...transaction });
       }
       // A client that sees a 402 may pay again, so it only gets one if nothing can have been sent.
-      if (!settle || settle.transaction || !(facilitator ? UNSENT : UNSENT_ANYWHERE).test(error)) {
+      if (!unsent) {
         return answer(502, { error, message: `The payment may have gone through. ${DONT_PAY_AGAIN} The same payment can be sent again.`, ...transaction });
       }
       const again = { ...required, error };
@@ -124,13 +142,13 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     },
   };
 
-  /** `settle` is null if nothing says what became of the payment. */
-  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo): Promise<{ settle: SettleResult | null; requirements: PaymentRequirements }> {
+  /** `settle` is null if nothing says what became of the payment. `unsent` only if it can't have moved money, and never will. */
+  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo): Promise<{ settle: SettleResult | null; requirements: PaymentRequirements; unsent?: boolean }> {
     // The price is this seller's own, and only the fee payer comes from the buyer: the facilitator may have changed it since.
     const feePayer = isObject(accepted.extra) ? accepted.extra.feePayer : undefined;
     const requirements = terms({ feePayer });
-    const refuse = (errorReason: string, transaction = "") => ({ settle: { success: false, errorReason, transaction, network }, requirements });
-    if (accepted.scheme !== "exact" || accepted.amount !== amount || accepted.asset !== asset || accepted.payTo !== payTo) return refuse("invalid_payment_requirements");
+    const refuse = (errorReason: string, transaction = "", unsent = true) => ({ settle: { success: false, errorReason, transaction, network }, requirements, unsent });
+    if (accepted.scheme !== "exact") return refuse("invalid_payment_requirements");
     if (!isAddress(feePayer)) return refuse("invalid_exact_svm_payload_missing_fee_payer");
     const { transaction } = (payload.payload ?? {}) as { transaction?: unknown };
     const message = typeof transaction === "string" ? readOwnTransfer(transaction) : null;
@@ -138,17 +156,23 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     if (!message) return refuse("invalid_exact_svm_payload_memo_mismatch");
 
     const id = bytesToHex(sha256(message));
-    const takesAttempts = facilitator !== undefined || (await currentKind())?.attempts === true;
+    if (!facilitator) await currentKind();
+    const ours = isOurs;
+    // The buyer may have paid for these terms before the seller changed them. Ours then says so, and settles nothing for other
+    // terms than its own. Another one could say of any payment that it doesn't match.
+    const isChanged = accepted.amount !== amount || accepted.asset !== asset || accepted.payTo !== payTo;
+    if (isChanged && !ours) return refuse("invalid_payment_requirements", "", false);
     const request: FacilitatorRequest = {
       x402Version: 2,
-      paymentPayload: { ...payload, accepted: requirements, resource },
+      paymentPayload: { ...payload, accepted: isChanged ? accepted : requirements, resource },
       paymentRequirements: requirements,
       // The same for the same payment, so this process can ask again after a lost answer. The buyer can't guess it.
       // Only for a facilitator that says it knows the field: another could refuse the whole request.
-      ...(takesAttempts && { attempt: bytesToHex(sha256(concatBytes(secret, message))) }),
+      ...(ours && { attempt: bytesToHex(sha256(concatBytes(secret, message))) }),
     };
     const startedAt = Date.now();
     let settle = await callSettle(request);
+    const wasLost = settle === "lost";
     for (let tries = 1; settle === "lost" && tries < 3 && Date.now() - startedAt < RETRY_WITHIN_MS; tries += 1) {
       await new Promise((resolve) => setTimeout(resolve, 500 * tries));
       settle = await callSettle(request);
@@ -161,10 +185,10 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
         if (now - at < DELIVERED_MS) break;
         delivered.delete(old);
       }
-      if (delivered.has(id)) return refuse("duplicate_settlement", settle.transaction);
+      if (delivered.has(id)) return refuse("duplicate_settlement", settle.transaction, false);
       delivered.set(id, now);
     }
-    return { settle, requirements };
+    return { settle, requirements, unsent: !settle.success && isUnsent(settle, ours, wasLost) };
   }
 
   /** "lost" can be asked again, and "unclear" says nothing about the payment. */
@@ -185,6 +209,15 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     if (settle?.success !== false || typeof settle.errorReason !== "string") return "unclear";
     return { ...settle, transaction: typeof settle.transaction === "string" ? settle.transaction : "" };
   }
+}
+
+function isUnsent({ errorReason = "", transaction }: SettleResult, ours: boolean, wasLost: boolean): boolean {
+  // It was sent, and ours has made sure that it failed.
+  if (ours && errorReason === FAILED) return true;
+  if (transaction) return false;
+  // The first call may have settled it, or still be about to.
+  if (wasLost) return ours && FROM_BYTES.has(errorReason);
+  return FROM_BYTES.has(errorReason) || (ours && FROM_OURS.has(errorReason));
 }
 
 const DONT_PAY_AGAIN = "Don't make a new payment. Look up the transaction, and contact the seller.";

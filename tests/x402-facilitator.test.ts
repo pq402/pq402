@@ -339,6 +339,115 @@ describe("what the fees can cost in all", () => {
     }
   });
 
+  it("holds a fee for a payment that failed on the chain, and names the transaction", async () => {
+    chain.onCall("sendTransaction", async ({ params, run }) => {
+      (params[1] as { skipPreflight: boolean }).skipPreflight = true;
+      await chain.createTokenAccount(buyer.address, USDC, 0n);
+      return run();
+    });
+    const asked = request(await build([limit(200_000n), price(50_000n), await transfer()]));
+    const result = await facilitator({ feeBudget: { lamports: 20_000n } }).settle(asked);
+    expect(result).toMatchObject({ success: false, errorReason: "invalid_exact_svm_transaction_failed", transaction: expect.stringMatching(/^.{80,}$/) });
+    expect(await facilitator().settle(asked)).toEqual(result);
+    expect(await spent()).toBe("20000");
+  });
+
+  it("releases the fee of a payment that never landed, once, in the window that held it", async () => {
+    const budget = { feeBudget: { lamports: 1_000_000n, perSeconds: 3_600 } };
+    chain.onCall("sendTransaction", () => "accepted");
+    const lost = request(await build([limit(200_000n), price(50_000n), await transfer()]));
+    const other = request(await build([limit(200_000n), price(50_000n), await transfer(), memo("other")]));
+    await facilitator(budget).settle(lost);
+    await facilitator(budget).settle(other);
+    const [key] = await feeKeys();
+    expect(await store.readRecord(key!)).toBe("40000");
+    chain.expireBlockhash();
+    chain.expireBlockhash();
+    const now = Date.now;
+    Date.now = () => now() + 3_600_000;
+    try {
+      const results = await Promise.all(Array.from({ length: 6 }, () => facilitator(budget).settle(lost)));
+      expect(results.some(({ errorReason }) => errorReason === "invalid_exact_svm_transaction_failed")).toBe(true);
+      await facilitator(budget).settle(lost);
+    } finally {
+      Date.now = now;
+    }
+    expect(await store.readRecord(key!)).toBe("20000");
+    expect(await feeKeys()).toEqual([key]);
+  });
+
+  it("gives a fee back to the window that held it if another request won", async () => {
+    const asked = request(await build([limit(200_000n), price(50_000n), await transfer()]));
+    const { replaceRecord } = store;
+    const now = Date.now;
+    // The claim is lost just before the payment is recorded, in the next window.
+    store.replaceRecord = async (id, from, to, ttl) => {
+      if (!to?.includes('"pending"')) return replaceRecord(id, from, to, ttl);
+      store.replaceRecord = replaceRecord;
+      Date.now = () => now() + 86_400_000;
+      return false;
+    };
+    try {
+      expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "payment_store_unavailable" });
+    } finally {
+      Date.now = now;
+    }
+    const keys = await feeKeys();
+    expect(keys).toHaveLength(1);
+    expect(await store.readRecord(keys[0]!)).toBe("0");
+  });
+
+  it("lets a balance pay for one payment only, however many arrive together", async () => {
+    await chain.createTokenAccount(buyer.address, USDC, PRICE);
+    const asked = await Promise.all(Array.from({ length: 8 }, async (_, i) => request(await build(await usual(`n${i}`)))));
+    const results = await Promise.all(asked.map((one) => facilitator().settle(one)));
+    expect(results.filter(({ success }) => success)).toHaveLength(1);
+    expect(chain.calls.filter(({ method }) => method === "sendTransaction")).toHaveLength(1);
+  });
+
+  it("settles payments from one account together if the balance covers them", async () => {
+    let open = 0;
+    let most = 0;
+    chain.onCall("sendTransaction", async ({ run }) => {
+      most = Math.max(most, (open += 1));
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      open -= 1;
+      return run();
+    });
+    const asked = await Promise.all(Array.from({ length: 4 }, async (_, i) => request(await build(await usual(`n${i}`)))));
+    expect((await Promise.all(asked.map((one) => facilitator().settle(one)))).filter(({ success }) => success)).toHaveLength(4);
+    expect(most).toBeGreaterThan(1);
+  });
+
+  it("calls admit only for good payments, and takes a reservation back only if nothing was sent", async () => {
+    const seen: string[] = [];
+    const options: Partial<ExactFacilitatorOptions> = {
+      admit: () => seen.push("admit") > 0,
+      reserve: async ({ payer, payTo }) => { seen.push(`reserve ${payer === buyer.address && payTo === seller.address}`); return async () => seen.push("undo"); },
+    };
+    await facilitator(options).settle(request(await build(await usual()), terms({ amount: "1" })));
+    expect(seen).toEqual([]);
+    await facilitator(options).settle(request(await build([limit(), price(), await transfer({ amount: 2_000_000n })]), terms({ amount: "2000000" })));
+    expect(seen).toEqual(["admit"]);
+    expect(await facilitator(options).settle(request(await build(await usual())))).toMatchObject({ success: true });
+    expect(seen).toEqual(["admit", "admit", "reserve true"]);
+    expect(await facilitator({ ...options, feeBudget: { lamports: 1n } }).settle(request(await build(await usual("more"))))).toMatchObject({ errorReason: "fee_budget_exhausted" });
+    expect(seen.slice(3)).toEqual(["admit", "reserve true", "undo"]);
+    expect(await facilitator({ admit: () => false }).settle(request(await build(await usual("no"))))).toMatchObject({ errorReason: "rate_limited", transaction: "" });
+    expect(await facilitator({ reserve: async () => null }).settle(request(await build(await usual("no"))))).toMatchObject({ errorReason: "rate_limited", transaction: "" });
+  });
+
+  it("refuses a buyer who pays themselves, because nothing would move", async () => {
+    const mine = await ata(buyer.address);
+    const own = terms({ payTo: buyer.address });
+    await refused(request(await build([limit(), price(), await transfer({ to: mine })]), own), "invalid_payment_requirements");
+    // Also from a second token account of the same wallet.
+    await refused(request(await build([limit(), price(), await transfer({ from: chain.createWallet(20).address, to: mine })]), own), "invalid_payment_requirements");
+    // Someone the seller lets spend from its account.
+    const same = await ata(seller.address);
+    await refused(request(await build([limit(), price(), await transfer({ from: same })])), "invalid_payment_requirements");
+  });
+
   it("refuses the fee payer's own token account as the source, even if the buyer may spend from it", async () => {
     const own = await ata(sponsor.address);
     await refused(request(await build([limit(), price(), await transfer({ from: own })])), "invalid_exact_svm_payload_transaction_fee_payer_transferring_funds");
@@ -457,9 +566,32 @@ describe("settling twice", () => {
     chain.onCall("getSignatureStatuses", () => { throw new DroppedAnswer(); });
     expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "settlement_pending" });
     see();
-    for (let i = 0; i < 2; i += 1) expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_failed", transaction: "" });
+    for (let i = 0; i < 2; i += 1) expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_failed", transaction: expect.stringMatching(/^.{80,}$/) });
     expect(await facilitator().verify(asked)).toMatchObject({ isValid: false });
     expect(await chain.tokenBalance(seller.address, USDC)).toBe(0n);
+  });
+
+  it("doesn't take a server's word that lags behind or has lost its history", async () => {
+    blind();
+    const asked = request(await build(await usual()));
+    const { transaction } = await facilitator().settle(asked);
+    chain.expireBlockhash();
+    chain.expireBlockhash();
+    // Its answer is from before the payment was too late.
+    expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "settlement_pending" });
+    // Up to date, but it no longer has the blocks from back then.
+    chain.onCall("getSignatureStatuses", () => ({ context: { slot: 10_000_000_000 }, value: [null] }));
+    chain.onCall("getFirstAvailableBlock", () => 9_000_000_000);
+    expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "settlement_pending" });
+    chain.onCall("getFirstAvailableBlock", null);
+    // Wrong in a way that can't be noticed. It must not be for good.
+    expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_failed" });
+    chain.onCall("getSignatureStatuses", () => { throw new DroppedAnswer(); });
+    expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "settlement_pending" });
+    see();
+    expect(await facilitator().verify(asked)).toMatchObject({ isValid: true });
+    expect(await facilitator().settle(asked)).toMatchObject({ success: true, transaction });
+    expect(await facilitator().settle(asked)).toMatchObject({ errorReason: "duplicate_settlement" });
   });
 
   it("knows a landed payment even if the store has lost its record", async () => {
@@ -476,6 +608,9 @@ describe("settling twice", () => {
     for (const attempt of ["other", "", undefined, 7 as never]) expect(await facilitator().settle({ ...asked, attempt })).toMatchObject({ errorReason: "duplicate_settlement" });
   });
 });
+
+const feeKeys = async () => store.keys().filter((id) => id.startsWith("exact-fees:"));
+const spent = async () => store.readRecord((await feeKeys())[0]!);
 
 /** SHA-256 of what is signed. */
 async function messageHash(asked: FacilitatorRequest): Promise<string> {
@@ -535,8 +670,10 @@ describe("the paywall", () => {
     const cases: Array<[number, { status: number; body: unknown }]> = [
       [402, result("invalid_exact_svm_payload_amount_mismatch")],
       [402, result("invalid_exact_svm_payload_signature_invalid", "", 400)],
-      [402, result("unsupported_transaction_version")],
-      // A facilitator that forgot the payment says this once it has landed.
+      // These depend on the chain or on settings, so another facilitator can say them once the payment has landed.
+      ...["unsupported_transaction_version", "invalid_payment_requirements", "invalid_exact_svm_fee_payer_not_managed_by_facilitator", "pay_to_not_allowed", "invalid_exact_svm_recipient_ata_missing",
+        ...["simulation_failed", "sender_ata_not_found", "receiver_ata_not_found", "instructions_compute_price_instruction_too_high", "instructions_compute_limit_instruction_too_high"].map((name) => `invalid_exact_svm_payload_transaction_${name}`),
+      ].map((reason) => [502, result(reason)] as [number, { status: number; body: unknown }]),
       [502, result("invalid_exact_svm_transaction_simulation_failed")],
       [502, result("transaction_failed")],
       [502, result("internal_error", "", 500)],
@@ -552,8 +689,19 @@ describe("the paywall", () => {
       [502, { status: 200, body: "nonsense" }],
       [502, { status: 200, body: null }],
     ];
-    for (const [expected, { status, body }] of cases) {
-      const remote: typeof fetch = async (input) => (String(input).endsWith("supported") ? Response.json({ kinds: [facilitator().supported()] }) : Response.json(body, { status }));
+    // One that says it keeps records has looked for the payment first.
+    const ours: typeof cases = [
+      ...cases.slice(0, 2),
+      [402, result("invalid_exact_svm_transaction_simulation_failed")],
+      [402, result("pay_to_not_allowed")],
+      [402, result("invalid_exact_svm_transaction_failed", "5".repeat(87))],
+      [502, result("invalid_exact_svm_payload_transaction_simulation_failed")],
+      [502, result("invalid_exact_svm_transaction_simulation_failed", "5".repeat(87))],
+      [502, result("solana_unavailable")],
+    ];
+    const plain = { ...facilitator().supported(), extra: { feePayer: sponsor.address } };
+    for (const [kind, [expected, { status, body }]] of [...cases.map((one) => [plain, one] as const), ...ours.map((one) => [facilitator().supported(), one] as const)]) {
+      const remote: typeof fetch = async (input) => (String(input).endsWith("supported") ? Response.json({ kinds: [kind] }) : Response.json(body, { status }));
       const shop = createPaywall({ networks: [], exact: offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: remote }) });
       const answer = await shop(paid(wire), () => new Response("ok"));
       expect([JSON.stringify(body), answer.status]).toEqual([JSON.stringify(body), expected]);
@@ -561,6 +709,117 @@ describe("the paywall", () => {
       if (expected !== 402) expect(((await answer.json()) as { message: string }).message).toContain("Don't make a new payment");
     }
   }, 60_000);
+
+  it("never takes another facilitator's word for a refusal after an answer got lost", async () => {
+    for (const reason of ["invalid_exact_svm_payload_transaction_sender_ata_not_found", "invalid_exact_svm_payload_amount_mismatch"]) {
+      let calls = 0;
+      const remote: typeof fetch = async (input, init) => {
+        if (String(input).endsWith("supported")) return Response.json({ kinds: [{ x402Version: 2, scheme: "exact", network: NETWORK, extra: { feePayer: sponsor.address } }] });
+        if ((calls += 1) > 1) return Response.json({ success: false, errorReason: reason, transaction: "", network: NETWORK }, { status: 400 });
+        await facilitator().settle(JSON.parse(String(init!.body)));
+        throw new TypeError("connection lost");
+      };
+      const shop = createPaywall({ networks: [], exact: offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: remote }) });
+      const answer = await shop(paid(await build(await usual(reason))), () => new Response("ok"));
+      expect([calls, answer.status, answer.headers.has("payment-required")]).toEqual([2, 502, false]);
+    }
+    expect(await chain.tokenBalance(seller.address, USDC)).toBe(2n * PRICE);
+  });
+
+  describe("after a settings change while a payment is pending", () => {
+    const blind = () => chain.onCall("getSignatureStatuses", () => ({ context: { slot: 1 }, value: [null] }));
+    async function change(later: Partial<Parameters<typeof standardExact>[0]>) {
+      blind();
+      const wire = await build(await usual());
+      const shop = (options = {}) => createPaywall({ networks: [], exact: offer(options) })(paid(wire), () => new Response("ok"));
+      expect((await shop()).status).toBe(502);
+      chain.onCall("getSignatureStatuses", null);
+      const answer = await shop(later);
+      return { answer, shop };
+    }
+
+    it.each([
+      ["the fee payer's key", () => { const next = chain.createWallet(9); chain.airdrop(next.address, 1_000_000_000n); return { feePayer: next.secretKey }; }],
+      ["the smallest amount", () => ({ assets: { [USDC]: PRICE + 1n } })],
+      ["the list of tokens", () => ({ assets: { [chain.createWallet(8).address]: 1n } })],
+      ["the list of sellers", () => ({ payTo: [thief.address] })],
+      ["the compute limit", () => ({ maxComputeUnits: 50_000 })],
+    ])("still serves it after a new setting for %s", async (_name, options) => {
+      const { answer } = await change({ facilitator: facilitator(options()) });
+      expect(answer.status).toBe(200);
+      expect(decodeHeaderJson(answer.headers.get(HEADER_PAYMENT_RESPONSE)!)).toMatchObject({ success: true, transaction: expect.stringMatching(/^.{80,}$/) });
+      expect(await chain.tokenBalance(seller.address, USDC)).toBe(PRICE);
+    });
+
+    it("sends it with the old key's signature if it never went out", async () => {
+      chain.onCall("sendTransaction", () => "accepted");
+      const asked = request(await build(await usual()));
+      const { transaction } = await facilitator().settle(asked);
+      chain.onCall("sendTransaction", null);
+      expect(await facilitator({ feePayer: chain.createWallet(9).secretKey }).settle(asked)).toMatchObject({ success: true, transaction });
+    });
+
+    it.each([["price", { amount: PRICE + 1n }], ["lower price", { amount: PRICE - 1n }], ["recipient", { payTo: "thief" }]])("neither serves it for another %s nor asks for more, and serves it for its own", async (_name, later) => {
+      await chain.createTokenAccount(thief.address, USDC, 0n);
+      const { answer, shop } = await change("payTo" in later ? { payTo: thief.address } : later);
+      expect(answer.status).toBe(409);
+      expect(await answer.json()).toMatchObject({ error: "duplicate_settlement", transaction: expect.stringMatching(/^.{80,}$/) });
+      expect((await shop()).status).toBe(200);
+      expect((await shop()).status).toBe(409);
+    });
+
+    it("waits for a request that is just sending it before a new setting counts", async () => {
+      const wire = await build(await usual());
+      let changed: Promise<Response> | undefined;
+      chain.onCall("simulateTransaction", async ({ run }) => {
+        changed ??= createPaywall({ networks: [], exact: offer({ facilitator: facilitator({ assets: { [USDC]: PRICE + 1n } }) }) })(paid(wire), () => new Response("ok"));
+        await new Promise((resolve) => setTimeout(resolve, 300));
+        return run();
+      });
+      expect((await createPaywall({ networks: [], exact: offer() })(paid(wire), () => new Response("ok"))).status).toBe(200);
+      const answer = await changed!;
+      expect([answer.status, answer.headers.has("payment-required")]).toEqual([409, false]);
+    });
+
+    it("asks for the new price if the old one was never paid", async () => {
+      const wire = await build(await usual());
+      const later = (options = {}) => createPaywall({ networks: [], exact: offer({ amount: PRICE + 1n, ...options }) })(paid(wire), () => new Response("ok"));
+      const answer = await later();
+      expect([answer.status, answer.headers.has("payment-required")]).toEqual([402, true]);
+      // Another facilitator can't say whether it was.
+      const remote: typeof fetch = async () => Response.json({ kinds: [{ x402Version: 2, scheme: "exact", network: NETWORK, extra: { feePayer: sponsor.address } }] });
+      expect((await later({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: remote })).status).toBe(502);
+      expect(await chain.tokenBalance(seller.address, USDC)).toBe(0n);
+    });
+  });
+
+  it("remembers that the facilitator knows attempts when /supported fails", async () => {
+    let down = false;
+    let lose = false;
+    const target = facilitator();
+    const remote: typeof fetch = async (input, init) => {
+      if (String(input).endsWith("supported")) {
+        if (down) throw new TypeError("down");
+        return Response.json({ kinds: [target.supported()] });
+      }
+      const settled = await target.settle(JSON.parse(String(init!.body)));
+      if (lose) { lose = false; throw new TypeError("connection lost"); }
+      return Response.json(settled, { status: settled.success ? 200 : 400 });
+    };
+    const exact = offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: remote });
+    expect(await exact.offer()).not.toBeNull();
+    down = lose = true;
+    const now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now + 120_000);
+    try {
+      expect(await exact.offer()).toBeNull();
+      const { headers } = paid(await build(await usual()));
+      const required = { x402Version: 2 as const, resource: { url: "https://shop.example/a" }, accepts: [] };
+      expect((await exact.respond(decodeHeaderJson(headers.get(HEADER_PAYMENT_SIGNATURE)!), required, () => new Response("ok"))).status).toBe(200);
+    } finally {
+      clock.mockRestore();
+    }
+  });
 
   it("serves a payment whose settlement answer got lost between the facilitator and the seller, once", async () => {
     let lose = 1;

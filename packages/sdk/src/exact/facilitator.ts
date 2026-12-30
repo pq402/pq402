@@ -9,6 +9,7 @@ import {
   EdgenetRpc,
   equalBytes,
   MemoryPaymentStore,
+  randomBytes,
   type ExactSettler,
   type FacilitatorRequest,
   type PaymentRequirements,
@@ -44,6 +45,15 @@ const RECORD_TTL_SECONDS = 86_400;
 /** How many blocks a blockhash lasts, and some more for servers that lag behind each other. */
 const BLOCKHASH_BLOCKS = 150 + 32;
 const SIGNATURE_FEE = 5_000n;
+/** How long one request may check a payment before another may take over. */
+const CLAIM_MS = 20_000;
+const POLL_MS = 200;
+/** How many payments from one token account may be on their way at once, and how many more may wait for them. */
+const MAX_OPEN = 5;
+const MAX_WAITING = 50;
+const OPEN_WAIT_MS = 5_000;
+/** Longer than a blockhash lasts. An open payment can't land after this. */
+const OPEN_SECONDS = 180;
 const FAILED = "invalid_exact_svm_transaction_failed";
 const SIMULATION_FAILED = "invalid_exact_svm_transaction_simulation_failed";
 const READY_CACHE_MS = 15_000;
@@ -77,22 +87,59 @@ export interface ExactFacilitatorOptions {
   maxComputeUnits?: number;
   /** The highest priority fee, in millionths of a lamport for each compute unit. Defaults to 50,000. */
   maxComputeUnitPrice?: number;
-  /** How long to wait for a payment to be confirmed. Defaults to 30 seconds. */
+  /**
+   * How long to wait for a payment to be confirmed once it is sent. Defaults to 30 seconds. The whole call can take longer: the
+   * checks before, sending and each question to the RPC server or the store come on top.
+   */
   confirmTimeoutMs?: number;
   fetch?: typeof fetch;
+  /** Called before a payment makes this ask the RPC server, once its signature and terms are good. If it returns false, the answer is `rate_limited`. */
+  admit?: () => boolean | Promise<boolean>;
+  /**
+   * Called for each new payment just before it is recorded and sent. Return null to refuse it with `rate_limited`, or a function
+   * that takes the reservation back, which is called only if nothing was sent.
+   */
+  reserve?: (payment: { id: string; payer: string; payTo: string; fee: bigint }) => Promise<(() => Promise<unknown>) | null>;
 }
 
+/** What the payment's bytes show, whatever the seller or this facilitator want. */
+interface Signed {
+  payer: string;
+  id: string;
+  wire: Uint8Array;
+  parsed: ExactTransaction;
+  /** The token account that pays, and how much. */
+  source: string;
+  amount: bigint;
+}
 /** `fee` is the most that the network can charge for it. */
-type Checked = { payer: string; id: string; message: Uint8Array; wire: Uint8Array; tokenProgram: string; fee: bigint };
-/** The record of a payment. "delivered": one caller was told that it settled. "void": it can never move money. */
-interface Entry {
+type Checked = { tokenProgram: string; fee: bigint };
+/** The record of a claimed payment: one request is checking it, and nothing was sent. */
+interface Claim {
+  state: "claimed";
+  at: number;
+  /** Makes each claim differ. */
+  by: string;
+}
+/** The record of a payment that was sent, or is about to be. "delivered": one caller was told that it settled. "void": it failed. */
+interface Sent {
   state: "pending" | "delivered" | "void";
-  /** Past this finalized block height, the transaction can't land. */
+  /** The transaction's ID. Kept, because this facilitator may have another key by then. */
+  signature: string;
+  /** The payment can't have landed before this slot. */
+  slot: number;
+  /** Past this finalized block height, it can't land. */
   until: number;
+  /** What it holds of the fee budget, and in which window. */
+  hold?: { key: string; lamports: string };
   /** The hash of the `attempt` that was told. */
   attempt?: string;
 }
-type Held = { text: string; entry: Entry };
+type Held<T = Claim | Sent> = { text: string; entry: T };
+const isSent = (held: Held | null): held is Held<Sent> => held !== null && held.entry.state !== "claimed";
+/** Takes a reservation back. */
+type Undo = () => Promise<unknown>;
+type Outcome = "confirmed" | "failed" | "unknown";
 type Fail = (errorReason: string, errorMessage?: string, transaction?: string) => SettleResult;
 
 const PREFIX = "invalid_exact_svm_payload_";
@@ -100,11 +147,9 @@ const LAYOUT = `${PREFIX}transaction_instructions_`;
 
 class Refused extends Error {
   readonly reason: string;
-  readonly payer: string | undefined;
-  constructor(reason: string, message?: string, payer?: string) {
+  constructor(reason: string, message?: string) {
     super(message ?? reason);
     this.reason = reason;
-    this.payer = payer;
   }
 }
 
@@ -127,6 +172,8 @@ export class ExactFacilitator implements ExactSettler {
   private readonly maxUnits: number;
   private readonly maxPrice: number;
   private readonly confirmTimeoutMs: number;
+  private readonly admit: ExactFacilitatorOptions["admit"];
+  private readonly reserve: ExactFacilitatorOptions["reserve"];
   private genesis: Promise<void> | null = null;
   private ready: { at: number; result: Promise<boolean> } | null = null;
   private readonly mints = new Map<string, Promise<string>>();
@@ -168,6 +215,8 @@ export class ExactFacilitator implements ExactSettler {
     this.maxUnits = maxComputeUnits;
     this.maxPrice = maxComputeUnitPrice;
     this.confirmTimeoutMs = options.confirmTimeoutMs ?? 30_000;
+    this.admit = options.admit;
+    this.reserve = options.reserve;
     this.rpc = new EdgenetRpc({ url: options.rpcUrl, fetch: options.fetch });
     this.store = store ?? new MemoryPaymentStore();
   }
@@ -188,14 +237,25 @@ export class ExactFacilitator implements ExactSettler {
   }
 
   async verify(request: FacilitatorRequest): Promise<VerifyResult> {
+    let payer: string | undefined;
     try {
-      const checked = this.checkOffline(request);
-      const held = (await this.look(checked.id)) ?? (await this.checkNew(checked, request.paymentRequirements));
-      if (held?.entry.state === "delivered") throw new Refused("duplicate_settlement", undefined, checked.payer);
-      if (held?.entry.state === "void") throw new Refused(FAILED, undefined, checked.payer);
-      return { isValid: true, payer: checked.payer, ...(held && { extra: { settlement: "pending" } }) };
+      const signed = this.read(request);
+      payer = signed.payer;
+      const held = await this.look(signed.id);
+      if (!isSent(held)) {
+        const checked = this.check(signed, request, false);
+        await this.admitted();
+        await this.checkNew(signed, checked, request.paymentRequirements);
+        return { isValid: true, payer };
+      }
+      if (held.entry.state === "delivered" || !this.pays(signed, request)) throw new Refused("duplicate_settlement");
+      if (held.entry.state === "void") {
+        await this.admitted();
+        if ((await this.lookAgain(held.entry.signature)) === "failed") throw new Refused(FAILED);
+      }
+      return { isValid: true, payer, extra: { settlement: "pending" } };
     } catch (error) {
-      const { reason, message, payer } = asRefusal(error);
+      const { reason, message } = asRefusal(error);
       return { isValid: false, invalidReason: reason, invalidMessage: message, ...(payer && { payer }) };
     }
   }
@@ -203,182 +263,325 @@ export class ExactFacilitator implements ExactSettler {
   /**
    * Checks everything itself, because with the payment flow `upfront` nobody has to call `verify` first. Reports a payment as
    * settled once. Only the `attempt` that got that answer gets it again, so a seller can ask again after a lost answer.
+   *
+   * Looks for a record of the payment before it applies any setting, so a payment that was sent is never refused as if it wasn't.
    */
   async settle(request: FacilitatorRequest): Promise<SettleResult> {
-    const terms = request?.paymentRequirements;
-    let checked: Checked | undefined;
+    let signed: Signed | undefined;
     const fail: Fail = (errorReason, errorMessage, transaction = "") => ({
       success: false,
       errorReason,
       ...(errorMessage && { errorMessage }),
-      ...(checked && { payer: checked.payer }),
+      ...(signed && { payer: signed.payer }),
       transaction,
       network: this.network,
     });
+    let claim: Held;
     try {
-      checked = this.checkOffline(request);
-      const held = (await this.look(checked.id)) ?? (await this.checkNew(checked, terms));
-      if (held) return await this.finish(checked, held, request, fail, false);
+      signed = this.read(request);
+      let held = await this.look(signed.id);
+      if (isSent(held)) {
+        if (held.entry.state !== "delivered") await this.admitted();
+        return await this.finish(signed, held, request, fail, false);
+      }
+      // While another request has it, only the wait below can say whether it was sent. The settings may have changed since.
+      if (!held) this.check(signed, request, false);
+      await this.admitted();
+      held = await this.claim(signed.id);
+      if (!held) {
+        const isOwn = signed.parsed.accountKeys[0] === this.feePayer;
+        return fail("settlement_pending", "Another request is settling this payment. Send the same request again to ask", isOwn ? this.sign(signed) : "");
+      }
+      if (isSent(held)) return await this.finish(signed, held, request, fail, false);
+      claim = held;
     } catch (error) {
       const { reason, message } = asRefusal(error);
-      return fail(reason, message, checked && reason === "duplicate_settlement" ? this.sign(checked) : "");
+      return fail(reason, message);
     }
 
-    let until: number;
+    const { id } = signed;
+    const undo: Undo[] = [];
+    let next: Sent;
     try {
+      const checked = this.check(signed, request, false);
+      undo.push(await this.open(signed));
+      await this.checkNew(signed, checked, request.paymentRequirements);
+      const now = await this.epoch("confirmed");
       // The simulation knew the blockhash, so it is at most this many blocks from its end.
-      until = (await this.rpc.call<number>("getBlockHeight", [{ commitment: "confirmed" }])) + BLOCKHASH_BLOCKS;
-      if (!Number.isSafeInteger(until)) throw new Error("Not a block height");
-    } catch {
-      return fail("solana_unavailable");
+      next = { state: "pending", signature: this.sign(signed), slot: now.absoluteSlot, until: now.blockHeight + BLOCKHASH_BLOCKS };
+      if (this.reserve) {
+        const { payTo } = request.paymentRequirements;
+        const reserved = await this.reserve({ id, payer: signed.payer, payTo, fee: checked.fee });
+        if (!reserved) throw new Refused("rate_limited", "This facilitator takes no more payments for this seller for now. Nothing was sent");
+        undo.push(reserved);
+      }
+      if (this.feeBudget) {
+        const hold = await this.holdFees(checked.fee, this.feeBudget);
+        if (!hold) throw new Refused("fee_budget_exhausted", "The facilitator's budget for network fees is used up for now. Nothing was sent");
+        undo.push(() => this.releaseFees(hold));
+        next.hold = hold;
+      }
+    } catch (error) {
+      await this.takeBack(undo);
+      await this.store.replaceRecord(id, claim.text, null, RECORD_TTL_SECONDS).catch(() => undefined);
+      const { reason, message } = error instanceof Refused ? asRefusal(error) : { reason: "payment_store_unavailable", message: undefined };
+      return fail(reason, message, reason === "duplicate_settlement" || reason === FAILED ? this.sign(signed) : "");
     }
-    const { id, fee } = checked;
-    const text = JSON.stringify({ state: "pending", until } satisfies Entry);
+    const text = JSON.stringify(next);
     try {
-      if (!(await this.addFees(fee))) return fail("fee_budget_exhausted", "The facilitator's budget for network fees is used up for now. Nothing was sent");
-      // Before anything is sent, and in one step: of several requests at once only one goes on, and a crash leaves this behind.
-      if (!(await this.store.replaceRecord(id, null, text, RECORD_TTL_SECONDS))) {
-        await this.addFees(-fee).catch(() => undefined);
+      // Before anything is sent, so a crash leaves this behind. It fails if this took so long that another request took over.
+      if (!(await this.store.replaceRecord(id, claim.text, text, RECORD_TTL_SECONDS))) {
+        await this.takeBack(undo);
         const other = await this.look(id);
-        return other ? await this.finish(checked, other, request, fail, false) : fail("payment_store_unavailable");
+        return isSent(other) ? await this.finish(signed, other, request, fail, false) : fail("payment_store_unavailable");
       }
     } catch {
       return fail("payment_store_unavailable");
     }
-    return this.finish(checked, { text, entry: { state: "pending", until } }, request, fail, true);
+    return this.finish(signed, { text, entry: next }, request, fail, true);
   }
 
   /** Learns what became of a recorded payment, sends it if that is still open, and lets one caller have the success. */
-  private async finish(checked: Checked, { text, entry }: Held, request: FacilitatorRequest, fail: Fail, isNew: boolean): Promise<SettleResult> {
-    const { id, payer, wire } = checked;
-    const signature = this.sign(checked);
+  private async finish(signed: Signed, { text, entry }: Held<Sent>, request: FacilitatorRequest, fail: Fail, isNew: boolean): Promise<SettleResult> {
+    const { id, payer, wire } = signed;
+    const { signature } = entry;
     const attempt = typeof request.attempt === "string" ? bytesToHex(sha256(utf8ToBytes(request.attempt))) : undefined;
-    const success: SettleResult = { success: true, payer, transaction: signature, network: this.network, amount: request.paymentRequirements.amount };
-    if (entry.state === "delivered") return attempt !== undefined && attempt === entry.attempt ? success : fail("duplicate_settlement", undefined, signature);
-    // No money moved, so there is no transaction to look up.
-    if (entry.state === "void") return fail(FAILED, `Nothing was paid. Transaction ${signature}`);
-
-    let outcome = isNew ? "unknown" : await this.statusOf(signature);
-    if (outcome === "unknown" && (isNew || !(await this.isExpired(entry, signature)))) {
-      wire.set(base58Decode(signature), 1);
-      // Whatever the answer, a server in between may have passed it on, so only the chain can say. Sending it again changes nothing.
-      await this.rpc.sendTransaction(wire).catch(() => undefined);
-      outcome = await this.waitFor(signature);
-    }
-    if (outcome === "unknown" && (await this.isExpired(entry, signature))) outcome = "failed";
+    // For other terms than those it pays, the caller only learns that the payment was used.
+    const pays = isNew || this.pays(signed, request);
+    const success = (): SettleResult => ({ success: true, payer, transaction: signature, network: this.network, amount: request.paymentRequirements.amount });
+    const used = () => fail("duplicate_settlement", undefined, signature);
+    const failed = () => fail(FAILED, "The transaction failed or expired, so nothing was paid", signature);
     const pending = () => fail("settlement_pending", "The payment was sent and isn't confirmed yet. Send the same request again to ask", signature);
+    if (entry.state === "delivered") return pays && attempt !== undefined && attempt === entry.attempt ? success() : used();
+
+    let outcome: Outcome;
+    let expired = false;
+    if (entry.state === "void") {
+      outcome = await this.lookAgain(signature);
+      if (outcome === "failed") return failed();
+    } else {
+      outcome = isNew ? "unknown" : await this.statusOf(signature);
+      if (outcome === "unknown" && !isNew) expired = await this.isExpired(entry);
+      if (outcome === "unknown" && !expired) {
+        wire.set(base58Decode(signature), 1);
+        // Whatever the answer, a server in between may have passed it on, so only the chain can say. Sending it again changes nothing.
+        await this.rpc.sendTransaction(wire).catch(() => undefined);
+        outcome = await this.waitFor(signature);
+        if (outcome === "unknown") expired = await this.isExpired(entry);
+      }
+      if (expired) outcome = "failed";
+    }
     if (outcome === "unknown") return pending();
-    const next: Entry = outcome === "confirmed" ? { state: "delivered", until: entry.until, ...(attempt && { attempt }) } : { state: "void", until: entry.until };
+    await this.close(signed);
+    // The record stays as it is, so whoever asks for the right terms can still have the success.
+    if (outcome === "confirmed" && !pays) return used();
+    const { hold, ...rest } = entry;
+    // A payment that failed on the chain has cost its fee. One that never landed hasn't.
+    const next: Sent = { ...rest, ...(hold && !expired && { hold }), state: outcome === "confirmed" ? "delivered" : "void", ...(outcome === "confirmed" && attempt && { attempt }) };
     try {
       if (await this.store.replaceRecord(id, text, JSON.stringify(next), RECORD_TTL_SECONDS)) {
-        return outcome === "confirmed" ? success : fail(FAILED, `Nothing was paid. Transaction ${signature}`);
+        // Only one caller gets here for each payment.
+        if (hold && expired) await this.releaseFees(hold).catch(() => undefined);
+        return outcome === "confirmed" ? success() : failed();
       }
       const other = await this.look(id);
-      return other && other.entry.state !== "pending" ? await this.finish(checked, other, request, fail, false) : pending();
+      return isSent(other) && other.entry.state !== "pending" ? await this.finish(signed, other, request, fail, false) : pending();
     } catch {
       return pending();
     }
   }
 
   /** The fee payer's signature, which is also the transaction's ID. Always the same for the same message. */
-  private sign({ message }: Checked): string {
-    return base58Encode(ed25519.sign(message, this.secret));
+  private sign({ parsed }: Signed): string {
+    return base58Encode(ed25519.sign(parsed.message, this.secret));
   }
 
   private async look(id: string): Promise<Held | null> {
     try {
       const text = await this.store.readRecord(id);
-      return text === null ? null : { text, entry: JSON.parse(text) as Entry };
+      return text === null ? null : { text, entry: JSON.parse(text) as Claim | Sent };
     } catch {
       throw new Refused("payment_store_unavailable");
     }
   }
 
-  /** Whether the chain would take a payment that has no record. Returns the record if another request made one in the meantime. */
-  private async checkNew(checked: Checked, terms: PaymentRequirements): Promise<Held | null> {
+  /** Makes this the one request that checks and sends the payment, or returns what another one recorded. Null if that takes too long. */
+  private async claim(id: string): Promise<Held | null> {
+    const deadline = Date.now() + CLAIM_MS + 5_000;
+    for (;;) {
+      const held = await this.look(id);
+      if (isSent(held)) return held;
+      // A request that takes longer than this loses its claim, and then can't send.
+      if (!held || Date.now() - (held.entry as Claim).at > CLAIM_MS) {
+        const entry: Claim = { state: "claimed", at: Date.now(), by: bytesToHex(randomBytes(8)) };
+        const text = JSON.stringify(entry);
+        const mine = await this.store.replaceRecord(id, held?.text ?? null, text, RECORD_TTL_SECONDS).catch(() => {
+          throw new Refused("payment_store_unavailable");
+        });
+        if (mine) return { text, entry };
+      }
+      if (Date.now() > deadline) return null;
+      await sleep(POLL_MS);
+    }
+  }
+
+  private async admitted(): Promise<void> {
+    if (this.admit && !(await this.admit())) throw new Refused("rate_limited");
+  }
+
+  private async takeBack(undo: Undo[]): Promise<void> {
+    await Promise.allSettled(undo.map((run) => run()));
+  }
+
+  /** Whether the chain would take a payment that has no record. */
+  private async checkNew(signed: Signed, checked: Checked, terms: PaymentRequirements): Promise<void> {
     try {
-      await this.checkOnChain(checked, terms);
-      return null;
+      await this.checkOnChain(signed, checked, terms);
     } catch (error) {
-      const other = await this.look(checked.id);
-      if (other) return other;
       if (!(error instanceof Refused) || error.reason !== SIMULATION_FAILED) throw error;
       // It also fails if the payment is on the chain already, under a record that this store has lost.
-      const status = await this.rpc.getSignatureStatus(this.sign(checked)).catch(() => {
-        throw new Refused("solana_unavailable", undefined, checked.payer);
+      const status = await this.rpc.getSignatureStatus(this.sign(signed)).catch(() => {
+        throw new Refused("solana_unavailable");
       });
-      if (status?.err) throw new Refused(FAILED, undefined, checked.payer);
-      if (status || error.message.includes("AlreadyProcessed")) throw new Refused("duplicate_settlement", undefined, checked.payer);
+      if (status?.err) throw new Refused(FAILED);
+      if (status || error.message.includes("AlreadyProcessed")) throw new Refused("duplicate_settlement");
       throw error;
     }
   }
 
-  /** Adds to what this window's payments may cost, or returns false if that is too much. Throws if the store can't say. */
-  private async addFees(lamports: bigint): Promise<boolean> {
-    if (!this.feeBudget) return true;
-    const { lamports: most, perSeconds = 86_400 } = this.feeBudget;
-    const key = `exact-fees:${this.network}:${this.feePayer}:${Math.floor(Date.now() / 1000 / perSeconds)}`;
+  /** Changes a record that others change too. `change` returns null to leave it, and then this returns false. Throws if the store can't say. */
+  private async update(key: string, ttlSeconds: number, change: (text: string | null) => string | null): Promise<boolean> {
     for (let tries = 0; tries < 30; tries += 1) {
       const text = await this.store.readRecord(key);
-      const spent = BigInt(text ?? 0) + lamports;
-      if (lamports > 0n && spent > most) return false;
-      if (await this.store.replaceRecord(key, text, String(spent < 0n ? 0n : spent), 2 * perSeconds)) return true;
-      // Others are writing it too.
-      await new Promise((resolve) => setTimeout(resolve, Math.random() * 20 * (tries + 1)));
+      const next = change(text);
+      if (next === null) return false;
+      if (await this.store.replaceRecord(key, text, next, ttlSeconds)) return true;
+      await sleep(Math.random() * 20 * (tries + 1));
     }
     throw new Error("The payment store is too busy");
   }
 
-  private async statusOf(signature: string): Promise<"confirmed" | "failed" | "unknown"> {
+  /** Adds to what this window's payments may cost. Null if that is too much. */
+  private async holdFees(fee: bigint, { lamports: most, perSeconds = 86_400 }: { lamports: bigint; perSeconds?: number }): Promise<Sent["hold"] | null> {
+    const key = `exact-fees:${this.network}:${this.feePayer}:${Math.floor(Date.now() / 1000 / perSeconds)}`;
+    const held = await this.update(key, 2 * perSeconds, (text) => {
+      const spent = BigInt(text ?? 0) + fee;
+      return spent > most ? null : String(spent);
+    });
+    return held ? { key, lamports: String(fee) } : null;
+  }
+
+  /** In the window that it was held in, which may be over. */
+  private async releaseFees({ key, lamports }: NonNullable<Sent["hold"]>): Promise<void> {
+    await this.update(key, 2 * (this.feeBudget?.perSeconds ?? 86_400), (text) => (text === null ? null : String(BigInt(text) > BigInt(lamports) ? BigInt(text) - BigInt(lamports) : 0n)));
+  }
+
+  /**
+   * Lets payments from one token account go on together only if its balance covers all of them. Otherwise many could pass the
+   * simulation with money for one, and the others would cost a fee each. Waits a little for the others to land.
+   */
+  private async open(signed: Signed): Promise<Undo> {
+    const { id, source, amount } = signed;
+    let before: OpenPayment[] = [];
+    const added = await this.update(this.openKey(signed), OPEN_SECONDS, (text) => {
+      before = openPayments(text).filter((one) => one.id !== id);
+      return before.length < MAX_WAITING ? JSON.stringify([...before, { id, amount: String(amount), until: Date.now() + OPEN_SECONDS * 1000 }]) : null;
+    });
+    const tooMany = () => new Refused("rate_limited", "Other payments from this account are still open. Nothing was sent");
+    if (!added) throw tooMany();
+    const close = () => this.close(signed);
+    try {
+      for (const deadline = Date.now() + OPEN_WAIT_MS; before.length > 0; ) {
+        const needed = before.reduce((sum, one) => sum + BigInt(one.amount), amount);
+        if (before.length < MAX_OPEN && (await this.balanceOf(source)) >= needed) break;
+        if (Date.now() > deadline) throw tooMany();
+        await sleep(POLL_MS);
+        const list = openPayments(await this.store.readRecord(this.openKey(signed)));
+        const place = list.findIndex((one) => one.id === id);
+        before = place < 0 ? list : list.slice(0, place);
+      }
+      return close;
+    } catch (error) {
+      await close();
+      throw error;
+    }
+  }
+
+  private async close(signed: Signed): Promise<void> {
+    await this.update(this.openKey(signed), OPEN_SECONDS, (text) => {
+      const list = openPayments(text);
+      return list.some((one) => one.id === signed.id) ? JSON.stringify(list.filter((one) => one.id !== signed.id)) : null;
+    }).catch(() => undefined);
+  }
+
+  /** With the payer, so that nobody can hold up the payments of an account that isn't theirs. */
+  private openKey({ source, payer }: Signed): string {
+    return `exact-open:${this.network}:${source}:${payer}`;
+  }
+
+  private async balanceOf(account: string): Promise<bigint> {
+    try {
+      const { value } = await this.rpc.call<{ value: { data: [string, string] } | null }>("getAccountInfo", [account, { encoding: "base64", commitment: "confirmed" }]);
+      return value ? readUint(base64ToBytes(value.data[0]), 64, 8) : 0n;
+    } catch {
+      throw new Refused("solana_unavailable");
+    }
+  }
+
+  private async epoch(commitment: "confirmed" | "finalized"): Promise<{ absoluteSlot: number; blockHeight: number }> {
+    const info = await this.rpc.call<{ absoluteSlot: number; blockHeight: number }>("getEpochInfo", [{ commitment }]).catch(() => null);
+    if (!info || !Number.isSafeInteger(info.absoluteSlot) || !Number.isSafeInteger(info.blockHeight)) throw new Refused("solana_unavailable");
+    return info;
+  }
+
+  private async statusOf(signature: string): Promise<Outcome> {
     const status = await this.rpc.getSignatureStatus(signature).catch(() => null);
     if (status?.confirmationStatus !== "confirmed" && status?.confirmationStatus !== "finalized") return "unknown";
     return status.err ? "failed" : "confirmed";
   }
 
-  private async waitFor(signature: string): Promise<"confirmed" | "failed" | "unknown"> {
+  /** For a payment that counts as failed. One wrong answer from the RPC server must not cost the buyer the money for good. */
+  private async lookAgain(signature: string): Promise<Outcome> {
+    try {
+      if ((await this.rpc.getSignatureStatus(signature)) === null) return "failed";
+    } catch {
+      return "unknown";
+    }
+    return this.statusOf(signature);
+  }
+
+  private async waitFor(signature: string): Promise<Outcome> {
     const deadline = Date.now() + this.confirmTimeoutMs;
     for (let delay = 250; ; delay = 1_000) {
       const outcome = await this.statusOf(signature);
       if (outcome !== "unknown" || Date.now() + delay > deadline) return outcome;
-      await new Promise((resolve) => setTimeout(resolve, delay));
+      await sleep(delay);
     }
   }
 
   /** Whether the transaction can't land any more: its blockhash is too old for every finalized block to come, and nobody has seen it. */
-  private async isExpired({ until }: Entry, signature: string): Promise<boolean> {
+  private async isExpired({ signature, slot, until }: Sent): Promise<boolean> {
     try {
-      const height = await this.rpc.call<number>("getBlockHeight", [{ commitment: "finalized" }]);
-      // Only then the signature, because it could have landed just before.
-      return height > until && (await this.rpc.getSignatureStatus(signature)) === null;
+      // Without its history back to then, the server wouldn't know the transaction if it had landed.
+      if (!((await this.rpc.call<number>("getFirstAvailableBlock")) <= slot)) return false;
+      const { absoluteSlot, blockHeight } = await this.epoch("finalized");
+      if (blockHeight <= until) return false;
+      const { context, value } = await this.rpc.call<{ context: { slot: number }; value: unknown[] }>("getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
+      // Several servers may answer under one address. This one has to have seen the slot at which it was too late.
+      return value[0] === null && context.slot >= absoluteSlot;
     } catch {
       return false;
     }
   }
 
-  /** What the request itself shows. Nothing here asks the network, so junk costs little. */
-  private checkOffline(request: FacilitatorRequest): Checked {
+  /** Reads the payment. Nothing here depends on the settings, or asks the network. */
+  private read(request: FacilitatorRequest): Signed {
     const { paymentPayload: payment, paymentRequirements: terms } = request;
     if (!isObject(payment) || !isObject(terms) || !isObject(payment.accepted)) throw new Refused("invalid_payload");
     if (request.x402Version !== 2 || payment.x402Version !== 2) throw new Refused("invalid_x402_version");
     const { accepted } = payment;
     if (terms.scheme !== "exact" || accepted.scheme !== "exact") throw new Refused("invalid_exact_svm_unsupported_scheme");
     if (terms.network !== this.network || accepted.network !== this.network) throw new Refused("invalid_exact_svm_network_mismatch");
-    for (const name of ["amount", "asset", "payTo"] as const) {
-      if (accepted[name] !== terms[name]) throw new Refused("invalid_payment_requirements", `The payment accepts another ${name}`);
-    }
-    const { amount, asset, payTo } = terms;
-    if (typeof amount !== "string" || !/^[1-9][0-9]{0,19}$/.test(amount)) throw new Refused("invalid_payment_requirements", "amount must be a positive whole number as a string");
-    if (!isAddress(payTo)) throw new Refused("invalid_payment_requirements", "payTo must be a Solana address");
-    const least = this.assets.get(asset);
-    if (least === undefined) throw new Refused("invalid_payment_requirements", "This facilitator doesn't take this asset");
-    if (BigInt(amount) < least) throw new Refused("amount_below_minimum", `This facilitator settles payments from ${least} of the token's smallest unit`);
-    if (this.payTo && !this.payTo.includes(payTo)) throw new Refused("pay_to_not_allowed", "This facilitator doesn't pay the fees for this seller");
-    const extra = isObject(terms.extra) ? terms.extra : {};
-    if (typeof extra.feePayer !== "string") throw new Refused("invalid_exact_svm_payload_missing_fee_payer");
-    if (extra.feePayer !== this.feePayer) throw new Refused("invalid_exact_svm_fee_payer_not_managed_by_facilitator");
-    if (payTo === this.feePayer) throw new Refused("invalid_payment_requirements", "The fee payer can't be a seller");
-    this.checkUnsupported(extra);
-
     const { transaction } = (payment.payload ?? {}) as { transaction?: unknown };
     // Four characters of base64 stand for three bytes.
     if (typeof transaction !== "string" || transaction.length > Math.ceil(MAX_BYTES / 3) * 4) {
@@ -387,21 +590,56 @@ export class ExactFacilitator implements ExactSettler {
     // A copy, because the fee payer's signature is written into it.
     const wire = base64ToBytes(transaction).slice();
     const parsed = parseExactTransaction(wire);
-    const [first, payer] = parsed.accountKeys;
-    if (first !== this.feePayer) throw new Refused("invalid_exact_svm_fee_payer_mismatch");
+    const payer = parsed.accountKeys[1]!;
     if (parsed.signatures.length !== 2) throw new Refused(`${PREFIX}excessive_signers`, "The only signers can be the fee payer and the buyer");
     // Strict, so that no signature passes here that Solana refuses.
-    if (!isValidSignature(parsed.signatures[1]!, parsed.message, base58Decode(payer!))) throw new Refused(`${PREFIX}signature_invalid`, undefined, payer);
-    const { tokenProgram, fee } = this.checkInstructions(parsed, payer!, terms, extra.memo);
+    if (!isValidSignature(parsed.signatures[1]!, parsed.message, base58Decode(payer))) throw new Refused(`${PREFIX}signature_invalid`);
+    const transfer = parsed.instructions.find(isTransfer);
     return {
-      payer: payer!,
+      payer,
       // The signatures aren't part of it, so the same transfer can't come back in another form.
       id: `exact:${bytesToHex(sha256(parsed.message))}`,
-      message: parsed.message,
       wire,
-      tokenProgram,
-      fee,
+      parsed,
+      source: transfer?.accounts[0] ?? "",
+      amount: transfer?.data.length === 10 ? readUint(transfer.data, 1, 8) : 0n,
     };
+  }
+
+  /** Whether a recorded payment pays these terms, whatever the settings are by now. */
+  private pays(signed: Signed, request: FacilitatorRequest): boolean {
+    try {
+      this.check(signed, request, true);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  /** Whether the payment pays these terms as the scheme says and, unless it is `recorded`, within the settings. Doesn't ask the network. */
+  private check({ parsed, payer }: Signed, { paymentPayload: { accepted }, paymentRequirements: terms }: FacilitatorRequest, recorded: boolean): Checked {
+    const [first] = parsed.accountKeys;
+    for (const name of ["amount", "asset", "payTo"] as const) {
+      if (accepted[name] !== terms[name]) throw new Refused("invalid_payment_requirements", `The payment accepts another ${name}`);
+    }
+    const { amount, asset, payTo } = terms;
+    if (typeof amount !== "string" || !/^[1-9][0-9]{0,19}$/.test(amount)) throw new Refused("invalid_payment_requirements", "amount must be a positive whole number as a string");
+    if (!isAddress(payTo)) throw new Refused("invalid_payment_requirements", "payTo must be a Solana address");
+    if (!recorded) {
+      const least = this.assets.get(asset);
+      if (least === undefined) throw new Refused("invalid_payment_requirements", "This facilitator doesn't take this asset");
+      if (BigInt(amount) < least) throw new Refused("amount_below_minimum", `This facilitator settles payments from ${least} of the token's smallest unit`);
+      if (this.payTo && !this.payTo.includes(payTo)) throw new Refused("pay_to_not_allowed", "This facilitator doesn't pay the fees for this seller");
+    }
+    const extra = isObject(terms.extra) ? terms.extra : {};
+    if (typeof extra.feePayer !== "string") throw new Refused("invalid_exact_svm_payload_missing_fee_payer");
+    if (!recorded && extra.feePayer !== this.feePayer) throw new Refused("invalid_exact_svm_fee_payer_not_managed_by_facilitator");
+    if (payTo === extra.feePayer) throw new Refused("invalid_payment_requirements", "The fee payer can't be a seller");
+    this.checkUnsupported(extra);
+    if (first !== extra.feePayer) throw new Refused("invalid_exact_svm_fee_payer_mismatch");
+    // Nothing would move, and the fee payer would pay for it.
+    if (payer === payTo) throw new Refused("invalid_payment_requirements", "The buyer can't be the seller");
+    return this.checkInstructions(parsed, terms, extra.memo, recorded);
   }
 
   /** What the scheme allows a facilitator to leave out. The spec says to refuse it rather than to ignore it. */
@@ -414,31 +652,33 @@ export class ExactFacilitator implements ExactSettler {
   }
 
   /** The fixed layout of the spec, section 3.1. Returns the token program and the highest fee. */
-  private checkInstructions(parsed: ExactTransaction, payer: string, terms: PaymentRequirements, expectedMemo: unknown): { tokenProgram: string; fee: bigint } {
-    const no = (reason: string, message?: string) => new Refused(reason, message, payer);
+  private checkInstructions(parsed: ExactTransaction, terms: PaymentRequirements, expectedMemo: unknown, recorded: boolean): Checked {
+    const no = (reason: string, message?: string) => new Refused(reason, message);
+    const [feePayer, payer] = parsed.accountKeys as [string, string];
     for (const { program, accounts, data } of parsed.instructions) {
       // First, and for every instruction. Whatever a program does, it can't touch the money of an account that it isn't given.
-      if (program === this.feePayer || accounts.includes(this.feePayer)) throw no(`${PREFIX}transaction_fee_payer_transferring_funds`);
+      if (program === feePayer || accounts.includes(feePayer)) throw no(`${PREFIX}transaction_fee_payer_transferring_funds`);
       // The two variants below these write to accounts instead of checking them.
       if (program === LIGHTHOUSE && !(data[0]! >= 2 && data[0]! <= 17)) throw no(`${PREFIX}invalid_lighthouse_instruction`);
     }
     const [limit, price, transfer, ...memos] = parsed.instructions.filter(({ program }) => program !== LIGHTHOUSE);
-    const isTransfer = (item?: ExactInstruction) => item !== undefined && TOKEN_PROGRAMS.includes(item.program) && item.data[0] === TRANSFER_CHECKED;
     const known = (item: ExactInstruction) => item.program === COMPUTE_BUDGET || item.program === MEMO || isTransfer(item);
     if (![limit, price, transfer, ...memos].every((item) => !item || known(item))) throw no(`${PREFIX}unknown_instruction`);
     if (!parsed.instructions.some(isTransfer)) throw no(`${PREFIX}no_transfer_instruction`);
     if (limit!.program !== COMPUTE_BUDGET || limit!.data[0] !== 2 || limit!.data.length !== 5) throw no(`${LAYOUT}compute_limit_instruction`);
     if (price?.program !== COMPUTE_BUDGET || price.data[0] !== 3 || price.data.length !== 9) throw no(`${LAYOUT}compute_price_instruction`);
-    if (!isTransfer(transfer) || memos.some(({ program }) => program !== MEMO)) throw no(`${LAYOUT}order`);
-    if (readUint(limit!.data, 1, 4) > BigInt(this.maxUnits)) throw no(`${LAYOUT}compute_limit_instruction_too_high`);
-    if (readUint(price.data, 1, 8) > BigInt(this.maxPrice)) throw no(`${LAYOUT}compute_price_instruction_too_high`);
+    if (!transfer || !isTransfer(transfer) || memos.some(({ program }) => program !== MEMO)) throw no(`${LAYOUT}order`);
+    if (!recorded && readUint(limit!.data, 1, 4) > BigInt(this.maxUnits)) throw no(`${LAYOUT}compute_limit_instruction_too_high`);
+    if (!recorded && readUint(price.data, 1, 8) > BigInt(this.maxPrice)) throw no(`${LAYOUT}compute_price_instruction_too_high`);
 
-    const { program, accounts, data } = transfer!;
+    const { program, accounts, data } = transfer;
     const [source, mint, destination, authority] = accounts;
     // More accounts would mean a multisig or a transfer hook, whose effect isn't known here.
     if (accounts.length !== 4 || data.length !== 10 || authority !== payer) throw no(`${PREFIX}no_transfer_instruction`, "The transfer must be a plain one by the buyer");
     // Even if its owner once let the buyer spend from it.
-    if (source === tokenAccount(this.feePayer, mint!, program)) throw no(`${PREFIX}transaction_fee_payer_transferring_funds`);
+    if (source === tokenAccount(feePayer, mint!, program)) throw no(`${PREFIX}transaction_fee_payer_transferring_funds`);
+    // Nothing would move here either.
+    if (source === destination) throw no("invalid_payment_requirements", "The buyer can't pay from the seller's own account");
     if (mint !== terms.asset) throw no(`${PREFIX}mint_mismatch`);
     if (destination !== tokenAccount(terms.payTo, terms.asset, program)) throw no(`${PREFIX}recipient_mismatch`);
     if (readUint(data, 1, 8) !== BigInt(terms.amount)) throw no(`${PREFIX}amount_mismatch`);
@@ -457,8 +697,8 @@ export class ExactFacilitator implements ExactSettler {
     return { tokenProgram: program, fee: 2n * SIGNATURE_FEE + priority };
   }
 
-  private async checkOnChain({ payer, wire, tokenProgram }: Checked, { asset, payTo }: PaymentRequirements): Promise<void> {
-    const no = (reason: string, message?: string) => new Refused(reason, message, payer);
+  private async checkOnChain({ wire }: Signed, { tokenProgram }: Checked, { asset, payTo }: PaymentRequirements): Promise<void> {
+    const no = (reason: string, message?: string) => new Refused(reason, message);
     let mintProgram: string;
     let destination: unknown;
     let simulated: { value: { err: unknown } };
@@ -519,6 +759,13 @@ function keepsPart(mint: Uint8Array): boolean {
   return false;
 }
 
+const isTransfer = (item: ExactInstruction) => TOKEN_PROGRAMS.includes(item.program) && item.data[0] === TRANSFER_CHECKED;
+
+type OpenPayment = { id: string; amount: string; until: number };
+const openPayments = (text: string | null) => (JSON.parse(text ?? "[]") as OpenPayment[]).filter(({ until }) => until > Date.now());
+
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
 const inRange = (value: number, most: number) => Number.isSafeInteger(value) && value > 0 && value <= most;
 
 function isValidSignature(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean {
@@ -529,8 +776,8 @@ function isValidSignature(signature: Uint8Array, message: Uint8Array, publicKey:
   }
 }
 
-function asRefusal(error: unknown): { reason: string; message?: string; payer?: string } {
-  if (error instanceof Refused) return { reason: error.reason, ...(error.message !== error.reason && { message: error.message }), payer: error.payer };
+function asRefusal(error: unknown): { reason: string; message?: string } {
+  if (error instanceof Refused) return { reason: error.reason, ...(error.message !== error.reason && { message: error.message }) };
   if (error instanceof ExactFormatError) return { reason: error.message };
   return { reason: "invalid_payload" };
 }

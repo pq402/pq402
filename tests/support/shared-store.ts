@@ -12,5 +12,8 @@ export class SharedStore implements SettlementStore {
   release = (id: string) => this.ask(() => this.inner.release(id));
   claimHolder = (id: string) => this.ask(() => this.inner.claimHolder(id));
   readRecord = (id: string) => this.ask(() => this.inner.readRecord(id));
-  replaceRecord = (id: string, from: string | null, to: string | null, ttl: number) => this.ask(() => this.inner.replaceRecord(id, from, to, ttl));
+  replaceRecord = (id: string, from: string | null, to: string | null, ttl: number) => this.ask(() => (this.seen.add(id), this.inner.replaceRecord(id, from, to, ttl)));
+  private readonly seen = new Set<string>();
+  /** The names of all records so far. */
+  keys = () => [...this.seen];
 }

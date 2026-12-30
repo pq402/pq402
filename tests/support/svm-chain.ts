@@ -376,6 +376,8 @@ export async function startSvmChain(options: { genesisHash: string }) {
     getVersion: () => ({ "solana-core": "0.0.0", "feature-set": 0 }),
     getSlot: () => slot(),
     getBlockHeight: () => blockHeight(),
+    getEpochInfo: () => ({ absoluteSlot: slot(), blockHeight: blockHeight(), epoch: 0, slotIndex: slot(), slotsInEpoch: 432_000, transactionCount: landed.size }),
+    getFirstAvailableBlock: () => firstSlot,
     getLatestBlockhash: () => ({ context: context(), value: { blockhash: svm.latestBlockhash(), lastValidBlockHeight: blockHeight() + BLOCKHASH_BLOCKS } }),
     isBlockhashValid: ([blockhash]) => ({ context: context(), value: blockhash === svm.latestBlockhash() }),
     getBalance: ([at]) => ({ context: context(), value: svm.getBalance(addressOf(at)) ?? 0n }),
