@@ -17,7 +17,7 @@ export const comparison = {
     { name: 'Receipts for Mainnet payments', cells: [yes('Signed with ML-DSA-65. The transfer uses Ed25519'), yes('Optional extension for signed receipts, with no ML-DSA in its spec')] },
     { name: 'AI agents over MCP', cells: [yes('@pq402xyz/mcp, with test or simulated SOL'), yes('@x402/mcp')] },
     { name: 'Languages', cells: [yes('TypeScript SDK and a Rust crate'), yes('TypeScript, Python and Go')] },
-    { name: 'Client', cells: [yes('PQ402 SDK. Any x402 client on Solana, if the seller turns on USDC payments with Ed25519'), yes('Any x402 client')] },
+    { name: 'Client', cells: [yes('PQ402 SDK'), yes('Any x402 client')] },
   ] satisfies { name: string; cells: Cell[] }[],
   note: 'Compared with @x402/svm 2.35.0, checked on 25 December 2026, and the x402 offer and receipt extension, checked on 28 December 2026. PQ402 isn’t affiliated with x402.',
   more: { label: 'Read the security model', href: '/quantum#trust' },

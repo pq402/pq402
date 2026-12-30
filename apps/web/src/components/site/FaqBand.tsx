@@ -31,8 +31,8 @@ const items: FaqItem[] = [
   },
   {
     question: 'How does PQ402 differ from standard x402?', icon: 'M4 8h15M15.5 4.5 19 8l-3.5 3.5M20 16H5M8.5 12.5 5 16l3.5 3.5',
-    answer: 'As of version 2.35.0, @x402/svm accepts transaction versions 0 and 1 and signs with Ed25519. PQ402 runs TransactionV2 (0x82) on the test network, where two 3,734-byte ML-DSA-44 signers fit the 8,192-byte limit. Sellers who self-host a paywall can also take standard x402 payments in USDC, which use Ed25519 and have no ML-DSA receipt.',
-    ended: 'As of version 2.35.0, @x402/svm accepts transaction versions 0 and 1 and signs with Ed25519. PQ402 also builds and verifies TransactionV2 (0x82), where two 3,734-byte ML-DSA-44 signers fit the 8,192-byte limit. Sellers who self-host a paywall can also take standard x402 payments in USDC, which use Ed25519 and have no ML-DSA receipt.',
+    answer: 'As of version 2.35.0, @x402/svm accepts transaction versions 0 and 1 and signs with Ed25519. PQ402 runs TransactionV2 (0x82) on the test network, where two 3,734-byte ML-DSA-44 signers fit the 8,192-byte limit.',
+    ended: 'As of version 2.35.0, @x402/svm accepts transaction versions 0 and 1 and signs with Ed25519. PQ402 also builds and verifies TransactionV2 (0x82), where two 3,734-byte ML-DSA-44 signers fit the 8,192-byte limit.',
   },
   {
     question: 'What does the Qavvi integration do?', icon: 'M8.5 3.5v5M15.5 3.5v5M5.5 8.5h13v3a6.5 6.5 0 0 1-13 0ZM12 18v3',

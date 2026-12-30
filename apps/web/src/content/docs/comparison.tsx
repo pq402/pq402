@@ -33,7 +33,6 @@ export default <>
   </ul>
 
   <H2 id="different">What is different</H2>
-  <p>This is about PQ402’s own payments. A paywall can <a href="#compatibility">take standard ones too</a>.</p>
   <ul>
     <li><strong>The networks are PQ402’s own.</strong> They are <code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> and, for development, <code>local-sim</code>.</li>
     <li><strong>Payments travel in the body.</strong> A post-quantum payment is too large for a header, so the client sends <code>PAYMENT-SIGNATURE: body</code> and the payment as JSON.</li>
@@ -42,10 +41,8 @@ export default <>
   </ul>
 
   <H2 id="compatibility">Use them together</H2>
-  <p>PQ402’s own payments need the PQ402 SDK, command line or MCP server. Standard x402 clients don’t support TransactionV2 or the ML-DSA-65 authorization of Bridge Mode.</p>
-  <p>To sell to those clients too, a seller can <a href="/docs/paywalls#standard-x402">turn on standard x402 payments</a> in USDC, on the same route. An agent can also <a href="/docs/agents#standard-x402">pay standard x402 sellers</a>. Both are off by default.</p>
-  <p>A standard payment is an ordinary Ed25519 transfer. It has no ML-DSA authorization and no PQ402 receipt.</p>
-  <p>An x402 client can also read PQ402’s terms, and find its paid resources at <a href="https://pq402.com/api/v1/discovery/resources">/discovery/resources</a>, in the format of x402 version 2’s discovery API.</p>
+  <p>A standard x402 Solana client can’t pay a PQ402 server. It doesn’t support TransactionV2, and Bridge Mode needs an ML-DSA-65 authorization. Buyers need the PQ402 SDK, command line or MCP server.</p>
+  <p>An x402 client can still read PQ402’s terms, and find its paid resources at <a href="https://pq402.com/api/v1/discovery/resources">/discovery/resources</a>, in the format of x402 version 2’s discovery API.</p>
 
   <H2 id="next">Next steps</H2>
   <Cards>
