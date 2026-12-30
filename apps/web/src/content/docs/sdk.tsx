@@ -714,6 +714,7 @@ export default <>
   <H3 id="exact-facilitator-server">Run it as its own service</H3>
   <p>A paywall in another process asks for <code>/supported</code> and <code>/settle</code> over HTTP. x402’s own packages also use <code>/verify</code>. <code>supported</code> doesn’t check whether the facilitator can settle now, so the server asks <code>isReady</code> first.</p>
   <Block title="server.ts" code={sample.exactFacilitatorServer} />
+  <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. Hono 5 needs Node.js 22.12 or later. On Node.js 20, use <code>{code.honoInstallNode20}</code>.</p>
   <p>In the paywall, send the token along:</p>
   <Block title="exact.ts" code={sample.exactFacilitatorClient} />
   <p>Then pass <code>exact</code> to your paywall.</p>
