@@ -1,5 +1,5 @@
 import { base58Encode } from "../base58.js";
-import { base64ToBytes, bytesToBase64, bytesToHex, equalBytes } from "../bytes.js";
+import { base64ToBytes, bytesToBase64, bytesToHex, equalBytes, randomBytes } from "../bytes.js";
 import {
   AIRDROP_LAMPORTS_DEFAULT,
   ASSET_SOL,
@@ -17,7 +17,7 @@ import {
   X402_VERSION,
 } from "../constants.js";
 import { verifyBridgeAuthorization } from "../bridge/authorization.js";
-import { isDigest, isWholeNumber } from "../checks.js";
+import { defined, isDigest, isWholeNumber } from "../checks.js";
 import { paymentRecipients, type PaymentRecipients } from "../checkout/splits.js";
 import { checkBridgeTransaction, checkSignedBridgeTransaction, isMainnetSignature, isMainnetWallet, type BridgeTransactionDigests, type MainnetRpc } from "../bridge/mainnet.js";
 import { signDeliveryReceipt, type DeliveryReceiptFields, type SignedDeliveryReceipt } from "../bridge/receipt.js";
@@ -43,7 +43,7 @@ import type {
   SettleResult,
   VerifyResult,
 } from "../x402/types.js";
-import { loadFacilitatorKeys, type FacilitatorKeys } from "./keys.js";
+import { envPayTo, loadFacilitatorKeys, type FacilitatorKeys } from "./keys.js";
 import { assertReviewSponsor, holdsSponsorBalance, type ReviewSponsorOptions } from "./sponsor.js";
 import { dropRecord, finishRecord, hashTerms, inTime, openRecord, parseRecord, sealRecord, startRecord, type SettlementRecord } from "./settlements.js";
 import { MemoryPaymentStore, PLAIN_CLAIM, settlementStore, type PaymentStore, type SettlementStore } from "./store.js";
@@ -683,6 +683,7 @@ export class Facilitator {
 
   private bridgeReceipt(request: FacilitatorRequest, transaction: string, payer: string, evidence: Omit<BridgeEvidence, "transactionId">): ReceiptDraft {
     const { fields } = (request.paymentPayload.payload as BridgePaymentPayload).authorization;
+    const { qavviCapsuleReview, qavviVerdict, splits, order } = fields;
     const { authorizationHash, amount, transactionDigest = fields.transactionDigest, messageSha256, messageBlake3 } = evidence;
     return {
       mode: NETWORK_MAINNET_BRIDGE,
@@ -695,15 +696,17 @@ export class Facilitator {
       resource: fields.resource,
       authorizationHash,
       // Copied from the authorization, whose signature and format were checked. The review itself isn't checked here.
-      ...(fields.qavviCapsuleReview !== undefined && { qavviCapsuleReview: fields.qavviCapsuleReview }),
-      // Compared with the terms and the finalized bytes above. The review itself never comes here.
-      ...(fields.qavviVerdict !== undefined && { qavviVerdict: fields.qavviVerdict }),
-      ...(fields.splits !== undefined && { splits: fields.splits }),
-      ...(fields.order !== undefined && { order: fields.order }),
-      // Only there if the authorization names a digest, and only after it was compared with the finalized bytes.
-      ...(transactionDigest !== undefined && { transactionDigest }),
-      ...(messageSha256 !== undefined && { messageSha256 }),
-      ...(messageBlake3 !== undefined && { messageBlake3 }),
+      ...defined({
+        qavviCapsuleReview,
+        // Compared with the terms and the finalized bytes above. The review itself never comes here.
+        qavviVerdict,
+        splits,
+        order,
+        // Only there if the authorization names a digest, and only after it was compared with the finalized bytes.
+        transactionDigest,
+        messageSha256,
+        messageBlake3,
+      }),
     };
   }
 
@@ -827,8 +830,7 @@ export class Facilitator {
       amount: request.paymentRequirements.amount,
       asset: request.paymentRequirements.asset,
       resource: request.paymentPayload.resource?.url ?? "",
-      ...(splits !== undefined && { splits }),
-      ...(order !== undefined && { order }),
+      ...defined({ splits, order }),
     };
   }
 
@@ -873,7 +875,7 @@ const bridgeId = (transaction: string) => `mainnet:${transaction}`;
  * claims of 0.10.1 and earlier don't have.
  */
 const bridgeHolder = (terms: string) => `terms:${terms}`;
-const randomId = () => bytesToHex(crypto.getRandomValues(new Uint8Array(16)));
+const randomId = () => bytesToHex(randomBytes(16));
 
 function hashEdgenetTerms({ paymentRequirements }: FacilitatorRequest, { network, transaction, payTo, amount, asset, resource, splits, order }: ReceiptDraft): string {
   return hashTerms({ network, transaction, scheme: paymentRequirements.scheme, payTo, amount, asset, resource, splits, order });
@@ -920,13 +922,6 @@ function envUrl(): string {
     return process.env.PQ402_EDGENET_RPC_URL;
   }
   return EDGENET_RPC_URL;
-}
-
-function envPayTo(): string | undefined {
-  if (typeof process !== "undefined" && process.env?.PQ402_PAY_TO?.trim()) {
-    return process.env.PQ402_PAY_TO.trim();
-  }
-  return undefined;
 }
 
 function envAutoAirdrop(): boolean {

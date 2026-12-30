@@ -1,9 +1,9 @@
 import { base64ToBytes, bytesToBase64, utf8ToBytes } from "../bytes.js";
 import { canonicalBytes, canonicalHashHex } from "../bridge/canonical.js";
-import { isAddress } from "../checkout/splits.js";
+import { isAddress } from "../base58.js";
 import { ML_DSA65_PUBLIC_KEY_LEN, ML_DSA65_SIGNATURE_LEN, NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../constants.js";
 import { signMlDsa65, verifyMlDsa65, type MlDsaKeypair } from "../crypto/mldsa.js";
-import { isDigest as isHash, isObject } from "../checks.js";
+import { isDigest as isHash, matches, type Rule } from "../checks.js";
 
 export type SessionNetwork = typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM;
 
@@ -71,7 +71,6 @@ export interface SessionCheck {
   reason?: string;
 }
 
-type Rule = (value: unknown) => boolean;
 const text = (pattern: RegExp): Rule => (value) => typeof value === "string" && pattern.test(value);
 const isAmount = text(/^(0|[1-9][0-9]{0,18})$/);
 const isNetwork: Rule = (value) => value === NETWORK_EDGENET_PQ || value === NETWORK_LOCAL_SIM;
@@ -90,9 +89,6 @@ function isBase64Of(value: unknown, length: number): value is string {
   } catch {
     return false;
   }
-}
-function hasExactly(value: unknown, keys: string[]): value is Record<string, unknown> {
-  return isObject(value) && Object.keys(value).length === keys.length && keys.every((key) => Object.hasOwn(value, key));
 }
 
 /**
@@ -114,23 +110,14 @@ class MessageKind<Fields extends object> {
   }
 
   sign(fields: Fields, keypair: MlDsaKeypair): SignedSessionMessage<Fields> {
-    if (!this.accepts(fields)) throw new Error("A session message has a missing, unknown or malformed field");
+    if (!matches(fields, this.rules)) throw new Error("A session message has a missing, unknown or malformed field");
     const signature = signMlDsa65(canonicalBytes(this.domain, fields), keypair.secretKey, { context: this.context });
     return { fields, signature: bytesToBase64(signature) };
   }
 
-  private accepts(fields: unknown): fields is Fields {
-    const rules = Object.entries(this.rules) as Array<[string, Rule]>;
-    return hasExactly(fields, rules.map(([key]) => key)) && rules.every(([key, rule]) => rule(fields[key]));
-  }
-
   /** Checks the shape of untrusted JSON, and nothing about who signed it. */
-  isWellFormed(value: unknown, more: string[] = []): value is SignedSessionMessage<Fields> {
-    return (
-      hasExactly(value, ["fields", "signature", ...more]) &&
-      this.accepts(value.fields) &&
-      isBase64Of(value.signature, ML_DSA65_SIGNATURE_LEN)
-    );
+  isWellFormed(value: unknown, more: Record<string, Rule> = {}): value is SignedSessionMessage<Fields> {
+    return matches(value, { fields: (fields) => matches(fields, this.rules), signature: isSignature, ...more });
   }
 
   /** Only for a message that `isWellFormed` accepted. */
@@ -140,6 +127,7 @@ class MessageKind<Fields extends object> {
   }
 }
 
+const isSignature: Rule = (value) => isBase64Of(value, ML_DSA65_SIGNATURE_LEN);
 const isKey: Rule = (value) => isBase64Of(value, ML_DSA65_PUBLIC_KEY_LEN);
 const session = { network: isNetwork, sessionId: isHash, facilitator: isAddress };
 const OPEN = new MessageKind<SessionOpenFields>("pq402-session-open-v1", "pq402-session-open", {
@@ -247,9 +235,8 @@ export function verifySessionClose(close: unknown, expected: ExpectedSession): S
 
 /** Without `expectedPublicKey` this shows only that the statement is intact, not whose it is. */
 export function verifySessionStatement(statement: unknown, expectedPublicKey?: string | Uint8Array): SessionCheck {
-  if (!STATEMENT.isWellFormed(statement, ["publicKey"])) return no("invalid_statement");
+  if (!STATEMENT.isWellFormed(statement, { publicKey: isKey })) return no("invalid_statement");
   const { publicKey } = statement as SignedSessionStatement;
-  if (!isKey(publicKey)) return no("invalid_statement");
   const expected = expectedPublicKey instanceof Uint8Array ? bytesToBase64(expectedPublicKey) : expectedPublicKey;
   if (expected !== undefined && publicKey !== expected) return no("facilitator_key_mismatch");
   return STATEMENT.isSignedBy(statement, publicKey) ? { valid: true } : no("invalid_signature");

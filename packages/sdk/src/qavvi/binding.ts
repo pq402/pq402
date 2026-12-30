@@ -1,4 +1,5 @@
 import { bytesToHex } from "../bytes.js";
+import { isObject } from "../checks.js";
 import { verifyBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
 import { digestBridgeTransaction } from "../bridge/mainnet.js";
 import { canonicalBytes, canonicalHashHex, canonicalJson } from "../bridge/canonical.js";
@@ -17,8 +18,7 @@ import { checkQavviVerdict, qavviReviews, qavviVerdict, sameVerdict, type QavviV
 
 /** SHA-256 of the domain, a zero byte and the review's canonical JSON, as hex. Throws on anything JSON would change. */
 export function qavviReviewDigest(evidence: unknown): string {
-  const plain = typeof evidence === "object" && evidence !== null && !Array.isArray(evidence);
-  if (!plain || canonicalJson(JSON.parse(JSON.stringify(evidence))) !== canonicalJson(evidence)) {
+  if (!isObject(evidence) || canonicalJson(JSON.parse(JSON.stringify(evidence))) !== canonicalJson(evidence)) {
     throw new Error("The review evidence must be a plain JSON object");
   }
   return bytesToHex(sha256Hash(canonicalBytes(QAVVI_REVIEW_DOMAIN, evidence)));
