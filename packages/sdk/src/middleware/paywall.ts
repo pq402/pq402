@@ -344,7 +344,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
   const { exact } = options;
   const only = options.networks?.length === 0;
   if (only && (!exact || options.priceLamports !== undefined || options.facilitator || options.facilitatorUrl)) {
-    throw new Error("Without a network, a paywall needs exact, whose price and facilitator are its own");
+    throw new Error("Without networks, a paywall needs exact with its own price and facilitator");
   }
   if ((!bridge && !only) || options.priceLamports !== undefined) assertPrice("priceLamports", options.priceLamports ?? "");
   if (options.priceUsdc !== undefined) assertPrice("priceUsdc", options.priceUsdc);
@@ -365,7 +365,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     }
   }
   // Test money must never unlock what others pay real money for.
-  if (exact && !only && exact.mainnet !== bridge) throw new Error(`exact on Mainnet needs ${NETWORK_MAINNET_BRIDGE}, and exact on devnet needs a test network`);
+  if (exact && !only && exact.mainnet !== bridge) throw new Error(`exact on Mainnet needs ${NETWORK_MAINNET_BRIDGE}, and on devnet a test network`);
   const facilitator = options.facilitator ?? (options.facilitatorUrl || only ? null : createFacilitator());
 
   return async function paywall(request: Request, handler: WebHandler): Promise<Response> {
