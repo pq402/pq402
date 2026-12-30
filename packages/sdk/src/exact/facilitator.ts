@@ -73,7 +73,7 @@ export interface ExactFacilitatorOptions {
   fetch?: typeof fetch;
 }
 
-type Checked = { payer: string; id: string; signature: string; wire: Uint8Array; terms: string; tokenProgram: string };
+type Checked = { payer: string; id: string; message: Uint8Array; wire: Uint8Array; terms: string; tokenProgram: string };
 
 const PREFIX = "invalid_exact_svm_payload_";
 const LAYOUT = `${PREFIX}transaction_instructions_`;
@@ -158,10 +158,7 @@ export class ExactFacilitator implements ExactSettler {
   async verify(request: FacilitatorRequest): Promise<VerifyResult> {
     try {
       const checked = this.checkOffline(request);
-      const state = await this.readState(checked);
-      if (state === "used") throw new Refused("duplicate_settlement", undefined, checked.payer);
-      // Already sent, so a simulation would only say that it was.
-      if (state === "new") await this.checkOnChain(checked, request.paymentRequirements);
+      if ((await this.checkState(checked, request.paymentRequirements)) === "used") throw new Refused("duplicate_settlement", undefined, checked.payer);
       return { isValid: true, payer: checked.payer };
     } catch (error) {
       const { reason, message, payer } = asRefusal(error);
@@ -182,21 +179,22 @@ export class ExactFacilitator implements ExactSettler {
     });
     try {
       checked = this.checkOffline(request);
-      const state = await this.readState(checked);
+      const state = await this.checkState(checked, request.paymentRequirements);
       if (state === "used") return fail("duplicate_settlement");
       if (state === "pending") return await this.finishPending(checked, request.paymentRequirements, fail);
-      await this.checkOnChain(checked, request.paymentRequirements);
     } catch (error) {
       const { reason, message } = asRefusal(error);
       return fail(reason, message);
     }
-    const { id, wire, signature } = checked;
+    const { id, wire } = checked;
     // Before the fee payer signs, and in one step, so that of several requests at once only one goes on.
     try {
       if (!(await this.store.claim(id, CLAIM_TTL_SECONDS))) return fail("duplicate_settlement");
     } catch {
       return fail("payment_store_unavailable");
     }
+    // Always the same for the same message, so a later call finds the same transaction.
+    const signature = this.sign(checked);
     wire.set(base58Decode(signature), 1);
     try {
       await this.rpc.sendTransaction(wire);
@@ -208,20 +206,26 @@ export class ExactFacilitator implements ExactSettler {
       }
     }
     const outcome = await this.waitFor(signature);
-    if (outcome === "confirmed") return this.success(checked, request.paymentRequirements);
+    if (outcome === "confirmed") return this.success(checked, signature, request.paymentRequirements);
     if (outcome === "failed") return fail("invalid_exact_svm_transaction_failed", undefined, signature);
     // Lets the same request ask again, and get the result once.
     await this.records?.replaceRecord(id, null, checked.terms, CLAIM_TTL_SECONDS).catch(() => undefined);
     return fail("settlement_pending", "The payment was sent and isn't confirmed yet. Send the same request again to ask", signature);
   }
 
-  private success({ payer, signature }: Checked, { amount }: PaymentRequirements): SettleResult {
+  /** The fee payer's signature, which is also the transaction's ID. */
+  private sign({ message }: Checked): string {
+    return base58Encode(ed25519.sign(message, this.secret));
+  }
+
+  private success({ payer }: Checked, signature: string, { amount }: PaymentRequirements): SettleResult {
     return { success: true, payer, transaction: signature, network: this.network, amount };
   }
 
   /** A payment that an earlier call sent without learning what became of it. Whoever takes its record away gets the success. */
   private async finishPending(checked: Checked, requirements: PaymentRequirements, fail: (reason: string, message?: string, transaction?: string) => SettleResult): Promise<SettleResult> {
-    const { id, signature, terms } = checked;
+    const { id, terms } = checked;
+    const signature = this.sign(checked);
     const outcome = await this.waitFor(signature);
     if (outcome === "unknown") return fail("settlement_pending", undefined, signature);
     try {
@@ -229,7 +233,22 @@ export class ExactFacilitator implements ExactSettler {
     } catch {
       return fail("settlement_pending", undefined, signature);
     }
-    return outcome === "confirmed" ? this.success(checked, requirements) : fail("invalid_exact_svm_transaction_failed", undefined, signature);
+    return outcome === "confirmed" ? this.success(checked, signature, requirements) : fail("invalid_exact_svm_transaction_failed", undefined, signature);
+  }
+
+  /** Whether the payment is new, and then whether the chain would take it. A sent one isn't simulated: that would only say that it was sent. */
+  private async checkState(checked: Checked, requirements: PaymentRequirements): Promise<"new" | "pending" | "used"> {
+    const state = await this.readState(checked);
+    if (state !== "new") return state;
+    try {
+      await this.checkOnChain(checked, requirements);
+      return state;
+    } catch (error) {
+      // Another request may have sent it in the meantime, and that is why it fails now.
+      const later = await this.readState(checked);
+      if (later === "new") throw error;
+      return later;
+    }
   }
 
   private async readState({ id, terms }: Checked): Promise<"new" | "pending" | "used"> {
@@ -292,7 +311,7 @@ export class ExactFacilitator implements ExactSettler {
       payer: payer!,
       // The signatures aren't part of it, so the same transfer can't come back in another form.
       id: `exact:${bytesToHex(sha256(parsed.message))}`,
-      signature: base58Encode(ed25519.sign(parsed.message, this.secret)),
+      message: parsed.message,
       wire,
       terms: bytesToHex(sha256(utf8ToBytes(canonicalJson({ amount, asset, payTo, memo: extra.memo ?? null, resource: String(payment.resource?.url ?? "") })))),
       tokenProgram,
