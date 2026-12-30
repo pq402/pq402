@@ -114,7 +114,12 @@ export default <>
   </ul>
 
   <H2 id="cors">Browsers and CORS</H2>
-  <p>Put CORS middleware before the paywall. Otherwise preflight requests and 402 answers go out without its headers, and browsers hide the price. Allow <code>PAYMENT-SIGNATURE</code>, and expose the headers that the buyer’s code reads.</p>
+  <p>Put CORS middleware before the paywall. Otherwise preflight requests and 402 answers go out without its headers, and browsers hide the price. Allow <code>PAYMENT-SIGNATURE</code> and <code>Content-Type</code>, and expose <code>PAYMENT-REQUIRED</code>, <code>PAYMENT-RESPONSE</code> and any other headers that the buyer’s code reads, on every answer.</p>
+  <ul>
+    <li><strong>If <code>PAYMENT-SIGNATURE</code> isn’t allowed</strong>, the browser never sends a standard payment, and the buyer’s code can’t tell that from a lost answer.</li>
+    <li><strong>If <code>PAYMENT-RESPONSE</code> isn’t exposed</strong>, a standard payment that went through has the outcome <code>unknown</code>.</li>
+    <li><strong><code>nextPaywall</code> and <code>withPq402Paywall</code> answer a preflight with 402</strong>, which a browser takes as a refusal. Answer <code>OPTIONS</code> before you call them.</li>
+  </ul>
   <Block title="server.ts" code={more.paywallCors} />
   <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. Hono 5 needs Node.js 22.12 or later. On Node.js 20, use <code>{code.honoInstallNode20}</code>.</p>
 

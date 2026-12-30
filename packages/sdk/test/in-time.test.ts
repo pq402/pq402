@@ -1,5 +1,6 @@
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { inTime, PAYMENT_TIMEOUT_MS } from "../src/client/in-time.js";
+import { getEventListeners } from "node:events";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { answerInTime, follow, inTime, PAYMENT_TIMEOUT_MS } from "../src/client/in-time.js";
 
 const unhandled = vi.fn();
 beforeEach(() => {
@@ -54,4 +55,43 @@ it("leaves no timer behind when the body ends, fails, is cancelled or is missing
   expect(dropped.cancelled).toHaveBeenCalledTimes(1);
   expect(await inTime(new Response(null)).text()).toBe("");
   expect(vi.getTimerCount()).toBe(0);
+});
+
+describe("without AbortSignal.any, as in Safari before 17.4", () => {
+  const any = Object.getOwnPropertyDescriptor(AbortSignal, "any")!;
+  beforeEach(() => void Reflect.deleteProperty(AbortSignal, "any"));
+  afterEach(() => void Object.defineProperty(AbortSignal, "any", any));
+  const listeners = (...from: AbortController[]) => from.map(({ signal }) => getEventListeners(signal, "abort").length);
+
+  it("follows each signal, also one that is already aborted, and then listens to none", () => {
+    for (const first of [0, 1]) {
+      const pair = [new AbortController(), new AbortController()];
+      const signal = follow(pair.map((item) => item.signal));
+      expect(signal.aborted).toBe(false);
+      const reason = new Error("stop");
+      pair[first]!.abort(reason);
+      expect(signal.reason).toBe(reason);
+      expect(listeners(...pair)).toEqual([0, 0]);
+      const late = new AbortController();
+      for (const signals of [[late.signal, pair[first]!.signal], [pair[first]!.signal, late.signal]]) expect(follow(signals).reason).toBe(reason);
+      expect(listeners(late)).toEqual([0]);
+    }
+  });
+
+  it("piles up no listeners on a signal that lives long", async () => {
+    const [caller, other, done] = [new AbortController(), new AbortController(), new AbortController()];
+    follow([caller.signal]);
+    follow([caller.signal, other.signal], undefined, done.signal);
+    expect(listeners(caller, other)).toEqual([1, 1]);
+    done.abort();
+    await answerInTime(async () => new Response(), caller.signal, new Error("late"));
+    expect(listeners(caller, other)).toEqual([0, 0]);
+  });
+
+  it("still ends the wait for an answer in time", async () => {
+    const waiting = answerInTime(() => new Promise(() => undefined), new AbortController().signal, new Error("late"), 1_000).catch((error: unknown) => error);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(await waiting).toEqual(new Error("late"));
+    expect(vi.getTimerCount()).toBe(0);
+  });
 });

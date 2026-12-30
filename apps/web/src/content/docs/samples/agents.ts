@@ -60,8 +60,8 @@ export async function buy(url: string, secretKey: Uint8Array) {
     // It was sent, but no answer came. The same payment can't be made twice, a new one can.
     return sendExactPayment(error.payment, {}, { rpc });
   });
-  // "unknown" means that it may have been paid. Look it up before you pay again.
-  if (paid === "unknown") throw new Error(\`Unknown outcome: \${transaction || "no transaction named"}\`);
+  // It may have been paid. Look at the wallet's latest transactions before you pay again.
+  if (paid === "unknown") console.warn(\`Unknown outcome: \${transaction || "no transaction named"}\`);
   return response;
 }`;
 

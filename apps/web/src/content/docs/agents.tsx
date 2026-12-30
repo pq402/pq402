@@ -210,7 +210,7 @@ export default <>
     <Field name="invalid_url" type="not paid">The URL isn’t valid, or has a user name or password.</Field>
     <Field name="origin_not_allowed" type="not paid">The origin isn’t in <code>allowedOrigins</code>.</Field>
     <Field name="method_not_allowed" type="not paid">The method isn’t in <code>allowedMethods</code>.</Field>
-    <Field name="redirect_refused" type="not paid">The server redirects to an address that isn’t allowed, or redirects a POST or more than three times.</Field>
+    <Field name="redirect_refused" type="not paid">The server redirects to an address that isn’t allowed, or redirects a POST or more than three times. A browser doesn’t show where a redirect leads, so there every one is refused.</Field>
     <Field name="request_failed" type="not paid">The server didn’t answer the first request.</Field>
     <Field name="body_not_supported" type="not paid">The request has a body, so it can’t carry a payment.</Field>
     <Field name="unsupported_terms" type="not paid">The server asks for a kind of payment that isn’t supported, or its offer for the test network can’t be used. Mainnet is then not tried instead.</Field>

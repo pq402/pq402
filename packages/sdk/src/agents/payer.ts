@@ -381,7 +381,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       }
       const location = [301, 302, 303, 307, 308].includes(answer.status) ? answer.headers.get("location") : null;
       // A browser hides where a redirect leads.
-      if (answer.redirected || answer.type === "opaqueredirect") throw new Pq402AgentError("redirect_refused");
+      if (answer.redirected || answer.type === "opaqueredirect") throw new Pq402AgentError("redirect_refused", { message: "The server redirects, and a browser doesn't show where to. Nothing was paid." });
       if (location === null || request.redirect === "manual") return { url, headers, answer };
       void answer.body?.cancel().catch(() => undefined);
       if (request.redirect === "error" || hops === MAX_REDIRECTS || request.method === "POST") throw new Pq402AgentError("redirect_refused");

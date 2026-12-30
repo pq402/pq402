@@ -22,7 +22,7 @@ import {
   type PaymentRequired,
   type PaymentRequirements,
 } from "../x402/types.js";
-import { follow, PAYMENT_TIMEOUT_MS } from "./in-time.js";
+import { answerInTime } from "./in-time.js";
 import { agentFromKeypair, assertWithinLimit, createPaymentPayload, readJson, readTerms, selectRequirement, usableOffers, type EdgenetSignRequest } from "./payment.js";
 import { isLoopback, isSecureUrl } from "./url.js";
 
@@ -159,16 +159,15 @@ export async function sendPayment(
   headers.set("content-type", "application/json");
   // A PQ402 checkout looks up the order that it priced by this.
   const orderDigest = payment.terms?.extra?.orderDigest;
-  const timeout = new AbortController();
-  const timer = setTimeout(() => timeout.abort(new Error("The server didn't answer in time.")), PAYMENT_TIMEOUT_MS);
-  const response = await (options.fetch ?? fetch)(payment.url, {
+  const ask = (signal: AbortSignal) => (options.fetch ?? fetch)(payment.url, {
     method: method === "GET" || method === "HEAD" ? "POST" : method,
     headers,
     body: JSON.stringify({ ...(orderDigest !== undefined && { orderDigest }), fulfillmentClaim: payment.fulfillmentClaim, paymentPayload: payment.payload }),
     redirect: "manual",
     credentials: options.credentials,
-    signal: options.signal ? follow([options.signal, timeout.signal]) : timeout.signal,
-  }).finally(() => clearTimeout(timer));
+    signal,
+  });
+  const response = await answerInTime(ask, options.signal, new Error("The server didn't answer in time."));
   const receipt = readReceipt(response);
   return { response, receipt, receiptProblem: receiptProblem(receipt, payment) };
 }

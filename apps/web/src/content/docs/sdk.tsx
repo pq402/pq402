@@ -13,7 +13,7 @@ export default <>
   <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.11.1 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
-  <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry also runs in browsers. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
+  <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry, <code>/agents</code> and <code>/x402</code> also run in browsers. Going by the features they use, that takes Chrome or Edge 103, Firefox 100 or Safari 16, and <code>payCheckout</code> needs Chrome or Edge 120, Firefox 115 or Safari 17. Only Chromium was tested. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
   <Note kind="warning" title="Beta"><p>PQ402 is in beta and not independently audited. Test SOL has no value. Before you handle real SOL or USDC, read <a href="/docs/bridge">Mainnet Bridge Mode</a> and the <a href="/docs/go-live">Go-live checklist</a>.</p></Note>
 
   <H2 id="entry-points">Entry points</H2>
@@ -668,7 +668,7 @@ export default <>
   <Fields title="Options">
     <Field name="wallet" type="ExactWallet" required>The wallet that pays. <code>mainnetWalletFromSecretKey</code> makes one, for devnet too. It has to sign the transaction unchanged.</Field>
     <Field name="network" type="ExactNetwork" required>The network to pay on.</Field>
-    <Field name="rpc" type="EdgenetRpc | string" required>Your own RPC server for that network, or its URL.</Field>
+    <Field name="rpc" type="EdgenetRpc | string" required>Your own RPC server for that network, or its URL. In a browser it has to allow your page with CORS, and visitors can read a key in its URL.</Field>
     <Field name="maxAmount" type="bigint" required>The most to pay, in the token’s smallest unit.</Field>
     <Field name="asset" type="string, default USDC">The mint of the only token to pay with.</Field>
     <Field name="beforeSign" type="(request: ExactSignRequest) => Promise<void> | void">Called with the exact transaction before it is signed. If it throws, nothing is signed or sent.</Field>
@@ -680,6 +680,8 @@ export default <>
 
   <H3 id="prepare-exact-payment">prepareExactPayment and sendExactPayment</H3>
   <p>The two steps of <code>exactFetch</code>. The first signs a payment for a 402 answer and sends nothing. The second sends it with the original request. The same payment can be sent again without paying twice, for example after <code>settlement_pending</code>. If <code>init.signal</code> was aborted before the call, <code>sendExactPayment</code> throws the reason and sends nothing.</p>
+  <p>To survive a reload or a crash, call <code>prepareExactPayment</code>, save the payment with <code>JSON.stringify</code>, and only then call <code>sendExactPayment</code>. Afterwards, send the saved payment again and don’t make a new one. Whoever has it can have it settled until its blockhash expires, in a minute or two.</p>
+  <p>In a browser, a seller on another origin has to <a href="/docs/paywalls#cors">allow your page with CORS</a>.</p>
   {sig('function prepareExactPayment(\n  url: string | URL,\n  answer: Response,\n  options: ExactPaymentOptions,\n): Promise<PreparedExactPayment>\n\nfunction sendExactPayment(\n  payment: PreparedExactPayment,\n  init: RequestInit,\n  options: Pick<ExactPaymentOptions, "rpc" | "fetch">,\n): Promise<{ response: Response; transaction: string; paid: "yes" | "unknown" }>')}
 
   <H3 id="exact-payment-error">ExactPaymentError</H3>

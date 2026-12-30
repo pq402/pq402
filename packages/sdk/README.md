@@ -150,7 +150,7 @@ export { handler as GET, handler as POST };
 - `requireQavvi: true` is for Mainnet, and takes only payments that name a review by the optional integration with `@qavvi/capsules`. PQ402 doesn't check Qavvi's signature.
 - They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs/sessions#credits).
 
-`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. If your `next.config` has a `basePath`, give the paywall and `requireReceipt` the same `basePath`. [Code to copy](https://pq402.com/docs/paywalls)
+`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall: the last three answer a preflight with 402, which browsers take as a refusal. Set `origin` behind a proxy. If your `next.config` has a `basePath`, give the paywall and `requireReceipt` the same `basePath`. [Code to copy](https://pq402.com/docs/paywalls)
 
 A paid URL can have up to 2,048 characters, percent-encoded and with its query. A longer one gets 414 `url_too_long` before the paywall shows a price or reads a payment. The receipt repeats the URL in a header, and Node.js reads only 16 KB of headers.
 
@@ -503,7 +503,7 @@ export { handler as GET, handler as POST };
 
 These are ordinary Ed25519 payments. They have no ML-DSA authorization and no receipt, so `withPQ402` and `pq402Middleware` don't offer them.
 
-To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. `createExactFacilitator` settles standard payments, and its key pays the network fees. On Mainnet it needs a shared `store`, the smallest payment for each token in `assets`, and a `feeBudget`. [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
+To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. Both also run in browsers with `AbortSignal.timeout` (Chrome and Edge 103, Firefox 100, Safari 16; only Chromium was tested), if the seller and your RPC server allow your page with [CORS](https://pq402.com/docs/paywalls#cors). Visitors can read a key in the RPC server's URL. To survive a reload, call `prepareExactPayment`, save the payment as JSON, and then call `sendExactPayment`. `createExactFacilitator` settles standard payments, and its key pays the network fees. On Mainnet it needs a shared `store`, the smallest payment for each token in `assets`, and a `feeBudget`. [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
 
 ## Run your own facilitator
 

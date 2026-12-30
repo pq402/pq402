@@ -90,7 +90,8 @@ async function run(code: string): Promise<Exports> {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {} as Exports;
-  const console = { log: (...line: unknown[]) => logged.push(line) };
+  const log = (...line: unknown[]) => logged.push(line);
+  const console = { log, warn: log };
   await new AsyncFunction("require", "exports", "console", js)((name: string) => modules[name]!(), exports, console);
   return exports;
 }
@@ -556,6 +557,7 @@ it("the standard x402 samples pay, and send the same payment again if the answer
     const facilitator = x402.createExactFacilitator({ network, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new SharedStore(), assets: { [usdc]: 10_000n }, feeBudget: { lamports: 1_000_000n } });
     const paywall = sdk.createPaywall({ networks: [], exact: x402.standardExact({ network, amount: 10_000, payTo: shop.address, facilitator }) });
     let lost = 0;
+    let silent = false;
     sites[new URL(chain.url).host] = (request) => chain.fetch(request);
     sites["api.example.com"] = async (request) => {
       const answer = await paywall(request, () => new Response("content"));
@@ -563,6 +565,7 @@ it("the standard x402 samples pay, and send the same payment again if the answer
         lost -= 1;
         throw new TypeError("connection lost");
       }
+      if (silent) answer.headers.delete("payment-response");
       return answer;
     };
     vi.stubEnv("MAINNET_RPC_URL", chain.url);
@@ -575,6 +578,10 @@ it("the standard x402 samples pay, and send the same payment again if the answer
     await buyExact("https://api.example.com/c", buyer.secretKey);
     expect(lost).toBe(0);
     expect(await chain.tokenBalance(shop.address, usdc)).toBe(30_000n);
+    // What was delivered isn't thrown away, even if the seller doesn't name the transaction.
+    silent = true;
+    expect(await (await buyExact("https://api.example.com/d", buyer.secretKey)).text()).toBe("content");
+    expect(logged.at(-1)).toEqual(["Unknown outcome: no transaction named"]);
   } finally {
     await chain.close();
   }
