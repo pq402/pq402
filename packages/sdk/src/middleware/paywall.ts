@@ -90,7 +90,7 @@ export interface ExactSeller {
   /** Null if it can't be paid now. */
   offer(): Promise<PaymentRequirements | null>;
   /** Settles a payment for its own offer, then calls the handler. Its answer says whether it is safe to pay again. */
-  respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response): Promise<Response>;
+  respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response, signal?: AbortSignal): Promise<Response>;
 }
 
 export interface PaywallContext {
@@ -392,7 +392,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     if (stopped) return stopped;
     const payload = await readPaymentPayload(request);
     // Also without an offer for now, because this one may have been sent before.
-    if (exact && payload?.accepted?.network === exact.network) return exact.respond(payload, required, (context) => handler(request, context));
+    if (exact && payload?.accepted?.network === exact.network) return exact.respond(payload, required, (context) => handler(request, context), request.signal);
     if (!accepts[0]) return unavailable();
     if (!payload) return paymentRequiredResponse(required);
 

@@ -1895,6 +1895,57 @@ describe("the paywall", () => {
     expect(body.message).not.toContain("receipt");
   });
 
+  it("keeps the place while its facilitator fails for longer than a moment", async () => {
+    const target = facilitator();
+    const remote = (failures: number): typeof fetch => async (input, init) => {
+      if (String(input).endsWith("supported")) return Response.json({ kinds: [target.supported()] });
+      const settled = await target.settle(JSON.parse(String(init!.body)));
+      return (failures -= 1) >= 0 ? new Response("", { status: 503 }) : Response.json(settled);
+    };
+    const ask = async (note: string, failures: number, pendingTimeoutMs: number) =>
+      createPaywall({ networks: [], exact: offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: remote(failures), pendingTimeoutMs }) })(paid(await build(await usual(note))), () => new Response("ok"));
+    expect((await ask("back in time", 5, 20_000)).status).toBe(200);
+    const at = Date.now();
+    expect((await ask("never back", Infinity, 4_000)).status).toBe(502);
+    expect(Date.now() - at).toBeLessThan(4_500);
+  }, 40_000);
+
+  describe("a buyer who hangs up and asks again", () => {
+    /** The answers, and how often the handler ran. The first request is aborted once `isTime` says so. */
+    async function hangUp(isTime: (isServed: Promise<void>) => Promise<unknown>, note = "nonce") {
+      let served = 0;
+      let serve!: () => void;
+      const isServed = new Promise<void>((resolve) => (serve = resolve));
+      const shop = createPaywall({ networks: [], exact: offer({ pendingTimeoutMs: 20_000 }) });
+      const handler = async () => { served += 1; serve(); await new Promise((resolve) => setTimeout(resolve, 20)); return new Response("ok"); };
+      const wire = await build(await usual(note));
+      const connection = new AbortController();
+      const first = shop(new Request(paid(wire), { signal: connection.signal }), handler);
+      await isTime(isServed);
+      connection.abort();
+      const second = shop(paid(wire), handler);
+      return { statuses: [(await first).status, (await second).status, (await shop(paid(wire), handler)).status], served: () => served };
+    }
+
+    it("is served once, although the first request was settling", async () => {
+      const { statuses, served } = await hangUp(() => new Promise<void>((resolve) => chain.onCall("simulateTransaction", ({ run }) => (resolve(), run()))));
+      expect([statuses, served()]).toEqual([[502, 200, 409], 1]);
+    });
+
+    it("isn't served again once the handler has begun, because the content may have arrived", async () => {
+      const { statuses, served } = await hangUp((isServed) => isServed);
+      expect([statuses, served()]).toEqual([[200, 409, 409], 1]);
+    });
+
+    it("is never served twice, whenever that happens", async () => {
+      await chain.createTokenAccount(buyer.address, USDC, 100n * PRICE);
+      for (let ms = 0; ms <= 120; ms += 4) {
+        const { statuses, served } = await hangUp(() => new Promise((resolve) => setTimeout(resolve, ms)), String(ms));
+        expect([ms, served(), statuses.filter((status) => status === 200).length, statuses[2]]).toEqual([ms, 1, 1, 409]);
+      }
+    }, 60_000);
+  });
+
   it("doesn't send the attempt to a facilitator that doesn't know it", async () => {
     const bodies: string[] = [];
     const remote: typeof fetch = async (input, init) => {

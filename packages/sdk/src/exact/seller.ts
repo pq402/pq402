@@ -71,9 +71,9 @@ export interface StandardExactOptions {
 
 /**
  * `settle` is null if nothing says what became of the payment. `unsent` only if it can't have moved money, and never will.
- * `isWaiting` if nothing was sent, but the same payment can still go through.
+ * `isWaiting` if nothing was sent, but the same payment can still go through. `isOver` if it was asked for as long as a request may.
  */
-interface Settled { settle: SettleResult | null; unsent?: boolean; isWaiting?: boolean }
+interface Settled { settle: SettleResult | null; unsent?: boolean; isWaiting?: boolean; isOver?: boolean }
 
 /** For the `exact` option of a paywall: takes payments from any client of standard x402, next to PQ402's own. */
 export function standardExact(options: StandardExactOptions): ExactSeller {
@@ -145,8 +145,8 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       if (!kind) return null;
       return terms({ feePayer: kind.feePayer });
     },
-    async respond(payload, required, handler) {
-      const { settle, requirements, unsent, isWaiting } = await settlePayment(payload, required.resource);
+    async respond(payload, required, handler, signal) {
+      const { settle, requirements, unsent, isWaiting } = await settlePayment(payload, required.resource, signal);
       const answer = (status: number, body: object) => withResult(Response.json(body, { status, headers: { "cache-control": "no-store" } }), settle);
       if (settle?.success === true) {
         try {
@@ -176,7 +176,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     },
   };
 
-  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo): Promise<Settled & { requirements: PaymentRequirements }> {
+  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo, signal?: AbortSignal): Promise<Settled & { requirements: PaymentRequirements }> {
     // The price is this seller's own, and only the fee payer comes from the buyer: the facilitator may have changed it since.
     const feePayer = isObject(accepted.extra) ? accepted.extra.feePayer : undefined;
     const requirements = terms({ feePayer });
@@ -210,8 +210,8 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     // Longer than that one can take, unless its facilitator hangs.
     const last = earlier && (await within(earlier, pendingTimeoutMs + SETTLE_TIMEOUT_MS + RETRY_WITHIN_MS));
     // It has just asked for as long as a request may. Each copy would only ask the same again.
-    if (last?.settle?.errorReason === "settlement_pending") return { requirements, ...last };
-    const mine = settleOnce(request, id, ours, transfer.feePayer);
+    if (last?.isOver) return { requirements, ...last };
+    const mine = settleOnce(request, id, ours, transfer.feePayer, signal);
     if (!settling.has(id)) {
       settling.set(id, mine);
       const done = () => void (settling.get(id) === mine && settling.delete(id));
@@ -220,31 +220,32 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     return { requirements, ...(await mine) };
   }
 
-  async function settleOnce(request: FacilitatorRequest, id: string, ours: boolean, feePayer: string): Promise<Settled> {
+  async function settleOnce(request: FacilitatorRequest, id: string, ours: boolean, feePayer: string, signal?: AbortSignal): Promise<Settled> {
     const startedAt = Date.now();
     let askedAt = startedAt;
     let settle = await callSettle(request);
     const wasLost = settle === "lost";
-    for (let tries = 1; settle === "lost" && tries < 3 && Date.now() - startedAt < RETRY_WITHIN_MS; tries += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 500 * tries));
-      askedAt = Date.now();
-      settle = await callSettle(request);
-    }
     // Whoever sees the payment on the chain can send a copy, so the buyer mustn't have to come back for it. Only ours keeps the place.
+    // After a lost answer it may have been sent as well.
     let pending: SettleResult | null = null;
-    for (let pause = 1_000; ours; pause = Math.min(2 * pause, 4_000)) {
+    for (let tries = 1; ; tries += 1) {
       if (typeof settle !== "string" && settle.errorReason === "settlement_pending") pending = settle;
       const isOpen: boolean = typeof settle === "string" || (!settle.success && STILL_OPEN.has(settle.errorReason!));
-      if (!pending || !isOpen) break;
       const now = Date.now();
-      // The next question can take as long as this one.
-      if (now + pause + (now - askedAt) - startedAt > pendingTimeoutMs) return { settle: pending, unsent: false };
+      const pause = settle === "lost" ? Math.min(500 * tries, 4_000) : Math.min(500 * 2 ** tries, 4_000);
+      if (settle !== "lost" || tries > 2 || now - startedAt >= RETRY_WITHIN_MS) {
+        if (!ours || !isOpen || !(pending || wasLost)) break;
+        // The next question can take as long as this one.
+        if (now + pause + (now - askedAt) - startedAt > pendingTimeoutMs) return { settle: pending, unsent: false, isOver: true };
+      }
       await new Promise((resolve) => setTimeout(resolve, pause));
       askedAt = Date.now();
       settle = await callSettle(request);
     }
     if (settle === "lost" || settle === "unclear") return { settle: null };
     if (settle.success) {
+      // The buyer has hung up, and may be asking again already. Nothing was served for this payment here, because that starts below.
+      if (signal?.aborted) return { settle: null };
       // The facilitator tells this process as often as it asks, so this is what lets one request have it. Nothing waits in between.
       const now = Date.now();
       for (const [old, at] of delivered) {
