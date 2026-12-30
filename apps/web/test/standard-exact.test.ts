@@ -330,7 +330,7 @@ describe("the routes", () => {
     let isDown = true;
     const real = globalThis.fetch;
     vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
-      if (!String(input).startsWith("https://store.example")) return real(input, init);
+      if (new URL(input instanceof Request ? input.url : input).origin !== "https://store.example") return real(input, init);
       const [command, key, value] = JSON.parse(String(init!.body)) as [string, string, string];
       if (isDown && /standard-x402:\d+$/.test(key)) return new Response("", { status: 500 });
       if (command === "INCRBY") uses.set(key, (uses.get(key) ?? 0) + Number(value));
