@@ -23,14 +23,20 @@ const FAILED = "invalid_exact_svm_transaction_failed";
  * such as `..._compute_price_instruction_too_high`, so a facilitator can say them of a payment that has landed.
  */
 const FROM_BYTES = new Set([
-  "amount_mismatch", "excessive_signers", "invalid_lighthouse_instruction", "memo_count", "memo_mismatch", "mint_mismatch", "missing_fee_payer",
-  "no_transfer_instruction", "recipient_mismatch", "signature_invalid", "transaction_amount_mismatch", "transaction_could_not_be_decoded",
-  "transaction_fee_payer_included_in_instruction_accounts", "transaction_fee_payer_transferring_funds", "transaction_instructions_compute_limit_instruction",
-  "transaction_instructions_compute_price_instruction", "transaction_instructions_length", "transaction_instructions_order", "transaction_size_exceeded",
-  "transaction_transfer_to_incorrect_ata", "unknown_instruction",
+  "amount_mismatch", "invalid_lighthouse_instruction", "memo_count", "memo_mismatch", "mint_mismatch", "missing_fee_payer",
+  "recipient_mismatch", "signature_invalid", "transaction_amount_mismatch", "transaction_could_not_be_decoded",
+  "transaction_fee_payer_included_in_instruction_accounts", "transaction_fee_payer_transferring_funds", "transaction_instructions_length", "transaction_size_exceeded",
+  "transaction_transfer_to_incorrect_ata",
 ].map((name) => `invalid_exact_svm_payload_${name}`));
-/** `createExactFacilitator` says these only after it looked for a record of the payment and, where it matters, at the chain. */
+/**
+ * `createExactFacilitator` says these only after it looked for a record of the payment and, where it matters, at the chain. That
+ * counts only for payments that name its own fee payer: another facilitator may have sent the others. The first six can be a
+ * setting elsewhere: x402's reference code can take smart wallets, whose transactions look different.
+ */
 const FROM_OURS = new Set([
+  "invalid_exact_svm_payload_excessive_signers", "invalid_exact_svm_payload_no_transfer_instruction",
+  "invalid_exact_svm_payload_transaction_instructions_order", "invalid_exact_svm_payload_unknown_instruction",
+  "invalid_exact_svm_payload_transaction_instructions_compute_limit_instruction", "invalid_exact_svm_payload_transaction_instructions_compute_price_instruction",
   "amount_below_minimum", "invalid_exact_svm_fee_payer_mismatch", "invalid_exact_svm_fee_payer_not_managed_by_facilitator", "invalid_exact_svm_network_mismatch",
   "invalid_exact_svm_payload_transaction_instructions_compute_limit_instruction_too_high", "invalid_exact_svm_payload_transaction_instructions_compute_price_instruction_too_high",
   "invalid_exact_svm_recipient_ata_missing", "invalid_exact_svm_smart_wallet_alt_resolution_not_available", "invalid_exact_svm_transaction_simulation_failed",
@@ -69,6 +75,8 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   const secret = randomBytes(32);
   /** Whether the facilitator last said that it keeps records and knows `attempt`, as `createExactFacilitator` does. */
   let isOurs = facilitator !== undefined;
+  /** The fee payer that it offered last. */
+  let ownFeePayer: unknown = facilitator?.feePayer;
   /** The payments that a request here was served for, oldest first. */
   const delivered = new Map<string, number>();
   let cached: { at: number; kind: Promise<Record<string, unknown> | null> } | null = null;
@@ -80,7 +88,10 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     if (!response.ok) return null;
     const { kinds } = (await response.json()) as { kinds?: unknown };
     const kind = (Array.isArray(kinds) ? kinds : []).find((item) => item?.x402Version === 2 && item.scheme === "exact" && item.network === network);
-    if (isObject(kind?.extra)) isOurs = kind.extra.attempts === true;
+    if (isObject(kind?.extra)) {
+      isOurs = kind.extra.attempts === true;
+      ownFeePayer = kind.extra.feePayer;
+    }
     return isObject(kind?.extra) && isAddress(kind.extra.feePayer) && takesVersion0(kind.extra.transactionVersions) ? kind.extra : null;
   }
 
@@ -151,9 +162,10 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     if (accepted.scheme !== "exact") return refuse("invalid_payment_requirements");
     if (!isAddress(feePayer)) return refuse("invalid_exact_svm_payload_missing_fee_payer");
     const { transaction } = (payload.payload ?? {}) as { transaction?: unknown };
-    const message = typeof transaction === "string" ? readOwnTransfer(transaction) : null;
+    const transfer = typeof transaction === "string" ? readOwnTransfer(transaction) : null;
     // Other facilitators don't know this: Bridge Mode takes a transfer with such a memo as its own, so the money would count twice.
-    if (!message) return refuse("invalid_exact_svm_payload_memo_mismatch");
+    if (!transfer) return refuse("invalid_exact_svm_payload_memo_mismatch");
+    const { message } = transfer;
 
     const id = bytesToHex(sha256(message));
     if (!facilitator) await currentKind();
@@ -188,7 +200,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       if (delivered.has(id)) return refuse("duplicate_settlement", settle.transaction, false);
       delivered.set(id, now);
     }
-    return { settle, requirements, unsent: !settle.success && isUnsent(settle, ours, wasLost) };
+    return { settle, requirements, unsent: !settle.success && isUnsent(settle, ours, ours && transfer.feePayer === ownFeePayer, wasLost) };
   }
 
   /** "lost" can be asked again, and "unclear" says nothing about the payment. */
@@ -211,13 +223,13 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   }
 }
 
-function isUnsent({ errorReason = "", transaction }: SettleResult, ours: boolean, wasLost: boolean): boolean {
+function isUnsent({ errorReason = "", transaction }: SettleResult, ours: boolean, isOwnFeePayer: boolean, wasLost: boolean): boolean {
   // It was sent, and ours has made sure that it failed.
   if (ours && errorReason === FAILED) return true;
   if (transaction) return false;
   // The first call may have settled it, or still be about to.
   if (wasLost) return ours && FROM_BYTES.has(errorReason);
-  return FROM_BYTES.has(errorReason) || (ours && FROM_OURS.has(errorReason));
+  return FROM_BYTES.has(errorReason) || (isOwnFeePayer && FROM_OURS.has(errorReason));
 }
 
 const DONT_PAY_AGAIN = "Don't make a new payment. Look up the transaction, and contact the seller.";
@@ -228,11 +240,11 @@ function withResult(response: Response, settle: SettleResult | null): Response {
   return new Response(hold(response, response).body, { status: response.status, statusText: response.statusText, headers });
 }
 
-/** What is signed, or null if a memo ties it to a Bridge Mode authorization. One that can't be read here can't be vouched for. */
-function readOwnTransfer(transaction: string): Uint8Array | null {
+/** What is signed and who pays the fee, or null if a memo ties it to a Bridge Mode authorization. One that can't be read here can't be vouched for. */
+function readOwnTransfer(transaction: string): { message: Uint8Array; feePayer: string } | null {
   try {
-    const { instructions, message } = parseExactTransaction(base64ToBytes(transaction));
-    return instructions.some(isPq402Memo) ? null : message;
+    const { accountKeys, instructions, message } = parseExactTransaction(base64ToBytes(transaction));
+    return instructions.some(isPq402Memo) ? null : { message, feePayer: accountKeys[0]! };
   } catch {
     return null;
   }

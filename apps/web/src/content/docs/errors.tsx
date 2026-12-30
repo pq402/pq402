@@ -156,9 +156,11 @@ export default <>
     ['transaction_too_old', 'It landed more than 24 hours ago', <>{stop} It can’t be claimed any more, so contact the seller.</>],
   ])}
   <H3 id="standard-x402">Standard x402 payments</H3>
-  <p>Only for <a href="/docs/paywalls#standard-x402">standard x402 payments</a>. Other codes that start with <code>invalid_exact_svm_</code>, <code>split_</code> or <code>unsupported_</code> say which rule the transaction broke. They have the names that x402 gives them.</p>
+  <p>Only for <a href="/docs/paywalls#standard-x402">standard x402 payments</a>, which need a release after 0.11.1. Other codes that start with <code>invalid_exact_svm_</code>, <code>split_</code> or <code>unsupported_</code> say which rule the transaction broke. They have the names that x402 gives them.</p>
   {list('Errors about standard x402 payments', [
-    ['settlement_pending', 'The payment was sent and isn’t confirmed yet', <>{stop} Send the same payment again shortly.</>],
+    ['settlement_pending', 'The payment was sent and isn’t confirmed yet, or another request is checking it right now', <>{stop} Send the same payment again shortly.</>],
+    ['rate_limited', 'Too many payments for now: in all, for this seller, or from one token account, for example if you make many at once', <>{stop} Send the same payment again shortly.</>],
+    ['unexpected_settle_error', 'The facilitator had an error that has no code of its own', <>{stop} Send the same payment again shortly.</>],
     ['duplicate_settlement', 'This payment was already settled, or it was sent for other terms', <>{stop} Look up the transaction.</>],
     ['pay_to_not_allowed', 'The facilitator doesn’t pay network fees for this seller', 'As the seller, use another facilitator or have your wallet added.'],
     ['solana_unavailable', 'The facilitator’s RPC server gave no usable answer, so nothing was sent this time', 'Send the same payment again later.'],

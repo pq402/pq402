@@ -848,12 +848,13 @@ For a [standard x402 payment](#standard-x402-payments), `settle` can also answer
 | Code | Meaning |
 |---|---|
 | `duplicate_settlement` | This payment was already settled, or it was sent and the request names other terms |
-| `settlement_pending` | The payment was sent and isn't confirmed yet. Send the same payment again to get the result, and don't make a new one |
+| `settlement_pending` | The payment was sent and isn't confirmed yet, or another request is checking it right now. Send the same payment again to get the result, and don't make a new one |
 | `invalid_exact_svm_transaction_simulation_failed` | The transaction would fail, so it wasn't sent. The usual reasons are too little money or an old blockhash |
 | `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, or expired before it got there, so no money moved. `transaction` names it |
 | `solana_unavailable` | The facilitator's Solana RPC server gave no usable answer. This request sent nothing. Send the same payment again |
 | `fee_budget_exhausted` | The facilitator has used up its budget for network fees for now. This request sent nothing |
-| `rate_limited` | Too many payments for now: in all, for this seller, or from this token account. This request sent nothing |
+| `rate_limited` | Too many payments for now: in all, for this seller, or from this token account. A buyer who makes many payments at once can get this too. This request sent nothing, but an earlier one may have |
+| `unexpected_settle_error` | An error of the facilitator that has no code of its own. It doesn't say whether the payment was sent. Send the same payment again |
 
 ### From receipt recovery
 
@@ -1171,7 +1172,9 @@ It comes last in `accepts`:
 6. No memo starts with `pq402:`. Bridge Mode reads such a memo as its own, so one transfer could otherwise count twice. The paywall checks this too, whatever facilitator it uses.
 7. The seller's token account exists, and a simulation of the transaction succeeds.
 
-Before the last check it claims the message's hash in its store, so only one of several copies is simulated and sent. Payments from one token account go on together only if its balance covers all of them, at most five at a time. A payment that waits for others longer than about 5 seconds gets `rate_limited`, and nothing was sent.
+Before the last check it claims the message's hash in its store, so only one of several copies is simulated and sent. Payments from one token account go on together only if its balance covers all of them, at most five at a time. A payment that waits for others longer than about 5 seconds gets `rate_limited`, and nothing was sent. So a buyer who makes many payments at once from one account should expect that, and send the same payments again.
+
+A payment that fails in the simulation gets the same refusal for 5 seconds from that process, without another look at the chain.
 
 Then it adds the most that the payment can cost to `feeBudget`, writes a pending record, adds the fee payer's signature and sends the transaction. It sends nothing if the record can't be written. A payment that expires without landing gives its part of the budget back. One that fails on the chain doesn't, because it has cost its fee. Whatever the RPC server answers to that, only the transaction's status on the chain decides. A payment that isn't confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, also to another server with the same store or after a crash, and one request gets the success. The record comes before any setting: a payment that was sent gets its result also after the fee payer's key, the smallest amount, the lists or the caps have changed. If the request then names other terms than the payment pays, the answer is `duplicate_settlement` with the transaction, never a success.
 
@@ -1185,7 +1188,7 @@ On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in mem
 
 | Status | When | What the buyer should do |
 |---|---|---|
-| 402 | The refusal proves that nothing was sent, or that the payment failed for good | May pay again |
+| 402 | The refusal proves that nothing was sent, or that the payment failed for good. The refusals that only a facilitator with records can prove count if the payment names the fee payer that this facilitator offers now | May pay again |
 | 409 `duplicate_settlement` | The payment was used already | Not pay again. Look up `transaction`, if the answer has it |
 | 502, with the facilitator's code or `facilitator_unreachable` | Anything else: `settlement_pending`, limits, errors of the store or of the RPC server, an unknown code, or no clear answer | Not make a new payment. The same one can be sent again |
 | 500 `handler_failed` | The payment settled, and the handler threw | Not pay again |
@@ -1198,7 +1201,7 @@ Not supported: transactions of version 1, address lookup tables, smart wallets, 
 
 ### Codes of standard payments
 
-The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`, and `invalid_payment_requirements` for terms that the facilitator can't settle or the payment doesn't accept, and `invalid_x402_version`. PQ402 adds four. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller, and `amount_below_minimum` that it doesn't for so small a payment. `fee_budget_exhausted` means that its budget for fees is used up for now. `solana_unavailable` means that its RPC server gave no usable answer. After any of these, this request sent nothing.
+The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`, and `invalid_payment_requirements` for terms that the facilitator can't settle or the payment doesn't accept, and `invalid_x402_version`. PQ402 adds four. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller, and `amount_below_minimum` that it doesn't for so small a payment. `fee_budget_exhausted` means that its budget for fees is used up for now. `solana_unavailable` means that its RPC server gave no usable answer. After any of these, this request sent nothing. `unexpected_verify_error` and `unexpected_settle_error` are x402's codes for errors of the facilitator that have no code of their own. They don't say whether the payment was sent.
 
 ### Whether a payment may exceed the price
 

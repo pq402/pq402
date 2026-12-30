@@ -10,7 +10,7 @@ These payments are ordinary Ed25519 transactions. They have no ML-DSA authorizat
 
 ### Check before you update
 
-- **`GET /supported` and `getSupported()` have a new shape,** which the official x402 packages can read. Each entry of `signers` is now a list of addresses instead of one address. Every kind has an `x402Version`, and there is an `extensions` list, which is empty. Code that reads `signers` has to change.
+- **`GET /supported` and `getSupported()` have a new shape,** which the official x402 packages can read. Three fields changed. `signers` has a list of addresses for each network, where it had one address, so code that reads it has to change. `x402Version` is new in each entry of `kinds`. `extensions` is a new list, which is empty.
 - **TypeScript:** `SupportedKind` has a new required field, `x402Version`.
 - **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
 - **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays with `createPq402Fetch`, throws that payment's error unchanged, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.

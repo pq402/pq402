@@ -130,7 +130,7 @@ describe("PROTOCOL.md", () => {
       .map((path) => readFileSync(path, "utf8"))
       .join("\n");
     const codes = new Set(
-      [...source.matchAll(/(?:invalidReason:|errorReason:|reason:|fail\(|refuse\(|Refused\(|none\(|(?:NOT_FOUND|UNKNOWN|UNREADABLE|UNAVAILABLE) = \[)\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!),
+      [...source.matchAll(/(?:invalidReason:|errorReason:|reason:|fail\(|refuse\(|Refused\(|asRefusal\(error,|none\(|(?:NOT_FOUND|UNKNOWN|UNREADABLE|UNAVAILABLE) = \[)\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!),
     );
     codes.delete("");
     // Named constants in the facilitator for standard payments.

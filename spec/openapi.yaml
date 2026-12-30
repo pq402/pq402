@@ -238,9 +238,10 @@ paths:
 
         If this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's
         transaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA
-        authorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each
-        server, of which 30 can settle. There is also a limit for each day, of which each seller has a share, and payments that fail on the chain count too. Past any of them the answer is
-        `rate_limited`. A payment that is already pending doesn't count again.
+        authorization and no receipt. One address can send `/verify` and `/settle` 20 such requests a minute together. For all callers
+        together, each server checks 120 a minute and sends 30 new payments a minute. Asking again about a pending payment counts
+        as a check, not as a new payment. There is also a limit for each day, of which each seller has a share, and payments that
+        fail on the chain count too. Past any limit the answer is `rate_limited`.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
       requestBody: *payment-body
       responses:
@@ -3837,9 +3838,10 @@ components:
     StandardReason:
       description: |
         Only for standard x402 `exact`, with the names that x402 has for them. After `settlement_pending` the payment was sent and
-        isn't confirmed yet: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment
+        isn't confirmed yet, or another request is checking it: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment
         was already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller, and
-        `amount_below_minimum` that it doesn't for so small a payment.
+        `amount_below_minimum` that it doesn't for so small a payment. The two `unexpected_` codes are errors of the server. They
+        don't say whether the payment was sent.
       enum:
         - amount_below_minimum
         - duplicate_settlement
@@ -3882,11 +3884,13 @@ components:
         - solana_unavailable
         - split_ata_creation_not_authorized
         - split_count_exceeded
+        - unexpected_settle_error
+        - unexpected_verify_error
         - unsupported_transaction_version
 
     SettleReason:
       description: Each code is explained in PROTOCOL.md under "From settle".
-      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, rate_limited, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
+      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, rate_limited, unexpected_settle_error, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
 
     RecoverReason:
       description: Each code is explained in PROTOCOL.md under "From receipt recovery".
