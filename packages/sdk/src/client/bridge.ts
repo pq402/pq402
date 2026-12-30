@@ -1,4 +1,5 @@
 import { bytesToBase64, randomBytes } from "../bytes.js";
+import { defined } from "../checks.js";
 import { signBridgeAuthorization, type BridgeAuthorizationFields, type SignedBridgeAuthorization } from "../bridge/authorization.js";
 import { checkBridgeInstructions, type BridgeInspection } from "../bridge/instructions.js";
 import {
@@ -228,8 +229,7 @@ export async function prepareBridgePayment(
     resource: target.href,
     nonce: bytesToBase64(randomBytes(16)),
     expiresAt: new Date(Date.now() + AUTHORIZATION_MS).toISOString(),
-    ...(splits !== undefined && { splits }),
-    ...(order !== undefined && { order }),
+    ...defined({ splits, order }),
   };
   const build = (authorizationHash: string) =>
     buildBridgeTransaction({

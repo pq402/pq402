@@ -1,4 +1,4 @@
-import { base58Decode } from "../base58.js";
+import { isAddress } from "../base58.js";
 import { canonicalJson } from "../bridge/canonical.js";
 import { PAY_TO_SPLITS, SCHEME_EXACT, SCHEME_EXACT_SPLIT, U64_MAX } from "../constants.js";
 import type { PaymentRequirements } from "../x402/types.js";
@@ -13,15 +13,6 @@ function isShares(value: unknown): value is SplitShare[] {
   );
   const shares = value as SplitShare[];
   return valid && new Set(shares.map((item) => item.payTo)).size === shares.length && shares.reduce((sum, item) => sum + item.bps, 0) === FULL;
-}
-
-export function isAddress(value: unknown): value is string {
-  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
-  try {
-    return base58Decode(value).length === 32;
-  } catch {
-    return false;
-  }
 }
 
 /** A positive whole number that fits in 64 bits, in its only spelling. */

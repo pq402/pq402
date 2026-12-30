@@ -67,3 +67,13 @@ export function decodeFixedBase58(value: string, length: number, label: string):
   }
   return bytes;
 }
+
+/** Whether this is 32 bytes in base58. */
+export function isAddress(value: unknown): value is string {
+  if (typeof value !== "string" || value.length < 32 || value.length > 44) return false;
+  try {
+    return base58Decode(value).length === 32;
+  } catch {
+    return false;
+  }
+}

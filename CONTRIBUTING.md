@@ -99,6 +99,6 @@ For maintainers. npm and crates.io trust [`release.yml`](.github/workflows/relea
 
 1. Set the same version in `packages/sdk/package.json`, `packages/mcp/package.json` and `crates/pq402-wire/Cargo.toml`, run `cargo update --workspace`, and give it a section in [CHANGELOG.md](CHANGELOG.md). For a new minor version, also change the SDK range in `packages/mcp` and `examples`.
 2. When CI passes on `main`, run the Release workflow on `main`. By hand on a branch, it does everything except publish. Its “crate” option, on `main` only, publishes the Rust crate on its own. If that version is already on crates.io, it only checks that sign-in works.
-3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes both packages to npm with provenance and the crate to crates.io, and creates the GitHub release. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
+3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes both packages to npm with provenance and the crate to crates.io, and creates the GitHub release with the packages and their signed provenance. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
 
 By contributing, you agree that your work is released under the [MIT license](LICENSE).

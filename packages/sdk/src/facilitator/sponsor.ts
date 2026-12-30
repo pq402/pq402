@@ -1,6 +1,6 @@
 import { isMainnetWallet, type MainnetRpc } from "../bridge/mainnet.js";
 import { isWholeNumber } from "../checks.js";
-import { isAddress } from "../checkout/splits.js";
+import { isAddress } from "../base58.js";
 import { U64_MAX } from "../constants.js";
 
 /** Which Mainnet wallets an operator would sponsor optional reviews for: those that hold enough of one SPL token. */
