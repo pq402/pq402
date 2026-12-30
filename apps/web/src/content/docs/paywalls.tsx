@@ -94,6 +94,7 @@ export default <>
     <li><strong>Your wallet needs a USDC account already.</strong> A payment doesn’t create one.</li>
     <li><strong>Mainnet goes with Mainnet.</strong> A standard Mainnet offer needs <code>solana-mainnet-bridge</code> next to it, and a devnet offer needs a test network.</li>
     <li><strong>Some payments aren’t supported:</strong> smart wallets, splits, address lookup tables and transactions of version 1. The amount has to be exactly the price.</li>
+    <li><strong>Browser wallets can add checks of their own.</strong> The ones that Phantom and Solflare were seen to add are accepted if you use <code>createExactFacilitator</code>, but no real payment from either has been tested yet. See <a href="https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#guards-that-wallets-add">which ones</a>.</li>
     <li><strong>If the facilitator is down</strong>, the standard offer is left out, and PQ402’s own offers stay.</li>
     <li><strong>If you change the price, the wallet or the facilitator</strong>, a buyer who signed a payment for the old terms can get a 502. The paywall asks for a new payment only once it knows that the old one wasn’t sent. A buyer who sent nothing yet can load the page again without the payment and gets the new price.</li>
     <li><strong>If a buyer makes many payments at once</strong> and the balance doesn’t cover them all, some get a 503 with <code>other_payments_open</code>. Those were never sent, and the buyer can send the same ones again.</li>

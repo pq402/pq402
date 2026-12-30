@@ -47,6 +47,28 @@ async function transfer(change: { from?: string; to?: string; owner?: string; am
     data: Uint8Array.of(12, ...le(change.amount ?? PRICE, 8), 6),
   };
 }
+const hex = (value: string) => Uint8Array.from(Buffer.from(value.replaceAll(" ", ""), "hex"));
+/** A Lighthouse guard of one account. */
+const read = (account: string, data: string): Ix => ({ program: LIGHTHOUSE, accounts: [[account, READONLY]], data: hex(data) });
+const ZERO8 = "0000000000000000";
+/** Captured from Solflare on Mainnet, on 6 December 2026: what it checks of the wallet and of a token account. */
+const SOLFLARE = {
+  wallet: `0605 03 00 3ddf0f0000000000 04 03 00 00 01 ${ZERO8} 00`,
+  account: `0a05 06 08 02 ${ZERO8} 04 03 00 00 06 ${ZERO8} 00 01 089c9af684b154b97efe787b6264b52cca77bf14b3034f68e2d5ae8524653e4e 00 07 00 00`,
+};
+/**
+ * `wallet` and `owner` are captured from Phantom on Mainnet, on 7 December 2026. The others are made from what x402's issues 4437 and
+ * 3318 say of its guards on a sponsored payment, and have the lengths given there: 17, 52, 16 and 27 bytes. Those bytes aren't public.
+ */
+const PHANTOM = {
+  wallet: `0604 03 00 2cc9f00300000000 04 03 00 00 01 ${ZERO8} 00`,
+  owner: "0604 01 02 ce70d6fb568e43ebfc964a90156c3be9563b0817067cab694ebc83efddb37e86 00",
+  seller: `0a04 03 06 ${ZERO8} 00 03 00 00 08`,
+  account: `0604 03 03 01 00 01 a500000000000000 00 08 ${"ab".repeat(32)} 00 a501`,
+  feePayer: `0604 02 03 00 00 01 ${ZERO8} 00`,
+  after: `0a04 04 02 ${ZERO8} 04 06 ${ZERO8} 00 03 00 00 08`,
+};
+const passesLayout = async (instructions: Ix[]) => expect((await facilitator().verify(request(await build(instructions)))).invalidReason).toBe("invalid_exact_svm_transaction_simulation_failed");
 const usual = async (note = "nonce"): Promise<Ix[]> => [limit(), price(), await transfer(), memo(note)];
 
 async function build(instructions: Ix[], change: { feePayer?: string; signers?: SvmWallet[]; version?: 0 | "legacy" } = {}): Promise<string> {
@@ -106,10 +128,13 @@ describe("what settles", () => {
     expect(order.indexOf("simulateTransaction")).toBeLessThan(order.indexOf("sendTransaction"));
   });
 
-  it("allows guards anywhere and more memos, as the spec does", async () => {
+  it("allows the guards of wallets anywhere, and more memos", async () => {
     // Lighthouse isn't on this chain, so only what the facilitator says before the simulation counts.
-    const answer = await facilitator().verify(request(await build([guard(2), limit(), guard(17), price(), await transfer(), memo("a"), memo("b"), guard(9)])));
-    expect(answer.invalidReason).toBe("invalid_exact_svm_transaction_simulation_failed");
+    const [mine, theirs] = [await ata(buyer.address), await ata(seller.address)];
+    await passesLayout([
+      read(theirs, PHANTOM.seller), limit(), read(mine, PHANTOM.account), price(), read(sponsor.address, PHANTOM.feePayer), await transfer(), memo("a"), memo("b"), read(mine, PHANTOM.after),
+    ]);
+    await passesLayout([...(await usual()), read(buyer.address, SOLFLARE.wallet), read(mine, SOLFLARE.account)]);
     expect(await facilitator().settle(request(await build([...(await usual()), memo("second")])))).toMatchObject({ success: true });
   });
 
@@ -165,6 +190,82 @@ describe("draining the fee payer", () => {
     await refused(request(await build([limit(), price(), await transfer({ more: [[sponsor.address, READONLY]] })])), FUNDS);
     for (const first of [0, 1, 18, 255]) await refused(request(await build([...(await usual()), guard(first)])), "invalid_exact_svm_payload_invalid_lighthouse_instruction");
     await refused(request(await build([...(await usual()), { program: LIGHTHOUSE, data: new Uint8Array() }])), "invalid_exact_svm_payload_invalid_lighthouse_instruction");
+  });
+
+  describe("guards that a wallet added", () => {
+    const NOT_ALLOWED = "invalid_exact_svm_payload_guard_not_allowed";
+    const CLOCK = "SysvarC1ock11111111111111111111111111111111";
+    const withGuard = async (item: Ix) => request(await build([...(await usual()), item]));
+    /** Refused from the bytes alone, so one call is enough. */
+    const no = async (item: Ix, reason = NOT_ALLOWED) => expect((await facilitator().verify(await withGuard(item))).invalidReason).toBe(reason);
+
+    it("have the lengths that x402's issue 3318 reports of Phantom, and pass as captured", async () => {
+      expect([PHANTOM.seller, PHANTOM.account, PHANTOM.feePayer, PHANTOM.after].map((data) => hex(data).length)).toEqual([17, 52, 16, 27]);
+      for (const [account, data] of [[buyer.address, PHANTOM.wallet], [await ata(buyer.address), PHANTOM.owner], [await ata(seller.address), PHANTOM.owner]] as const) await passesLayout([...(await usual()), read(account, data)]);
+    });
+
+    it("can't read the clock, whatever instruction they use", async () => {
+      // 15 needs no account. The others are given the clock as the one to check, or as a second one to compare with.
+      const bodies: Record<number, string> = { 5: `01 ${ZERO8} 00`, 6: `01 01 ${ZERO8} 00`, 9: `02 ${ZERO8} 04`, 10: `01 02 ${ZERO8} 04` };
+      const mine = await ata(buyer.address);
+      for (let kind = 2; kind <= 17; kind += 1) {
+        const data = hex(`${kind.toString(16).padStart(2, "0")} 04 ${bodies[kind] ?? `00 00 ${ZERO8} 05`}`);
+        // Nor may an instruction that isn't known here check anything else.
+        for (const accounts of [[], [CLOCK], [mine, CLOCK], ...(kind in bodies ? [] : [[mine]])]) await no({ program: LIGHTHOUSE, accounts: accounts.map((key) => [key, READONLY]), data });
+      }
+      await refused(await withGuard({ program: LIGHTHOUSE, data: hex(`0f04 00 ${ZERO8} 05`) }), NOT_ALLOWED);
+    });
+
+    it("can only check what other payments don't change", async () => {
+      const [mine, theirs] = [await ata(buyer.address), await ata(seller.address)];
+      const all: Record<string, string> = {
+        lamports: `05 04 00 ${ZERO8} 04`, length: `05 04 01 ${ZERO8} 00`, owner: `05 04 02 ${"00".repeat(32)} 00`, known: "05 04 03 00 00", hash: `05 04 08 ${"ab".repeat(32)} 00 a501`,
+        rent: `05 04 04 ${ZERO8} 00`, signer: "05 04 05 01 00", writable: "05 04 06 01 00", executable: "05 04 07 00 00",
+        mint: `09 04 00 ${"ab".repeat(32)} 00`, holder: `09 04 01 ${"ab".repeat(32)} 00`, amount: `09 04 02 ${ZERO8} 04`, delegate: `09 04 03 01 ${"ab".repeat(32)} 01`,
+        state: "09 04 04 01 00", native: `09 04 05 01 ${ZERO8} 00`, delegated: `09 04 06 ${ZERO8} 00`, close: "09 04 07 00 00", derived: "09 04 08",
+      };
+      const token = ["mint", "holder", "delegate", "state", "native", "delegated", "close", "derived"];
+      const allowed = new Map<string, string[]>([
+        [buyer.address, ["lamports", "length", "owner", "known"]],
+        [mine, ["length", "owner", "known", "hash", "amount", ...token]],
+        [theirs, ["length", "owner", "known", ...token]],
+        [sponsor.address, ["length", "owner", "known"]],
+        [seller.address, []], [thief.address, []], [USDC, []],
+      ]);
+      for (const [account, names] of allowed) {
+        for (const [name, data] of Object.entries(all)) {
+          const { invalidReason } = await facilitator().verify(await withGuard(read(account, data)));
+          const refusal = account === sponsor.address ? FUNDS : NOT_ALLOWED;
+          expect([account, name, invalidReason]).toEqual([account, name, names.includes(name) ? "invalid_exact_svm_transaction_simulation_failed" : refusal]);
+        }
+      }
+    });
+
+    it("can only say of the fee payer that it is a plain wallet, and nothing else may name it", async () => {
+      for (const data of [
+        `0604 02 03 01 00 01 ${ZERO8} 00`, `0604 02 03 00 01 01 ${ZERO8} 00`, "0604 02 03 00 00 01 0100000000000000 00", `0604 02 03 00 00 01 ${ZERO8} 04`,
+        `0604 01 02 ${"00".repeat(31)}01 00`, `0604 01 02 ${"00".repeat(32)} 01`, PHANTOM.wallet, "0a04 01 08",
+      ]) await no(read(sponsor.address, data), FUNDS);
+      const good = read(sponsor.address, PHANTOM.feePayer);
+      await no({ ...good, accounts: [[sponsor.address, READONLY], [buyer.address, READONLY]] }, FUNDS);
+      await no({ ...good, program: MEMO }, FUNDS);
+    });
+
+    it("are read to the last byte", async () => {
+      const mine = await ata(buyer.address);
+      const good = hex(PHANTOM.account);
+      for (let length = 1; length < good.length; length += 1) await no({ ...read(mine, ""), data: good.slice(0, length) });
+      for (const data of [
+        `${PHANTOM.account} 00`, `${PHANTOM.seller} 08`, "0604 00", `0604 80 01 ${ZERO8} 00`, `0607 01 01 ${ZERO8} 00`, `0504 01 ${ZERO8} 08`, "0504 03 09 00", "0504 03 00 02", "0504 09",
+        "0904 03 02 00", "0904 09", "0904 04 01 08", `0504 08 ${"ab".repeat(32)} 00 8000`, `0504 08 ${"ab".repeat(32)} 00 80808001`,
+      ]) await no(read(mine, data));
+    });
+
+    it("can be six at most", async () => {
+      const one = read(await ata(buyer.address), "09 04 08");
+      await passesLayout([...(await usual()), ...Array<Ix>(6).fill(one)]);
+      await refused(request(await build([...(await usual()), ...Array<Ix>(7).fill(one)])), "invalid_exact_svm_payload_guard_count_exceeded");
+    });
   });
 
   it("caps the compute limit and price", async () => {
@@ -405,17 +506,102 @@ describe("what the fees can cost in all", () => {
     expect(released[0]).toMatchObject({ payer: buyer.address, payTo: seller.address, fee: 10_001n, at: expect.any(Number) });
   });
 
-  it("refuses guards that read the clock if it is told to, because they can fail only when they land", async () => {
-    const reason = "invalid_exact_svm_payload_invalid_lighthouse_instruction";
-    const clock = "SysvarC1ock11111111111111111111111111111111";
-    for (const item of [guard(15), guard(2, [[clock, READONLY]])]) {
-      const asked = request(await build([...(await usual()), item]));
-      await refused(asked, reason, { refuseClockGuards: true });
-      // The scheme allows them.
-      expect((await facilitator().verify(asked)).invalidReason).toBe("invalid_exact_svm_transaction_simulation_failed");
+  it("never gives out its signature before the payment is recorded, in any answer or log", async () => {
+    const logs = (["log", "info", "warn", "error", "debug"] as const).map((name) => vi.spyOn(console, name).mockImplementation(() => undefined));
+    const now = Date.now;
+    /** Settles where no pending record can be written. The signature is what the RPC server would be asked about. */
+    const check = async (name: string, options: Partial<ExactFacilitatorOptions>, prepare: () => unknown = () => undefined) => {
+      store = new SharedStore();
+      const asked = request(await build(await usual(name)));
+      const { transaction: signature } = await facilitator({ store: new SharedStore(), fetch: async (input, init) => (String(init?.body).includes("sendTransaction") ? Response.json({ jsonrpc: "2.0", id: 1, result: "accepted" }) : fetch(input, init)) }).settle(asked);
+      expect(signature).toMatch(/^.{80,}$/);
+      await prepare();
+      try {
+        const target = facilitator(options);
+        const answers = JSON.stringify([await target.verify(asked), await target.settle(asked)]);
+        expect([name, answers.includes(signature), JSON.stringify(logs.map(({ mock }) => mock.calls)).includes(signature)]).toEqual([name, false, false]);
+        expect(answers).toContain('"success":false');
+        return answers;
+      } finally {
+        Date.now = now;
+        for (const method of ["simulateTransaction", "getEpochInfo"]) chain.onCall(method, null);
+      }
+    };
+    // Another request keeps the claim for as long as this one waits.
+    expect(await check("claimed by another", {}, () => {
+      let skipped = 0;
+      Date.now = () => now() + skipped;
+      const { readRecord } = store;
+      store.readRecord = async (id) => {
+        if (!id.startsWith("exact:")) return readRecord(id);
+        skipped += 6_000;
+        return JSON.stringify({ state: "claimed", at: Date.now(), by: "another" });
+      };
+    })).toContain("settlement_pending");
+    const simulated = (err: string) => () => chain.onCall("simulateTransaction", () => ({ context: { slot: 1 }, value: { err } }));
+    await check("simulation fails", {}, simulated("BlockhashNotFound"));
+    await check("the server says it knows it", {}, simulated("AlreadyProcessed"));
+    await check("no epoch", {}, () => chain.onCall("getEpochInfo", () => null));
+    await check("not admitted", { admit: () => false });
+    await check("not reserved", { reserve: async () => false });
+    await check("reserve throws", { reserve: async () => { throw new Error("down"); } });
+    await check("no budget", { feeBudget: { lamports: 1n } });
+    await check("a setting", { maxComputeUnits: 1 });
+    for (const fails of [true, false]) {
+      await check(`not recorded, ${fails}`, {}, () => {
+        const { replaceRecord } = store;
+        store.replaceRecord = async (id, before, after, ttl) => {
+          if (!after?.includes('"pending"')) return replaceRecord(id, before, after, ttl);
+          if (fails) throw new Error("down");
+          return false;
+        };
+      });
     }
-    const usualGuard = request(await build([...(await usual()), guard(9, [[await ata(buyer.address), READONLY]])]));
-    expect((await facilitator({ refuseClockGuards: true }).verify(usualGuard)).invalidReason).toBe("invalid_exact_svm_transaction_simulation_failed");
+    expect(chain.calls.filter(({ method }) => method === "sendTransaction")).toEqual([]);
+  });
+
+  it("doesn't say that nothing was sent once another request has its claim", async () => {
+    const asked = request(await build(await usual()));
+    const now = Date.now;
+    let results: unknown[] = [];
+    // So slow that another request takes over, and lands it. This one's server doesn't know the blockhash.
+    let isFirst = true;
+    chain.onCall("simulateTransaction", async ({ run }) => {
+      if (!isFirst) return run();
+      isFirst = false;
+      Date.now = () => now() + 21_000;
+      results = [await facilitator().settle(asked)];
+      return { context: { slot: 1 }, value: { err: "BlockhashNotFound" } };
+    });
+    const lagging: typeof fetch = async (input, init) =>
+      String(init?.body).includes("getSignatureStatuses") ? Response.json({ jsonrpc: "2.0", id: 1, result: { context: { slot: 1 }, value: [null] } }) : fetch(input, init);
+    try {
+      expect(await facilitator({ fetch: lagging }).settle(asked)).toMatchObject({ errorReason: "payment_store_unavailable", errorMessage: expect.stringContaining("taken over"), transaction: "" });
+    } finally {
+      Date.now = now;
+    }
+    expect(results).toEqual([expect.objectContaining({ success: true })]);
+  });
+
+  it("takes everything back even if a release throws at once", async () => {
+    const options: Partial<ExactFacilitatorOptions> = { reserve: async () => true, release: () => { throw new Error("unexpected"); } };
+    const { replaceRecord } = store;
+    // Another request takes the claim just before the pending record.
+    store.replaceRecord = async (id, before, after, ttl) => (after?.includes('"pending"') ? false : replaceRecord(id, before, after, ttl));
+    expect(await facilitator(options).settle(request(await build(await usual())))).toMatchObject({ errorReason: "payment_store_unavailable" });
+    expect(await spent()).toBe("0");
+    const open = store.keys().find((id) => id.startsWith("exact-open:"))!;
+    expect(await store.readRecord(open)).toBe("[]");
+  });
+
+  it("asks little about many payments from an empty account", async () => {
+    await chain.createTokenAccount(buyer.address, USDC, 0n);
+    const asked = await Promise.all(Array.from({ length: 50 }, async (_, i) => request(await build(await usual(String(i))))));
+    const target = facilitator();
+    const before = chain.calls.length;
+    const results = await Promise.all(asked.map((one) => target.settle(one)));
+    expect(new Set(results.map(({ errorReason }) => errorReason))).toEqual(new Set(["invalid_exact_svm_transaction_simulation_failed"]));
+    expect(chain.calls.length - before).toBeLessThan(50 * 5);
   });
 
   it("gives a fee back to the window that held it if another request won", async () => {
@@ -935,6 +1121,96 @@ describe("the paywall", () => {
       expect([calls, answer.status, answer.headers.has("payment-required")]).toEqual([2, 502, false]);
     }
     expect(await chain.tokenBalance(seller.address, USDC)).toBe(2n * PRICE);
+  });
+
+  describe("a copy from someone who sees the payment on the chain", () => {
+    /** The payment lands at once and is confirmed a second later. Copies come as soon as it has landed. */
+    async function race(mine: () => Promise<Response>, copy: () => Promise<Response>) {
+      let land!: () => void;
+      const landed = new Promise<void>((resolve) => (land = resolve));
+      let at = 0;
+      chain.onCall("sendTransaction", async ({ run }) => { const id = await run(); at ||= Date.now(); land(); return id; });
+      chain.onCall("getSignatureStatuses", async ({ run }) => {
+        const answer = (await run()) as { value: Array<{ confirmationStatus: string } | null> };
+        if (answer.value[0] && Date.now() - at < 1_000) answer.value[0].confirmationStatus = "processed";
+        return answer;
+      });
+      const buyers = mine();
+      await landed;
+      const copies: Array<Promise<Response>> = [];
+      for (let i = 0; i < 12; i += 1) { copies.push(copy()); await new Promise((resolve) => setTimeout(resolve, 100)); }
+      return [(await buyers).status, ...(await Promise.all(copies)).map(({ status }) => status)];
+    }
+    const patient = { confirmTimeoutMs: 5_000 };
+    const shop = (options = {}) => createPaywall({ networks: [], exact: offer({ facilitator: facilitator(patient), ...options }) });
+    const ok = () => new Response("ok");
+    const ONLY_THE_BUYER = [200, ...Array<number>(12).fill(409)];
+
+    it.each(["the same process", "another process of the seller"])("isn't served instead of the buyer, in %s", async (where) => {
+      const wire = await build(await usual());
+      const one = shop();
+      const two = where === "the same process" ? one : shop();
+      expect(await race(() => one(paid(wire), ok), () => two(paid(wire), ok))).toEqual(ONLY_THE_BUYER);
+    });
+
+    it("isn't settled instead of the buyer's if it goes straight to the facilitator", async () => {
+      const wire = await build(await usual());
+      const one = shop();
+      let copies = 0;
+      const copy = async () => {
+        const result = await facilitator(patient).settle({ ...request(wire), ...((copies += 1) % 2 && { attempt: "a guess" }) });
+        return new Response(null, { status: result.success ? 200 : 409 });
+      };
+      expect(await race(() => one(paid(wire), ok), copy)).toEqual(ONLY_THE_BUYER);
+    });
+
+    it("doesn't have to wait once the first asker was told that it is pending", async () => {
+      blindly();
+      const wire = await build(await usual());
+      expect((await shop({ facilitator: facilitator() })(paid(wire), ok)).status).toBe(502);
+      chain.onCall("getSignatureStatuses", null);
+      const at = Date.now();
+      // The buyer comes back, to another process.
+      expect((await shop()(paid(wire), ok)).status).toBe(200);
+      expect(Date.now() - at).toBeLessThan(3_000);
+    });
+
+    it("waits no longer than the first asker could take, if its server stopped and had another clock", async () => {
+      const wire = await build(await usual());
+      const now = Date.now;
+      let isGone = false;
+      const dying: typeof fetch = async (input, init) => {
+        if (isGone || String(init?.body).includes("sendTransaction")) { isGone = true; return new Promise<Response>(() => undefined); }
+        return fetch(input, init);
+      };
+      // An hour ahead.
+      let shift = 3_600_000;
+      Date.now = () => now() + shift;
+      try {
+        void facilitator({ fetch: dying }).settle(request(wire));
+        await vi.waitFor(() => expect(isGone).toBe(true), 5_000);
+        shift = 0;
+        let isAnswered = false;
+        const waiting = shop({ facilitator: facilitator() })(paid(wire), ok).then((answer) => { isAnswered = true; return answer; });
+        await new Promise((resolve) => setTimeout(resolve, 1_500));
+        expect(isAnswered).toBe(false);
+        shift = 11_000;
+        expect((await waiting).status).toBe(200);
+      } finally {
+        Date.now = now;
+      }
+    });
+
+    it("can't keep others waiting, however many there are", async () => {
+      blindly();
+      const wire = await build(await usual());
+      const one = shop({ facilitator: facilitator({ confirmTimeoutMs: 1_000 }) });
+      const at = Date.now();
+      const answers = await Promise.all(Array.from({ length: 21 }, () => one(paid(wire), ok)));
+      expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([502]));
+      // All together after the first, not one after the other.
+      expect(Date.now() - at).toBeLessThan(10_000);
+    });
   });
 
   describe("after a settings change while a payment is pending", () => {

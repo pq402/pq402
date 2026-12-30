@@ -477,7 +477,7 @@ To check Mainnet payments with your own facilitator, give it an RPC server you t
 
 ## Standard x402 payments
 
-Needs a release after 0.11.1. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. It is off by default.
+Needs a release after 0.11.1. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. The guards that Phantom and Solflare were seen to add are accepted, but no real payment from either has been tested yet. It is off by default.
 
 ```ts
 import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";

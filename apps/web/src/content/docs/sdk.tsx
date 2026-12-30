@@ -699,7 +699,6 @@ export default <>
     <Field name="admit" type="() => boolean | Promise<boolean>">Called before a payment with a good signature and good terms makes the facilitator ask the RPC server. If it returns false or throws, the answer is <code>rate_limited</code>.</Field>
     <Field name="reserve" type="(payment: ExactReservation) => Promise<boolean>">Called for each new payment just before it is recorded and sent, with <code>id</code>, <code>payer</code>, <code>payTo</code>, <code>fee</code> and <code>at</code>, the time in milliseconds. If it returns false, the answer is <code>rate_limited</code>.</Field>
     <Field name="release" type="(payment: ExactReservation) => Promise<unknown>">Takes back what <code>reserve</code> allowed, once: if nothing was sent, or when a request finds that the payment expired without landing. That request can reach another server.</Field>
-    <Field name="refuseClockGuards" type="boolean, default false">Refuses Lighthouse guards that read the clock or another sysvar. With one, a buyer can make a payment that passes the simulation and fails when it lands, which costs only you. x402 allows these guards. Turn it on if strangers can use your facilitator.</Field>
   </Fields>
   <p><strong>Returns</strong> an <code>ExactFacilitator</code> with <code>verify</code>, <code>settle</code>, <code>supported</code>, <code>isReady</code> and the address <code>feePayer</code>. Pass it to <code>standardExact</code> as <code>facilitator</code>, or to <code>createFacilitator</code> as <code>exact</code>.</p>
 

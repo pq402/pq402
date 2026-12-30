@@ -116,8 +116,6 @@ export function standardExactSettler({ dailySettlements, perSeller, ...options }
     fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) }),
     // Only payments whose signature and terms are good get here, so junk can't use up what everyone shares.
     admit: () => standardTotalLimiter.check("all").allowed,
-    // It is for sellers who aren't ours, so anyone can send payments that fail on purpose.
-    refuseClockGuards: true,
     // Taken before a payment is sent, whatever becomes of it, and given back only if it never landed.
     async reserve({ payTo, at }) {
       const taken: string[] = [];

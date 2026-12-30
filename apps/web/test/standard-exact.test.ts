@@ -299,10 +299,6 @@ describe("the routes", () => {
     expect(await settler().settle(await pay())).toMatchObject({ errorReason: "rate_limited" });
   });
 
-  it("refuse guards that read the clock", () => {
-    expect(standardExactSettler(standardExactSettings()!, new MemoryPaymentStore(), true)).toMatchObject({ refuseClockGuards: true });
-  });
-
   it("give the share back if the minute is used up, or the store fails before the day is taken", async () => {
     start({ PAY_TO: "*", DAILY_SETTLEMENTS: "10" });
     vi.stubEnv("KV_REST_API_URL", "https://store.example");

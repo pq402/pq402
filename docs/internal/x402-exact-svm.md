@@ -51,6 +51,10 @@ Short names for the files cited, with line numbers:
 - Up to eight more recipients can share a payment (SVM:475). A sponsor that doesn't advertise `maxSplits` must refuse any (SVM:574). It pays for new token accounts only if it advertises `ataCreationSponsored` (SVM:575, 586).
 - `/supported` returns `kinds`, `extensions` and `signers` (V2:483-485). Each kind has `x402Version`, `scheme`, `network` and an optional `extra` (V2:491-494), which here holds `feePayer` (SVM:557-565). `signers` maps a pattern such as `solana:*` to an array of addresses (V2:472-475).
 
+## Where PQ402 departs from the spec
+
+- A Lighthouse assertion may name the fee payer, if all it checks is that the System program owns it and that it has no data. SVM:282 and SVM:394 forbid it. Phantom adds this one to sponsored payments (x402 issues 4437 and 3318), and x402's PR 4447 would allow it. It only reads, so it can't cost the fee payer anything.
+
 ## Where PQ402 is stricter
 
 This is the policy of PQ402's implementation, not the spec. The spec lets a sponsor refuse a valid payment and set stricter limits (SVM:272, 367-368).
@@ -62,6 +66,7 @@ This is the policy of PQ402's implementation, not the spec. The spec lets a spon
 - `TransferChecked` has exactly four accounts, which leaves out multisig owners and transfer hooks.
 - Only mints on an allowlist. The default is USDC.
 - Lower caps on compute units and their price, a smallest amount for each token, and a budget for all fees together.
+- Lighthouse assertions: only discriminators 5, 6, 9 and 10, at most six, each on one account of the payment and on nothing that other transactions change.
 - The fee payer's own token account can't be the source, even for a buyer who may spend from it.
 - Payments are recorded for a day instead of 120 seconds, before they are sent, and the chain decides what became of them. The record is read before any setting applies.
 - A memo that starts with `pq402:` is refused. Bridge Mode finds its payments by that memo, so one Mainnet transfer must not count as both.

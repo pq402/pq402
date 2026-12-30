@@ -16,6 +16,8 @@ const SETTLE_TIMEOUT_MS = 90_000;
 const RETRY_WITHIN_MS = 30_000;
 /** Longer than a facilitator remembers a payment. */
 const DELIVERED_MS = 2 * 86_400_000;
+/** How long a copy of a payment waits for the first request with it. Longer than that one can take, unless its facilitator hangs. */
+const COPY_WAIT_MS = SETTLE_TIMEOUT_MS + RETRY_WITHIN_MS;
 
 const FAILED = "invalid_exact_svm_transaction_failed";
 /**
@@ -31,10 +33,11 @@ const FROM_BYTES = new Set([
 ].map((name) => `invalid_exact_svm_payload_${name}`));
 /**
  * `createExactFacilitator` says these only after it looked for a record of the payment and, where it matters, at the chain. That
- * counts only for payments that name its own fee payer: another facilitator may have sent the others. The first six can be a
+ * counts only for payments that name its own fee payer: another facilitator may have sent the others. After the two about guards, six can be a
  * setting elsewhere: x402's reference code can take smart wallets, whose transactions look different.
  */
 const FROM_OURS = new Set([
+  "invalid_exact_svm_payload_guard_count_exceeded", "invalid_exact_svm_payload_guard_not_allowed",
   "invalid_exact_svm_payload_excessive_signers", "invalid_exact_svm_payload_no_transfer_instruction",
   "invalid_exact_svm_payload_transaction_instructions_order", "invalid_exact_svm_payload_unknown_instruction",
   "invalid_exact_svm_payload_transaction_instructions_compute_limit_instruction", "invalid_exact_svm_payload_transaction_instructions_compute_price_instruction",
@@ -80,6 +83,8 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   let ownFeePayer: unknown = facilitator?.feePayer;
   /** The payments that a request here was served for, oldest first. */
   const delivered = new Map<string, number>();
+  /** The first request with each payment that is being settled. */
+  const settling = new Map<string, Promise<unknown>>();
   let cached: { at: number; kind: Promise<Record<string, unknown> | null> } | null = null;
 
   /** What the facilitator says about itself, or null if it doesn't settle this. */
@@ -191,6 +196,20 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       // Only for a facilitator that says it knows the field: another could refuse the whole request.
       ...(ours && { attempt: bytesToHex(sha256(concatBytes(secret, message))) }),
     };
+    // The facilitator can't tell the requests of one process apart. Whoever sees the payment on the chain can send a copy, and must
+    // not be served before the buyer. All copies go on together after this, so none of them can hold up the others.
+    const earlier = settling.get(id);
+    if (earlier) await within(earlier, COPY_WAIT_MS);
+    const mine = settleOnce(request, id, ours, transfer.feePayer);
+    if (!settling.has(id)) {
+      settling.set(id, mine);
+      const done = () => void (settling.get(id) === mine && settling.delete(id));
+      mine.then(done, done);
+    }
+    return { requirements, ...(await mine) };
+  }
+
+  async function settleOnce(request: FacilitatorRequest, id: string, ours: boolean, feePayer: string): Promise<{ settle: SettleResult | null; unsent?: boolean; isWaiting?: boolean }> {
     const startedAt = Date.now();
     let settle = await callSettle(request);
     const wasLost = settle === "lost";
@@ -198,7 +217,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       await new Promise((resolve) => setTimeout(resolve, 500 * tries));
       settle = await callSettle(request);
     }
-    if (settle === "lost" || settle === "unclear") return { settle: null, requirements };
+    if (settle === "lost" || settle === "unclear") return { settle: null };
     if (settle.success) {
       // The facilitator tells this process as often as it asks, so this is what lets one request have it. Nothing waits in between.
       const now = Date.now();
@@ -206,13 +225,12 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
         if (now - at < DELIVERED_MS) break;
         delivered.delete(old);
       }
-      if (delivered.has(id)) return refuse("duplicate_settlement", settle.transaction, false);
+      if (delivered.has(id)) return { settle: { success: false, errorReason: "duplicate_settlement", transaction: settle.transaction, network }, unsent: false };
       delivered.set(id, now);
     }
-    const isOwnFeePayer = ours && transfer.feePayer === ownFeePayer;
+    const isOwnFeePayer = ours && feePayer === ownFeePayer;
     return {
       settle,
-      requirements,
       unsent: !settle.success && isUnsent(settle, ours, isOwnFeePayer, wasLost),
       isWaiting: isOwnFeePayer && !wasLost && settle.errorReason === "other_payments_open" && !settle.transaction,
     };
@@ -245,6 +263,13 @@ function isUnsent({ errorReason = "", transaction }: SettleResult, ours: boolean
   // The first call may have settled it, or still be about to.
   if (wasLost) return ours && FROM_BYTES.has(errorReason);
   return FROM_BYTES.has(errorReason) || (isOwnFeePayer && FROM_OURS.has(errorReason));
+}
+
+/** Waits for `work` to end, however it ends, but no longer than `ms`. */
+async function within(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([work.catch(() => undefined), new Promise((resolve) => (timer = setTimeout(resolve, ms)))]);
+  clearTimeout(timer);
 }
 
 const DONT_PAY_AGAIN = "Don't make a new payment. Look up the transaction, and contact the seller.";

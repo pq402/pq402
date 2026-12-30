@@ -848,13 +848,13 @@ For a [standard x402 payment](#standard-x402-payments), `settle` can also answer
 | Code | Meaning |
 |---|---|
 | `duplicate_settlement` | This payment was already settled, or it was sent and the request names other terms |
-| `settlement_pending` | The payment was sent and isn't confirmed yet, or another request is checking it right now. Send the same payment again to get the result, and don't make a new one |
+| `settlement_pending` | The payment was sent and isn't confirmed yet, or another request is checking it right now, and then `transaction` is empty. Send the same payment again to get the result, and don't make a new one |
 | `invalid_exact_svm_transaction_simulation_failed` | The transaction would fail, so it wasn't sent. The usual reasons are too little money or an old blockhash |
 | `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, or expired before it got there, so no money moved. `transaction` names it |
 | `solana_unavailable` | The facilitator's Solana RPC server gave no usable answer. This request sent nothing. Send the same payment again |
 | `fee_budget_exhausted` | The facilitator has used up its budget for network fees for now. This request sent nothing |
 | `rate_limited` | Too many payments for now: in all, or for this seller. This request sent nothing, but an earlier one may have |
-| `other_payments_open` | Other payments from this token account are on their way, and its balance doesn't cover this one too, or there are 100 already. This payment was never sent. Send the same one again shortly |
+| `other_payments_open` | Other payments by this wallet from this token account are on their way, and its balance doesn't cover this one too, or there are 100 already. This payment was never sent. Send the same one again shortly |
 | `unexpected_settle_error` | An error of the facilitator that has no code of its own. It doesn't say whether the payment was sent. Send the same payment again |
 
 ### From receipt recovery
@@ -1167,17 +1167,40 @@ It comes last in `accepts`:
 
 1. The scheme, network, amount, asset and recipient are the same in the payment and in the seller's terms. The asset is on its list, the amount is at least the smallest one for it, and the seller is on its list, if it has one. The buyer isn't the seller.
 2. The transaction is version 0, at most 1,232 bytes, without address lookup tables, and has two signers: the fee payer first, then the buyer, whose signature is valid.
-3. No instruction names the fee payer, and neither its own token account nor the seller's is the source.
-4. The instructions are a compute limit, a compute price, one `TransferChecked` and optional memos, in this order. The limit and the price are at most 200,000 units and 50,000 millionths of a lamport by default. Lighthouse checks may stand between them. The hosted facilitator refuses those that read the clock, with `invalid_exact_svm_payload_invalid_lighthouse_instruction`, and so does any other with `refuseClockGuards`. Anything else is refused.
+3. No instruction names the fee payer, except a guard as described below, and neither its own token account nor the seller's is the source.
+4. The instructions are a compute limit, a compute price, one `TransferChecked` and optional memos, in this order. The limit and the price are at most 200,000 units and 50,000 millionths of a lamport by default. Up to six [guards of a wallet](#guards-that-wallets-add) may stand between them. Anything else is refused.
 5. The transfer goes from the buyer to the seller's token account, for exactly the price.
 6. No memo starts with `pq402:`. Bridge Mode reads such a memo as its own, so one transfer could otherwise count twice. The paywall checks this too, whatever facilitator it uses.
 7. The seller's token account exists, and a simulation of the transaction succeeds.
 
-Before the last check it claims the message's hash in its store, so only one of several copies is simulated. The others wait, and can then send the same signed transaction again, which Solana takes only once. Payments from one token account go on together only if its balance covers all of them, and at most 100 at a time, because they stand in one record. After about 5 seconds, a payment that still waits looks up the ten oldest of the others. It stops counting those that landed, failed or can't be sent any more, for example because their server stopped. If the balance still doesn't cover it, the answer is `other_payments_open`, and it was never sent.
+#### Guards that wallets add
+
+Before they sign, Phantom and Solflare can add instructions of the Lighthouse program to a payment. These only read, and make the transaction fail if something isn't as the wallet showed it. x402's spec allows nearly all of them. But one that reads the clock, or an account that others keep changing, can pass the simulation and fail a moment later, and then the fee payer has paid for nothing. So this facilitator reads each guard to its last byte, and accepts only what wallets were seen to use:
+
+| A guard on | May check |
+|---|---|
+| The buyer's wallet | Its SOL, its owner and the length of its data |
+| The token account that pays | Any field of a token account, its owner, and the length and hash of its data |
+| The token account of `payTo` | The same, except the amount and the hash, because other payments change them |
+| The fee payer | Only that its owner is the System program and that it has no data |
+
+Only the instructions 5, 6, 9 and 10 can do this, each for one account. Another one, or another account, gives `invalid_exact_svm_payload_guard_not_allowed`, and more than six guards give `invalid_exact_svm_payload_guard_count_exceeded`. Both codes are PQ402's own.
+
+**The guard on the fee payer is a deliberate exception.** x402's spec keeps the fee payer out of every instruction. Phantom adds this guard to payments whose fee someone else pays, so without the exception its users couldn't pay. It can't cost the fee payer anything: Lighthouse only reads the account, both facts stay true, and every other instruction that names the fee payer is still refused. x402 has a [proposal](https://github.com/x402-foundation/x402/pull/4447) to allow it too.
+
+**Not tested with a real payment.** The rules come from Lighthouse's source, from captured transactions and from reports to x402. No payment from Phantom or Solflare on Mainnet has gone through this code yet. A wallet that adds other guards is refused, and nothing is sent.
+
+#### How it settles
+
+Before the last check it claims the message's hash in its store, so only one of several copies is simulated. The others wait, and can then send the same signed transaction again, which Solana takes only once. Payments that one wallet makes from one token account go on together only if its balance covers all of them, and at most 100 at a time, because they stand in one record. If the balance doesn't even cover this one, it is refused at once. A second wallet that may spend from the account has a record of its own, so that nobody can hold up someone else's payments. Two such payments can go out with money for one, and then one fails and costs its fee. After about 5 seconds, a payment that still waits looks up the ten oldest of the others. It stops counting those that landed, failed or can't be sent any more, for example because their server stopped. If the balance still doesn't cover it, the answer is `other_payments_open`, and it was never sent.
 
 A payment that fails in the simulation gets the same refusal for 5 seconds from that process, without another look at the chain.
 
-Then it adds the most that the payment can cost to `feeBudget`, writes a pending record, adds the fee payer's signature and sends the transaction. It sends nothing if the record can't be written. A payment that expires without landing gives its part of the budget back. One that fails on the chain doesn't, because it has cost its fee. Whatever the RPC server answers to that, only the transaction's status on the chain decides. A payment that isn't confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, also to another server with the same store or after a crash, and one request gets the success. The record comes before any setting: a payment that was sent gets its result also after the fee payer's key, the smallest amount, the lists or the caps have changed. If the record itself was lost and a setting now refuses the payment, it first looks for the transaction on the chain, and answers `duplicate_settlement` if it landed. It can't find one that was sent with another fee payer's key. If the request then names other terms than the payment pays, the answer is `duplicate_settlement` with the transaction, never a success.
+Then it adds the most that the payment can cost to `feeBudget`, writes a pending record, adds the fee payer's signature and sends the transaction. It sends nothing if the record can't be written. A payment that expires without landing gives its part of the budget back. One that fails on the chain doesn't, because it has cost its fee. Whatever the RPC server answers to that, only the transaction's status on the chain decides. A payment that isn't confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, also to another server with the same store or after a crash, and one request gets the success.
+
+Once a payment is on the chain, anyone can see it and send a copy. So until the request that sent it has its answer, only that one can have the success. Others wait for it, at most as long as it can take and 10 seconds more, by the clocks of both servers. In the paywall, a copy also waits for the first request with the same payment. After that, whoever sends the payment first gets the success: see [what can go wrong](THREAT-MODEL.md#standard-x402-payments).
+
+The record comes before any setting: a payment that was sent gets its result also after the fee payer's key, the smallest amount, the lists or the caps have changed. If the record itself was lost and a setting now refuses the payment, it first looks for the transaction on the chain, and answers `duplicate_settlement` if it landed. It can't find one that was sent with another fee payer's key. If the request then names other terms than the payment pays, the answer is `duplicate_settlement` with the transaction, never a success.
 
 A pending payment counts as failed once its blockhash has expired at `finalized` and the transaction isn't found, by an RPC server that has seen that slot and has the history since the payment was recorded. `transaction` is set in every answer about a payment that was sent, also when it failed.
 

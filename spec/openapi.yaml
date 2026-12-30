@@ -3878,6 +3878,8 @@ components:
         - invalid_exact_svm_network_mismatch
         - invalid_exact_svm_payload_amount_mismatch
         - invalid_exact_svm_payload_excessive_signers
+        - invalid_exact_svm_payload_guard_count_exceeded
+        - invalid_exact_svm_payload_guard_not_allowed
         - invalid_exact_svm_payload_invalid_lighthouse_instruction
         - invalid_exact_svm_payload_memo_count
         - invalid_exact_svm_payload_memo_mismatch
