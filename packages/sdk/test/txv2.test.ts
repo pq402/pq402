@@ -106,13 +106,13 @@ describe("a number that its field can't hold is refused, not cut short", () => {
   it("doesn't round the bump of an address", () => {
     const signer = [1, 2, 3, 4, 5, 6].map(wallet).find(({ bump }) => bump < 255)!;
     expect(typedSignerAddressAtBump(signer.publicKey, signer.bump)).toEqual(signer.address);
-    expect(() => typedSignerAddressAtBump(signer.publicKey, signer.bump + 0.5)).toThrow("not an integer");
+    expect(() => typedSignerAddressAtBump(signer.publicKey, signer.bump + 0.5)).toThrow("doesn't fit in u8");
   });
 
   it("says which number it was", () => {
     expect(() => oneByte.programIndex!(257)).toThrow("257 doesn't fit in u8");
     expect(() => oneByte.accountIndexes!(-1)).toThrow("-1 doesn't fit in u8");
-    expect(() => oneByte.accountIndexes!(1.5)).toThrow("1.5 cannot be converted to a BigInt because it is not an integer");
+    expect(() => oneByte.accountIndexes!(1.5)).toThrow("1.5 doesn't fit in u8");
   });
 
   it("keeps the largest and the smallest value", () => {

@@ -77,10 +77,9 @@ export function base64ToBytes(value: string): Uint8Array {
 
 /** A number as `length` bytes, the lowest first. Cut short, it would be another account, count or amount, so one that doesn't fit is refused. */
 function toLe(value: number | bigint, length: number): Uint8Array {
-  // BigInt refuses fractions and NaN.
-  const whole = BigInt(value);
-  if (whole >> BigInt(8 * length)) throw new RangeError(`${value} doesn't fit in u${8 * length}`);
-  return Uint8Array.from({ length }, (_, i) => Number((whole >> BigInt(8 * i)) & 0xffn));
+  const from = (byte: number) => BigInt(value) >> BigInt(8 * byte);
+  if ((typeof value === "number" && !Number.isInteger(value)) || from(length)) throw new Error(`${value} doesn't fit in u${8 * length}`);
+  return Uint8Array.from({ length }, (_, i) => Number(from(i) & 0xffn));
 }
 
 export const u8 = (value: number) => toLe(value, 1);
