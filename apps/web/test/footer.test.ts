@@ -50,7 +50,7 @@ describe("footer", () => {
   });
   it("opens every page in this tab with plain links", () => {
     expect(html).not.toContain("target=");
-    expect(read("src/components/site/SiteFooter.tsx")).not.toMatch(/from ['"]next\/link['"]/);
+    for (const f of ["SiteFooter", "FooterView"]) expect(read(`src/components/site/${f}.tsx`)).not.toMatch(/from ['"]next\/link['"]/);
   });
   it("leaves the site only for our own accounts and packages", () => {
     expect([...new Set(links.map(({ href }) => href).filter((href) => !/^[/#]/.test(href)))].sort()).toEqual([

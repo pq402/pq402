@@ -16,6 +16,8 @@ const server = await createViteServer({ configFile: false, logLevel: "error", ap
 afterAll(() => server.close());
 const load = async (file: string) => ((await server.ssrLoadModule(file)) as { default: ComponentType<{ children?: ReactNode }> }).default;
 const Layout = await load("@/app/layout");
+/** The frame of /rob and /rob/tx, which is outside src/app. */
+const Frame = (await load("@/pages/_app")) as ComponentType<{ Component: ComponentType; pageProps: object }>;
 const paths = Object.values(tokenPages).map((page) => page.path);
 const tokenRoutes = Object.fromEntries(await Promise.all(paths.map(async (path) => [path, await load(`@/app${path}/page`)] as const)));
 
@@ -70,6 +72,37 @@ describe("at launch", () => {
     expect(bar.indexOf("data-bar-slot")).toBeLessThan(bar.indexOf('href="/agent"'));
     expect(read("src/components/site/SiteNav.module.css")).toContain("@media (max-width: 479px) { .actions:has([data-bar-slot]) .cta { display: none; } }");
     expect(menu(layout())).toContain('href="/agent"');
+  });
+  it("/rob has the bar, menu and footer of a site without the token, down to the last letter", () => {
+    const framed = () => renderToStaticMarkup(createElement(Frame, { Component: () => null, pageProps: {} }));
+    const html = framed(), withToken = layout();
+    expect(header(html)).toContain('href="/agent"');
+    expect(html).not.toMatch(about);
+    for (const own of [address, treasury, reserve]) expect(html).not.toContain(own);
+    for (const name of names) vi.stubEnv(name, "");
+    expect(framed()).toBe(html);
+    const plain = layout();
+    expect(plain).not.toBe(withToken);
+    expect(html).toBe(plain.slice(plain.indexOf('<a href="#content"'), plain.indexOf("</body>")));
+  });
+  it("nothing that /rob loads knows the token", () => {
+    // All of src/pages runs in the browser. src/app writes its 404 page, with the token's bar and footer, into the source of each of its pages, so /rob can't be there.
+    expect(existsSync(resolve(web, "src/app/rob/page.tsx"))).toBe(false);
+    const seen = new Set<string>(), queue = readdirSync(resolve(web, "src/pages"), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".tsx")).map((f) => resolve(web, "src/pages", f));
+    expect(queue).toHaveLength(5);
+    for (let file = queue.pop(); file; file = queue.pop()) {
+      if (seen.has(file)) continue;
+      seen.add(file);
+      for (const [, name] of readFileSync(file, "utf8").matchAll(/(?:from|import|import\()\s*['"]((?:@|\.\.?)\/[^'"]+)['"]/g)) {
+        const base = name!.startsWith("@/") ? resolve(web, "src", name!.slice(2)) : resolve(file, "..", name!);
+        const found = [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((f) => /\.(?:tsx?|css|json)$/.test(f) && existsSync(f));
+        expect(found, `${name} in ${file}`).toBeDefined();
+        if (/\.tsx?$/.test(found!)) queue.push(found!);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(40);
+    const code = (f: string) => readFileSync(f, "utf8").replace(/\/\*[\s\S]*?\*\/|^\s*\/\/.*$/gm, "");
+    for (const f of seen) { expect(f).not.toMatch(/token-pages|config\/token|TokenPill|PumpPill/); expect(code(f), f).not.toMatch(about); }
   });
   it("the phone menu lists the token's pages first under Network, and leaves the other groups alone", () => {
     const added = launchMenu().find((g) => g.title === "Network")!.links.slice(0, 5).map((l) => l.href);

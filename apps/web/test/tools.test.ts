@@ -137,9 +137,9 @@ describe("links", () => {
       for (const [, href] of read(file).matchAll(/(?:href="|'|")((?:\/|#)[a-z][a-z0-9/-]*(?:#[a-z0-9-]+)?|\/#[a-z0-9-]+)["']/g)) {
         if (!href || /^\/(api|supported|settle|demo|feed|discovery|paid|agent-policy|sessions|mcp|check\/batch|checkout|pay\/links|readiness\/(?:scan|badge))\b/.test(href)) continue;
         const [path = "", hash] = href.split("#");
-        const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : path.startsWith("/docs/") ? `content/docs/${path.slice(6).replaceAll("/", "-")}.tsx` : `app${path}/page.tsx`;
+        const own = path === "" ? (file.startsWith("app/") ? file : "home") : path === "/" ? "home" : path.startsWith("/docs/") ? `content/docs/${path.slice(6).replaceAll("/", "-")}.tsx` : path === "/rob" ? "pages/rob/index.tsx" : `app${path}/page.tsx`;
         if (own !== "home" && !existsSync(resolve(src, own))) problems.push(`${file}: ${href}`);
-        else if (hash && hash !== "top" && !anchored(own === "home" ? homeIds : read(own) + (read(own).includes("<LiveFeed") ? read("components/LiveFeed.tsx") : "") + (read(own).includes("<AgentTabs") ? read("components/tools/AgentTabs.tsx") : "") + ["Demo", "Compare", "Roadmap", "Benchmarks"].filter((c) => read(own).includes(`<${c} `)).map((c) => read(`components/${c}.tsx`)).join(""), hash)) problems.push(`${file}: ${href}`);
+        else if (hash && hash !== "top" && !anchored(own === "home" ? homeIds : read(own) + (read(own).includes("<LiveFeed") ? read("components/LiveFeed.tsx") : "") + (read(own).includes("<RobPrivacy") ? read("components/rob/Privacy.tsx") : "") + (read(own).includes("<AgentTabs") ? read("components/tools/AgentTabs.tsx") : "") + ["Demo", "Compare", "Roadmap", "Benchmarks"].filter((c) => read(own).includes(`<${c} `)).map((c) => read(`components/${c}.tsx`)).join(""), hash)) problems.push(`${file}: ${href}`);
       }
     }
     expect(problems).toEqual([]);
@@ -163,7 +163,7 @@ describe("links", () => {
     const linked = new Set([...groups.flatMap((g) => g.links), ...legal].map((l) => l.href));
     for (const page of Object.values(pages)) expect(linked.has(page.path)).toBe(true);
     expect(read("components/site/SiteNav.tsx")).toContain("{groups.map((g) => (");
-    expect(read("components/site/SiteFooter.tsx")).toContain("{legal.map((l) => ");
+    expect(read("components/site/FooterView.tsx")).toContain("{legal.map((l) => ");
     expect(home.cta.href).toBe("/pay");
     expect(home.closing.action.href).toBe("/pay");
     const official = ["https://x.com/usepqpay", "https://github.com/pq402/pq402", "https://www.npmjs.com/package/@pq402xyz/sdk", "https://crates.io/crates/pq402-wire"];
