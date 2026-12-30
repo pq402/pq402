@@ -154,10 +154,10 @@ export class Pq402AgentError extends Error {
 function ownPayment(cause: unknown, signal: AbortSignal | undefined): Pq402AgentError | null {
   for (let error = cause, depth = 0; error instanceof Error && depth < 5; error = error.cause, depth += 1) {
     if (signal?.aborted && error === signal.reason) return null;
-    if (error instanceof Pq402AgentError && error.paid !== "no") return error;
-    if (error instanceof BridgePaymentError && error.paid !== "no") {
-      return new Pq402AgentError(error.paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { cause, paid: error.paid });
-    }
+    // The errors of `createPq402Fetch`, `bridgeFetch` and `payCheckout` have it.
+    const { paid } = error as { paid?: unknown };
+    if (paid !== "yes" && paid !== "unknown") continue;
+    return error instanceof Pq402AgentError ? error : new Pq402AgentError(paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { cause, paid });
   }
   return null;
 }

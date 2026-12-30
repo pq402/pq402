@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from "vitest";
 import { createPq402Fetch, createSpendingPolicy, Pq402AgentError } from "../src/agents/index.js";
 import { startSimulator, type Simulator } from "../src/cli/dev/server.js";
-import { BridgePaymentError, type PreparedBridgePayment } from "../src/index.js";
+import { BridgePaymentError, CheckoutError, type PreparedBridgePayment } from "../src/index.js";
 
 let simulator: Simulator;
 beforeAll(async () => {
@@ -50,6 +50,8 @@ it.each([
     const code = paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown";
     expect(await failing({ thrown: real, ...where })).toMatchObject({ error: { name: "Pq402AgentError", code, paid, cause: real }, ...unpaid });
   }
+  const checkout = new CheckoutError("outcome_unknown", "No clear answer", { paid: "unknown" });
+  expect(await failing({ thrown: checkout, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: checkout }, ...unpaid });
 });
 
 it("says that nothing was paid if the app's code refuses for another reason", async () => {
