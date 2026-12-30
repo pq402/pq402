@@ -542,6 +542,7 @@ describe("the paywall", () => {
       [502, result("internal_error", "", 500)],
       [502, result("invalid_exact_svm_payload_amount_mismatch", "", 500)],
       [502, result("rate_limited", "", 429)],
+      [502, result("invalid_exact_svm_payload_amount_mismatch", "", 429)],
       [502, result("invalid_exact_svm_payload_amount_mismatch", "5".repeat(87))],
       [502, result("settlement_pending", "5".repeat(87))],
       [502, result("payment_store_unavailable")],
