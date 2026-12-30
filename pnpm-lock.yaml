@@ -48,8 +48,8 @@ importers:
         specifier: 6.0.1
         version: 6.0.1
       '@fontsource/geist-mono':
-        specifier: 5.3.1
-        version: 5.3.1
+        specifier: 6.0.1
+        version: 6.0.1
       '@pq402xyz/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -628,8 +628,8 @@ packages:
   '@fastify/proxy-addr@5.1.3':
     resolution: {integrity: sha512-ptgIgB+abBNTs5lsKNvFaKMCauPaTOE6ZIjxJr3FxCLehmYQQKYGg4srwwNICR9QQlFrYw59jWAo+i9GalVCaw==}
 
-  '@fontsource/geist-mono@5.3.1':
-    resolution: {integrity: sha512-Zln23k+Zpo++dJfjTYZ0rJ9fBmWoNBP2b2F60kkeViwTzx1J0EmpEvSMpP4IBrpxJvNTnp3AVCCjgZA4hffS5g==}
+  '@fontsource/geist-mono@6.0.1':
+    resolution: {integrity: sha512-WUNAb8cVE25AV5xVRjdBUjre57rjDun0PlblCTf/3b6AuTUuOJmouJVKVmMy6Rk7eedYPpVwW0onJ6PZ1PVvuQ==}
 
   '@fontsource/geist@6.0.1':
     resolution: {integrity: sha512-h6hGmfEm5lMd8PFJ6+Bc3iR1AydF/LdbhGahs5M9of9eFB/czNxns++zCk+foBsAdkOWTo5+vambtulS179vSg==}
@@ -3305,7 +3305,7 @@ snapshots:
       '@fastify/forwarded': 3.1.2
       ipaddr.js: 2.5.0
 
-  '@fontsource/geist-mono@5.3.1': {}
+  '@fontsource/geist-mono@6.0.1': {}
 
   '@fontsource/geist@6.0.1': {}
 
