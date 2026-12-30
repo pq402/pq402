@@ -3,6 +3,7 @@ import {
   getBase64EncodedWireTransaction, partiallySignTransaction, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
 import { base58Encode, base64ToBytes, createPaywall, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, MemoryPaymentStore, encodeHeaderJson, decodeHeaderJson, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
+import { withPaywall } from "@pq402xyz/sdk/next";
 import { createExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactFacilitatorOptions } from "@pq402xyz/sdk/x402";
 import { findAssociatedTokenPda } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -1682,6 +1683,17 @@ describe("the paywall", () => {
     const answers = await Promise.all([1, 2, 3, 4].map(() => patient(paid(wire), () => new Response("ok"))));
     expect(answers.map(({ status }) => status).sort()).toEqual([200, 409, 409, 409]);
   }, 20_000);
+
+  it("names the transaction, and no receipt, if a Next.js handler fails", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const route = withPaywall({ networks: [], exact: offer() }, () => { throw new Error("internal detail"); });
+    const answer = await route(paid(await build(await usual())), { params: Promise.resolve({}) });
+    log.mockRestore();
+    const { transaction } = decodeHeaderJson<{ transaction: string }>(answer.headers.get(HEADER_PAYMENT_RESPONSE)!);
+    const body = (await answer.json()) as { message: string };
+    expect([answer.status, body]).toEqual([500, { error: "handler_failed", message: expect.stringContaining("Look up the transaction"), transaction }]);
+    expect(body.message).not.toContain("receipt");
+  });
 
   it("doesn't send the attempt to a facilitator that doesn't know it", async () => {
     const bodies: string[] = [];
