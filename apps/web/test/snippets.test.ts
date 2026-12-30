@@ -13,11 +13,14 @@ it("every documentation snippet type-checks", () => {
   const all = [["", snippets], ["accept_", accept], ["agents_", agents], ["concepts_", concepts], ["reference_", reference]] as const;
   const named = all.flatMap(([from, set]) => Object.entries(set as Record<string, unknown>).filter((e): e is [string, string] => typeof e[1] === "string").map(([name, text]) => [from + name, text] as const));
   const files = new Map(named.filter(([, text]) => /from "@pq402xyz\/sdk[/"]/.test(text)).map(([name, text]) => [resolve(dir, `__${name}.${text.includes('</') ? 'tsx' : 'ts'}`), text]));
+  files.set(resolve(dir, "facilitator.ts"), reference.exactFacilitator); // another sample imports it
   expect(files.size).toBeGreaterThan(24);
   const options: ts.CompilerOptions = { strict: true, noEmit: true, jsx: ts.JsxEmit.ReactJSX, skipLibCheck: true, target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext, moduleResolution: ts.ModuleResolutionKind.Bundler, lib: ["lib.es2022.d.ts", "lib.dom.d.ts", "lib.dom.iterable.d.ts"], types: ["node"], paths: {
     // The site doesn't use these frameworks. The examples do.
     hono: [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono")],
     "@hono/node-server": [resolve(dir, "../../../../examples/hono-paywall/node_modules/@hono/node-server")],
+    "hono/bearer-auth": [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono/dist/middleware/bearer-auth/index.d.ts")],
+    "hono/body-limit": [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono/dist/middleware/body-limit/index.d.ts")],
     "hono/cors": [resolve(dir, "../../../../examples/hono-paywall/node_modules/hono/dist/middleware/cors/index.d.ts")],
     express: [resolve(dir, "../../../../examples/express-paywall/node_modules/@types/express")],
     fastify: [resolve(dir, "../../../../tests/node_modules/fastify")],

@@ -194,6 +194,7 @@ describe("402 middleware and client", () => {
 
     const unpaid = await handler(new Request("https://pq402.com/api/v1/demo/protected"));
     expect(unpaid.status).toBe(402);
+    expect(unpaid.headers.get("cache-control")).toBe("no-store");
     const required = decodeHeaderJson<PaymentRequired>(unpaid.headers.get(HEADER_PAYMENT_REQUIRED)!);
     expect(required.accepts[0]?.network).toBe(NETWORK_EDGENET_PQ);
 

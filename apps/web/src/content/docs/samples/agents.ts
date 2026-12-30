@@ -26,6 +26,46 @@ try {
   console.log(error.code, error.paid, error.payment?.transaction);
 }`;
 
+export const agentExact = `import { MainnetRpc, type MainnetWallet, type MlDsaKeypair } from "@pq402xyz/sdk";
+import { createPq402Fetch } from "@pq402xyz/sdk/agents";
+
+export const agentFetch = (wallet: MainnetWallet, authorizationKey: MlDsaKeypair) =>
+  createPq402Fetch({
+    allowedOrigins: ["https://api.example.com"],
+    maxPerCall: 0n, // no test SOL
+    budget: 0n,
+    mainnet: {
+      wallet, // real money
+      authorizationKey, // signs only payments to PQ402 sellers
+      rpc: new MainnetRpc({ url: process.env.MAINNET_RPC_URL! }),
+      maxPerCall: { usdc: 20_000n }, // 0.02 USDC
+      budget: { usdc: 1_000_000n }, // 1 USDC
+      standardExact: true,
+    },
+    onPayment: ({ paid, amount, transaction }) => console.log(paid, amount, transaction),
+  });`;
+
+export const buyExact = `import { mainnetWalletFromSecretKey } from "@pq402xyz/sdk";
+import { exactFetch, ExactPaymentError, NETWORK_SOLANA_MAINNET, sendExactPayment } from "@pq402xyz/sdk/x402";
+
+export async function buy(url: string, secretKey: Uint8Array) {
+  const rpc = process.env.MAINNET_RPC_URL!;
+  const { response, paid, transaction } = await exactFetch(url, undefined, {
+    wallet: mainnetWalletFromSecretKey(secretKey), // real money
+    network: NETWORK_SOLANA_MAINNET,
+    rpc,
+    maxAmount: 20_000n, // 0.02 USDC
+  }).catch((error: unknown) => {
+    if (!(error instanceof ExactPaymentError)) throw error; // nothing was sent
+    // It was sent, but no answer came. The same payment can't be made twice, a new one can.
+    return sendExactPayment(error.payment, {}, { rpc });
+  });
+  // It may have been paid. Look at the wallet's latest transactions before you pay again.
+  if (paid === "unknown") console.warn(\`Unknown outcome: \${transaction || "no transaction named"}\`);
+  if (!response.ok) throw new Error(\`The seller answered \${response.status}, paid: \${paid}, transaction: \${transaction || "not named"}\`);
+  return response;
+}`;
+
 export const agentAnthropic = `import { createPq402Tool } from "@pq402xyz/sdk/agents";
 
 export const tool = createPq402Tool({

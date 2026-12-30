@@ -153,6 +153,7 @@ export {
   withPq402Paywall,
   nextPaywall,
   expressPaywall,
+  type ExactSeller,
   type PaywallOptions,
   type PaywallContext,
 } from "./middleware/paywall.js";
@@ -210,7 +211,7 @@ export {
 
 export { recoverReceipt, type RecoveredReceipt } from "./client/recover.js";
 
-export { createFacilitator, Facilitator, type FacilitatorOptions, type FacilitatorStatus } from "./facilitator/core.js";
+export { createFacilitator, Facilitator, type ExactSettler, type FacilitatorOptions, type FacilitatorStatus, type SupportedKind } from "./facilitator/core.js";
 export type { ReviewSponsorOptions } from "./facilitator/sponsor.js";
 
 export { encodeHeaderJson, decodeHeaderJson } from "./x402/codec.js";

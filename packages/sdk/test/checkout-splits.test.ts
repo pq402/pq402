@@ -177,7 +177,7 @@ describe("splitAmounts", () => {
     for (const shares of [two({ bps: 4_999 }), two({ bps: 0 }, { bps: 10_000 }), two({ bps: 5_000.5 }, { bps: 4_999.5 }), two({ payTo: partner }), two({ payTo: "x" }), [SHARES[0]!], [...SHARES, SHARES[0]!], null as never]) {
       expect(() => splitAmounts("1000", shares)).toThrow();
     }
-    expect(() => splitAmounts("10", SHARES)).toThrow("a share would be zero");
+    expect(() => splitAmounts("10", SHARES)).toThrow("too small for this split");
     for (const total of ["0", "-1", "1.5", "01", "18446744073709551616"]) expect(() => splitAmounts(total, SHARES)).toThrow("The total");
   });
 });

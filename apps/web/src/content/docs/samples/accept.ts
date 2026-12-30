@@ -216,6 +216,45 @@ const handler = withPQ402({
 
 export { handler as GET, handler as POST };`;
 
+export const paywallExact = `// app/api/report/route.ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+const payTo = "YOUR_MAINNET_WALLET"; // it needs a USDC account already
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  // PQ402's own offer
+  networks: ["solana-mainnet-bridge"], // real money
+  priceUsdc: 10_000, // 0.01 USDC
+  payTo,
+  facilitatorUrl: PQ402_API_BASE,
+  // For clients of standard x402
+  exact: standardExact({
+    network: NETWORK_SOLANA_MAINNET,
+    amount: 10_000, // 0.01 USDC
+    payTo,
+    facilitatorUrl: "https://facilitator.example", // your x402 facilitator
+  }),
+});
+
+export { handler as GET, handler as POST };`;
+
+export const paywallExactOnly = `// app/api/report/route.ts
+import { nextPaywall } from "@pq402xyz/sdk";
+import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  networks: [], // no PQ402 offer
+  exact: standardExact({
+    network: NETWORK_SOLANA_MAINNET,
+    amount: 10_000, // 0.01 USDC
+    payTo: "YOUR_MAINNET_WALLET",
+    facilitatorUrl: "https://facilitator.example",
+  }),
+});
+
+export { handler as GET, handler as POST };`;
+
 /** The server that runs a Request and Response handler on Node.js. */
 export const standardInstall = `npm install @pq402xyz/sdk @hono/node-server`;
 /** Version 2 of the server needs Node.js 22.12. Version 1 needs Hono 4 next to it. */

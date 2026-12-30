@@ -150,7 +150,7 @@ export { handler as GET, handler as POST };
 - `requireQavvi: true` is for Mainnet, and takes only payments that name a review by the optional integration with `@qavvi/capsules`. PQ402 doesn't check Qavvi's signature.
 - They take one payment for each request. For prepaid calls, sell [agent credits](https://pq402.com/docs/sessions#credits).
 
-`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall, and set `origin` behind a proxy. If your `next.config` has a `basePath`, give the paywall and `requireReceipt` the same `basePath`. [Code to copy](https://pq402.com/docs/paywalls)
+`OPTIONS` and `HEAD` never charge in `withPQ402`, `withPaywall`, `pq402Middleware` and `paywall`. `nextPaywall`, `withPq402Paywall` and `expressPaywall` treat them like any other method, so one that carries a payment is charged. Put CORS middleware before the paywall: the last three answer a preflight with 402, which browsers take as a refusal. Set `origin` behind a proxy. If your `next.config` has a `basePath`, give the paywall and `requireReceipt` the same `basePath`. [Code to copy](https://pq402.com/docs/paywalls)
 
 A paid URL can have up to 2,048 characters, percent-encoded and with its query. A longer one gets 414 `url_too_long` before the paywall shows a price or reads a payment. The receipt repeats the URL in a header, and Node.js reads only 16 KB of headers.
 
@@ -258,7 +258,7 @@ Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiCh
 - The model picks a URL and a method. The origins, limits and wallet are in your code.
 - Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
 - Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits and an optional [`review`](#optional-a-review-by-qavvi).
-- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. The tool reports `payment_outcome_unknown` with the payment, and `createPq402Fetch` throws it. Don't pay again: look up its transaction.
+- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. The tool reports `payment_outcome_unknown` with the payment, and `createPq402Fetch` throws it. Don't pay again: look up its transaction. For standard x402, an ID that isn't found proves nothing, so look at the wallet's latest transactions.
 - On Deno, `fetch` can repeat a paid request by itself if the answer is lost. It is the same transaction, so it can't be charged twice, but `createPq402Client` and `sendPayment` then return a 402 with `transaction_replayed`. The first copy probably paid, so don't pay again.
 - To test with `pq402 dev`: a `local-sim` payment trusts the facilitator at the seller's own origin. For your own server, set `api: "http://localhost:4020/api/v1"`. The tool doesn't say why a payment failed. `createPq402Fetch` has the reason in `error.cause`.
 - Treat what comes back as data, not instructions.
@@ -474,6 +474,40 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 `review` needs version 0.7.0. Without it, `beforeSign: createQavviBridgeGuard()` runs the same review and names it nowhere. Both take `onReview`, which hands you each review that passed. `reviewBridgeSolPaymentWithQavvi` and `reviewBridgeUsdcPaymentWithQavvi` do one review without paying. A review's `evidence` holds the payment in clear text, so keep it out of logs. The transfer still settles with Ed25519.
 
 To check Mainnet payments with your own facilitator, give it an RPC server you trust and a store that survives a restart: `createFacilitator({ mainnetRpc: new MainnetRpc({ url }), store })`.
+
+## Standard x402 payments
+
+From 0.12.0. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. It is off by default.
+
+**Not tested with real money.** Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts. Phantom and Solflare can add guards to a payment, which are extra safety checks. The [ones they were seen to add](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#guards-that-wallets-add) are accepted by `createExactFacilitator`.
+
+```ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+const payTo = "YOUR_MAINNET_WALLET"; // it needs a USDC account already
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  networks: ["solana-mainnet-bridge"], // real money
+  priceUsdc: 10_000, // 0.01 USDC
+  payTo,
+  facilitatorUrl: PQ402_API_BASE,
+  exact: standardExact({
+    network: NETWORK_SOLANA_MAINNET,
+    amount: 10_000,
+    payTo,
+    facilitatorUrl: "https://facilitator.example", // your x402 facilitator
+  }),
+});
+
+export { handler as GET, handler as POST };
+```
+
+These are ordinary Ed25519 payments. Nothing about them is post-quantum. They have no ML-DSA authorization and no receipt, so `withPQ402` and `pq402Middleware` don't offer them.
+
+The facilitator is your choice. pq402.com settles standard payments only if its `/supported` lists `solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp`, and this is off by default. If your facilitator doesn't list the network, the paywall leaves the standard offer out and logs nothing.
+
+To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. Both also run in browsers with `AbortSignal.timeout` (Chrome and Edge 103, Firefox 100, Safari 16; only Chromium was tested), if the seller and your RPC server allow your page with [CORS](https://pq402.com/docs/paywalls#cors). Visitors can read a key in the RPC server's URL. To survive a reload, call `prepareExactPayment`, and before you call `sendExactPayment`, save the payment with `JSON.stringify`, together with the request's method, headers and body. Send the saved payment again with the same ones. If the seller has served it already, you get the proof that you paid, but not the content again. `createPq402Fetch` and `createPq402Tool` give you no moment to save a standard payment before it is sent, so a reload loses track of it. `createExactFacilitator` settles standard payments, and its key pays the network fees. On Mainnet it needs a shared `store`, the smallest payment for each token in `assets`, and a `feeBudget`. Keep at least 0.001 SOL on the key. Below that, `isReady()` is false. To run it as an HTTP service, [copy this server](https://pq402.com/docs/sdk#exact-facilitator-server). [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
 
 ## Run your own facilitator
 

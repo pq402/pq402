@@ -83,7 +83,7 @@ export default <>
   {objectFields('PaymentRequirements', { request: true, fields: { 'PaymentRequirements.amount': 'In the asset’s smallest unit, as a string: lamports for SOL, millionths for USDC.' } })}
   <H3 id="payment">Payment</H3>
   <p>What the payer sends, as JSON in a body or as base64 in the <code>PAYMENT-SIGNATURE</code> header. Send it in the body when you can: a post-quantum payment can be longer than a server allows for headers.</p>
-  {objectFields('PaymentPayload', { request: true, variants: { 'PaymentPayload.payload': forms } })}
+  {objectFields('PaymentPayload', { request: true, variants: { 'PaymentPayload.payload': [...forms, 'Standard x402'] } })}
   <H3 id="bridge-authorization">Bridge authorization</H3>
   <p>Only Mainnet Bridge Mode payments have one. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode is in beta and not independently audited.</p>
   {objectFields('BridgeAuthorization', { request: true, fields: { 'BridgeAuthorization.fields.amount': 'In the asset’s smallest unit, as a string: lamports for SOL, millionths for USDC.' } })}

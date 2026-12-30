@@ -109,6 +109,12 @@ if (redis.call('GET', KEYS[1]) or '') ~= ARGV[1] then return 0 end
 if ARGV[2] == '' then redis.call('DEL', KEYS[1]) else redis.call('SET', KEYS[1], ARGV[2], 'EX', ARGV[3]) end
 return 1`;
 
+/**
+ * A plain `GET` can go to a copy in another region that is a moment behind, and "no record" then says that nothing was sent. A
+ * script that may write runs where the writes go. `EVAL_RO` doesn't.
+ */
+const READ_SCRIPT = "return redis.call('GET', KEYS[1])";
+
 /** Shared store over the Upstash-compatible Redis REST API. Errors propagate, so settlement fails closed. */
 export class RedisRestPaymentStore implements SettlementStore {
   private readonly options: RedisRestStoreOptions;
@@ -138,7 +144,7 @@ export class RedisRestPaymentStore implements SettlementStore {
   }
 
   private async read(key: string): Promise<string | null> {
-    const text = await this.command(["GET", key]);
+    const text = await this.command(["EVAL", READ_SCRIPT, "1", key]);
     if (text !== null && typeof text !== "string") throw new Error("The payment store gave an unexpected answer");
     return text;
   }

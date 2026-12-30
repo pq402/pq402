@@ -132,7 +132,9 @@ class World {
   }
   private put(key: string, value: string, seconds: string) { this.redis.set(key, { value, until: this.time + Number(seconds) * 1000 }); }
   readonly fetch = (async (_url, init) => {
-    const [name, key, ...args] = JSON.parse(String(init!.body)) as [string, string, ...string[]];
+    const sent = JSON.parse(String(init!.body)) as [string, string, ...string[]];
+    // A script that only reads.
+    const [name, key, ...args] = sent[0] === "EVAL" && sent.length === 4 ? (["GET", sent[3]!] as [string, string, ...string[]]) : sent;
     const result = await this.command((): unknown => {
       if (name === "GET") return this.get(key);
       if (name === "DEL") return Number(this.redis.delete(key));

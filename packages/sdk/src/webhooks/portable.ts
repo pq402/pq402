@@ -53,7 +53,7 @@ export interface SignPQ402WebhookInput {
 export function signPQ402Webhook({ rawBody, secretKey, timestamp = Math.floor(Date.now() / 1000) }: SignPQ402WebhookInput): SignedWebhook {
   const body = rawBytes(rawBody);
   const eventId = eventIdOf(body);
-  if (eventId === null) throw new Error("rawBody must be a JSON object with an eventId of 1 to 128 letters, digits or ._:-");
+  if (eventId === null) throw new Error("rawBody must be JSON with an eventId of 1 to 128 letters, digits or ._:-");
   if (!Number.isSafeInteger(timestamp) || timestamp < 0) throw new Error("timestamp must be whole Unix seconds");
   const keyId = webhookKeyId(mlDsa65PublicKeyFromSecret(secretKey));
   const signature = signMlDsa65(messageBytes(keyId, String(timestamp), body), secretKey, { context: PQ402_WEBHOOK_CONTEXT });

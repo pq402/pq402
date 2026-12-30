@@ -302,7 +302,8 @@ async function readQuote(answer: Response, id: string): Promise<Quote> {
 
 async function payMainnet(endpoint: string, { answer, order }: Quote, options: Ready): Promise<Paid> {
   if (!order) throw invalidAnswer("The checkout names no order, so nothing was signed");
-  const { wallet, authorizationKey } = options;
+  // Not `options.fetch(…)`, because browsers refuse to call their own fetch as a method.
+  const { wallet, authorizationKey, fetch: fetchImpl } = options;
   if (!wallet || !authorizationKey) throw new Error("This checkout takes real money. Pass `wallet`, `authorizationKey` and a limit such as `maxUsdc`");
   let first: Response | null = answer;
   try {
@@ -314,7 +315,7 @@ async function payMainnet(endpoint: string, { answer, order }: Quote, options: R
       fetch: async (input, init) => {
         const given = first;
         first = null;
-        return given ?? options.fetch(input, init);
+        return given ?? fetchImpl(input, init);
       },
     });
     return { result: await proven(result, result.payment!), payment: result.payment! };

@@ -14,5 +14,8 @@ export async function redis(command: string[], timeoutMs = 3000): Promise<unknow
     headers: { authorization: `Bearer ${config.token}`, 'content-type': 'application/json' }, body: JSON.stringify(command),
   });
   if (!response.ok) throw new Error('Store request failed');
-  return ((await response.json()) as { result?: unknown }).result ?? null;
+  // Some servers report a failed command with status 200.
+  const { result, error } = (await response.json()) as { result?: unknown; error?: unknown };
+  if (error) throw new Error('Store command failed');
+  return result ?? null;
 }

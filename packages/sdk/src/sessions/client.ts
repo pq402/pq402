@@ -234,7 +234,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
         throw error;
       }
       if (attempt >= REPEATS) {
-        throw new SessionError("outcome_unknown", `The server didn't confirm the ${path}. Try it again: the same request is sent, so it can't be charged twice`, answer?.status ?? null);
+        throw new SessionError("outcome_unknown", `The server didn't confirm the ${path}. Try again: it can't be charged twice`, answer?.status ?? null);
       }
       await sleep(options.retryDelayMs ?? 1500);
     }
@@ -256,7 +256,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
     const requirements = required.accepts.find((item) => item?.network === NETWORK_EDGENET_PQ && isUsable(item));
     const terms = requirements?.extra?.session as SessionTerms | undefined;
     if (!requirements || !isObject(terms) || !isObject(terms.endpoints) || !Object.values(terms.endpoints).every((price) => typeof price !== "object" && LAMPORTS.test(String(price)))) {
-      throw new SessionError("invalid_answer", "The server's terms don't describe a session that this client can pay for");
+      throw new SessionError("invalid_answer", "The server offers no session that this client can pay for");
     }
     assertWithinLimit(requirements, options.maxLamports);
     // The deposit has to go to the address that pays refunds.
@@ -290,7 +290,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
   }
 
   async function open({ cap, lifetimeMs = DEFAULT_LIFETIME_MS }: { cap: bigint | number | string; lifetimeMs?: number }): Promise<SessionOpenResult> {
-    if (state) throw new SessionError("already_open", "This client already has a session. Make a new client for another one");
+    if (state) throw new SessionError("already_open", "This client already has a session");
     const amount = String(cap);
     if (!LAMPORTS.test(amount)) throw new Error("cap must be a positive whole number of lamports");
     // A deposit whose outcome is unknown is finished, never replaced.

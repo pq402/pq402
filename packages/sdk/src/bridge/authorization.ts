@@ -41,7 +41,7 @@ function optionalProblem({ qavviCapsuleReview, qavviVerdict, order, transactionD
   if (order !== undefined && !isDigest(order)) return "order must be 64 lowercase hex characters";
   if (transactionDigest !== undefined && !isDigest(transactionDigest)) return "transactionDigest must be 64 lowercase hex characters";
   if (qavviVerdict !== undefined && !(isQavviVerdict(qavviVerdict) && qavviCapsuleReview !== undefined && qavviVerdict.txDigest === transactionDigest)) {
-    return "qavviVerdict must have its four fields, and go with qavviCapsuleReview and the same transactionDigest";
+    return "qavviVerdict needs its four fields, qavviCapsuleReview and the same transactionDigest";
   }
   if (splits !== undefined && !(isSplitOf(splits, amount) && splits[0]!.payTo === payTo)) return "splits must divide the amount, with payTo first";
   return null;

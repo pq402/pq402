@@ -843,6 +843,20 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 
 `errorMessage` has the reason as text for people, and can change. A paywall's 402 has only the code, and the transaction ID in `X-PQ402-TRANSACTION`, so a buyer can't tell these cases apart and shouldn't pay again before looking the transaction up. Common causes are too little test SOL in the paying wallet, and a recipient that has never held SOL and would get less than Edgenet's rent minimum, 890,880 lamports.
 
+For a [standard x402 payment](#standard-x402-payments), `settle` can also answer:
+
+| Code | Meaning |
+|---|---|
+| `duplicate_settlement` | This payment was already settled, or it was sent and the request names other terms |
+| `settlement_pending` | The payment was sent and isn't confirmed yet, or another request is checking it right now, and then `transaction` is empty. Send the same payment again to get the result, and don't make a new one |
+| `invalid_exact_svm_transaction_simulation_failed` | The transaction would fail, so it wasn't sent. The usual reasons are too little money or an old blockhash |
+| `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, or expired before it got there, so no money moved. `transaction` names it |
+| `solana_unavailable` | The facilitator's Solana RPC server gave no usable answer. This request sent nothing. Send the same payment again |
+| `fee_budget_exhausted` | The facilitator has used up its budget for network fees for now. This request sent nothing |
+| `rate_limited` | Too many payments for now: in all, or for this seller. This request sent nothing, but an earlier one may have |
+| `other_payments_open` | Other payments by this wallet from this token account are on their way, and its balance doesn't cover this one too, a guard of a wallet checks the balance, or there are 100 already. This payment was never sent. Send the same one again shortly |
+| `unexpected_settle_error` | An error of the facilitator that has no code of its own. It doesn't say whether the payment was sent. Send the same payment again |
+
 ### From receipt recovery
 
 `/settle/recover` answers with these in `errorReason`, or with a code from [verify](#from-verify). Only `transaction_failed` says that a payment didn't go through.
@@ -863,6 +877,7 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 |---|---|
 | `invalid_payload` | Malformed or inconsistent request, such as an `amount` that isn't a string, unless a Mainnet transfer was already sent. `invalidMessage` says why |
 | `invalid_json` | The hosted API couldn't read the body |
+| `body_too_large` | Hosted API only: the body is over 131,072 bytes. Status 413 |
 | `unsupported_network` | Not a network PQ402 knows |
 | `unsupported_asset` | Not SOL, or in Bridge Mode not SOL or USDC |
 | `mode_mismatch` | The payload is for another network |
@@ -984,7 +999,7 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 | Status and code | Meaning |
 |---|---|
 | 502 `facilitator_unreachable` | No clear answer from the facilitator, or none in time. The payment may have settled, so look it up before paying again. If it was `/settle`, or `/verify` on Mainnet, `X-PQ402-TRANSACTION` has the buyer's transaction |
-| 500 `handler_failed` | Next.js only: your handler threw after the payment settled. The answer has the receipt |
+| 500 `handler_failed` | Your handler threw after the payment settled. `/next` answers with this, and so do `nextPaywall`, `withPq402Paywall` and `createPaywall` for a [standard x402 payment](#standard-x402-payments). Hono and Express send their own error page. With `/next`, Hono and Express, `X-PQ402-RECEIPT` has the receipt of a PQ402 payment. A standard payment has none, and its transaction is in `PAYMENT-RESPONSE` |
 | 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall, so it read no payment. A Mainnet buyer may have paid already, and should contact the seller and not pay again |
 | 413 `payment_too_large` | Express only: the body is over 102,400 bytes, so the paywall read no payment. A Mainnet buyer who has already paid should contact the seller and not pay again |
 | 400 `invalid_request` | Express only: the address or method is invalid |
@@ -1091,7 +1106,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 - **`/status`:** one reading serves everyone for 10 seconds, so values can be that old. `modes` lists `solana-mainnet-bridge` only while Mainnet payments can be checked, and pq402.com drops `solana-edgenet-pq` from it once the test network has ended. `replayProtection.store` is `redis` when servers share a store, or `memory` when payments are tracked on one server only. `receiptRecovery` says whether the store keeps records of [receipts](#when-a-receipt-is-lost).
 - **`/paid/…`:** the 402 makes the same offer twice. The first names the asset `SOL`; the second uses the address of Solana's native mint, for directories that require an address. Either way the payment is one native SOL transfer. The order is input, payment, work, settlement, so a wrong input or a failed lookup isn't charged. `GET` answers with the price. Two equal payments from one wallet with the same blockhash are the same transaction, so ask for new terms before each call.
 - **`/agent-policy/execute`:** the owner signs a delegation certificate with ML-DSA-65: the agent's ML-DSA-44 key, a maximum for each request, a session cap, an expiry and the allowed endpoints. The facilitator checks it against the signed transaction before it co-signs, and counts the session in the shared store. A payment refused for breaking a limit can't be settled on any other route here. The agent's key isn't limited on-chain: a new payment sent to `/settle` without the certificate isn't covered. `mainnet/quantum-audit` and `mainnet/snapshot` read live Mainnet data for a fixed price in test SOL. Before that lookup, the payment is counted in the session and simulated on Edgenet: one that can't settle gets a 402 with `settlement_failed` and `reservationHeld: false`, and one that already settled gets `transaction_replayed`. If the lookup fails, nothing is paid and the amount is given back. The audited address is part of the resource URL, so the receipt names it.
-- **`/feed`:** lists every payment settled through this API, on Edgenet and Mainnet, newest first. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.
+- **`/feed`:** lists every payment with PQ402's own schemes that was settled through this API, on Edgenet and Mainnet, newest first. Standard x402 payments aren't in it. It leaves out the payer, recipient, amount and resource, but the transaction ID is public, so anyone can look those up on the network, apart from the resource. A facilitator you run yourself has no feed. `available` is `false` while the list can't be read; settlement doesn't depend on it.
 - **`/check`:** returns a `verdict` of `exposed`, `unused`, `no_key`, `not_wallet` or `unconfirmed`. `chain` holds the balance, account kind and history, or `null` when Mainnet can't be read. An ordinary Solana address is its public key, so a wallet counts as exposed whether or not it has ever signed.
 - **`/check/batch`:** a batch counts against the limits of `/check` as `ceil((1 + addresses) / 7)` checks, repeats left out. If Mainnet can't be read, the answer is still 200, with `complete: false`. The addresses aren't cached, stored or logged.
 - **`/readiness/scan`:** a static heuristic check of one commit, not an audit. Refusals have `error` and `message`: `invalid_json`, `invalid_repo`, `body_too_large`, `repo_not_found` for a private or missing repository, `repo_too_large`, `nothing_to_scan`, `rate_limited`, `scanner_busy` or `github_unavailable`.
@@ -1099,14 +1114,136 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 
 ## Compatibility with x402
 
-PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. It differs in four ways:
+PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. Its own payments differ in four ways:
 
 - The networks are PQ402's own.
 - Payments travel in the body.
 - The receipt is an addition.
 - The price is [a minimum](#whether-a-payment-may-exceed-the-price) for a payment to one recipient.
 
-A standard x402 Solana client can't pay a PQ402 server, because TransactionV2 isn't supported there and Bridge Mode needs an authorization. `@x402/svm` 2.35.0 accepts versions 0 and 1.
+A client of standard x402 can't make these payments, because it knows neither TransactionV2 nor the authorization of Bridge Mode. `@x402/svm` 2.35.0 accepts versions 0 and 1. A seller can take its payments too, as follows.
+
+### Standard x402 payments
+
+A paywall can also take payments of x402's own [`exact` scheme on Solana](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_svm.md), which standard x402 clients with an ordinary wallet can make. It is off unless the seller sets it, and it works from 0.12.0. PQ402's own payments don't change.
+
+**A standard payment is an ordinary Ed25519 transfer. It has no ML-DSA authorization and gets no PQ402 receipt.** Nothing about it is post-quantum. `withPQ402` and `pq402Middleware` promise a receipt, so they don't offer it.
+
+**Not tested with real money.** Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.
+
+The seller adds an offer from `@pq402xyz/sdk/x402`:
+
+```ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+const payTo = "YOUR_MAINNET_WALLET"; // it needs a USDC account already
+const x402FacilitatorUrl = "https://facilitator.example"; // your x402 facilitator
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  networks: ["solana-mainnet-bridge"], priceUsdc: 10_000, payTo, facilitatorUrl: PQ402_API_BASE,
+  exact: standardExact({ network: NETWORK_SOLANA_MAINNET, amount: 10_000, payTo, facilitatorUrl: x402FacilitatorUrl }),
+});
+
+export { handler as GET, handler as POST };
+```
+
+It comes last in `accepts`:
+
+```json
+{
+  "scheme": "exact",
+  "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+  "amount": "10000",
+  "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "payTo": "<the seller's wallet>",
+  "maxTimeoutSeconds": 60,
+  "extra": { "feePayer": "<from the facilitator's /supported>", "transactionVersions": [0], "paymentFlow": "upfront" }
+}
+```
+
+- **The network's name tells the two apart.** Standard offers use CAIP-2 names, and PQ402's networks have names of their own.
+- **Real and test money stay apart.** Next to PQ402's own offers, a standard Mainnet offer needs `solana-mainnet-bridge`, and a devnet offer needs a test network. With `networks: []`, either works alone. To try it without real money, use `NETWORK_SOLANA_DEVNET` with `networks: []`, a facilitator for devnet, and `exactFetch`. `createPq402Fetch` and `createPq402Tool` pay standard sellers only on Mainnet.
+- **The payment travels in the `PAYMENT-SIGNATURE` header**, so the request keeps its method and body. It settles before the handler runs, and the result is in `PAYMENT-RESPONSE`, also after a refusal. For browsers on another origin, CORS has to allow `PAYMENT-SIGNATURE` and `Content-Type` and expose `PAYMENT-REQUIRED` and `PAYMENT-RESPONSE`, on every answer.
+- **The facilitator is the seller's choice.** Any that settles the scheme works. pq402.com settles standard payments only if its `/supported` lists the network, and this is off by default. If the facilitator can't be reached or doesn't list the network, the standard offer is left out. An offer that was good in the last 10 minutes stays if the facilitator takes more than 2 seconds to confirm it. Without the offer, the others stay, and the paywall logs nothing. A route with only that offer then answers 503 `facilitator_unreachable`.
+- **The reverse isn't true.** If PQ402's facilitator can't be reached or Mainnet can't be checked, a route with `solana-mainnet-bridge` answers 503 `mainnet_unavailable` and makes no offer, not even the standard one. For sales that don't depend on it, use a route with `networks: []`.
+- **The standard offer alone:** with `networks: []` and `exact`, a route makes no other offer. Tools that check every network against CAIP-2 refuse a whole 402 that also lists a PQ402 network, so directories may need such a route.
+
+`createExactFacilitator` settles these payments, alone or as the `exact` option of `createFacilitator`. It is off by default, also in the site's own facilitator, whose settings are in [`.env.example`](../.env.example). Whoever runs it pays the network fees, and never holds the money. It checks:
+
+1. The scheme, network, amount, asset and recipient are the same in the payment and in the seller's terms. The asset is on its list, the amount is at least the smallest one for it, and the seller is on its list, if it has one. The buyer isn't the seller.
+2. The transaction is version 0, at most 1,232 bytes, without address lookup tables, and has two signers: the fee payer first, then the buyer, whose signature is valid.
+3. No instruction names the fee payer, except a guard as described below, and neither its own token account nor the seller's is the source.
+4. The instructions are a compute limit, a compute price, one `TransferChecked` and optional memos, in this order. The limit and the price are at most 200,000 units and 50,000 millionths of a lamport by default. Up to six [guards of a wallet](#guards-that-wallets-add) may stand between them. Anything else is refused.
+5. The transfer goes from the buyer to the seller's token account, for exactly the price.
+6. No memo starts with `pq402:`. Bridge Mode reads such a memo as its own, so one transfer could otherwise count twice. The paywall checks this too, whatever facilitator it uses.
+7. The seller's token account exists, and a simulation of the transaction succeeds.
+
+#### Guards that wallets add
+
+Before they sign, Phantom and Solflare can add instructions of the Lighthouse program to a payment. These only read, and make the transaction fail if something isn't as the wallet showed it. x402's spec allows nearly all of them. But one that reads the clock, or an account that others keep changing, can pass the simulation and fail a moment later, and then the fee payer has paid for nothing. So this facilitator reads each guard to its last byte, and accepts only what wallets were seen to use:
+
+| A guard on | May check |
+|---|---|
+| The buyer's wallet | Its SOL, its owner and the length of its data |
+| The token account that pays | Any field of a token account, its owner, and the length and hash of its data |
+| The token account of `payTo` | The same, except the amount and the hash, because other payments change them |
+| The fee payer | Only that its owner is the System program and that it has no data |
+
+Only the instructions 5, 6, 9 and 10 can do this, each for one account. Another one, or another account, gives `invalid_exact_svm_payload_guard_not_allowed`, and more than six guards give `invalid_exact_svm_payload_guard_count_exceeded`. Both codes are PQ402's own.
+
+**The guard on the fee payer is a deliberate exception.** x402's spec keeps the fee payer out of every instruction. Phantom adds this guard to payments whose fee someone else pays, so without the exception its users couldn't pay. It can't cost the fee payer anything: Lighthouse only reads the account, both facts stay true, and every other instruction that names the fee payer is still refused. Lighthouse gets the fee payer as a writable signer, so this also depends on the program never changing. On Mainnet it has no upgrade authority, read on 2026-12-29, and was last deployed in slot 294179293 on 2024-10-07, so nobody can replace it. The rules were compared with its source, but not whether the deployed program was built from exactly that source. x402 has a [proposal](https://github.com/x402-foundation/x402/pull/4447) to allow it too.
+
+**Where the rules come from:** Lighthouse's source, captured transactions and reports to x402. No payment with them has gone through this code on a real network yet. A wallet that adds other guards is refused, and nothing is sent.
+
+#### How it settles
+
+In short: a payment is checked, then recorded in the store, then sent. It is settled at most once, a refusal is final, and only the chain decides whether a payment that was sent went through. The details follow.
+
+Before the last check it claims the message's hash in its store, so only one of several copies is simulated. The others wait, and can then send the same signed transaction again, which Solana takes only once. Payments that one wallet makes from one token account go on together only if its balance covers all of them, and at most 100 at a time, because they stand in one record. If the balance doesn't even cover this one, it is refused at once. A second wallet that may spend from the account has a record of its own, so that nobody can hold up someone else's payments. Two such payments can go out with money for one, and then one fails and costs its fee. If a [guard](#guards-that-wallets-add) checks what the paying account holds, or a delegate's allowance, each other payment from that account changes that. Then this payment waits until no other is open, and later ones wait for it. After about 5 seconds, a payment that still waits looks up the ten oldest of the others. It stops counting those that landed, failed or can't be sent any more, for example because their server stopped. If the balance still doesn't cover it, the answer is `other_payments_open`, and it was never sent.
+
+**A refusal is final.** A seller answers one like a failed simulation with a new 402, and the buyer pays again. So the old payment must never be sent after that, even if the refusal had a passing reason, such as an RPC server that didn't know the blockhash yet. The refusal takes the place of the claim in the store for an hour, longer than the blockhash can last. `settle` and `verify` on every server then give the same refusal, without another look at the chain. While another request is still checking the payment, `verify` waits for up to 25 seconds, and then answers `isValid: false` with `settlement_pending`: ask again. If another request has settled the payment by then, the answer is `duplicate_settlement`. x402's own server answers every failed `verify` with a 402, so a client that got no answer to a payment should look it up before it pays again. It also says so, with `payment_store_unavailable`, while the store takes no records. If it can't be recorded, the answer is `payment_store_unavailable`, and the paywall asks for no new payment. Refusals that don't blame the payment, such as `rate_limited`, `solana_unavailable` or `other_payments_open`, aren't recorded, and the same payment can be sent again. Nor are those that are about the request, such as another `memo` or an unknown payment flow, because anyone can send a payment with other terms. The one exception is a `settle` for another amount, token or seller than the payment was made for. A paywall sends that after a change of its price, and then asks for a new payment.
+
+Then it adds the most that the payment can cost to `feeBudget`, writes a pending record, adds the fee payer's signature and sends the transaction. It sends nothing if the record can't be written. A payment that expires without landing gives its part of the budget back. One that fails on the chain doesn't, because it has cost its fee. Whatever the RPC server answers to that, only the transaction's status on the chain decides. A payment that isn't confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, also to another server with the same store or after a crash, and one request gets the success.
+
+Once a payment is on the chain, anyone can see it and send a copy. So until the request that sent it has its answer, only that one can have the success. Its place lasts for `confirmTimeoutMs` and 40 seconds more, by the clocks of both servers. So set the same `confirmTimeoutMs` on all servers that share a store. Others wait, and get `settlement_pending` once their `settle` has waited for `confirmTimeoutMs` and 15 seconds in all. No call waits longer than that, whatever it waits for. In the paywall, a copy also waits for the first request with the same payment.
+
+If the answer is `settlement_pending`, or the facilitator gives none, `standardExact` asks again with the same `attempt`, which renews its place. By default the whole request ends after 115 seconds at most, before PQ402's buyers stop waiting at 120. By then a payment has usually landed or expired, and the buyer doesn't have to come back for it. The time counts from the request's arrival, also for a copy that waits for another one, and a question that is still open at the end is given up. It asks again only if a question as long as the longest so far still fits into `pendingTimeoutMs`. A low `pendingTimeoutMs` doesn't shorten the first question, which can take `confirmTimeoutMs` and 15 seconds more, 45 seconds by default. If your host ends requests earlier, lower both. If you raise `confirmTimeoutMs` above 40 seconds, raise `pendingTimeoutMs` to at least twice `confirmTimeoutMs` plus 35 seconds, or a buyer who comes back after a crash can get a 502 for a payment that landed. After that time, whoever sends the payment first gets the success: see [what can go wrong](THREAT-MODEL.md#standard-x402-payments).
+
+The record comes before any setting: a payment that was sent gets its result also after the fee payer's key, the smallest amount, the lists or the caps have changed. If the record itself was lost and a setting now refuses the payment, it first looks for the transaction on the chain, and answers `duplicate_settlement` if it landed. It can't find one that was sent with another fee payer's key. If the request then names other terms than the payment pays, the answer is `duplicate_settlement` with the transaction, never a success.
+
+A pending payment counts as failed once its blockhash has expired at `finalized` and the transaction isn't found, by an RPC server that has seen that slot and has the history since the payment was recorded. `transaction` is set in every answer about a payment that was sent, also when it failed.
+
+On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in memory, `assets` with the smallest payment for each token, and a `feeBudget`. Keep at least 0.001 SOL (1,000,000 lamports) on the fee payer. Below that, `isReady()` is false, and `standardExact` makes no offer if the facilitator runs in the same process. `supported()` alone doesn't check this, so an HTTP service should ask `isReady()` before it lists the network.
+
+**For Redis**, turn eviction off (`noeviction`), because it would also drop the fee budget and the records of used payments. Keep the database near your servers: one payment takes several commands, one after the other. Read regions don't help, because `RedisRestPaymentStore` reads where the writes go. It needs the normal token, which may write and run `EVAL`. Use a paid plan for real payments: a free one can have a monthly limit of commands, and once it is reached, nothing settles.
+
+**When the answer of `/settle` gets lost.** `/supported` has `attempts: true` in `extra` for this facilitator. A seller can then send a secret string `attempt` next to `paymentRequirements`. The same request with the same `attempt` gets the success again, and any other gets `duplicate_settlement`. `standardExact` does this by itself, with a secret in memory. So if a seller runs several processes, a buyer whose answer got lost and who comes back to another process gets 409, although the payment is good. The same happens everywhere if the process stops after the payment was marked as delivered and before your handler has answered: the buyer has paid, and gets 409 with the transaction from then on. `attempts: true` also promises that the facilitator looks for a record of the payment before it refuses it. It is an addition to x402, and `standardExact` doesn't send it to a facilitator that doesn't announce it.
+
+**What the paywall answers** when a standard payment isn't served:
+
+| Status | When | What the buyer should do |
+|---|---|---|
+| 402 | The refusal proves that nothing was sent, or that the payment failed for good. The refusals that only a facilitator with records can prove count if the payment names the fee payer that this facilitator offers now | May pay again. The buyer can't check the proof, so `exactFetch` still says `unknown`: wait about three minutes, until the blockhash has expired, and look at the wallet's latest transactions first |
+| 409 `duplicate_settlement` | The payment was used already | Not pay again. Look up `transaction`, if the answer has it |
+| 503 `other_payments_open` | A facilitator with records says so of a payment to its own fee payer: it was never sent | Send the same payment again shortly, not a new one |
+| 503 `facilitator_unreachable`, or the refusal's code | The route makes only the standard offer, and the facilitator can't settle for now. A payment that was signed before is still passed on, so one that landed is served | Come back later |
+| 502, with the facilitator's code or `facilitator_unreachable` | Anything else: `settlement_pending`, limits, errors of the store or of the RPC server, an unknown code, or no clear answer | Not make a new payment. The same one can be sent again |
+| 500 `handler_failed`, or the error page of Hono or Express | The payment settled, and the handler threw. The transaction is in `PAYMENT-RESPONSE` | Not pay again |
+
+From another facilitator, only refusals that the payment's own bytes decide give 402, and none does after an answer got lost. A failed simulation, a missing account or a refusal because of a setting gives 502, because it may say that of a payment that has landed. If the seller has changed its terms since the buyer paid, the paywall first asks a facilitator with `attempts: true` whether the payment was used. With any other facilitator, it answers 502.
+
+Not supported: version 1 of x402, transactions of version 1, address lookup tables, smart wallets, splits, and creating the seller's token account.
+
+**Paying standard sellers.** `exactFetch` pays an offer of the scheme, up to a `maxAmount`. `createPq402Fetch` does it only with `mainnet.standardExact: true`, in USDC, within the same limits and policy as its other Mainnet payments, and only if the seller makes no PQ402 offer. Both build the transaction themselves and refuse one that the wallet changed, so wallets that add instructions don't work. A payment counts as made only if the buyer's own RPC server shows exactly the signed message as confirmed. If no answer comes after it was sent, `exactFetch` throws an `ExactPaymentError` with the signed payment, which can be sent again without paying twice. An ID that the seller gives counts only if it is the fee payer's signature over the payment's message.
+
+If a seller always asks for the same `memo`, two payments made at once with the same terms and the same blockhash are the same transaction. Then there is one transfer, and the buyer's client reports both as paid. A seller that needs one transfer for each request must leave `memo` out or make it different each time.
+
+The client ignores `extra.recentBlockhash` and asks the buyer's own RPC server for one. With the seller's, a payment meant for devnet could land on Mainnet. An empty `memo`, and `null` for `splits` or `paymentFlow`, count as absent, as in x402's own packages.
+
+### Codes of standard payments
+
+The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`, and `invalid_payment_requirements` for terms that the facilitator can't settle or the payment doesn't accept, and `invalid_x402_version`. PQ402 adds the two for [guards](#guards-that-wallets-add) and the next five. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller, and `amount_below_minimum` that it doesn't for so small a payment. `fee_budget_exhausted` means that its budget for fees is used up for now. `solana_unavailable` means that its RPC server gave no usable answer. `other_payments_open` means that the payment waits for others from the same account. After any of these, this request sent nothing. `unexpected_verify_error` and `unexpected_settle_error` are x402's codes for errors of the facilitator that have no code of their own. They don't say whether the payment was sent.
 
 ### Whether a payment may exceed the price
 
@@ -1120,5 +1257,7 @@ Yes, if it has one recipient. The facilitator and the paywalls take the price as
 | [Several recipients](#payments-to-several-recipients), on both networks | Refused with `split_mismatch` | The price |
 | A deposit for a [session](#sessions) | Refused with `deposit_mismatch`, because it has to be exactly the cap | |
 | [Checkout Links](#pq402-pay) and [paid APIs on Mainnet](#paid-apis-on-mainnet) | Refused before anything is sent. A Mainnet transfer that the buyer has already sent counts if its authorization names exactly the price and the request leaves out `signedTransaction`. A QR payment has to be exactly the price | What the transfer sent |
+
+A [standard x402 payment](#standard-x402-payments) has to be exactly the price.
 
 The SDK's clients always pay exactly the price.

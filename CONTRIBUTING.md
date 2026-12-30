@@ -46,6 +46,7 @@ pnpm vectors --check
 pnpm bench --check
 node benchmarks/ml-dsa-bench.mjs --check
 pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+pnpm --filter @pq402xyz/sdk exec vitest run --coverage --config vitest.exact.config.ts
 node scripts/size.mjs
 node scripts/build-scan-action.mjs --check
 ```
@@ -59,7 +60,7 @@ cargo test --workspace --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 ```
 
-`pnpm test` includes everything in `tests`. The coverage limits are in `packages/sdk/vitest.config.ts`, and the size budgets are at the top of `scripts/size.mjs`.
+`pnpm test` includes everything in `tests`. The coverage limits are in `packages/sdk/vitest.config.ts`, and those for standard x402 payments in `vitest.exact.config.ts` next to it. The size budgets are at the top of `scripts/size.mjs`.
 
 `pnpm test` works offline. `pnpm test:dist` checks the built packages, and pays the local simulator with the built command. `pnpm test:live` sends a real payment on Edgenet, so it needs that network to be up. CI doesn't run it.
 
@@ -100,7 +101,8 @@ For maintainers. npm and crates.io trust [`release.yml`](.github/workflows/relea
 1. Set the same version in `packages/sdk/package.json`, `packages/mcp/package.json` and `crates/pq402-wire/Cargo.toml`, run `cargo update --workspace`, and give it a section in [CHANGELOG.md](CHANGELOG.md). Then:
    - In `packages/mcp/package.json`, set the SDK range to the new version. For a new minor version, also add it to the range in each of the `examples`. Run `pnpm install --lockfile-only` to update `pnpm-lock.yaml`.
    - Under `apps/web/src/content`, change the version in `docs/cli.tsx` (twice), `docs/sdk.tsx`, `docs/samples/agents.ts`, `home.ts` (twice) and `proof.ts`. Also change it in `skills/pq402/SKILL.md`.
-   - Texts that say "after" the last version should say "from" the new one.
+   - Texts that say "after" the last version should say "from" the new one, also in both copies of `llms.txt`.
+   - For a new minor version, change the supported versions in [SECURITY.md](SECURITY.md).
    - If the roadmap in `home.ts` plans something else for this version, move that to a later one, there and in `schemes.ts`, `apps/web/CLAIMS.md` and `apps/web/test/home.test.ts`.
    - Build the SDK, then run `node scripts/readiness-baseline.mjs`. It needs Node.js 24 and the network, and scans ten public repositories again.
    - Until the day is known, write `Unreleased` as the date in the changelog. A tag fails while it says that.

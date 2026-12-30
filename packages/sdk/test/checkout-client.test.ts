@@ -137,7 +137,11 @@ describe("payCheckout", () => {
   it("pays on Mainnet without an RPC server of its own", async () => {
     const { fetch } = world({ network: NETWORK_MAINNET_BRIDGE });
     const onSigned = vi.fn();
-    const paid = await payCheckout(ID, { api: API, fetch, ...mainnet, onSigned });
+    // A browser's own fetch must not be called as a method.
+    const native = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      return this === undefined ? fetch(input, init) : Promise.reject(new TypeError("Illegal invocation"));
+    } as typeof fetch;
+    const paid = await payCheckout(ID, { api: API, fetch: native, ...mainnet, onSigned });
     expect(verifyCheckoutReceipt(paid, keys.mldsa65.publicKey)).toEqual({ valid: true });
     expect(chain.usdc.get(seller)).toBe(1_000n);
     expect(onSigned).toHaveBeenCalledTimes(1);

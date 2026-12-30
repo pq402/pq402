@@ -70,7 +70,7 @@ export const questions = {
     { question: 'Who holds the money?', answer: 'Checkout payments go from the buyer’s wallet to yours. PQ402 charges no protocol fee in beta. Prepaid agent sessions work differently: PQ402 holds the test SOL deposit until the session closes.' },
     { question: 'Why does Solana need new signatures?', answer: 'An ordinary Solana address is an Ed25519 public key. Shor’s algorithm, on a large enough quantum computer, could recover the secret key from it. No such machine is publicly known to exist. ML-DSA has no known efficient quantum attack.' },
     { question: 'Which cryptography does PQ402 use?', answer: 'ML-DSA, the signature standard NIST published as FIPS 204. ML-DSA-44 signs transactions, and ML-DSA-65 signs authorizations and receipts. ML-KEM-768 encrypts paid API answers. All of it runs on the open-source @noble/post-quantum library.' },
-    { question: 'How does PQ402 work with x402?', answer: 'PQ402 uses the same HTTP 402 flow and adds TransactionV2, the Solana format that carries ML-DSA signatures. Buyers and sellers use the PQ402 SDK, which covers both sides.' },
+    { question: 'How does PQ402 work with x402?', answer: 'PQ402 uses the same HTTP 402 flow and adds TransactionV2, the Solana format that carries ML-DSA signatures. Buyers and sellers use the PQ402 SDK, which covers both sides. Sellers who host their own paywall can also take standard x402 payments in USDC. Those use Ed25519 alone, with no ML-DSA authorization and no receipt.' },
   ],
 };
 
@@ -92,7 +92,7 @@ export const features = {
   title: 'What protects a PQ402 payment',
   items: [
     { title: 'Post-quantum signers', body: 'On the test network, the buyer and the fee payer both sign with ML-DSA-44, the NIST standard. The transaction has no Ed25519 signature.' },
-    { title: 'Permanent receipts', body: 'Every settlement returns a receipt signed with ML-DSA-65. Anyone can verify it offline.' },
+    { title: 'Permanent receipts', body: 'Every PQ402 settlement returns a receipt signed with ML-DSA-65. Anyone can verify it offline.' },
     { title: 'Replay protection', body: 'Each transaction ID is reserved before it is broadcast, so one payment buys one request.' },
     { title: 'Encrypted answers', body: 'A paid API can encrypt its answer to the buyer’s ML-KEM-768 key before sending it.' },
     { title: 'Spending limits', body: 'An owner signs a limit for an agent. The facilitator refuses any payment above it before co-signing.' },

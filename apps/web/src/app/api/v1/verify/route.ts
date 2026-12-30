@@ -1,12 +1,16 @@
 import { getFacilitator } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
-import { bridgeTotalLimiter, clientIp, rateLimitExceeded, verifyRateLimiter, type RateLimitResult } from "@/lib/rate-limit";
+import { readBody } from "@/lib/paid";
+import { bridgeTotalLimiter, clientIp, rateLimitExceeded, standardRateLimiter, verifyRateLimiter, type RateLimitResult } from "@/lib/rate-limit";
 import { NETWORK_MAINNET_BRIDGE, type FacilitatorRequest } from "@pq402xyz/sdk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 /** A Mainnet payment may need a while to become final. */
 export const maxDuration = 60;
+
+/** More than any paywall of the SDK takes from a buyer, with the terms on top. */
+const MAX_BODY_BYTES = 131_072;
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);
@@ -23,7 +27,9 @@ export async function POST(request: Request) {
   if (!limited.allowed) return tooMany(limited, request);
   let body: FacilitatorRequest;
   try {
-    body = (await request.json()) as FacilitatorRequest;
+    const text = await readBody(request, MAX_BODY_BYTES);
+    if (text === null) return json({ isValid: false, invalidReason: "body_too_large" }, 413, undefined, request);
+    body = JSON.parse(text) as FacilitatorRequest;
   } catch {
     return json({ isValid: false, invalidReason: "invalid_json" }, 400, undefined, request);
   }
@@ -33,6 +39,12 @@ export async function POST(request: Request) {
     const shared = bridgeTotalLimiter.check("all");
     if (!shared.allowed) return tooMany(shared, request);
   }
-  const result = await getFacilitator().verify(body);
+  const facilitator = getFacilitator();
+  if (facilitator.exact && body.paymentRequirements?.network === facilitator.exact.network) {
+    const own = standardRateLimiter.check(clientIp(request));
+    if (!own.allowed) return tooMany(own, request);
+  }
+  const result = await facilitator.verify(body);
+  if (!result.isValid && result.invalidReason === "rate_limited") return tooMany({ allowed: false, retryAfterSeconds: 60 }, request);
   return json(result, result.isValid ? 200 : 400, undefined, request);
 }

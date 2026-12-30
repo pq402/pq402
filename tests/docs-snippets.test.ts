@@ -13,11 +13,15 @@ import * as expressAdapter from "@pq402xyz/sdk/express";
 import * as honoAdapter from "@pq402xyz/sdk/hono";
 import * as nextAdapter from "@pq402xyz/sdk/next";
 import * as reactEntry from "@pq402xyz/sdk/react";
+import * as x402 from "@pq402xyz/sdk/x402";
 import { paywallByHand, paywallCors, paywallFastify, paywallNode, paywallStandard, paywallTerms } from "../apps/web/src/content/docs/samples/accept.js";
 import { receiptCheck, receiptSale } from "../apps/web/src/content/docs/samples/agents.js";
 import * as samples from "../apps/web/src/content/docs/samples/agents.js";
+import { exactFacilitator, exactFacilitatorClient, exactFacilitatorServer } from "../apps/web/src/content/docs/samples/reference.js";
 import * as snippets from "../apps/web/src/content/snippets.js";
 import { fakeEdgenet, fill, wallet } from "./support.js";
+import { SharedStore } from "./support/shared-store.js";
+import { startSvmChain } from "./support/svm-chain.js";
 
 /** Webhooks of PQ402 Pay leave through node:https. They go to the snippet's own server here. */
 const hook = vi.hoisted(() => ({ deliver: async (_url: string, _init: { method: string; headers: Record<string, string>; body: string }): Promise<number> => 500 }));
@@ -52,6 +56,7 @@ const seller = sdk.base58Encode(wallet(5).address);
 const receiptKey = sdk.deriveMlDsa65Keypair(fill(3));
 
 const modules: Record<string, () => unknown> = {
+  "@pq402xyz/sdk/x402": () => x402,
   // The routes sign with a test key here, so the client can't expect the key of pq402.com.
   "@pq402xyz/sdk": () => ({
     ...sdk,
@@ -73,6 +78,8 @@ const modules: Record<string, () => unknown> = {
   }),
   "node:fs/promises": () => createRequire(import.meta.url)("node:fs/promises"),
   hono: () => from("hono-paywall")("hono"),
+  "hono/bearer-auth": () => from("hono-paywall")("hono/bearer-auth"),
+  "hono/body-limit": () => from("hono-paywall")("hono/body-limit"),
   "hono/cors": () => from("hono-paywall")("hono/cors"),
   "@hono/node-server": () => from("hono-paywall")("@hono/node-server"),
   express: () => from("express-paywall")("express"),
@@ -86,7 +93,8 @@ async function run(code: string): Promise<Exports> {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022, esModuleInterop: true, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const exports = {} as Exports;
-  const console = { log: (...line: unknown[]) => logged.push(line) };
+  const log = (...line: unknown[]) => logged.push(line);
+  const console = { log, warn: log };
   await new AsyncFunction("require", "exports", "console", js)((name: string) => modules[name]!(), exports, console);
   return exports;
 }
@@ -537,4 +545,112 @@ it("PQ402 Pay: an agent tool signs nothing for a checkout that needs more than a
   expect(signed).not.toHaveBeenCalled();
   expect(tool.budget()[0]!.reserved).toBe("0");
   expect(await buy({})).toMatchObject({ ok: true, payment: { paid: "yes" } });
+});
+
+it("the standard x402 samples pay, and send the same payment again if the answer got lost", async () => {
+  const network = x402.NETWORK_SOLANA_MAINNET;
+  const usdc = x402.EXACT_USDC[network];
+  const chain = await startSvmChain({ genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" });
+  try {
+    const [sponsor, buyer, shop] = [chain.createWallet(1), chain.createWallet(2), chain.createWallet(3)];
+    chain.airdrop(sponsor.address, 1_000_000_000n);
+    chain.createMint({ address: usdc, decimals: 6 });
+    await chain.createTokenAccount(buyer.address, usdc, 1_000_000n);
+    await chain.createTokenAccount(shop.address, usdc, 0n);
+    const facilitator = x402.createExactFacilitator({ network, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new SharedStore(), assets: { [usdc]: 10_000n }, feeBudget: { lamports: 1_000_000n } });
+    const paywall = sdk.createPaywall({ networks: [], exact: x402.standardExact({ network, amount: 10_000, payTo: shop.address, facilitator }) });
+    let lost = 0;
+    let silent = false;
+    sites[new URL(chain.url).host] = (request) => chain.fetch(request);
+    sites["api.example.com"] = async (request) => {
+      const answer = await paywall(request, () => new Response("content"));
+      if (request.headers.has("payment-signature") && lost > 0) {
+        lost -= 1;
+        throw new TypeError("connection lost");
+      }
+      if (silent) answer.headers.delete("payment-response");
+      return answer;
+    };
+    vi.stubEnv("MAINNET_RPC_URL", chain.url);
+    const { agentFetch } = (await run(samples.agentExact)) as unknown as { agentFetch: (wallet: sdk.MainnetWallet, key: sdk.MlDsaKeypair) => typeof fetch };
+    expect(await (await agentFetch(sdk.mainnetWalletFromSecretKey(buyer.secretKey), sdk.generateMlDsa65Keypair())("https://api.example.com/a")).text()).toBe("content");
+    expect(logged).toEqual([["yes", "10000", expect.any(String)]]);
+    const { buy: buyExact } = (await run(samples.buyExact)) as unknown as { buy: (url: string, secretKey: Uint8Array) => Promise<Response> };
+    expect(await (await buyExact("https://api.example.com/b", buyer.secretKey)).text()).toBe("content");
+    lost = 1;
+    // Its content went to the broken connection, so this must not look like a success.
+    await expect(buyExact("https://api.example.com/c", buyer.secretKey)).rejects.toThrow(/^The seller answered 409, paid: yes, transaction: [1-9A-HJ-NP-Za-km-z]{80,}$/);
+    expect(lost).toBe(0);
+    expect(await chain.tokenBalance(shop.address, usdc)).toBe(30_000n);
+    // What was delivered isn't thrown away, even if the seller doesn't name the transaction.
+    silent = true;
+    expect(await (await buyExact("https://api.example.com/d", buyer.secretKey)).text()).toBe("content");
+    expect(logged.at(-1)).toEqual(["Unknown outcome: no transaction named"]);
+  } finally {
+    await chain.close();
+  }
+});
+
+it("a facilitator of your own settles over HTTP, and only for whoever has the token", async () => {
+  const network = x402.NETWORK_SOLANA_MAINNET;
+  const usdc = x402.EXACT_USDC[network];
+  const chain = await startSvmChain({ genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" });
+  const real = { sdk: modules["@pq402xyz/sdk"]!, node: modules["@hono/node-server"]! };
+  try {
+    const [sponsor, buyer, shop] = [chain.createWallet(1), chain.createWallet(2), chain.createWallet(3)];
+    chain.airdrop(sponsor.address, 1_000_000_000n);
+    chain.createMint({ address: usdc, decimals: 6 });
+    await chain.createTokenAccount(buyer.address, usdc, 1_000_000n);
+    await chain.createTokenAccount(shop.address, usdc, 0n);
+    sites[new URL(chain.url).host] = (request) => chain.fetch(request);
+    vi.stubEnv("MAINNET_RPC_URL", chain.url);
+    vi.stubEnv("FEE_PAYER_SECRET", JSON.stringify([...sponsor.secretKey]));
+    vi.stubEnv("FACILITATOR_TOKEN", "a-test-token");
+    modules["@pq402xyz/sdk"] = () => ({ ...(real.sdk() as object), RedisRestPaymentStore: SharedStore });
+    const own = (code: string) => run(code.replace("YOUR_MAINNET_WALLET", shop.address));
+    const facilitator = await own(exactFacilitator);
+    modules["./facilitator.js"] = () => facilitator;
+    let server: { fetch: (request: Request) => Response | Promise<Response>; port: number } | undefined;
+    modules["@hono/node-server"] = () => ({ serve: (options: typeof server) => { server = options; } });
+    await run(exactFacilitatorServer);
+    expect(server?.port).toBe(3001);
+    const asked: string[] = [];
+    sites["facilitator.example"] = (request) => { asked.push(new URL(request.url).pathname); return server!.fetch(request); };
+
+    const { exact } = (await own(exactFacilitatorClient)) as unknown as { exact: ReturnType<typeof x402.standardExact> };
+    const paywall = sdk.createPaywall({ networks: [], exact });
+    sites["api.example.com"] = (request) => paywall(request, () => new Response("content"));
+    const { buy: buyExact } = (await run(samples.buyExact)) as unknown as { buy: (url: string, secretKey: Uint8Array) => Promise<Response> };
+    expect(await (await buyExact("https://api.example.com/a", buyer.secretKey)).text()).toBe("content");
+    expect(await chain.tokenBalance(shop.address, usdc)).toBe(10_000n);
+    expect(new Set(asked)).toEqual(new Set(["/supported", "/settle"]));
+
+    const ask = (path: string, token?: string, body?: string) =>
+      fetch(`https://facilitator.example${path}`, { method: body === undefined ? "GET" : "POST", body, headers: token ? { authorization: `Bearer ${token}` } : {} });
+    const supported = await (await ask("/supported", "a-test-token")).json();
+    expect(supported).toMatchObject({ kinds: [{ x402Version: 2, scheme: "exact", network }], extensions: [], signers: { [network]: [sponsor.address] } });
+    expect(await (await ask("/verify", "a-test-token", "{}")).json()).toMatchObject({ isValid: false });
+    for (const token of [undefined, "another"]) {
+      for (const [path, body] of [["/supported"], ["/verify", "{}"], ["/settle", "{}"]] as const) expect((await ask(path, token, body)).status, path).toBe(401);
+    }
+    for (const path of ["/verify", "/settle"]) expect((await ask(path, "a-test-token", JSON.stringify("x".repeat(131_072)))).status, path).toBe(413);
+
+    // Nor is there an offer while the fee payer can't pay.
+    vi.stubEnv("FEE_PAYER_SECRET", JSON.stringify([...chain.createWallet(4).secretKey]));
+    const empty = await own(exactFacilitator);
+    modules["./facilitator.js"] = () => empty;
+    await run(exactFacilitatorServer);
+    expect(await (await ask("/supported", "a-test-token")).json()).toMatchObject({ kinds: [] });
+
+    // With a wrong token there is no offer, so nobody signs a payment that can't settle.
+    vi.stubEnv("FACILITATOR_TOKEN", "another");
+    const { exact: refused } = (await own(exactFacilitatorClient)) as unknown as { exact: ReturnType<typeof x402.standardExact> };
+    const answer = await sdk.createPaywall({ networks: [], exact: refused })(new Request("https://api.example.com/b"), () => new Response("content"));
+    expect([answer.status, await answer.json()]).toEqual([503, { error: "facilitator_unreachable" }]);
+  } finally {
+    modules["@pq402xyz/sdk"] = real.sdk;
+    modules["@hono/node-server"] = real.node;
+    delete modules["./facilitator.js"];
+    await chain.close();
+  }
 });

@@ -295,6 +295,21 @@ describe("payment stores", () => {
     await expect(store.claim("id", 60)).rejects.toThrow();
     expect(commands[0]).toEqual(["SET", "pq402:payment:id", "1", "NX", "EX", "60"]);
   });
+
+  it("reads over Redis REST where the writes go, because a copy in another region can be behind", async () => {
+    const commands: string[][] = [];
+    const store = new RedisRestPaymentStore({
+      url: "https://redis.test",
+      token: "test",
+      fetch: async (_url, init) => {
+        commands.push(JSON.parse(String(init?.body)) as string[]);
+        return Response.json({ result: commands.length === 1 ? "text" : null });
+      },
+    });
+    expect([await store.readRecord("id"), await store.claimHolder("id")]).toEqual(["text", null]);
+    const script = "return redis.call('GET', KEYS[1])";
+    expect(commands).toEqual([["EVAL", script, "1", "pq402:payment:record:id"], ["EVAL", script, "1", "pq402:payment:id"]]);
+  });
 });
 
 describe("malformed input is rejected, not thrown", () => {

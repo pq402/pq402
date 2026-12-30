@@ -16,7 +16,7 @@ export interface RouteContext {
 /**
  * Charges for a Next.js App Router route. Export the result as both `GET`, which returns the price, and `POST`,
  * which carries the payment. The handler runs after the payment has settled, and finds it in `context.payment`.
- * If it throws, the answer is a 500 that still has the receipt.
+ * If it throws, the answer is a 500 that still has the receipt, or the transaction of a standard x402 payment.
  *
  * Options are checked on the first request, so `next build` works without the server's settings.
  */
@@ -55,7 +55,7 @@ function chargeFirst<Context, Req extends Request, Paid extends Payment>(
     try {
       return withHeaders(await handler(request, { ...context, payment }), headers);
     } catch (error) {
-      return withHeaders(thrownResponse(error), headers);
+      return withHeaders(thrownResponse(error, payment), headers);
     }
   };
 }
@@ -88,7 +88,7 @@ function withHeaders(response: Response, added: Array<[string, string]>): Respon
 }
 
 /** Next.js's `redirect()` and `notFound()` work by throwing. Left alone, their responses would lose the receipt. */
-function thrownResponse(error: unknown): Response {
+function thrownResponse(error: unknown, { receipt, settle }: Payment): Response {
   const digest = (error as { digest?: unknown } | null)?.digest;
   const parts = typeof digest === "string" ? digest.split(";") : [];
   const redirect = parts[0] === "NEXT_REDIRECT" ? Number(parts.at(-2)) : 0;
@@ -97,5 +97,10 @@ function thrownResponse(error: unknown): Response {
   if ([401, 403, 404].includes(status)) return new Response(null, { status });
   // Next.js logs what a route throws, but this error doesn't reach it.
   console.error(error);
+  if (!receipt) {
+    // A standard x402 payment has none.
+    const message = "The payment settled, but the server failed to answer. Don't make a new payment. Look up the transaction, and contact the seller.";
+    return Response.json({ error: "handler_failed", message, transaction: settle.transaction }, { status: 500 });
+  }
   return refusal(500, "handler_failed", "The payment settled, but the server failed to answer. Keep the receipt, and don't pay again.");
 }

@@ -79,7 +79,7 @@ describe("signed webhooks", () => {
   });
 
   it("throws when it is called wrongly", async () => {
-    await expect(check({ body: { a: 1 } as never })).rejects.toThrow("not a parsed object");
+    await expect(check({ body: { a: 1 } as never })).rejects.toThrow("must be the exact text or bytes");
     await expect(check({ publicKey: "AAAA" })).rejects.toThrow("ML-DSA-65");
     await expect(check({ publicKey: [] })).rejects.toThrow("trusted key");
     await expect(check({ toleranceSeconds: NaN })).rejects.toThrow("toleranceSeconds");

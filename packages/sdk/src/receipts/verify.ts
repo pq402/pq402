@@ -87,7 +87,7 @@ const OPTIONS: Record<keyof VerifyReceiptOptions, true> = {
 export function verifyReceipt(input: unknown, options: VerifyReceiptOptions = {}): ReceiptVerification {
   for (const [name, value] of Object.entries(options)) {
     if (!Object.hasOwn(OPTIONS, name)) throw new Error(`verifyReceipt has no option ${name}`);
-    if (value === undefined) throw new Error(`verifyReceipt: ${name} is undefined. Leave it out, or give it a value`);
+    if (value === undefined) throw new Error(`verifyReceipt: ${name} is undefined`);
   }
   const trusted = fingerprints(options.trustedKeys ?? HOSTED_RECEIPT_KEY);
   const constraints = readConstraints(options);
@@ -124,7 +124,7 @@ function fingerprints(keys: NonNullable<VerifyReceiptOptions["trustedKeys"]>): s
   return list.map((key) => {
     if (isDigest(key)) return key;
     const bytes = decodeReceiptKey(typeof key === "string" ? key : bytesToBase64(key));
-    if (!bytes) throw new Error("trustedKeys must hold ML-DSA-65 public keys or their fingerprints");
+    if (!bytes) throw new Error("trustedKeys must be ML-DSA-65 public keys or fingerprints");
     return receiptKeyFingerprint(bytes);
   });
 }

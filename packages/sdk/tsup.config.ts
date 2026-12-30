@@ -7,6 +7,7 @@ const externalSdk = (extension: ".js" | ".cjs"): NonNullable<Options["esbuildPlu
   setup(build) {
     build.onResolve({ filter: /^(\.\.\/)+index\.js$/ }, () => ({ path: `./index${extension}`, external: true }));
     build.onResolve({ filter: /^\.\.\/receipts\/gate\.js$/ }, () => ({ path: `./receipt-gate${extension}`, external: true }));
+    build.onResolve({ filter: /^\.\.\/exact\/index\.js$/ }, () => ({ path: `./x402${extension}`, external: true }));
     build.onResolve({ filter: /^\.\/drop-in\.js$/ }, () => ({ path: `./drop-in${extension}`, external: true }));
   },
 });
@@ -17,7 +18,7 @@ export default defineConfig((): Options[] => {
   mkdirSync("dist");
   // Both formats have the same types, so the package holds them once. An ES module may import CommonJS types, but not the
   // other way round, so the CommonJS ones are the full ones.
-  for (const name of ["index", "qavvi", "next", "hono", "express", "agents", "react"]) {
+  for (const name of ["index", "qavvi", "next", "hono", "express", "agents", "x402", "react"]) {
     writeFileSync(`dist/${name}.d.ts`, `export * from "./${name}.cjs";\n`);
   }
   return [
@@ -33,6 +34,7 @@ export default defineConfig((): Options[] => {
           hono: "src/middleware/hono.ts",
           express: "src/middleware/express.ts",
           agents: "src/agents/index.ts",
+          x402: "src/exact/index.ts",
           // Not in package.json's exports. The three framework subpaths load it.
           "receipt-gate": "src/receipts/gate.ts",
           "drop-in": "src/middleware/drop-in.ts",
@@ -42,6 +44,7 @@ export default defineConfig((): Options[] => {
         sourcemap: format === "esm",
         // The package has a size budget. Names stay readable in a stack trace, and the source maps have the original code.
         minifyWhitespace: true,
+        minifySyntax: true,
         // Node prints the whole source line when an error isn't caught.
         esbuildOptions: (options) => void (options.lineLimit = 160),
         splitting: false,
@@ -57,6 +60,8 @@ export default defineConfig((): Options[] => {
       format: [format],
       dts: format === "cjs",
       sourcemap: format === "esm",
+      minifyWhitespace: true,
+      minifySyntax: true,
       splitting: false,
       target: "es2022",
       external: ["react"],

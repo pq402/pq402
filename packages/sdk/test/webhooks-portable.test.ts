@@ -84,7 +84,7 @@ describe("webhooks with everything in the body", () => {
   });
 
   it("throws when it is called wrongly", async () => {
-    await expect(check({ rawBody: { a: 1 } as never })).rejects.toThrow("not a parsed object");
+    await expect(check({ rawBody: { a: 1 } as never })).rejects.toThrow("must be the exact text or bytes");
     await expect(check({ publicKey: "AAAA" })).rejects.toThrow("ML-DSA-65");
     await expect(check({ publicKey: [] })).rejects.toThrow("trusted key");
     await expect(check({ maxAgeSec: NaN })).rejects.toThrow("maxAgeSec");
