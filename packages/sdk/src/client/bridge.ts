@@ -192,7 +192,7 @@ export async function prepareBridgePayment(
   const required = await readTerms(answer);
   // The server will refuse an authorization for any other URL, and by then the money is gone.
   if (required.resource?.url !== target.href) {
-    throw new Error("The server names another URL than the one requested, so it couldn't match the payment");
+    throw new Error("The server names another URL than the one requested");
   }
   const terms = chooseTerms(required.accepts, options);
   const { payTo, splits } = paymentRecipients(terms);
@@ -204,7 +204,7 @@ export async function prepareBridgePayment(
   if (recipients.includes(wallet.address)) throw new Error("The seller's address is the paying wallet");
   const byServer = isServerSubmit(terms);
   if (terms.extra?.submit === SUBMIT_REVIEWED && !options.review) {
-    throw new Error("The seller takes only payments with a review by the optional @qavvi/capsules, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
+    throw new Error("The seller requires a review by @qavvi/capsules, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
   }
 
   const { api, status, receiptKey } = await readFacilitator(options.api ?? PQ402_API_BASE, options.fetch ?? fetch);

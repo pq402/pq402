@@ -338,7 +338,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
   const bridge = options.networks?.includes(NETWORK_MAINNET_BRIDGE) ?? false;
   // Without this, a hosted facilitator's own address would be used, and the seller would never be paid.
   if (options.facilitatorUrl && !options.facilitator && !options.payTo && !envPayTo()) {
-    throw new Error("payTo is required with facilitatorUrl: set it to the address that should be paid");
+    throw new Error("payTo is required with facilitatorUrl");
   }
   if (!bridge && options.priceUsdc !== undefined) throw new Error(`priceUsdc works only with ${NETWORK_MAINNET_BRIDGE}`);
   const { exact } = options;
