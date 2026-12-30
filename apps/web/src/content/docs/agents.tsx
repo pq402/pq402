@@ -73,7 +73,7 @@ export default <>
   <p>In SDK versions after 0.11.1, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
   <Fields>
     <Field name="httpStatus" type="number">The HTTP status of that answer. Missing if no usable answer came.</Field>
-    <Field name="delivered" type="boolean"><code>true</code> for a 2xx status and <code>false</code> for 4xx or 5xx. Missing for a redirect, or if no usable answer came, because then nobody knows.</Field>
+    <Field name="delivered" type="boolean"><code>true</code> for a 2xx status and <code>false</code> for 4xx or 5xx. Missing for a redirect, or if no usable answer came, because then nobody knows. Also missing if a seller that sends the transfer itself never gave a clear answer.</Field>
   </Fields>
   <p><code>delivered: true</code> is only what the seller answered, before the body was read. It doesn’t prove that the content is right or complete. <code>delivered: false</code> doesn’t mean that the money is back, so never pay again because of it.</p>
 
@@ -201,7 +201,7 @@ export default <>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
-    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. Nothing was signed. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
+    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
     <Field name="over_day_limit" type="not paid">The price is more than what is left of the policy’s <code>perDay</code>, or the policy has no limit for this network and asset. This code and the next five come from a <a href="#spending-policy">spending policy</a>, from 0.11.0.</Field>
     <Field name="over_seller_limit" type="not paid">The price is more than what is left for this seller.</Field>
     <Field name="policy_stopped" type="not paid">Someone stopped the policy. It lasts until <code>resume</code>.</Field>

@@ -1,6 +1,6 @@
 import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { createPq402Fetch, createPq402Tool, type Pq402MainnetOptions } from "../src/agents/index.js";
+import { createPq402Fetch, createPq402Tool, Pq402AgentError, type AgentPayment, type Pq402MainnetOptions } from "../src/agents/index.js";
 import {
   agentFromKeypair, createFacilitator, createPaywall, deriveMlDsa44Keypair, deriveMlDsa65Keypair, mainnetWalletFromSecretKey,
   MemoryPaymentStore, NETWORK_MAINNET_BRIDGE,
@@ -82,6 +82,23 @@ describe("an agent's Mainnet payment with a review", () => {
     await expect(createPq402Fetch(options())(URL_A)).rejects.toMatchObject({ code: "review_failed", paid: "no", cause: { message: "Policy refused" } });
     expect([steps, reserved(tool)]).toEqual([[], "0"]);
     nothingSent();
+  });
+
+  it.each(["unknown", "yes"] as const)("passes on a payment that the review itself made, with paid: %s", async (paid) => {
+    // For example a paid risk check, bought with createPq402Fetch.
+    const code = paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown";
+    const inner = { transaction: "check" } as unknown as AgentPayment;
+    const review = () => Promise.reject(new Pq402AgentError(code, { paid, payment: inner }));
+    const pay = createPq402Fetch(options({ review }));
+    await expect(pay(URL_A)).rejects.toMatchObject({ code, paid, payment: { transaction: "check" } });
+    expect([steps, reserved(pay)]).toEqual([[], "0"]);
+    nothingSent();
+  });
+
+  it("is review_failed if a payment inside the review was refused", async () => {
+    const cause = new Pq402AgentError("over_budget");
+    const pay = createPq402Fetch(options({ review: () => Promise.reject(cause) }));
+    await expect(pay(URL_A)).rejects.toMatchObject({ code: "review_failed", paid: "no", cause });
   });
 
   it("signs nothing if Qavvi can't be reached", async () => {

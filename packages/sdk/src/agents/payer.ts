@@ -119,7 +119,7 @@ const MESSAGES = {
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
-  review_failed: "The review didn't pass. Nothing was paid.",
+  review_failed: "The review didn't pass, so this payment wasn't signed.",
   policy_stopped: `Payments were stopped, and only a person can allow them again. ${REFUSED}`,
   policy_frozen: `Payments are frozen after too many blocked ones in a row, and only a person can allow them again. ${REFUSED}`,
   policy_expired: `The spending policy has expired. ${REFUSED}`,
@@ -459,6 +459,8 @@ export function createPayer(options: Pq402FetchOptions): Payer {
               void Promise.resolve(bridge.review!(asked)).then(resolve, reject);
             });
           } catch (cause) {
+            // The review may have paid for something itself, and that must not look like "nothing was paid".
+            if (cause instanceof Pq402AgentError && cause.paid !== "no") throw cause;
             throw new Pq402AgentError("review_failed", { cause });
           } finally {
             signal?.removeEventListener("abort", stop);
