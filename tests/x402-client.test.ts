@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { base58Decode, base58Encode, BridgePaymentError, encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements, type PreparedBridgePayment } from "@pq402xyz/sdk";
 import { createPq402Fetch, createPq402Tool, createSpendingPolicy, Pq402AgentError, type AgentPayment, type PolicyEvent, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
 import { createExactFacilitator, EXACT_USDC, exactFetch, ExactPaymentError, isExactOffer, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, sendExactPayment, standardExact, type ExactPaymentOptions, type PreparedExactPayment } from "@pq402xyz/sdk/x402";
@@ -318,6 +319,33 @@ describe("exactFetch", () => {
       await vi.advanceTimersByTimeAsync(30_000);
       expect(await Promise.race([result, "still waiting"])).toMatchObject({ name: "TimeoutError" });
     });
+  });
+
+  it("works with a browser's own fetch, which must not be called as a method", async () => {
+    const target = through(shop);
+    const native = function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+      return this === undefined || this === globalThis ? target(input, init) : Promise.reject(new TypeError("Illegal invocation"));
+    } as typeof fetch;
+    expect(await exactFetch(`${ORIGIN}/a`, undefined, { wallet: wallet(), network: NETWORK, rpc: chain.url, maxAmount: PRICE, fetch: native })).toMatchObject({ paid: "yes" });
+  });
+
+  it("proves a payment that was saved as JSON", async () => {
+    const { payment } = await pay({ fetch: losing }).catch((cause: unknown) => cause as { payment: PreparedExactPayment });
+    const saved = JSON.parse(JSON.stringify(payment)) as PreparedExactPayment;
+    expect(await sendExactPayment(saved, {}, { rpc: chain.url, fetch: through(shop) })).toMatchObject({ paid: "yes" });
+    expect(await received()).toBe(PRICE);
+  });
+
+  it("leaves no listener on the caller's signals where AbortSignal.any is missing", async () => {
+    const both = [new AbortController().signal, new AbortController().signal] as const;
+    const options = { wallet: wallet(), network: NETWORK, rpc: chain.url, maxAmount: PRICE, fetch: through(shop) } as const;
+    // The shop's own Request listens too, so it gets none.
+    const quiet: typeof fetch = (input, init) => options.fetch(input, { ...init, signal: undefined });
+    await withoutAny(async () => {
+      expect(await exactFetch(`${ORIGIN}/a`, { signal: both[0] }, { ...options, fetch: quiet, signal: both[1] })).toMatchObject({ paid: "yes" });
+      expect(await exactFetch(`${ORIGIN}/b`, { signal: both[0] }, { ...options, fetch: quiet })).toMatchObject({ paid: "yes" });
+    });
+    expect(both.map((signal) => getEventListeners(signal, "abort").length)).toEqual([0, 0]);
   });
 
   it("sends nothing if the signal was aborted before the call", async () => {

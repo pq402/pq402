@@ -1159,7 +1159,7 @@ It comes last in `accepts`:
 
 - **The network's name tells the two apart.** Standard offers use CAIP-2 names, and PQ402's networks have names of their own.
 - **Real and test money stay apart.** A Mainnet offer goes only with `solana-mainnet-bridge`, and a devnet offer only with a test network.
-- **The payment travels in the `PAYMENT-SIGNATURE` header**, so the request keeps its method and body. It settles before the handler runs, and the result is in `PAYMENT-RESPONSE`, also after a refusal.
+- **The payment travels in the `PAYMENT-SIGNATURE` header**, so the request keeps its method and body. It settles before the handler runs, and the result is in `PAYMENT-RESPONSE`, also after a refusal. For browsers on another origin, CORS has to allow `PAYMENT-SIGNATURE` and `Content-Type` and expose `PAYMENT-REQUIRED` and `PAYMENT-RESPONSE`, on every answer.
 - **The facilitator is the seller's choice.** Any that settles the scheme works. Without an answer from it, the standard offer is left out and the others stay.
 - **The standard offer alone:** with `networks: []` and `exact`, a route makes no other offer. Tools that check every network against CAIP-2 refuse a whole 402 that also lists a PQ402 network, so directories may need such a route.
 
