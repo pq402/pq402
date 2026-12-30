@@ -1,0 +1,17 @@
+[package]
+name = "payment-channel-sizes"
+version = "0.0.0"
+description = "Measures metered payment channel transactions signed with ML-DSA-44"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+publish = false
+
+[lib]
+doctest = false
+
+[dependencies]
+pq402-wire = { path = "../../crates/pq402-wire" }
+bs58.workspace = true
+ml-dsa.workspace = true
+sha2.workspace = true

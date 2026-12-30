@@ -1,0 +1,885 @@
+settleMetered, both vouchers inline; only the fee payer signs: 8,927 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: channel
+    106      32  address 2: client key account
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       3  instruction 0: account indexes
+    217       2  instruction 0: tag and mode
+    219      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    301       1  instruction 0: cap: scheme
+    302   2,420  instruction 0: cap: voucher signature
+  2,722      50  instruction 0: claim: magic, channel, amount, expiry
+  2,772       1  instruction 0: claim: scheme
+  2,773   2,420  instruction 0: claim: voucher signature
+  5,193       1  signer 0: scheme
+  5,194       1  signer 0: bump
+  5,195   1,312  signer 0: ML-DSA-44 public key
+  6,507   2,420  signer 0: ML-DSA-44 signature
+  8,927          end
+
+storeMeteredCap; no extra signer: 6,489 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: receipt
+    106      32  address 2: channel
+    138      32  address 3: client key account
+    170      32  address 4: System Program
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       5  instruction 0: account indexes
+    251       1  instruction 0: tag
+    252      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    334       1  instruction 0: cap: scheme
+    335   2,420  instruction 0: cap: voucher signature
+  2,755       1  signer 0: scheme
+  2,756       1  signer 0: bump
+  2,757   1,312  signer 0: ML-DSA-44 public key
+  4,069   2,420  signer 0: ML-DSA-44 signature
+  6,489          end
+
+storeMeteredCap; separate fee payer: 10,255 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: receipt
+    138      32  address 3: channel
+    170      32  address 4: client key account
+    202      32  address 5: System Program
+    234      32  address 6: payment channels program
+    266       4  compute unit limit
+    270       4  loaded account limit
+    274       1  instruction 0: program index
+    275       1  instruction 0: account count
+    276       2  instruction 0: data length
+    278       5  instruction 0: account indexes
+    283       1  instruction 0: tag
+    284      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    366       1  instruction 0: cap: scheme
+    367   2,420  instruction 0: cap: voucher signature
+  2,787       1  signer 0: scheme
+  2,788       1  signer 0: bump
+  2,789   1,312  signer 0: ML-DSA-44 public key
+  4,101   2,420  signer 0: ML-DSA-44 signature
+  6,521       1  signer 1: scheme
+  6,522       1  signer 1: bump
+  6,523   1,312  signer 1: ML-DSA-44 public key
+  7,835   2,420  signer 1: ML-DSA-44 signature
+ 10,255          end
+
+settleMetered, stored cap; only the fee payer signs: 6,424 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       3  instruction 0: account indexes
+    217       2  instruction 0: tag and mode
+    219      50  instruction 0: claim: magic, channel, amount, expiry
+    269       1  instruction 0: claim: scheme
+    270   2,420  instruction 0: claim: voucher signature
+  2,690       1  signer 0: scheme
+  2,691       1  signer 0: bump
+  2,692   1,312  signer 0: ML-DSA-44 public key
+  4,004   2,420  signer 0: ML-DSA-44 signature
+  6,424          end
+
+settleMetered, stored cap + closeMeteredCap; only the fee payer signs: 6,432 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       1  instruction 1: program index
+    215       1  instruction 1: account count
+    216       2  instruction 1: data length
+    218       3  instruction 0: account indexes
+    221       2  instruction 0: tag and mode
+    223      50  instruction 0: claim: magic, channel, amount, expiry
+    273       1  instruction 0: claim: scheme
+    274   2,420  instruction 0: claim: voucher signature
+  2,694       3  instruction 1: account indexes
+  2,697       1  instruction 1: tag
+  2,698       1  signer 0: scheme
+  2,699       1  signer 0: bump
+  2,700   1,312  signer 0: ML-DSA-44 public key
+  4,012   2,420  signer 0: ML-DSA-44 signature
+  6,432          end
+
+storeMeteredCap + settleMetered in one transaction; only the fee payer signs: 9,001 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: client key account
+    170      32  address 4: System Program
+    202      32  address 5: operator key account
+    234      32  address 6: payment channels program
+    266       4  compute unit limit
+    270       4  loaded account limit
+    274       1  instruction 0: program index
+    275       1  instruction 0: account count
+    276       2  instruction 0: data length
+    278       1  instruction 1: program index
+    279       1  instruction 1: account count
+    280       2  instruction 1: data length
+    282       5  instruction 0: account indexes
+    287       1  instruction 0: tag
+    288      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    370       1  instruction 0: cap: scheme
+    371   2,420  instruction 0: cap: voucher signature
+  2,791       3  instruction 1: account indexes
+  2,794       2  instruction 1: tag and mode
+  2,796      50  instruction 1: claim: magic, channel, amount, expiry
+  2,846       1  instruction 1: claim: scheme
+  2,847   2,420  instruction 1: claim: voucher signature
+  5,267       1  signer 0: scheme
+  5,268       1  signer 0: bump
+  5,269   1,312  signer 0: ML-DSA-44 public key
+  6,581   2,420  signer 0: ML-DSA-44 signature
+  9,001          end
+
+settleAndSeal, both vouchers inline; no extra signer: 8,928 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: payee
+     74      32  address 1: channel
+    106      32  address 2: client key account
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       4  instruction 0: account indexes
+    218       2  instruction 0: tag and mode
+    220      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    302       1  instruction 0: cap: scheme
+    303   2,420  instruction 0: cap: voucher signature
+  2,723      50  instruction 0: claim: magic, channel, amount, expiry
+  2,773       1  instruction 0: claim: scheme
+  2,774   2,420  instruction 0: claim: voucher signature
+  5,194       1  signer 0: scheme
+  5,195       1  signer 0: bump
+  5,196   1,312  signer 0: ML-DSA-44 public key
+  6,508   2,420  signer 0: ML-DSA-44 signature
+  8,928          end
+
+settleAndSeal, both vouchers inline; separate fee payer: 12,694 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: client key account
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       4  instruction 0: account indexes
+    250       2  instruction 0: tag and mode
+    252      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    334       1  instruction 0: cap: scheme
+    335   2,420  instruction 0: cap: voucher signature
+  2,755      50  instruction 0: claim: magic, channel, amount, expiry
+  2,805       1  instruction 0: claim: scheme
+  2,806   2,420  instruction 0: claim: voucher signature
+  5,226       1  signer 0: scheme
+  5,227       1  signer 0: bump
+  5,228   1,312  signer 0: ML-DSA-44 public key
+  6,540   2,420  signer 0: ML-DSA-44 signature
+  8,960       1  signer 1: scheme
+  8,961       1  signer 1: bump
+  8,962   1,312  signer 1: ML-DSA-44 public key
+ 10,274   2,420  signer 1: ML-DSA-44 signature
+ 12,694          end
+
+settleAndSeal, stored cap; no extra signer: 6,425 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: payee
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       4  instruction 0: account indexes
+    218       2  instruction 0: tag and mode
+    220      50  instruction 0: claim: magic, channel, amount, expiry
+    270       1  instruction 0: claim: scheme
+    271   2,420  instruction 0: claim: voucher signature
+  2,691       1  signer 0: scheme
+  2,692       1  signer 0: bump
+  2,693   1,312  signer 0: ML-DSA-44 public key
+  4,005   2,420  signer 0: ML-DSA-44 signature
+  6,425          end
+
+settleAndSeal, stored cap; separate fee payer: 10,191 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: receipt
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       4  instruction 0: account indexes
+    250       2  instruction 0: tag and mode
+    252      50  instruction 0: claim: magic, channel, amount, expiry
+    302       1  instruction 0: claim: scheme
+    303   2,420  instruction 0: claim: voucher signature
+  2,723       1  signer 0: scheme
+  2,724       1  signer 0: bump
+  2,725   1,312  signer 0: ML-DSA-44 public key
+  4,037   2,420  signer 0: ML-DSA-44 signature
+  6,457       1  signer 1: scheme
+  6,458       1  signer 1: bump
+  6,459   1,312  signer 1: ML-DSA-44 public key
+  7,771   2,420  signer 1: ML-DSA-44 signature
+ 10,191          end
+
+settleAndSeal, stored cap + closeMeteredCap; no extra signer: 6,433 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: payee
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       1  instruction 1: program index
+    215       1  instruction 1: account count
+    216       2  instruction 1: data length
+    218       4  instruction 0: account indexes
+    222       2  instruction 0: tag and mode
+    224      50  instruction 0: claim: magic, channel, amount, expiry
+    274       1  instruction 0: claim: scheme
+    275   2,420  instruction 0: claim: voucher signature
+  2,695       3  instruction 1: account indexes
+  2,698       1  instruction 1: tag
+  2,699       1  signer 0: scheme
+  2,700       1  signer 0: bump
+  2,701   1,312  signer 0: ML-DSA-44 public key
+  4,013   2,420  signer 0: ML-DSA-44 signature
+  6,433          end
+
+settleAndSeal, stored cap + closeMeteredCap; separate fee payer: 10,199 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: receipt
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       1  instruction 1: program index
+    247       1  instruction 1: account count
+    248       2  instruction 1: data length
+    250       4  instruction 0: account indexes
+    254       2  instruction 0: tag and mode
+    256      50  instruction 0: claim: magic, channel, amount, expiry
+    306       1  instruction 0: claim: scheme
+    307   2,420  instruction 0: claim: voucher signature
+  2,727       3  instruction 1: account indexes
+  2,730       1  instruction 1: tag
+  2,731       1  signer 0: scheme
+  2,732       1  signer 0: bump
+  2,733   1,312  signer 0: ML-DSA-44 public key
+  4,045   2,420  signer 0: ML-DSA-44 signature
+  6,465       1  signer 1: scheme
+  6,466       1  signer 1: bump
+  6,467   1,312  signer 1: ML-DSA-44 public key
+  7,779   2,420  signer 1: ML-DSA-44 signature
+ 10,199          end
+
+settleAndSeal, no voucher + closeMeteredCap; no extra signer: 3,928 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: payee
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: payment channels program
+    170       4  compute unit limit
+    174       4  loaded account limit
+    178       1  instruction 0: program index
+    179       1  instruction 0: account count
+    180       2  instruction 0: data length
+    182       1  instruction 1: program index
+    183       1  instruction 1: account count
+    184       2  instruction 1: data length
+    186       2  instruction 0: account indexes
+    188       2  instruction 0: tag and mode
+    190       3  instruction 1: account indexes
+    193       1  instruction 1: tag
+    194       1  signer 0: scheme
+    195       1  signer 0: bump
+    196   1,312  signer 0: ML-DSA-44 public key
+  1,508   2,420  signer 0: ML-DSA-44 signature
+  3,928          end
+
+settleAndSeal, no voucher + closeMeteredCap; separate fee payer: 7,694 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: receipt
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       1  instruction 1: program index
+    215       1  instruction 1: account count
+    216       2  instruction 1: data length
+    218       2  instruction 0: account indexes
+    220       2  instruction 0: tag and mode
+    222       3  instruction 1: account indexes
+    225       1  instruction 1: tag
+    226       1  signer 0: scheme
+    227       1  signer 0: bump
+    228   1,312  signer 0: ML-DSA-44 public key
+  1,540   2,420  signer 0: ML-DSA-44 signature
+  3,960       1  signer 1: scheme
+  3,961       1  signer 1: bump
+  3,962   1,312  signer 1: ML-DSA-44 public key
+  5,274   2,420  signer 1: ML-DSA-44 signature
+  7,694          end
+
+settleMetered, inline, Ed25519 fee payer; separate fee payer: 5,258 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: Ed25519 fee payer
+     74      32  address 1: channel
+    106      32  address 2: client key account
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       3  instruction 0: account indexes
+    217       2  instruction 0: tag and mode
+    219      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    301       1  instruction 0: cap: scheme
+    302   2,420  instruction 0: cap: voucher signature
+  2,722      50  instruction 0: claim: magic, channel, amount, expiry
+  2,772       1  instruction 0: claim: scheme
+  2,773   2,420  instruction 0: claim: voucher signature
+  5,193       1  signer 0: scheme
+  5,194      64  signer 0: Ed25519 signature
+  5,258          end
+
+settleAndSeal, inline, Ed25519 fee payer; separate fee payer: 9,025 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: Ed25519 fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: client key account
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       4  instruction 0: account indexes
+    250       2  instruction 0: tag and mode
+    252      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    334       1  instruction 0: cap: scheme
+    335   2,420  instruction 0: cap: voucher signature
+  2,755      50  instruction 0: claim: magic, channel, amount, expiry
+  2,805       1  instruction 0: claim: scheme
+  2,806   2,420  instruction 0: claim: voucher signature
+  5,226       1  signer 0: scheme
+  5,227      64  signer 0: Ed25519 signature
+  5,291       1  signer 1: scheme
+  5,292       1  signer 1: bump
+  5,293   1,312  signer 1: ML-DSA-44 public key
+  6,605   2,420  signer 1: ML-DSA-44 signature
+  9,025          end
+
+settleAndSeal, stored cap + close, Ed25519 fee payer; separate fee payer: 6,530 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: Ed25519 fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: receipt
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       1  instruction 1: program index
+    247       1  instruction 1: account count
+    248       2  instruction 1: data length
+    250       4  instruction 0: account indexes
+    254       2  instruction 0: tag and mode
+    256      50  instruction 0: claim: magic, channel, amount, expiry
+    306       1  instruction 0: claim: scheme
+    307   2,420  instruction 0: claim: voucher signature
+  2,727       3  instruction 1: account indexes
+  2,730       1  instruction 1: tag
+  2,731       1  signer 0: scheme
+  2,732      64  signer 0: Ed25519 signature
+  2,796       1  signer 1: scheme
+  2,797       1  signer 1: bump
+  2,798   1,312  signer 1: ML-DSA-44 public key
+  4,110   2,420  signer 1: ML-DSA-44 signature
+  6,530          end
+
+Inline cap, payee signs the amount; no extra signer: 6,473 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: payee
+     74      32  address 1: channel
+    106      32  address 2: client key account
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       4  instruction 0: account indexes
+    218       2  instruction 0: tag and mode
+    220      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    302       1  instruction 0: cap: scheme
+    303   2,420  instruction 0: cap: voucher signature
+  2,723       8  instruction 0: amount
+  2,731       8  instruction 0: expiry
+  2,739       1  signer 0: scheme
+  2,740       1  signer 0: bump
+  2,741   1,312  signer 0: ML-DSA-44 public key
+  4,053   2,420  signer 0: ML-DSA-44 signature
+  6,473          end
+
+Inline cap, payee signs the amount; separate fee payer: 10,239 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: client key account
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       4  instruction 0: account indexes
+    250       2  instruction 0: tag and mode
+    252      82  instruction 0: cap: magic, channel, amount, expiry, operator
+    334       1  instruction 0: cap: scheme
+    335   2,420  instruction 0: cap: voucher signature
+  2,755       8  instruction 0: amount
+  2,763       8  instruction 0: expiry
+  2,771       1  signer 0: scheme
+  2,772       1  signer 0: bump
+  2,773   1,312  signer 0: ML-DSA-44 public key
+  4,085   2,420  signer 0: ML-DSA-44 signature
+  6,505       1  signer 1: scheme
+  6,506       1  signer 1: bump
+  6,507   1,312  signer 1: ML-DSA-44 public key
+  7,819   2,420  signer 1: ML-DSA-44 signature
+ 10,239          end
+
+Stored cap, payee signs the amount + closeMeteredCap; no extra signer: 3,978 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: payee
+     74      32  address 1: channel
+    106      32  address 2: receipt
+    138      32  address 3: operator key account
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       1  instruction 1: program index
+    215       1  instruction 1: account count
+    216       2  instruction 1: data length
+    218       4  instruction 0: account indexes
+    222       2  instruction 0: tag and mode
+    224       8  instruction 0: amount
+    232       8  instruction 0: expiry
+    240       3  instruction 1: account indexes
+    243       1  instruction 1: tag
+    244       1  signer 0: scheme
+    245       1  signer 0: bump
+    246   1,312  signer 0: ML-DSA-44 public key
+  1,558   2,420  signer 0: ML-DSA-44 signature
+  3,978          end
+
+Stored cap, payee signs the amount + closeMeteredCap; separate fee payer: 7,744 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: payee
+    106      32  address 2: channel
+    138      32  address 3: receipt
+    170      32  address 4: operator key account
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       1  instruction 1: program index
+    247       1  instruction 1: account count
+    248       2  instruction 1: data length
+    250       4  instruction 0: account indexes
+    254       2  instruction 0: tag and mode
+    256       8  instruction 0: amount
+    264       8  instruction 0: expiry
+    272       3  instruction 1: account indexes
+    275       1  instruction 1: tag
+    276       1  signer 0: scheme
+    277       1  signer 0: bump
+    278   1,312  signer 0: ML-DSA-44 public key
+  1,590   2,420  signer 0: ML-DSA-44 signature
+  4,010       1  signer 1: scheme
+  4,011       1  signer 1: bump
+  4,012   1,312  signer 1: ML-DSA-44 public key
+  5,324   2,420  signer 1: ML-DSA-44 signature
+  7,744          end
+
+Client and operator sign the transaction, no vouchers; no extra signer: 7,663 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: operator
+     74      32  address 1: client
+    106      32  address 2: channel
+    138      32  address 3: payment channels program
+    170       4  compute unit limit
+    174       4  loaded account limit
+    178       1  instruction 0: program index
+    179       1  instruction 0: account count
+    180       2  instruction 0: data length
+    182       3  instruction 0: account indexes
+    185       2  instruction 0: tag and mode
+    187       8  instruction 0: amount
+    195       1  signer 0: scheme
+    196       1  signer 0: bump
+    197   1,312  signer 0: ML-DSA-44 public key
+  1,509   2,420  signer 0: ML-DSA-44 signature
+  3,929       1  signer 1: scheme
+  3,930       1  signer 1: bump
+  3,931   1,312  signer 1: ML-DSA-44 public key
+  5,243   2,420  signer 1: ML-DSA-44 signature
+  7,663          end
+
+Client and operator sign the transaction, no vouchers; separate fee payer: 11,429 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: operator
+    106      32  address 2: client
+    138      32  address 3: channel
+    170      32  address 4: payment channels program
+    202       4  compute unit limit
+    206       4  loaded account limit
+    210       1  instruction 0: program index
+    211       1  instruction 0: account count
+    212       2  instruction 0: data length
+    214       3  instruction 0: account indexes
+    217       2  instruction 0: tag and mode
+    219       8  instruction 0: amount
+    227       1  signer 0: scheme
+    228       1  signer 0: bump
+    229   1,312  signer 0: ML-DSA-44 public key
+  1,541   2,420  signer 0: ML-DSA-44 signature
+  3,961       1  signer 1: scheme
+  3,962       1  signer 1: bump
+  3,963   1,312  signer 1: ML-DSA-44 public key
+  5,275   2,420  signer 1: ML-DSA-44 signature
+  7,695       1  signer 2: scheme
+  7,696       1  signer 2: bump
+  7,697   1,312  signer 2: ML-DSA-44 public key
+  9,009   2,420  signer 2: ML-DSA-44 signature
+ 11,429          end
+
+Cap through a precompile, claim inline; only the fee payer signs: 10,290 bytes
+
+ Offset  Length  Field
+      0       1  version
+      1       1  signer count
+      2       1  read-only signer count
+      3       1  read-only unsigned count
+      4       4  config mask
+      8      32  recent blockhash
+     40       1  instruction count
+     41       1  address count
+     42      32  address 0: fee payer
+     74      32  address 1: channel
+    106      32  address 2: instructions sysvar
+    138      32  address 3: operator key account
+    170      32  address 4: ML-DSA-44 precompile
+    202      32  address 5: payment channels program
+    234       4  compute unit limit
+    238       4  loaded account limit
+    242       1  instruction 0: program index
+    243       1  instruction 0: account count
+    244       2  instruction 0: data length
+    246       1  instruction 1: program index
+    247       1  instruction 1: account count
+    248       2  instruction 1: data length
+    250       0  instruction 0: account indexes
+    250       2  instruction 0: precompile: count and padding
+    252      14  instruction 0: precompile: offsets
+    266   1,312  instruction 0: precompile: public key
+  1,578   2,420  instruction 0: precompile: signature
+  3,998      82  instruction 0: precompile: cap
+  4,080       3  instruction 1: account indexes
+  4,083       2  instruction 1: tag and mode
+  4,085      50  instruction 1: claim: magic, channel, amount, expiry
+  4,135       1  instruction 1: claim: scheme
+  4,136   2,420  instruction 1: claim: voucher signature
+  6,556       1  signer 0: scheme
+  6,557       1  signer 0: bump
+  6,558   1,312  signer 0: ML-DSA-44 public key
+  7,870   2,420  signer 0: ML-DSA-44 signature
+ 10,290          end
+
