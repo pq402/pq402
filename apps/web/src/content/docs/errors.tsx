@@ -26,7 +26,7 @@ export default <>
     ['PQ402 Pay and sessions', '400 to 503', <><code>error</code>, <code>message</code> and <code>charged</code></>],
     [<code key="s">requireReceipt</code>, '400, 401, 403 or 503', <><code>error</code> and <code>message</code>, sometimes with <code>reason</code></>],
     ['SDK functions that verify something', 'None', <><code>reason</code> in the result</>],
-    ['SDK clients', 'None', <>A thrown error with a <code>code</code>. <code>BridgePaymentError</code> has <code>paid</code> instead</>],
+    ['SDK clients', 'None', <>A thrown error with a <code>code</code>. <code>BridgePaymentError</code> and <code>ExactPaymentError</code> have <code>paid</code> instead</>],
   ]} />
   <p>You can see the formats without paying anything:</p>
   <Tabs label="Error formats">

@@ -34,7 +34,7 @@ export default <>
     <Field name="ok" type="boolean">Whether the server answered with a 2xx status.</Field>
     <Field name="status" type="number | null">The HTTP status, or null if there was no answer.</Field>
     <Field name="error" type="object | null">A <code>code</code> and a <code>message</code> from the <a href="#errors">list below</a>. The message never quotes the server. From 0.11.0, <code>payment_outcome_unknown</code> is here too if the server answers a payment with an error and no valid receipt.</Field>
-    <Field name="body" type="string | null">Untrusted text from the server. Null if the response isn’t text, or asks for a second payment. <code>bodyTruncated</code> says whether it was cut, and <code>contentType</code> what the server called it.</Field>
+    <Field name="body" type="string | null">Untrusted text from the server. Null if the response isn’t text, or asks for a second payment. <code>bodyTruncated</code> says whether it was cut, and <code>contentType</code> is its media type, without parameters.</Field>
     <Field name="payment" type="object | null">The amount, recipient, payer and transaction ID. <code>paid</code> is <code>yes</code> or <code>unknown</code>, and <code>receiptVerified</code> says whether the receipt proves this payment.</Field>
     <Field name="budget" type="object[]">What is reserved and what is left, for each asset.</Field>
   </Fields>
@@ -51,7 +51,7 @@ export default <>
     <Field name="maxPerCall" type="bigint" required>The most to pay for one request.</Field>
     <Field name="budget" type="bigint" required>The most to pay in total, for as long as this object lives. Requests that run in parallel can’t share the same money.</Field>
     <Field name="signer" type="TxV2Signer">The ML-DSA-44 wallet that pays. Without it, each payment uses a temporary wallet.</Field>
-    <Field name="allowedMethods" type="string[]">Any of <code>GET</code>, <code>HEAD</code> and <code>POST</code>. The default is <code>GET</code> alone. A paid request carries the payment as its body, so it can’t have another.</Field>
+    <Field name="allowedMethods" type="string[]">Any of <code>GET</code>, <code>HEAD</code> and <code>POST</code>. The default is <code>GET</code> alone. A paid request carries the payment as its body, so it can’t have another. With <a href="#standard-x402">standard x402</a>, the payment is in a header, and the request keeps its body.</Field>
     <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here. <a href="#delivered"><code>delivered</code></a> says what the seller answered.</Field>
     <Field name="beforeEdgenetSign" type="function">Called with the exact transaction on the test network before it is signed. If it throws, nothing is signed or sent. Needs SDK 0.9.0 or later.</Field>
     <Field name="api" type="string">The facilitator to trust. The default is <code>https://pq402.com/api/v1</code>. A <code>local-sim</code> payment trusts the seller’s own origin instead, so to test your own server with <code>pq402 dev</code>, set <code>http://localhost:4020/api/v1</code>. The tool doesn’t say why a payment failed: <code>createPq402Fetch</code> has the reason in <code>error.cause</code>.</Field>
@@ -101,9 +101,12 @@ export default <>
     <li><strong>Your own RPC server decides.</strong> <code>paid</code> is <code>yes</code> only if it shows exactly the signed transaction as confirmed. Otherwise it is <code>unknown</code>, and the amount stays reserved.</li>
     <li><strong>The wallet has to sign the transaction unchanged.</strong> Wallets that add instructions are refused before anything is sent.</li>
     <li><strong>To see each transaction before it is signed</strong>, use <code>beforeExactSign</code>. <code>review</code>, <code>beforeSign</code> and <code>onSigned</code> don’t see these payments, so they can’t be combined with this option.</li>
+    <li><strong>Aborting the call’s <code>signal</code></strong> before the payment is sent ends the wait for <code>beforeExactSign</code>, the wallet and the RPC server, with <code>payment_not_made</code>, and frees the money. A signature that comes later is never sent. After the payment is sent, the money stays reserved.</li>
+    <li><strong>Only x402 version 2.</strong> Offers of version 1 are <code>unsupported_terms</code>.</li>
   </ul>
   <p>To make one payment without the agent tools, use <code>exactFetch</code>:</p>
   <Block title="buy.ts" code={sample.buyExact} />
+  <p>If the payment was sent and no answer came, <code>exactFetch</code> throws an <a href="/docs/sdk#exact-payment-error"><code>ExactPaymentError</code></a>. Don’t call it again then: that makes a second payment. Send the same one again with <code>sendExactPayment</code>.</p>
 
   <H2 id="spending-policy">Set a spending policy</H2>
   <p>A policy limits what the agent pays in any 24 hours, in total and to each seller. It can have an end date, you can stop it at any time, and it can freeze after repeated blocked payments. It comes on top of <code>maxPerCall</code> and <code>budget</code>. The budget is a total until a restart, not per day: once it is used up, every payment is refused and counts towards a freeze, and <code>resume</code> doesn’t help. The policy is part of the SDK from 0.11.0.</p>
@@ -215,7 +218,7 @@ export default <>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
-    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. If the review throws or wraps the error of a payment of its own that may have gone through, from <code>createPq402Fetch</code>, <code>bridgeFetch</code> or <code>payCheckout</code>, the code is <code>payment_outcome_unknown</code> or <code>paid_without_answer</code> instead. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
+    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. If the review throws or wraps the error of a payment of its own that may have gone through, from <code>createPq402Fetch</code>, <code>bridgeFetch</code>, <code>exactFetch</code> or <code>payCheckout</code>, the code is <code>payment_outcome_unknown</code> or <code>paid_without_answer</code> instead. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
     <Field name="over_day_limit" type="not paid">The price is more than what is left of the policy’s <code>perDay</code>, or the policy has no limit for this network and asset. This code and the next five come from a <a href="#spending-policy">spending policy</a>, from 0.11.0.</Field>
     <Field name="over_seller_limit" type="not paid">The price is more than what is left for this seller.</Field>
     <Field name="policy_stopped" type="not paid">Someone stopped the policy. It lasts until <code>resume</code>.</Field>

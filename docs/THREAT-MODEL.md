@@ -119,6 +119,7 @@ The facilitator signs as the fee payer, so its SOL is the main thing at risk:
 | Pay with devnet tokens on Mainnet | Refused. The RPC server has to have the network's genesis hash | `x402-facilitator.test.ts` |
 | Use one Mainnet transfer as a standard payment and again in Bridge Mode | Refused by the facilitator and by the paywall. Memos that start with `pq402:` belong to Bridge Mode | `x402-facilitator.test.ts` |
 | Have a buyer's client believe a payment that didn't happen | It counts one as made only if the buyer's own RPC server shows exactly the signed message as confirmed. Otherwise the outcome is unknown | `x402-client.test.ts` |
+| Have a payment meant for devnet land on Mainnet, with a blockhash from there | Not possible with the seller's terms. The client takes the blockhash only from the buyer's own RPC server | `x402-client.test.ts` |
 | Ask an agent for more than its limits, or for a token other than USDC | Refused before anything is signed. The limits and the policy are those for USDC on Mainnet | `x402-client.test.ts` |
 
 **What you still trust, and what can go wrong:**
@@ -133,7 +134,7 @@ The facilitator signs as the fee payer, so its SOL is the main thing at risk:
 - **A pending payment may still land.** `settlement_pending` means that it was sent. The buyer can send the same payment again and gets the result once. It counts as failed only when its blockhash has expired at `finalized`, and an RPC server that has seen that slot and still has its history from when the payment was recorded doesn't know the transaction. Each repeat then looks at the chain again, so one wrong answer doesn't last. Still, use an RPC server that keeps at least a day of history.
 - **A paid request can still go unserved.** If the seller's process stops after the facilitator reported the payment and before the handler answered, a repeat gets 409 with the transaction, and the seller has to help. The same goes for a seller with several processes: if the facilitator's answer got lost, only the process that asked can ask again, because the secret `attempt` is in its memory. A buyer who paid and comes back to another process gets 409.
 - **A seller trusts the facilitator it picked.** The paywall checks the terms and the memo, but takes the facilitator's word that a payment settled. It also learns each payment and the URL that was paid for.
-- **Whoever has the signed payment can have it settled** until its blockhash expires, in a minute or two. It can only pay the seller named in it. So the client treats every payment that it sent as possibly spent, whatever the seller answers.
+- **Whoever has the signed payment can have it settled** until its blockhash expires, in a minute or two. It can only pay the seller named in it. So the client treats every payment that it sent as possibly spent, whatever the seller answers. If no answer comes, `exactFetch` throws an `ExactPaymentError` that says so.
 - **`confirmed` isn't `finalized`.** The facilitator and the client stop at `confirmed`, as x402's reference code does.
 
 ## Encrypted responses

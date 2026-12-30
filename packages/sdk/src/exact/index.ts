@@ -7,6 +7,7 @@ export { createExactFacilitator, ExactFacilitator, type ExactFacilitatorOptions,
 export { standardExact, type StandardExactOptions } from "./seller.js";
 export {
   exactFetch,
+  ExactPaymentError,
   isExactOffer,
   prepareExactPayment,
   sendExactPayment,

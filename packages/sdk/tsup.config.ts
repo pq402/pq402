@@ -44,6 +44,7 @@ export default defineConfig((): Options[] => {
         sourcemap: format === "esm",
         // The package has a size budget. Names stay readable in a stack trace, and the source maps have the original code.
         minifyWhitespace: true,
+        minifySyntax: true,
         // Node prints the whole source line when an error isn't caught.
         esbuildOptions: (options) => void (options.lineLimit = 160),
         splitting: false,
@@ -59,6 +60,8 @@ export default defineConfig((): Options[] => {
       format: [format],
       dts: format === "cjs",
       sourcemap: format === "esm",
+      minifyWhitespace: true,
+      minifySyntax: true,
       splitting: false,
       target: "es2022",
       external: ["react"],

@@ -1225,9 +1225,13 @@ On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in mem
 
 From another facilitator, only refusals that the payment's own bytes decide give 402, and none does after an answer got lost. A failed simulation, a missing account or a refusal because of a setting gives 502, because it may say that of a payment that has landed. If the seller has changed its terms since the buyer paid, the paywall first asks a facilitator with `attempts: true` whether the payment was used. With any other facilitator, it answers 502.
 
-Not supported: transactions of version 1, address lookup tables, smart wallets, splits, and creating the seller's token account.
+Not supported: version 1 of x402, transactions of version 1, address lookup tables, smart wallets, splits, and creating the seller's token account.
 
-**Paying standard sellers.** `exactFetch` pays an offer of the scheme, up to a `maxAmount`. `createPq402Fetch` does it only with `mainnet.standardExact: true`, in USDC, within the same limits and policy as its other Mainnet payments, and only if the seller makes no PQ402 offer. Both build the transaction themselves and refuse one that the wallet changed, so wallets that add instructions don't work. A payment counts as made only if the buyer's own RPC server shows exactly the signed message as confirmed.
+**Paying standard sellers.** `exactFetch` pays an offer of the scheme, up to a `maxAmount`. `createPq402Fetch` does it only with `mainnet.standardExact: true`, in USDC, within the same limits and policy as its other Mainnet payments, and only if the seller makes no PQ402 offer. Both build the transaction themselves and refuse one that the wallet changed, so wallets that add instructions don't work. A payment counts as made only if the buyer's own RPC server shows exactly the signed message as confirmed. If no answer comes after it was sent, `exactFetch` throws an `ExactPaymentError` with the signed payment, which can be sent again without paying twice. An ID that the seller gives counts only if it is the fee payer's signature over the payment's message.
+
+If a seller always asks for the same `memo`, two payments made at once with the same terms and the same blockhash are the same transaction. Then there is one transfer, and the buyer's client reports both as paid. A seller that needs one transfer for each request must leave `memo` out or make it different each time.
+
+The client ignores `extra.recentBlockhash` and asks the buyer's own RPC server for one. With the seller's, a payment meant for devnet could land on Mainnet. An empty `memo`, and `null` for `splits` or `paymentFlow`, count as absent, as in x402's own packages.
 
 ### Codes of standard payments
 
