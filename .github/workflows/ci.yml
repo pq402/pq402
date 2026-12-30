@@ -80,6 +80,8 @@ jobs:
         run: pnpm --filter @pq402/tests exec vitest run fuzz.test.ts
       - name: OpenAPI validation
         run: pnpm --filter @pq402/tests exec vitest run openapi.test.ts
+      - name: Standard x402 and directory tests
+        run: pnpm --filter @pq402/tests exec vitest run x402 svm-chain openapi-directories
       - name: Check the built packages
         run: |
           node scripts/smoke-dist.mjs
@@ -117,7 +119,9 @@ jobs:
       - name: Build the SDK
         run: pnpm --filter @pq402xyz/sdk build
       - name: Coverage
-        run: pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+        run: |
+          pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+          pnpm --filter @pq402xyz/sdk exec vitest run --coverage --config vitest.exact.config.ts
       - name: Bundle size
         run: node scripts/size.mjs
 

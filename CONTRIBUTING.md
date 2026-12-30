@@ -46,6 +46,7 @@ pnpm vectors --check
 pnpm bench --check
 node benchmarks/ml-dsa-bench.mjs --check
 pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+pnpm --filter @pq402xyz/sdk exec vitest run --coverage --config vitest.exact.config.ts
 node scripts/size.mjs
 node scripts/build-scan-action.mjs --check
 ```
@@ -59,7 +60,7 @@ cargo test --workspace --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 ```
 
-`pnpm test` includes the conformance, fuzz and OpenAPI tests. The coverage limits are in `packages/sdk/vitest.config.ts`, and the size budgets are at the top of `scripts/size.mjs`.
+`pnpm test` includes the conformance, fuzz and OpenAPI tests. The coverage limits are in `packages/sdk/vitest.config.ts`, and those for standard x402 payments in `vitest.exact.config.ts` next to it, and the size budgets are at the top of `scripts/size.mjs`.
 
 `pnpm test` works offline. `pnpm test:dist` checks the built packages, and pays the local simulator with the built command. `pnpm test:live` sends a real payment on Edgenet, so it needs that network to be up. CI doesn't run it.
 
