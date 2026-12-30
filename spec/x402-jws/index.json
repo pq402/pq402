@@ -1,0 +1,53 @@
+{
+  "format": 1,
+  "specification": {
+    "pullRequest": "x402-foundation/x402#4599",
+    "commit": "2a54a71ba4a58270d194841d6ef108f957c83ae2",
+    "file": "specs/extensions/extension-offer-and-receipt.md"
+  },
+  "warning": "Test keys from public seeds. Never use them for anything else.",
+  "seeds": {
+    "did:web:api.example.com#key-1": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "the other key": "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+  },
+  "counts": {
+    "positive": 4,
+    "negative": {
+      "signature": 9,
+      "key-or-header": 6,
+      "application": 8
+    },
+    "accepted-edge-case": 2
+  },
+  "vectors": [
+    "receipt-valid",
+    "receipt-valid-with-header-jwk",
+    "receipt-valid-with-transaction",
+    "offer-valid",
+    "wrong-public-key",
+    "signature-bit-flipped",
+    "payload-bit-flipped",
+    "signature-too-short",
+    "signature-too-long",
+    "signature-empty",
+    "ml-dsa-44-signature-labeled-65",
+    "context-not-empty",
+    "payload-reordered-after-signing",
+    "key-alg-differs-from-header",
+    "header-alg-differs-from-key",
+    "resolved-key-contains-priv",
+    "header-jwk-contains-priv",
+    "header-jwk-differs-from-kid",
+    "kid-missing",
+    "signer-not-authorized",
+    "receipt-for-another-transaction",
+    "receipt-too-old",
+    "receipt-issued-in-future",
+    "receipt-network-mismatch",
+    "offer-expired",
+    "offer-network-mismatch",
+    "offer-asset-mismatch",
+    "payload-not-canonical-but-signed",
+    "receipt-without-transaction-reused"
+  ]
+}

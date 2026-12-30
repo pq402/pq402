@@ -1,6 +1,6 @@
 # Examples
 
-Each folder is a complete program with its own `package.json`. Copy one out and it works on its own:
+Each folder in the table is a complete program with its own `package.json`. Copy one out and it works on its own:
 
 ```bash
 git clone --depth 1 https://github.com/pq402/pq402
@@ -16,7 +16,9 @@ cd my-app && npm install
 | [agent-client](agent-client) | An agent that pays, and checks the receipt. Also has a Mainnet Bridge Mode script |
 | [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms. Also as a payment tool for an agent, with a check that spends nothing |
 
-They need `@pq402xyz/sdk` 0.7.0 or later. To run them against the SDK in this repository instead:
+[payment-channel-sizes](payment-channel-sizes) is different: a Rust program that measures ML-DSA-44 payment channel transactions. It runs only inside this repository, with `cargo run --package payment-channel-sizes`.
+
+The others need `@pq402xyz/sdk` 0.7.0 or later. To run them against the SDK in this repository instead:
 
 ```bash
 pnpm install

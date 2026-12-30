@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/*"]
+members = ["crates/*", "examples/payment-channel-sizes"]
 resolver = "3"
 
 [workspace.dependencies]
