@@ -1,4 +1,4 @@
-import { bytesToBase64, randomBytes, trimEndChar, utf8ToBytes } from "../bytes.js";
+import { base64ToUrl, bytesToBase64, bytesToBase64Url, randomBytes, utf8ToBytes } from "../bytes.js";
 import { base58Encode } from "../base58.js";
 import type { BridgeAuthorizationFields } from "../bridge/authorization.js";
 import { canonicalBytes, canonicalHashHex, canonicalJson } from "../bridge/canonical.js";
@@ -60,18 +60,16 @@ export function createReceiptProof({ receipt, key, authorization, url: address, 
   }
 
   const issuedAt = new Date().toISOString();
-  const nonce = base64Url(randomBytes(16));
+  const nonce = bytesToBase64Url(randomBytes(16));
   const message = receiptProofBytes({ method: method.toUpperCase(), url: url.href, receipt: receipt.hash, issuedAt, nonce });
   const signature = (bridge ? signMlDsa65 : signMlDsa44)(message, key.secretKey, { context: RECEIPT_PROOF_CONTEXT });
   // The key comes in the last part already. Sent twice, it would take the headers over the 16 KB that Node.js accepts.
   const named = bridge && { authorization: { ...authorization!.fields, payerPublicKey: undefined } };
   return {
-    [HEADER_PQ402_RECEIPT]: parts(fields, standardToUrl(receipt.signature), ...(receiptKeyFingerprint(receipt.publicKey) === HOSTED_RECEIPT_KEY ? [] : [standardToUrl(receipt.publicKey)])),
-    [HEADER_PQ402_RECEIPT_PROOF]: parts({ issuedAt, nonce, ...named }, base64Url(signature), base64Url(key.publicKey)),
+    [HEADER_PQ402_RECEIPT]: parts(fields, base64ToUrl(receipt.signature), ...(receiptKeyFingerprint(receipt.publicKey) === HOSTED_RECEIPT_KEY ? [] : [base64ToUrl(receipt.publicKey)])),
+    [HEADER_PQ402_RECEIPT_PROOF]: parts({ issuedAt, nonce, ...named }, bytesToBase64Url(signature), bytesToBase64Url(key.publicKey)),
   };
 }
 
-const standardToUrl = (value: string) => trimEndChar(value.replace(/\+/g, "-").replace(/\//g, "_"), "=");
-const base64Url = (bytes: Uint8Array) => standardToUrl(bytesToBase64(bytes));
 /** Base64 around base64 would add a third, so keys and signatures stand beside the JSON. */
-const parts = (json: unknown, ...keys: string[]) => [base64Url(utf8ToBytes(canonicalJson(json))), ...keys].join(".");
+const parts = (json: unknown, ...keys: string[]) => [bytesToBase64Url(utf8ToBytes(canonicalJson(json))), ...keys].join(".");
