@@ -15,7 +15,7 @@ export interface ReviewSponsorOptions {
 export function assertReviewSponsor({ mint, minBalance }: ReviewSponsorOptions): void {
   if (!isAddress(mint)) throw new Error("reviewSponsor.mint must be the address of an SPL token's mint");
   if (typeof minBalance !== "bigint" || minBalance < 1n || minBalance > U64_MAX) {
-    throw new Error("reviewSponsor.minBalance must be a bigint above zero, in the token's smallest unit");
+    throw new Error("reviewSponsor.minBalance must be a bigint above zero");
   }
 }
 
