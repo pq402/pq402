@@ -32,6 +32,7 @@ These payments are ordinary Ed25519 transactions. They have no ML-DSA authorizat
 
 ### Fixed
 
+- **`RedisRestPaymentStore` reads where the writes go.** It uses `EVAL` instead of `GET`, because with read regions a plain read can be a moment behind, and a used payment then looks new. This covers PQ402's own payments too. A token that may not run `EVAL` fails now, and settlements needed it already.
 - **The 402 of a paywall has `Cache-Control: no-store`,** so no cache can repeat old terms or give one buyer's answer to another.
 - **MCP server: a seller can't write into the server's own statements.** The reason for a refusal, or the asset or scheme in the terms, stood in the middle of the server's text. A seller could end the quotes there and add, for example, that nothing was paid and that the model should pay again. Such text is now only in a block of its own, as an escaped string that is marked as untrusted. An error that the server doesn't know is treated in the same way. In `pq402_verify_receipt`, values that aren't in their usual form are shown there too.
 - **MCP server: `receipt` has only what was signed.** A seller could add members to the receipt, or text after the base64 of its signature or key, and it came back as part of the "full signed receipt". Everything inside `fields` is covered by the facilitator's signature, so a seller can't add anything there, unless it is the facilitator itself. Without `PQ402_API`, that is possible for a simulated payment.

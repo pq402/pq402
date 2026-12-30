@@ -154,6 +154,8 @@ interface Sent {
   waits?: number | undefined;
   /** The hash of the `attempt` that was told. */
   attempt?: string;
+  /** Random, so that the request that wrote this knows it again after a lost answer. */
+  told?: string;
 }
 type Held<T = Claim | Sent> = { text: string; entry: T };
 const isSent = (held: Held | null): held is Held<Sent> => held !== null && held.entry.state !== "claimed";
@@ -252,12 +254,13 @@ export class ExactFacilitator implements ExactSettler {
     return { x402Version: 2, scheme: "exact", network: this.network, extra: { feePayer: this.feePayer, transactionVersions: [0], attempts: true } };
   }
 
-  /** Whether the RPC server is on this network and knows what `settle` asks it, and the fee payer can pay. Cached for 15 seconds. */
+  /** Whether the RPC server is on this network and knows what `settle` asks it, the store takes a record, and the fee payer can pay. Cached for 15 seconds. */
   isReady(): Promise<boolean> {
     if (!this.ready || Date.now() - this.ready.at > READY_CACHE_MS) {
       const result = this.assertNetwork()
-        .then(() => Promise.all([this.rpc.getBalance(this.feePayer), this.epoch("confirmed")]))
-        .then(([balance]) => balance >= MIN_FEE_PAYER_LAMPORTS, () => false);
+        // The store too, or buyers would sign while nothing can be recorded. A new name each time, so servers don't meet at one record.
+        .then(() => Promise.all([this.rpc.getBalance(this.feePayer), this.epoch("confirmed"), this.store.replaceRecord(`exact-ready:${bytesToHex(randomBytes(8))}`, null, "1", 10)]))
+        .then(([balance, , isWritten]) => isWritten && balance >= MIN_FEE_PAYER_LAMPORTS, () => false);
       this.ready = { at: Date.now(), result };
     }
     return this.ready.result;
@@ -361,7 +364,7 @@ export class ExactFacilitator implements ExactSettler {
       }
     } catch (error) {
       await this.takeBack(undo);
-      const wasMine = await this.store.replaceRecord(id, claim.text, null, RECORD_TTL_SECONDS).catch(() => false);
+      const wasMine = await this.write(id, claim.text, null, RECORD_TTL_SECONDS).catch(() => false);
       const { reason, message, transaction } = asRefusal(error, "payment_store_unavailable");
       // Without the claim, another request may have sent it by now. Only what the chain says still holds.
       return wasMine || transaction ? fail(reason, message, transaction) : fail("payment_store_unavailable", LOST_CLAIM);
@@ -369,7 +372,7 @@ export class ExactFacilitator implements ExactSettler {
     const text = JSON.stringify(next);
     try {
       // Before anything is sent, so a crash leaves this behind. It fails if this took so long that another request took over.
-      if (!(await this.store.replaceRecord(id, claim.text, text, RECORD_TTL_SECONDS))) {
+      if (!(await this.write(id, claim.text, text, RECORD_TTL_SECONDS))) {
         await this.takeBack(undo);
         const other = await this.look(id);
         return isSent(other) ? await this.finish(signed, other, request, fail, false) : fail("payment_store_unavailable", LOST_CLAIM);
@@ -429,9 +432,9 @@ export class ExactFacilitator implements ExactSettler {
     if (outcome === "confirmed" && !pays) return used();
     const { hold, reserved, ...rest } = entry;
     // A payment that failed on the chain has cost its fee. One that never landed hasn't.
-    const next: Sent = { ...rest, waits: undefined, ...(hold && !expired && { hold }), state: outcome === "confirmed" ? "delivered" : "void", ...(outcome === "confirmed" && attempt && { attempt }) };
+    const next: Sent = { ...rest, waits: undefined, ...(hold && !expired && { hold }), state: outcome === "confirmed" ? "delivered" : "void", ...(outcome === "confirmed" && attempt && { attempt }), told: bytesToHex(randomBytes(8)) };
     try {
-      if (await this.store.replaceRecord(id, text, JSON.stringify(next), RECORD_TTL_SECONDS)) {
+      if (await this.write(id, text, JSON.stringify(next), RECORD_TTL_SECONDS)) {
         // Only one caller gets here for each payment.
         if (expired) await this.takeBack([async () => hold && this.releaseFees(hold), async () => reserved && this.release?.(reservation(signed, reserved))]);
         return outcome === "confirmed" ? success() : failed();
@@ -482,7 +485,7 @@ export class ExactFacilitator implements ExactSettler {
       if (!held || isStale(held.entry as Claim)) {
         const entry: Claim = { state: "claimed", at: Date.now(), by: bytesToHex(randomBytes(8)) };
         const text = JSON.stringify(entry);
-        const mine = await this.store.replaceRecord(id, held?.text ?? null, text, RECORD_TTL_SECONDS).catch(() => {
+        const mine = await this.write(id, held?.text ?? null, text, RECORD_TTL_SECONDS).catch(() => {
           throw new Refused("payment_store_unavailable");
         });
         if (mine) return { text, entry };
@@ -561,13 +564,32 @@ export class ExactFacilitator implements ExactSettler {
     return refusal;
   }
 
-  /** Changes a record that others change too. `change` returns null to leave it, and then this returns false. Throws if the store can't say. */
+  /**
+   * `replaceRecord`, for a text that only this request can write. If the answer gets lost, or something on the way sends the command
+   * twice so that the second one finds it done, the record itself shows that it worked.
+   */
+  private async write(id: string, from: string | null, to: string | null, ttlSeconds: number): Promise<boolean> {
+    let failure: { error: unknown } | null = null;
+    try {
+      if (await this.store.replaceRecord(id, from, to, ttlSeconds)) return true;
+    } catch (error) {
+      failure = { error };
+    }
+    const now = await this.store.readRecord(id).catch((error: unknown) => {
+      throw failure ? failure.error : error;
+    });
+    if (now === to) return true;
+    if (failure) throw failure.error;
+    return false;
+  }
+
+  /** Changes a record that others change too. What `change` returns has to differ from what others write, or to mean the same. `change` returns null to leave it, and then this returns false. Throws if the store can't say. */
   private async update(key: string, ttlSeconds: number, change: (text: string | null) => string | null): Promise<boolean> {
     for (let tries = 0; tries < 100; tries += 1) {
       const text = await this.store.readRecord(key);
       const next = change(text);
       if (next === null) return false;
-      if (await this.store.replaceRecord(key, text, next, ttlSeconds)) return true;
+      if (await this.write(key, text, next, ttlSeconds)) return true;
       await sleep(Math.random() * Math.min(20 * (tries + 1), 300));
     }
     throw new Error("The payment store is too busy");
@@ -577,15 +599,15 @@ export class ExactFacilitator implements ExactSettler {
   private async holdFees(fee: bigint, { lamports: most, perSeconds = 86_400 }: { lamports: bigint; perSeconds?: number }): Promise<Sent["hold"] | null> {
     const key = `exact-fees:${this.network}:${this.feePayer}:${Math.floor(Date.now() / 1000 / perSeconds)}`;
     const held = await this.update(key, 2 * perSeconds, (text) => {
-      const spent = BigInt(text ?? 0) + fee;
-      return spent > most ? null : String(spent);
+      const spent = spentIn(text) + fee;
+      return spent > most ? null : spentText(spent);
     });
     return held ? { key, lamports: String(fee) } : null;
   }
 
   /** In the window that it was held in, which may be over. */
   private async releaseFees({ key, lamports }: NonNullable<Sent["hold"]>): Promise<void> {
-    await this.update(key, 2 * (this.feeBudget?.perSeconds ?? 86_400), (text) => (text === null ? null : String(BigInt(text) > BigInt(lamports) ? BigInt(text) - BigInt(lamports) : 0n)));
+    await this.update(key, 2 * (this.feeBudget?.perSeconds ?? 86_400), (text) => (text === null ? null : spentText(spentIn(text) > BigInt(lamports) ? spentIn(text) - BigInt(lamports) : 0n)));
   }
 
   /**
@@ -946,6 +968,10 @@ const isStale = ({ at }: Claim) => Math.abs(Date.now() - at) > CLAIM_MS;
 
 type OpenPayment = { id: string; by: string; amount: string; until: number };
 const openPayments = (text: string | null) => (JSON.parse(text ?? "[]") as OpenPayment[]).filter(({ until }) => until > Date.now());
+
+/** The lamports, and something random: two servers can come to the same sum, and only one of them has written it. */
+const spentText = (lamports: bigint) => `${lamports} ${bytesToHex(randomBytes(8))}`;
+const spentIn = (text: string | null) => BigInt((text ?? "0").split(" ")[0]!);
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 

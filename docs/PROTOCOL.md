@@ -1206,6 +1206,8 @@ A pending payment counts as failed once its blockhash has expired at `finalized`
 
 On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in memory, `assets` with the smallest payment for each token, and a `feeBudget`.
 
+**For Redis**, turn eviction off (`noeviction`), because it would also drop the fee budget and the records of used payments. Keep the database near your servers: one payment takes several commands, one after the other. Read regions don't help, because `RedisRestPaymentStore` reads where the writes go. It needs the normal token, which may write and run `EVAL`. Use a paid plan for real payments: a free one can have a monthly limit of commands, and once it is reached, nothing settles.
+
 **When the answer of `/settle` gets lost.** `/supported` has `attempts: true` in `extra` for this facilitator. A seller can then send a secret string `attempt` next to `paymentRequirements`. The same request with the same `attempt` gets the success again, and any other gets `duplicate_settlement`. `standardExact` does this by itself, with a secret in memory. So if a seller runs several processes, a buyer whose answer got lost and who comes back to another process gets 409, although the payment is good. `attempts: true` also promises that the facilitator looks for a record of the payment before it refuses it. It is an addition to x402, and `standardExact` doesn't send it to a facilitator that doesn't announce it.
 
 **What the paywall answers** when a standard payment isn't served:

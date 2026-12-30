@@ -112,7 +112,7 @@ const lastReady = new WeakMap<ExactSettler, boolean>();
 
 async function askReady(exact: ExactSettler): Promise<boolean> {
   const isReady = await exact.isReady();
-  if (!isReady && lastReady.get(exact) !== false) console.error(`[pq402] Standard x402 payments aren't offered for now: their RPC server gives no answer, or the fee payer ${exact.feePayer} has too little SOL`);
+  if (!isReady && lastReady.get(exact) !== false) console.error(`[pq402] Standard x402 payments aren't offered for now: their RPC server or the payment store gives no answer, or the fee payer ${exact.feePayer} has too little SOL`);
   lastReady.set(exact, isReady);
   return isReady;
 }

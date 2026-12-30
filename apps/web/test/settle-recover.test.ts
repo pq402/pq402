@@ -26,6 +26,8 @@ const redis = ([name, ...args]: string[]): unknown => {
   if (name === "LPUSH") return feed.unshift(args[1]!);
   if (name === "LTRIM") return "OK";
   if (name !== "EVAL") throw new Error(`Unexpected ${name}`);
+  // A script that only reads.
+  if (args.length === 3) return data.get(args[2]!) ?? null;
   const [, , key, from, to, seconds] = args as [string, string, string, string, string, string];
   if ((data.get(key) ?? "") !== from) return 0;
   if (to) put(key, to, seconds); else data.delete(key);

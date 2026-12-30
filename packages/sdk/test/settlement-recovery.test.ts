@@ -98,7 +98,9 @@ class FakeRedis {
     return entry && entry.until > this.now() ? entry.value : null;
   }
   readonly fetch = (async (_url, init) => {
-    const command = JSON.parse(String(init!.body)) as string[];
+    const sent = JSON.parse(String(init!.body)) as string[];
+    // A script that only reads, which goes to the server that takes the writes.
+    const command = sent[0] === "EVAL" && sent.length === 4 ? ["GET", sent[3]!] : sent;
     this.commands.push(command);
     if (this.hang(command)) return new Promise<Response>(() => undefined);
     if (this.fail(command)) return new Response(null, { status: 500 });

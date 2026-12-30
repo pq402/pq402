@@ -466,7 +466,7 @@ describe("what the fees can cost in all", () => {
     await facilitator(budget).settle(lost);
     await facilitator(budget).settle(other);
     const [key] = await feeKeys();
-    expect(await store.readRecord(key!)).toBe("40000");
+    expect(await lamportsIn(key!)).toBe("40000");
     chain.expireBlockhash();
     chain.expireBlockhash();
     const now = Date.now;
@@ -478,7 +478,7 @@ describe("what the fees can cost in all", () => {
     } finally {
       Date.now = now;
     }
-    expect(await store.readRecord(key!)).toBe("20000");
+    expect(await lamportsIn(key!)).toBe("20000");
     expect(await feeKeys()).toEqual([key]);
   });
 
@@ -594,6 +594,59 @@ describe("what the fees can cost in all", () => {
     expect(await store.readRecord(open)).toBe("[]");
   });
 
+  describe("a store whose answers get lost, or that gets a command twice", () => {
+    type Replace = SharedStore["replaceRecord"];
+    /** Both carry the change out. `lost` loses the answer, and `twice` answers for a second try, which finds the record changed. */
+    const faults: Array<[string, (real: Replace) => Replace]> = [
+      ["lost", (real) => async (...change) => { await real(...change); throw new Error("timeout"); }],
+      ["twice", (real) => async (...change) => { await real(...change); return real(...change); }],
+    ];
+
+    it.each(faults)("still settles, once, and counts the fee once: %s", async (_name, wrap) => {
+      const released: unknown[] = [];
+      store.replaceRecord = wrap(store.replaceRecord);
+      const options: Partial<ExactFacilitatorOptions> = { reserve: async () => true, release: async (payment) => released.push(payment) };
+      for (const note of ["one", "two"]) {
+        const asked = request(await build(await usual(note)));
+        const { success, transaction } = await facilitator(options).settle(asked);
+        expect(success).toBe(true);
+        expect(await facilitator(options).settle(asked)).toMatchObject({ errorReason: "duplicate_settlement", transaction });
+      }
+      // 10,001 lamports each.
+      expect([await spent(), released]).toEqual(["20002", []]);
+      // Nothing was sent, so all of it comes back, once.
+      expect(await facilitator({ ...options, feeBudget: { lamports: 30_000n } }).settle(request(await build(await usual("three"))))).toMatchObject({ errorReason: "fee_budget_exhausted" });
+      expect([await spent(), released.length]).toEqual(["20002", 1]);
+    });
+
+    it.each(faults)("tells one of many requests at once that it settled: %s", async (_name, wrap) => {
+      store.replaceRecord = wrap(store.replaceRecord);
+      const asked = request(await build(await usual()));
+      const results = await Promise.all(Array.from({ length: 10 }, () => facilitator().settle(asked)));
+      expect(results.filter(({ success }) => success)).toHaveLength(1);
+      expect(await spent()).toBe("10001");
+    });
+
+    it("counts every fee when many servers come to the same sum", async () => {
+      const real = store.replaceRecord;
+      // All of them have read the same record before one of them writes.
+      store.replaceRecord = async (...change) => { await new Promise((resolve) => setTimeout(resolve, 20)); return real(...change); };
+      const asked = await Promise.all(Array.from({ length: 8 }, async (_, i) => request(await build(await usual(String(i))))));
+      const results = await Promise.all(asked.map((one) => facilitator({ feeBudget: { lamports: 50_005n } }).settle(one)));
+      expect(results.filter(({ success }) => success)).toHaveLength(5);
+      expect(await spent()).toBe("50005");
+    });
+  });
+
+  it("isn't ready while the store takes no records", async () => {
+    expect(await facilitator().isReady()).toBe(true);
+    const { replaceRecord } = store;
+    store.replaceRecord = async () => { throw new Error("OOM command not allowed"); };
+    expect(await facilitator().isReady()).toBe(false);
+    store.replaceRecord = async (...change) => (await replaceRecord(...change), false);
+    expect(await facilitator().isReady()).toBe(false);
+  });
+
   it("asks little about many payments from an empty account", async () => {
     await chain.createTokenAccount(buyer.address, USDC, 0n);
     const asked = await Promise.all(Array.from({ length: 50 }, async (_, i) => request(await build(await usual(String(i))))));
@@ -622,7 +675,7 @@ describe("what the fees can cost in all", () => {
     }
     const keys = await feeKeys();
     expect(keys).toHaveLength(1);
-    expect(await store.readRecord(keys[0]!)).toBe("0");
+    expect(await lamportsIn(keys[0]!)).toBe("0");
   });
 
   it("answers a payment that just failed the simulation without asking again, but not for long", async () => {
@@ -1005,7 +1058,9 @@ describe("settling twice", () => {
 
 const blindly = () => chain.onCall("getSignatureStatuses", () => ({ context: { slot: 1 }, value: [null] }));
 const feeKeys = async () => store.keys().filter((id) => id.startsWith("exact-fees:"));
-const spent = async () => store.readRecord((await feeKeys())[0]!);
+/** What a window has spent. The record also has something random. */
+const lamportsIn = async (key: string) => (await store.readRecord(key))!.split(" ")[0];
+const spent = async () => lamportsIn((await feeKeys())[0]!);
 
 /** SHA-256 of what is signed. */
 async function messageHash(asked: FacilitatorRequest): Promise<string> {
