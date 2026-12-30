@@ -10,7 +10,7 @@ const policy = createSpendingPolicy({
   mainnet: { perDay: { usdc: 1_000_000n }, perSellerPerDay: { usdc: 100_000n } }, // 1 USDC and 0.10 USDC in any 24 hours
   freezeAfter: 3, // refused payments in a row
 });
-const client = standInClient(limitPayments({ policy, maxPerPayment: 50_000n, allowedOrigins: [origin] }));
+const client = standInClient(limitPayments({ policy, buyer: "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin", maxPerPayment: 50_000n, allowedOrigins: [origin] }));
 
 async function buy(what: string, url: string) {
   const result = await client.fetch(url).then((response) => response.text(), (error: Error) => error.message.replace(/^.*hook: /, "Refused: "));

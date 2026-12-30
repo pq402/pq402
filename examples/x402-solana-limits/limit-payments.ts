@@ -5,16 +5,18 @@ import { Pq402AgentError, type SpendingPolicy } from "@pq402xyz/sdk/agents";
 export interface PaymentLimits {
   /** From `createSpendingPolicy`. Use one object for every client in the process. */
   policy: SpendingPolicy;
+  /** The Solana address of the wallet that pays. If the user changes the wallet, call `limitPayments` again with the same policy. */
+  buyer: string;
   /** The most for one payment, in millionths of a USDC. */
   maxPerPayment: bigint;
-  /** The only sellers that may be paid, such as `https://shop.example`. Write them here as in the policy's `sellers`. */
+  /** The only sellers that may be paid, such as `https://shop.example`. Write them here as in the policy's `sellers`, and each seller once. */
   allowedOrigins: string[];
   /** If set, the only Solana addresses that may receive a payment. */
   allowedPayTo?: string[];
 }
 
 /** What is read of the hook's two arguments. They are matched by shape, so this file doesn't need `x402-solana`. */
-export interface HookRequirements { scheme: string; network: string; asset: string; amount: string; payTo: string }
+export interface HookRequirements { scheme: string; network: string; asset: string; amount: string; payTo: string; extra?: { feePayer?: unknown } }
 export interface HookContext { requestUrl: string; responseUrl: string; signal?: AbortSignal }
 export type HookDecision = { abort: true; reason: string } | { abort: false };
 
@@ -40,8 +42,9 @@ function isAddress(value: unknown): value is string {
 }
 
 /** Refuses unless every limit allows the payment. An approved payment stays counted, because the hook never learns its outcome. */
-export function limitPayments({ policy, maxPerPayment, allowedOrigins, allowedPayTo }: PaymentLimits) {
+export function limitPayments({ policy, buyer, maxPerPayment, allowedOrigins, allowedPayTo }: PaymentLimits) {
   if (typeof policy?.reserve !== "function" || typeof policy.refused !== "function") throw new Error("policy must come from createSpendingPolicy");
+  if (!isAddress(buyer)) throw new Error("buyer must be the Solana address of the wallet that pays");
   if (typeof maxPerPayment !== "bigint" || maxPerPayment < 0n) throw new Error("maxPerPayment must be a bigint of zero or more");
   if (!Array.isArray(allowedOrigins) || allowedOrigins.length === 0) throw new Error("allowedOrigins needs at least one origin");
   for (const origin of allowedOrigins) {
@@ -52,9 +55,10 @@ export function limitPayments({ policy, maxPerPayment, allowedOrigins, allowedPa
   if (allowedPayTo !== undefined && !(Array.isArray(allowedPayTo) && allowedPayTo.every(isAddress))) throw new Error("allowedPayTo must be a list of Solana addresses");
   // Every spelling counts for the one in the list, which is also the one that the policy's `sellers` can name.
   const listed = new Map(allowedOrigins.map((origin) => [sellerOf(origin), origin]));
+  if (listed.size !== allowedOrigins.length) throw new Error("allowedOrigins has the same seller twice, perhaps in two spellings");
   const receivers = allowedPayTo && new Set(allowedPayTo);
 
-  function check({ scheme, network, asset, amount, payTo }: HookRequirements, { requestUrl, responseUrl }: HookContext) {
+  function check({ scheme, network, asset, amount, payTo, extra }: HookRequirements, { requestUrl, responseUrl }: HookContext) {
     if (!URL.canParse(requestUrl) || !URL.canParse(responseUrl)) throw new Refused("invalid_url: The URL must be text, with a scheme and a host.");
     const seller = listed.get(sellerOf(requestUrl));
     if (seller === undefined) throw new Refused("origin_not_allowed: This origin is not on the allowlist.");
@@ -64,6 +68,9 @@ export function limitPayments({ policy, maxPerPayment, allowedOrigins, allowedPa
     if (typeof amount !== "string" || !/^[1-9]\d{0,19}$/.test(amount)) throw new Refused("unsupported_terms: The amount is not valid.");
     if (!isAddress(payTo)) throw new Refused("unsupported_terms: The receiver is not a Solana address.");
     if (receivers && !receivers.has(payTo)) throw new Refused("receiver_not_allowed: This receiver is not on the allowlist.");
+    // The seller names who pays the network fee in SOL, which no limit here counts. The client can't pay without that name.
+    if (!isAddress(extra?.feePayer)) throw new Refused("unsupported_terms: The payer of the network fee is missing or not a Solana address.");
+    if (extra.feePayer === buyer) throw new Refused("unsupported_terms: The buyer would have to pay the network fee.");
     return { seller, network: "mainnet" as const, asset: ASSET_USDC, amount: BigInt(amount) };
   }
 

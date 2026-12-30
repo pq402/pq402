@@ -9,7 +9,7 @@ export async function startShop() {
     if (request.headers["payment-signature"]) return void response.end("Paid content");
     const accepts = [{
       scheme: "exact", network: "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp", asset: "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
-      amount: request.url!.slice(1), payTo: "7cVfgArCheMR6Cs4t6vz5rfnqd56vZq4ndaBrY5xkxXy", maxTimeoutSeconds: 60, extra: {},
+      amount: request.url!.slice(1), payTo: "7cVfgArCheMR6Cs4t6vz5rfnqd56vZq4ndaBrY5xkxXy", maxTimeoutSeconds: 60, extra: { feePayer: "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4" },
     }];
     const terms = Buffer.from(JSON.stringify({ x402Version: 2, accepts })).toString("base64");
     response.writeHead(402, { "PAYMENT-REQUIRED": terms }).end();

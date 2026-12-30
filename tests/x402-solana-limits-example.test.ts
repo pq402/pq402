@@ -9,12 +9,14 @@ import { standInClient, startShop } from "../examples/x402-solana-limits/stand-i
 
 const folder = resolve(import.meta.dirname, "../examples/x402-solana-limits");
 const PAY_TO = "7cVfgArCheMR6Cs4t6vz5rfnqd56vZq4ndaBrY5xkxXy";
+const BUYER = "9xQeWvG816bUx9EPjHmaT23yvVM2ZWbrrpZb9PusVFin";
+const FEE_PAYER = "2wKupLR9q6wXYppw8Gr2NvWxKBUqm4PPJKkQfoxHDBg4";
 const SHOP = "https://shop.example";
-const terms = (change: object = {}): HookRequirements => ({ scheme: "exact", network: NETWORK_SOLANA_MAINNET, asset: USDC_MINT, amount: "40", payTo: PAY_TO, ...change });
+const terms = (change: object = {}): HookRequirements => ({ scheme: "exact", network: NETWORK_SOLANA_MAINNET, asset: USDC_MINT, amount: "40", payTo: PAY_TO, extra: { feePayer: FEE_PAYER }, ...change });
 const at = (requestUrl = `${SHOP}/a`, change: Partial<HookContext> = {}): HookContext => ({ requestUrl, responseUrl: requestUrl, ...change });
 function setup(rules: Partial<SpendingPolicyOptions> = {}, limits: Partial<PaymentLimits> = {}) {
   const policy = createSpendingPolicy({ mainnet: { perDay: { usdc: 1_000n }, perSellerPerDay: { usdc: 100n } }, ...rules });
-  const hook = limitPayments({ policy, maxPerPayment: 50n, allowedOrigins: [SHOP, "https://other.example"], ...limits });
+  const hook = limitPayments({ policy, buyer: BUYER, maxPerPayment: 50n, allowedOrigins: [SHOP, "https://other.example"], ...limits });
   const ask = async (requirements = terms(), context = at()) => {
     const decision = await hook(requirements, context);
     return decision.abort ? decision.reason.split(":")[0] : "ok";
@@ -58,6 +60,15 @@ describe("examples/x402-solana-limits", () => {
     expect(await wide.ask(terms({ amount: "18446744073709551616" }))).toBe("policy_unavailable");
     expect(await used()).toBe("0");
     expect(await ask(terms({ network: "solana" }))).toBe("ok");
+  });
+
+  it("never lets the seller make the buyer pay the network fee", async () => {
+    const { ask, hook, used } = setup();
+    expect(await hook(terms({ extra: { feePayer: BUYER } }), at())).toEqual({ abort: true, reason: "unsupported_terms: The buyer would have to pay the network fee. Nothing was paid." });
+    for (const extra of [undefined, null, {}, ...[undefined, null, "", "abc", ` ${BUYER}`, [BUYER], { toString: () => BUYER }].map((feePayer) => ({ feePayer }))]) {
+      expect(await ask(terms({ extra })), JSON.stringify(extra)).toBe("unsupported_terms");
+    }
+    expect(await used()).toBe("0");
   });
 
   it("refuses arguments that it can't read", async () => {
@@ -128,9 +139,11 @@ describe("examples/x402-solana-limits", () => {
 
   it("an abort ends the wait and frees the money, and an earlier one asks for nothing", async () => {
     const slow = slowStore();
-    const { ask, used } = setup({ store: slow.store });
+    const { ask, policy, used } = setup({ store: slow.store });
     const reason = new Error("changed my mind");
+    const reserve = vi.spyOn(policy, "reserve");
     await expect(ask(terms(), at(SHOP, { signal: AbortSignal.abort(reason) }))).rejects.toBe(reason);
+    expect(reserve).not.toHaveBeenCalled();
     const { open, reached } = slow.block();
     const controller = new AbortController();
     const asked = ask(terms(), at(SHOP, { signal: controller.signal }));
@@ -140,6 +153,18 @@ describe("examples/x402-solana-limits", () => {
     await expect(asked).rejects.toBe(reason);
     open();
     await vi.waitFor(async () => expect(await used()).toBe("0"));
+  });
+
+  it("an abort right after the policy held the money still frees it", async () => {
+    const hold = { confirm: vi.fn(), sent: vi.fn(async () => undefined), release: vi.fn(async () => undefined) };
+    let answer!: (value: typeof hold) => void;
+    const policy = { reserve: () => new Promise((done) => (answer = done)), refused: async () => undefined } as never;
+    const controller = new AbortController();
+    const asked = limitPayments({ policy, buyer: BUYER, maxPerPayment: 50n, allowedOrigins: [SHOP] })(terms(), at(SHOP, { signal: controller.signal }));
+    answer(hold);
+    controller.abort(new Error("changed my mind"));
+    await expect(asked).rejects.toThrow("changed my mind");
+    expect([hold.release.mock.calls.length, hold.confirm.mock.calls.length, hold.sent.mock.calls.length]).toEqual([1, 0, 0]);
   });
 
   it("an approved payment stays counted after an abort", async () => {
@@ -155,7 +180,7 @@ describe("examples/x402-solana-limits", () => {
     const decision = await hook(terms(), at());
     expect(decision).toMatchObject({ abort: true, reason: expect.stringMatching(/^policy_unavailable: /) });
     expect(JSON.stringify(decision)).not.toContain("secret");
-    const broken = limitPayments({ policy: { reserve: () => { throw new Error("secret"); }, refused: async () => undefined } as never, maxPerPayment: 50n, allowedOrigins: [SHOP] });
+    const broken = limitPayments({ policy: { reserve: () => { throw new Error("secret"); }, refused: async () => undefined } as never, buyer: BUYER, maxPerPayment: 50n, allowedOrigins: [SHOP] });
     expect(await broken(terms(), at())).toEqual({ abort: true, reason: "policy_unavailable: The spending policy couldn't check this payment. Nothing was paid." });
   });
 
@@ -171,8 +196,8 @@ describe("examples/x402-solana-limits", () => {
   });
 
   it("throws at start for limits that would protect nothing", () => {
-    const wrong = [{ policy: {} }, { policy: undefined }, { maxPerPayment: 5 }, { maxPerPayment: -1n }, { maxPerPayment: undefined }, { allowedOrigins: [] }, { allowedOrigins: SHOP }, { allowedOrigins: [`${SHOP}/`] }, { allowedOrigins: ["http://shop.example"] }, { allowedOrigins: ["shop"] }, { allowedPayTo: ["abc"] }, { allowedPayTo: PAY_TO }];
-    for (const limits of wrong) expect(() => setup({}, limits as never), Object.keys(limits)[0]).toThrow();
+    const wrong = [{ policy: {} }, { policy: undefined }, { maxPerPayment: 5 }, { maxPerPayment: -1n }, { maxPerPayment: undefined }, { allowedOrigins: [] }, { allowedOrigins: SHOP }, { allowedOrigins: [`${SHOP}/`] }, { allowedOrigins: ["http://shop.example"] }, { allowedOrigins: ["shop"] }, { allowedOrigins: [SHOP, `${SHOP}.`] }, { allowedOrigins: ["http://localhost:1", "http://127.0.0.1:1"] }, { buyer: undefined }, { buyer: "abc" }, { allowedPayTo: ["abc"] }, { allowedPayTo: PAY_TO }];
+    for (const limits of wrong) expect(() => setup({}, limits as never), JSON.stringify(limits, (_, value) => (typeof value === "bigint" ? String(value) : value))).toThrow();
   });
 
   describe("with the stand-in shop", () => {
