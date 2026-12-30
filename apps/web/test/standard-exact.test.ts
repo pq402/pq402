@@ -322,6 +322,31 @@ describe("the routes", () => {
     expect([await takeUse("test", 1, 60, at), await takeUse("test", 1, 60, at)]).toEqual([true, false]);
   });
 
+  it("give back the part of the day too when a payment turns out to have expired", async () => {
+    start({ PAY_TO: "*", DAILY_SETTLEMENTS: "1" });
+    const settler = standardExactSettler({ ...standardExactSettings()!, confirmTimeoutMs: 300 }, new MemoryPaymentStore(), true);
+    chain.onCall("sendTransaction", () => "accepted");
+    const lost = await pay();
+    expect(await settler.settle(lost)).toMatchObject({ errorReason: "settlement_pending" });
+    chain.expireBlockhash();
+    chain.expireBlockhash();
+    expect(await settler.settle(lost)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_failed" });
+    chain.onCall("sendTransaction", null);
+    // The day has room for one payment, whoever the seller is.
+    const other = mainnetWalletFromSecretKey(seed(64)).address;
+    await chain.createTokenAccount(other, usdc, 0n);
+    expect(await settler.settle(await pay({ ...terms, payTo: other }))).toMatchObject({ success: true });
+  });
+
+  it("don't wait for a silent RPC server for as long as a route may take", async () => {
+    const settler = standardExactSettler(standardExactSettings()!, new MemoryPaymentStore(), true);
+    const request = await pay();
+    chain.onCall("simulateTransaction", () => new Promise(() => undefined));
+    const at = Date.now();
+    expect(await settler.settle(request)).toMatchObject({ errorReason: "solana_unavailable", transaction: "" });
+    expect(Date.now() - at).toBeLessThan(12_000);
+  });
+
   it("give the share back if the minute is used up, or the store fails before the day is taken", async () => {
     start({ PAY_TO: "*", DAILY_SETTLEMENTS: "10" });
     vi.stubEnv("KV_REST_API_URL", "https://store.example");
