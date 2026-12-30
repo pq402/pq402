@@ -59,7 +59,7 @@ const outputSchema = z.object({
     .nullable(),
   receiptValid: z.boolean(),
   receiptProblem: z.string().nullable().describe("Why the receipt doesn't prove this payment. Never the seller's words, which are in untrustedText"),
-  receipt: z.record(z.string(), z.unknown()).nullable().describe("The full signed receipt, or null if it doesn't prove this payment. The seller may have chosen its resource"),
+  receipt: z.record(z.string(), z.unknown()).nullable().describe("The full signed receipt, or null if it doesn't prove this payment. The seller may have chosen its resource, and all of it if simulatedAccordingTo is seller"),
   receiptUrlMatches: z.boolean().nullable().describe("False if the receipt names another URL than the one that was paid. Null without a valid receipt"),
   untrustedText: z
     .object({
@@ -396,12 +396,12 @@ function signedParts({ fields, signature, publicKey, hash }: SignedDeliveryRecei
   return { fields, signature: bytesToBase64(base64ToBytes(signature)), publicKey: bytesToBase64(base64ToBytes(publicKey)), hash };
 }
 
-/** A fragment is never sent, so no seller can know it. */
+/** The fragment of the paid URL is never sent, so no seller can know it. One that the receipt names is the seller's own text. */
 function isSameUrl(named: string, paid: string): boolean {
   if (!URL.canParse(named)) return false;
-  const [a, b] = [new URL(named), new URL(paid)];
-  a.hash = b.hash = "";
-  return a.href === b.href;
+  const url = new URL(paid);
+  url.hash = "";
+  return new URL(named).href === url.href;
 }
 
 async function report(sent: Sent, { response, receipt, receiptProblem }: PaymentResponse, withoutReceipt: Unproven): Promise<CallToolResult> {

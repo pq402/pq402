@@ -70,7 +70,7 @@ Check that they hold: at start, the server's log lists them. A misspelled name i
 | Variable | What it sets |
 |---|---|
 | `PQ402_MAX_LAMPORTS_PER_DAY` | The most to pay in any 24 hours, to everyone together |
-| `PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY` | The most to pay one seller in any 24 hours. A seller is the origin of the URL, such as `https://api.example.com`. A dot at the end of the name makes no difference, and `localhost`, `127.0.0.1` and `[::1]` with the same port are one seller |
+| `PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY` | The most to pay one seller in any 24 hours. A seller is the origin of the URL, such as `https://api.example.com`. A dot at the end of the name makes no difference, and `localhost`, `127.0.0.1`, `[::1]` and the other names of this computer, such as `shop.localhost`, are one seller if the port is the same |
 | `PQ402_EXPIRES_AT` | No payment is made from this time on. With a time zone, such as `2027-01-31T18:00:00Z` |
 | `PQ402_FREEZE_AFTER` | Freezes all payments after this many blocked payments in a row |
 | `PQ402_POLICY_DIR` | Where the state is kept. By default `~/.pq402/policy`. An absolute path to a directory that only you can open |

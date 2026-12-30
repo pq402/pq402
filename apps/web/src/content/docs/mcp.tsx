@@ -86,7 +86,7 @@ export default <>
   <Block title="claude_desktop_config.json" code={sample.mcpSpendingRules} />
   <Fields>
     <Field name="PQ402_MAX_LAMPORTS_PER_DAY">The most to pay in any 24 hours, to everyone together.</Field>
-    <Field name="PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY">The most to pay one seller in any 24 hours. A seller is the origin of the URL. A dot at the end of the name makes no difference, and <code>localhost</code>, <code>127.0.0.1</code> and <code>[::1]</code> with the same port are one seller.</Field>
+    <Field name="PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY">The most to pay one seller in any 24 hours. A seller is the origin of the URL. A dot at the end of the name makes no difference, and <code>localhost</code>, <code>127.0.0.1</code>, <code>[::1]</code> and the other names of this computer, such as <code>shop.localhost</code>, are one seller if the port is the same.</Field>
     <Field name="PQ402_EXPIRES_AT">No payment is made from this time on. It needs a time zone, such as <code>2027-12-31T00:00:00Z</code>.</Field>
     <Field name="PQ402_FREEZE_AFTER">Freezes all payments after this many blocked payments in a row.</Field>
     <Field name="PQ402_POLICY_DIR" type="default ~/.pq402/policy">Where the state is kept, as an absolute path to a folder that only you can open. It survives a restart.</Field>
