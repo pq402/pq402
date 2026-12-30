@@ -12,6 +12,7 @@ PQ402 is unaudited. Native payments run on Solana Edgenet, a temporary test netw
 | [`facilitator.json`](vectors/facilitator.json) | Whole `/verify` and `/settle` requests | A facilitator | SDK |
 | [`checkout.json`](vectors/checkout.json) | Splits, orders, customer commitments, and the transactions, authorizations and receipts that carry them | SHA-256, ML-DSA-44, ML-DSA-65, BLAKE3 | SDK |
 | [`bridge-transaction.json`](vectors/bridge-transaction.json) | The digest that ties a Bridge Mode authorization to one exact transaction | SHA-256, BLAKE3, ML-DSA-65 | SDK |
+| [`x402-jws`](x402-jws/README.md) | Offers and receipts of x402 as JWS, one file for each case. Not PQ402's format | ML-DSA-65 | Tests, RustCrypto's `ml-dsa` |
 | [`openapi.yaml`](openapi.yaml) | Every route under `https://pq402.com/api/v1` | | Site |
 
 An implementation that only reads and checks bytes can use the first three. `facilitator.json` also needs a price, a recipient, the facilitator's keys and a record of used payments.
@@ -85,6 +86,8 @@ An `invalid` entry is the `valid` one named in `from`, with every field that is 
 3. `receipt_hash_mismatch`: `hash` isn't the hash of the signed bytes.
 
 `signed-by-another-key` is a genuine receipt from someone else. Only step 1 catches it.
+
+`requirements` holds what someone who takes a receipt can ask of it: the `options` of the SDK's `verifyReceipt`, with the `valid` receipt named in `from`. The signature is right in every case, so a signature check alone accepts them all. `reason` is the answer, or null if the receipt fits. `at` is the verifier's time in milliseconds. A receipt may be up to 60 seconds ahead of it. No option compares the transaction: compare `fields.transaction` with your payment yourself.
 
 ## `facilitator.json`
 
