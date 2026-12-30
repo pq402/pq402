@@ -7,6 +7,7 @@
   <a href="https://crates.io/crates/pq402-wire"><img src="https://img.shields.io/crates/v/pq402-wire?label=pq402-wire&color=ff4b1f" alt="pq402-wire on crates.io"></a>
   <a href="https://github.com/pq402/pq402/actions/workflows/ci.yml"><img src="https://github.com/pq402/pq402/actions/workflows/ci.yml/badge.svg?branch=main" alt="CI status"></a>
   <a href="https://scorecard.dev/viewer/?uri=github.com/pq402/pq402"><img src="https://api.scorecard.dev/projects/github.com/pq402/pq402/badge" alt="OpenSSF Scorecard"></a>
+  <a href="https://www.bestpractices.dev/projects/19040"><img src="https://www.bestpractices.dev/projects/19040/badge" alt="OpenSSF Best Practices"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff4b1f" alt="MIT license"></a>
 </p>
 
