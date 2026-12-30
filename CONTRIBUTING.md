@@ -24,7 +24,7 @@ For the Rust crate, install [rustup](https://rustup.rs) and the version in `crat
 | `crates/pq402-wire-tests` | Its tests, kept out of the published crate |
 | `skills/pq402` | The agent skill, also served at `pq402.com/skill.md` |
 | `spec` | Test vectors and the OpenAPI spec |
-| `tests` | Conformance, fuzz and OpenAPI tests |
+| `tests` | Conformance, fuzz and OpenAPI tests, and tests of the docs and the examples |
 | `apps/web` | pq402.com and the hosted facilitator |
 | `examples` | Standalone programs that use the SDK |
 | `benchmarks` | ML-DSA-44 timings and the transaction byte budget |
@@ -59,7 +59,7 @@ cargo test --workspace --locked
 RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps --locked
 ```
 
-`pnpm test` includes the conformance, fuzz and OpenAPI tests. The coverage limits are in `packages/sdk/vitest.config.ts`, and the size budgets are at the top of `scripts/size.mjs`.
+`pnpm test` includes everything in `tests`. The coverage limits are in `packages/sdk/vitest.config.ts`, and the size budgets are at the top of `scripts/size.mjs`.
 
 `pnpm test` works offline. `pnpm test:dist` checks the built packages, and pays the local simulator with the built command. `pnpm test:live` sends a real payment on Edgenet, so it needs that network to be up. CI doesn't run it.
 

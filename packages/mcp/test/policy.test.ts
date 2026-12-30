@@ -443,7 +443,7 @@ describe("the folder", () => {
     expect(await call(client, "pq402_policy_status")).toMatchObject(unavailable);
     chmodSync(root, 0o700);
     expect(await code(pay(client))).toBe("paid");
-    for (const mode of [0o755, 0o500]) {
+    for (const mode of [0o755, 0o500, 0o600]) {
       chmodSync(dir, mode);
       const shown = await call(client, "pq402_policy_status");
       expect([mode, shown]).toMatchObject([mode, unavailable]);

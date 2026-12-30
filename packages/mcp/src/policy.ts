@@ -292,7 +292,8 @@ export class ServerPolicy {
   async status(): Promise<PolicyStatus> {
     try {
       const readOnly: PolicyStore = { read: this.store().read, write: async () => undefined };
-      const status = await this.open(readOnly).status().catch((error: unknown) => {
+      const status = await this.open(readOnly).status().catch(async (error: unknown) => {
+        await this.assertUsable();
         throw Object.assign(this.failed(error), { damaged: true });
       });
       if (this.isStopped()) return { ...status, state: "stopped" };

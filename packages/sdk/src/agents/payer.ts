@@ -152,17 +152,21 @@ export class Pq402AgentError extends Error {
  * "nothing was paid", also if the app wrapped it. An abort reason can be such an error too, but says nothing about this payment.
  */
 function ownPayment(cause: unknown, signal: AbortSignal | undefined): Pq402AgentError | null {
-  // An `AggregateError`, such as that of `Promise.any`, has several. The list grows while it is read, up to its limit.
-  const errors = [cause];
+  // An `AggregateError`, such as that of `Promise.any`, has several. The set grows while it is read, and has each error once.
+  const errors = new Set<unknown>([cause]);
   for (const error of errors) {
     if (!(error instanceof Error) || (signal?.aborted && error === signal.reason)) continue;
-    // The errors of `createPq402Fetch`, `createPq402Client`, `bridgeFetch` and `payCheckout` have it.
-    const { paid, errors: several } = error as { paid?: unknown; errors?: unknown };
-    if (paid !== "yes" && paid !== "unknown") {
-      if (errors.length < 50) errors.push(error.cause, ...(Array.isArray(several) ? several : []));
-      continue;
+    try {
+      const { paid, cause: inner, errors: several } = error as { paid?: unknown; cause?: unknown; errors?: unknown };
+      if (paid === "yes" || paid === "unknown") {
+        return error instanceof Pq402AgentError ? error : new Pq402AgentError(paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { cause, paid });
+      }
+      if (errors.size > 10_000) continue;
+      errors.add(inner);
+      if (Array.isArray(several)) for (const one of several) errors.add(one);
+    } catch {
+      // An error that can't be read says nothing.
     }
-    return error instanceof Pq402AgentError ? error : new Pq402AgentError(paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { cause, paid });
   }
   return null;
 }

@@ -54,6 +54,17 @@ it.each([
   expect(await failing({ thrown: checkout, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: checkout }, ...unpaid });
   const several = new AggregateError([new Error("no"), new Error("The check failed", { cause: checkout })]);
   expect(await failing({ thrown: several, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: several }, ...unpaid });
+  // As many as `Promise.any` can give, and one that can't be read.
+  const unreadable = Object.defineProperty(new Error("no"), "cause", { get: () => { throw new TypeError("unreadable"); } });
+  for (const count of [60, 9_000]) {
+    const many = new AggregateError([...Array.from({ length: count }, () => new Error("no"))], "all failed", { cause: new Error("The check failed", { cause: checkout }) });
+    expect(await failing({ thrown: many, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown" }, ...unpaid });
+  }
+  // Beyond the limit of the search, one that isn't wrapped is still found.
+  const flood = new AggregateError([...Array.from({ length: 200_000 }, () => new Error("no")), checkout]);
+  expect(await failing({ thrown: flood, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown" }, ...unpaid });
+  const last = new AggregateError([unreadable, ...Array.from({ length: 60 }, () => new Error("no")), new Error("The check failed", { cause: checkout })]);
+  expect(await failing({ thrown: last, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown" }, ...unpaid });
 });
 
 it("says that nothing was paid if the app's code refuses for another reason", async () => {
