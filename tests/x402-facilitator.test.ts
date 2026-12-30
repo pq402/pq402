@@ -817,6 +817,18 @@ describe("what the fees can cost in all", () => {
       expect(await afterItsPlace(() => facilitator().settle(first))).toMatchObject({ success: true });
     });
 
+    it("aren't held up by one that was refused, if the store failed while it was taken off the list", async () => {
+      await chain.createTokenAccount(buyer.address, USDC, PRICE);
+      const { replaceRecord } = store;
+      store.replaceRecord = async (id, from, to, ttl) => { if (id.startsWith("exact-open:") && to === "[]") throw new Error("offline"); return replaceRecord(id, from, to, ttl); };
+      chain.onCall("simulateTransaction", () => ({ context: { slot: 1 }, value: { err: "BlockhashNotFound", logs: [] } }));
+      expect(await facilitator().settle(request(await build(await usual("first"))))).toMatchObject({ errorReason: "invalid_exact_svm_transaction_simulation_failed" });
+      expect(await open()).toBe(1);
+      store.replaceRecord = replaceRecord;
+      chain.onCall("simulateTransaction", null);
+      expect(await facilitator().settle(request(await build(await usual("second"))))).toMatchObject({ success: true });
+    });
+
     it("aren't held up by one that can't be sent any more, and that one still can't be sent twice", async () => {
       await chain.createTokenAccount(buyer.address, USDC, 2n * PRICE);
       const first = request(await build(await usual("first")));
@@ -1321,6 +1333,17 @@ describe("the paywall", () => {
       chain.onCall("getSignatureStatuses", null);
       expect([(await mine).status, ...(await Promise.all(copies)).map(({ status }) => status)]).toEqual([200, 409, 409]);
     }, 60_000);
+
+    it("isn't settled between two questions of the paywall", async () => {
+      const wire = await build(await usual());
+      const ask = (attempt: string) => facilitator().settle({ ...request(wire), attempt });
+      blindly();
+      expect(await ask("one")).toMatchObject({ errorReason: "settlement_pending" });
+      chain.onCall("getSignatureStatuses", null);
+      const copy = ask("two");
+      await new Promise((resolve) => setTimeout(resolve, 1_000));
+      expect([(await ask("one")).success, (await copy).errorReason]).toEqual([true, "duplicate_settlement"]);
+    });
 
     it("can take the place of a first asker whose server stopped, and then keeps it", async () => {
       const wire = await build(await usual());
