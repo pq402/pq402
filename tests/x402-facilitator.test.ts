@@ -561,6 +561,17 @@ describe("what the fees can cost in all", () => {
     expect(chain.calls.filter(({ method }) => method === "sendTransaction")).toEqual([]);
   });
 
+  it("gives release what reserve said it took", async () => {
+    const released: unknown[] = [];
+    const asked = request(await build(await usual()));
+    chain.onCall("sendTransaction", () => "accepted");
+    expect(await facilitator({ reserve: async () => "a b" }).settle(asked)).toMatchObject({ errorReason: "settlement_pending" });
+    chain.expireBlockhash();
+    chain.expireBlockhash();
+    expect(await facilitator({ release: async ({ note }) => released.push(note) }).settle(asked)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_failed" });
+    expect(released).toEqual(["a b"]);
+  });
+
   it("doesn't say that nothing was sent once another request has its claim", async () => {
     const asked = request(await build(await usual()));
     const now = Date.now;
@@ -648,6 +659,15 @@ describe("what the fees can cost in all", () => {
     expect(await facilitator().isReady()).toBe(false);
   });
 
+  it("calls no payment valid while the store takes no records", async () => {
+    const asked = request(await build(await usual()));
+    const { replaceRecord } = store;
+    store.replaceRecord = async () => { throw new Error("OOM command not allowed"); };
+    expect(await facilitator().verify(asked)).toMatchObject({ isValid: false, invalidReason: "payment_store_unavailable" });
+    store.replaceRecord = replaceRecord;
+    expect(await facilitator().verify(asked)).toMatchObject({ isValid: true });
+  });
+
   it("asks little about many payments from an empty account", async () => {
     await chain.createTokenAccount(buyer.address, USDC, 0n);
     const asked = await Promise.all(Array.from({ length: 50 }, async (_, i) => request(await build(await usual(String(i))))));
@@ -698,6 +718,25 @@ describe("what the fees can cost in all", () => {
     expect(await servers[0]!.settle(request(await build(await usual("new"))))).toMatchObject({ success: true });
   });
 
+  it("doesn't hold a payment to a refusal that is about the request", async () => {
+    const other = thief.address;
+    const changes: Array<[string, Partial<PaymentRequirements>]> = [
+      ["amount", { amount: String(5n * PRICE) }], ["seller", { payTo: other }], ["asset", { asset: other }], ["memo", { extra: { feePayer: sponsor.address, memo: "another" } }],
+      ["splits", { extra: { feePayer: sponsor.address, splits: [{}] } }], ["flow", { extra: { feePayer: sponsor.address, paymentFlow: "other" } }], ["fee payer", { extra: { feePayer: other } }],
+    ];
+    for (const [name, change] of changes) {
+      const good = request(await build(await usual(name)));
+      const altered = { ...good, paymentRequirements: { ...good.paymentRequirements, ...change } };
+      expect([name, (await facilitator().verify(altered)).isValid]).toEqual([name, false]);
+      // A paywall that has changed its price asks for a new payment after this, so `settle` keeps it. See below.
+      if (!["amount", "seller", "asset"].includes(name)) expect([name, (await facilitator().settle(altered)).success]).toEqual([name, false]);
+      // Nor if both sides are made up.
+      const cheap = terms({ amount: "1" });
+      for (const call of ["verify", "settle"] as const) await facilitator({ assets: { [USDC]: 2n } })[call]({ ...good, paymentPayload: { ...good.paymentPayload, accepted: cheap }, paymentRequirements: cheap });
+      expect([name, (await facilitator().settle(good)).errorReason ?? "success"]).toEqual([name, "success"]);
+    }
+  });
+
   it("keeps a payment that it can't settle for a passing reason, and settles the same one later", async () => {
     const asked = request(await build(await usual()));
     let isBusy = true;
@@ -736,7 +775,7 @@ describe("what the fees can cost in all", () => {
       const dear = { ...asked, paymentRequirements: terms({ amount: String(5n * PRICE) }) };
       const [same, other] = (await during(asked, 1_000, () => Promise.all([facilitator().verify(asked), facilitator().verify(dear)]))) as [unknown, unknown];
       expect(same).toMatchObject({ isValid: false, invalidReason: "invalid_exact_svm_transaction_simulation_failed" });
-      expect(other).toMatchObject({ isValid: false, invalidReason: "invalid_payment_requirements" });
+      expect(other).toMatchObject({ isValid: false, invalidReason: "duplicate_settlement" });
     });
 
     it("waits 10 seconds at most, and then doesn't call it valid either", async () => {
@@ -832,6 +871,33 @@ describe("what the fees can cost in all", () => {
       const results = await Promise.all(asked.map((one, i) => servers[i % 2]!.settle(one)));
       expect(results.map((result) => result.errorReason ?? "success")).toEqual(Array<string>(40).fill("success"));
       expect(await chain.tokenBalance(seller.address, USDC)).toBe(40n * PRICE);
+    });
+
+    it.each([
+      ["its balance", `09 04 02 ${ZERO8} 04`], ["its balance, among others", `0a 04 02 04 01 00 02 ${ZERO8} 04`], ["what a delegate may spend", `09 04 06 ${ZERO8} 04`],
+      ["its delegate", "09 04 03 00 00"], ["its bytes", `05 04 08 ${"ab".repeat(32)} 01 a501`],
+    ])("go alone while a guard of the wallet checks %s", async (_, data) => {
+      const mine = await ata(buyer.address);
+      const guarded = await build([...(await usual("guarded")), read(mine, data)]);
+      const [before, after] = [request(await build(await usual("before"))), request(await build(await usual("after")))];
+      const waits = { errorReason: "other_payments_open", transaction: "" };
+      chain.onCall("sendTransaction", () => "accepted");
+      // The simulation passes here, because the test chain has no Lighthouse.
+      chain.onCall("simulateTransaction", () => ({ context: { slot: 1 }, value: { err: null, logs: [] } }));
+      expect(await facilitator().settle(before)).toMatchObject({ errorReason: "settlement_pending" });
+      expect(await facilitator().settle(request(guarded))).toMatchObject(waits);
+      chain.onCall("sendTransaction", null);
+      expect(await facilitator().settle(before)).toMatchObject({ success: true });
+      chain.onCall("sendTransaction", () => "accepted");
+      expect(await facilitator().settle(request(guarded))).toMatchObject({ errorReason: "settlement_pending" });
+      expect(await facilitator().settle(after)).toMatchObject(waits);
+    }, 40_000);
+
+    it("go together while a guard checks what they don't change", async () => {
+      chain.onCall("sendTransaction", () => "accepted");
+      chain.onCall("simulateTransaction", () => ({ context: { slot: 1 }, value: { err: null, logs: [] } }));
+      const guard = read(await ata(buyer.address), `0a 04 02 04 01 00 07 00 00`);
+      for (const note of ["one", "two"]) expect(await facilitator().settle(request(await build([...(await usual(note)), guard])))).toMatchObject({ errorReason: "settlement_pending" });
     });
 
     it("aren't held up by one that landed before its server stopped", async () => {
@@ -1392,6 +1458,31 @@ describe("the paywall", () => {
       expect(Date.now() - at).toBeLessThan(7_000);
     });
 
+    it("gets an answer in time, however often it loses the place to others", async () => {
+      blindly();
+      const wire = await build(await usual());
+      const first = facilitator({ confirmTimeoutMs: 1_000 });
+      void first.settle({ ...request(wire), attempt: "first" });
+      await vi.waitFor(async () => expect(await chain.tokenBalance(seller.address, USDC)).toBe(PRICE), 5_000);
+      // Each time the place is free, somebody else is faster.
+      const { replaceRecord } = store;
+      let losses = 0;
+      const copy = facilitator({ confirmTimeoutMs: 1_000, store: Object.assign(new SharedStore(), { readRecord: (id: string) => store.readRecord(id), async replaceRecord(id: string, from: string | null, to: string | null, ttl: number) {
+        const entry = JSON.parse(from ?? "null") as { waits?: number } | null;
+        if (entry?.waits === undefined) return replaceRecord(id, from, to, ttl);
+        losses += 1;
+        await replaceRecord(id, from, JSON.stringify({ ...entry, waits: Date.now() + 3_000, asker: `other ${losses}` }), ttl);
+        return false;
+      } }) });
+      const id = store.keys().find((key) => /^exact:/.test(key))!;
+      const text = (await store.readRecord(id))!;
+      await replaceRecord(id, text, JSON.stringify({ ...(JSON.parse(text) as object), waits: Date.now() + 3_000 }), 60);
+      const at = Date.now();
+      expect(await copy.settle({ ...request(wire), attempt: "copy" })).toMatchObject({ errorReason: "settlement_pending" });
+      expect(losses).toBeGreaterThan(2);
+      expect(Date.now() - at).toBeLessThan(18_500);
+    }, 60_000);
+
     it("can take the place of a first asker whose server stopped, and then keeps it", async () => {
       const wire = await build(await usual());
       // Nothing comes back from the chain for the first one, ever.
@@ -1404,10 +1495,10 @@ describe("the paywall", () => {
         await vi.waitFor(async () => expect(store.keys().some((id) => id.startsWith("exact:"))).toBe(true), 5_000);
         await new Promise((resolve) => setTimeout(resolve, 1_000));
         // Before its time is over, another one is only told to ask again.
-        shift = 45_000;
+        shift = 10_000;
         const early = facilitator().settle({ ...request(wire), attempt: "two" });
         await new Promise((resolve) => setTimeout(resolve, 1_000));
-        shift = 58_000;
+        shift = 30_000;
         expect(await early).toMatchObject({ errorReason: "settlement_pending" });
         shift = 62_000;
         blindly();
@@ -1602,8 +1693,7 @@ describe("the paywall", () => {
     await chain.createTokenAccount(buyer.address, USDC, PRICE);
     blindly();
     chain.onCall("sendTransaction", () => "accepted");
-    const wires = [await build(await usual("first")), await build(await usual("second"))] as const;
-    expect(await facilitator().settle(request(wires[0]))).toMatchObject({ errorReason: "settlement_pending" });
+    expect(await facilitator().settle(request(await build(await usual("first"))))).toMatchObject({ errorReason: "settlement_pending" });
     const target = facilitator();
     const remote = (answers: { lost?: boolean; attempts?: boolean; feePayer?: string }): typeof fetch => async (input, init) => {
       const { extra, ...kind } = target.supported();
@@ -1611,8 +1701,10 @@ describe("the paywall", () => {
       if (answers.lost) { answers.lost = false; throw new TypeError("fetch failed"); }
       return Response.json(await target.settle(JSON.parse(String(init!.body))), { status: 400 });
     };
+    let asks = 0;
     const ask = async (options: Parameters<typeof offer>[0]) => {
-      const answer = await createPaywall({ networks: [], exact: offer(options) })(paid(wires[1]), () => new Response("ok"));
+      // Each with a payment of its own, so that they don't wait for one another.
+      const answer = await createPaywall({ networks: [], exact: offer(options) })(paid(await build(await usual(`${(asks += 1)}`))), () => new Response("ok"));
       const { error, message } = (await answer.json()) as Record<string, string>;
       expect([error, answer.headers.has("payment-required")]).toEqual(["other_payments_open", false]);
       return [answer.status, message!.includes("Nothing was sent")];

@@ -9,8 +9,8 @@ export const MAX_GUARDS = 6;
 const ACCOUNT = 5, ACCOUNT_MULTI = 6, TOKEN = 9, TOKEN_MULTI = 10;
 /** The fields of `AccountInfoAssertion`, in the order of its enum. */
 const LAMPORTS = 0, DATA_LENGTH = 1, OWNER = 2, KNOWN_OWNER = 3, DATA_HASH = 8;
-/** The field of `TokenAccountAssertion` that every payment changes. */
-const AMOUNT = 2;
+/** The fields of `TokenAccountAssertion` that a payment changes. The last two only if a delegate pays. */
+const AMOUNT = 2, DELEGATE = 3, DELEGATED_AMOUNT = 6;
 const EQUAL = 0;
 
 /**
@@ -22,28 +22,43 @@ const EQUAL = 0;
  */
 export function isAllowedGuard({ accounts, data }: ExactInstruction, { feePayer, payer, source, destination }: PaymentAccounts): boolean {
   const [account] = accounts;
+  const checks = checksOf(data);
+  if (accounts.length !== 1 || !checks) return false;
+  return checks.every((check) => {
+    const [field] = check;
+    if (isTokenGuard(data)) return account === source || (account === destination && field !== AMOUNT);
+    if (field === LAMPORTS) return account === payer;
+    if (field === DATA_HASH) return account === source;
+    return account === payer || account === source || account === destination || (account === feePayer && isPlainWallet(check));
+  });
+}
+
+/** Whether a guard on the paying account checks something that a payment from it changes. One that can't be read counts as such. */
+export function readsBalance({ data }: ExactInstruction): boolean {
+  const changing = isTokenGuard(data) ? [AMOUNT, DELEGATE, DELEGATED_AMOUNT] : [DATA_HASH];
+  return checksOf(data)?.some(([field]) => changing.includes(field!)) ?? true;
+}
+
+const isTokenGuard = ([kind]: Uint8Array) => kind === TOKEN || kind === TOKEN_MULTI;
+
+/** The bytes of each check, or null if any byte isn't understood. */
+function checksOf(data: Uint8Array): Uint8Array[] | null {
   const [kind, logLevel] = data;
-  if (accounts.length !== 1 || logLevel === undefined || logLevel > 6) return false;
-  const isToken = kind === TOKEN || kind === TOKEN_MULTI;
-  if (!isToken && kind !== ACCOUNT && kind !== ACCOUNT_MULTI) return false;
+  if (logLevel === undefined || logLevel > 6) return null;
+  const isToken = isTokenGuard(data);
+  if (!isToken && kind !== ACCOUNT && kind !== ACCOUNT_MULTI) return null;
   const isMulti = kind === ACCOUNT_MULTI || kind === TOKEN_MULTI;
-  let left = isMulti ? data[2] ?? 0 : 1;
-  if (left < 1 || left > 127) return false;
-  for (let offset = isMulti ? 3 : 2; ; ) {
+  const count = isMulti ? data[2] ?? 0 : 1;
+  if (count < 1 || count > 127) return null;
+  const checks: Uint8Array[] = [];
+  let offset = isMulti ? 3 : 2;
+  while (checks.length < count) {
     const length = isToken ? tokenCheckLength(data, offset) : accountCheckLength(data, offset);
-    if (length === 0 || offset + length > data.length) return false;
-    const check = data.subarray(offset, offset + length);
-    const field = check[0]!;
-    let isAllowed = false;
-    if (isToken) isAllowed = account === source || (account === destination && field !== AMOUNT);
-    else if (field === DATA_LENGTH || field === OWNER || field === KNOWN_OWNER) isAllowed = account === payer || account === source || account === destination || (account === feePayer && isPlainWallet(check));
-    else if (field === LAMPORTS) isAllowed = account === payer;
-    else if (field === DATA_HASH) isAllowed = account === source;
-    if (!isAllowed) return false;
+    if (length === 0 || offset + length > data.length) return null;
+    checks.push(data.subarray(offset, offset + length));
     offset += length;
-    left -= 1;
-    if (left === 0) return offset === data.length;
   }
+  return offset === data.length ? checks : null;
 }
 
 /** The checks that Phantom makes of a fee payer: it belongs to the System program and holds no data. Both stay true. */
@@ -90,11 +105,11 @@ function tokenCheckLength(data: Uint8Array, offset: number): number {
     case 1: // Owner
       return isOperator(data[offset + 33]) ? 34 : 0;
     case AMOUNT:
-    case 6: // DelegatedAmount
+    case DELEGATED_AMOUNT:
       return isNumberOperator(data[offset + 9]) ? 10 : 0;
     case 4: // State
       return isNumberOperator(data[offset + 2]) ? 3 : 0;
-    case 3: // Delegate
+    case DELEGATE:
     case 7: // CloseAuthority
       return optional(32);
     case 5: // IsNative
