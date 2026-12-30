@@ -16,10 +16,11 @@ cd my-app && npm install
 | [agent-client](agent-client) | An agent that pays, and checks the receipt. Also has a Mainnet Bridge Mode script |
 | [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms. Also as a payment tool for an agent, with a check that spends nothing |
 | [qavvi-edgenet-agent](qavvi-edgenet-agent) | An agent that buys from a paid route on Solana Edgenet, with the same review before its ML-DSA-44 wallet signs. Free test SOL only |
+| [x402-solana-limits](x402-solana-limits) | A spending policy for payments made with `x402-solana`, a separate client. Runs offline with a stand-in shop. Those are ordinary Ed25519 payments, not post-quantum |
 
 [payment-channel-sizes](payment-channel-sizes) is different: a Rust program that measures ML-DSA-44 payment channel transactions. It runs only inside this repository, with `cargo run --package payment-channel-sizes`.
 
-The others need `@pq402xyz/sdk` 0.7.0 or later, and qavvi-edgenet-agent needs 0.11.0. To run them against the SDK in this repository instead:
+The others need `@pq402xyz/sdk` 0.7.0 or later, and qavvi-edgenet-agent and x402-solana-limits need 0.11.0. To run them against the SDK in this repository instead:
 
 ```bash
 pnpm install

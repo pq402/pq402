@@ -232,6 +232,22 @@ importers:
         specifier: 5.9.3
         version: 5.9.3
 
+  examples/x402-solana-limits:
+    dependencies:
+      '@pq402xyz/sdk':
+        specifier: ^0.11.0 || ^0.12.0
+        version: link:../../packages/sdk
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
   packages/mcp:
     dependencies:
       '@modelcontextprotocol/sdk':

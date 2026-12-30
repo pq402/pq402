@@ -295,6 +295,7 @@ Starter templates that each work on their own. [How to copy one](examples/README
 | [nextjs-402-route](examples/nextjs-402-route) | Charge for a Next.js App Router endpoint |
 | [agent-client](examples/agent-client) | An agent that pays with ML-DSA-44 and checks the receipt. Also pays on Mainnet with Bridge Mode |
 | [qavvi-capsule-bridge](examples/qavvi-capsule-bridge) | A Bridge Mode payment that is signed only after the separate `@qavvi/capsules` package has reviewed its terms |
+| [x402-solana-limits](examples/x402-solana-limits) | Spending limits for the separate `x402-solana` client. Those are ordinary Ed25519 payments, not post-quantum |
 
 If you run your own facilitator on more than one server, give them a shared store such as `RedisRestPaymentStore`. If the store is down, payments are refused. [Set up Redis for it](docs/PROTOCOL.md#how-it-settles): no eviction, near your servers, and a plan without a monthly limit of commands.
 

@@ -4,6 +4,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Added
+
+- **An example with spending limits for `x402-solana`,** a separate client: [x402-solana-limits](examples/x402-solana-limits). One file to copy applies a policy from `createSpendingPolicy` through that client's `beforePayment` hook, with an allowlist and limits for one payment, one seller and any 24 hours. The hook never learns whether a payment went through, so every approved amount stays counted for 24 hours. The limits run in the buyer's own process. These are ordinary Ed25519 payments, and nothing about them is post-quantum. The packages themselves don't change.
+
 ## [0.12.0] - 2026-12-30
 
 Sellers who self-host a paywall can take standard x402 payments in USDC on Solana next to PQ402's own, and agents can pay standard x402 sellers. Both are off until you turn them on. These payments are ordinary Ed25519 transactions. They have no ML-DSA authorization and no receipt, and nothing about them is post-quantum.
