@@ -22,8 +22,11 @@ export type Operation = {
 };
 type Method = 'get' | 'post' | 'put' | 'patch' | 'delete' | 'options';
 type PathItem = Partial<Record<Method, Operation>> & { parameters?: Parameter[] };
-const doc = spec as unknown as { servers: { url: string }[]; paths: Record<string, PathItem>; components: Record<string, Record<string, unknown>> };
-export const API = doc.servers[0]!.url;
+/** The file has whole paths, for x402 directories. The pages leave out the base path, which all of them share. */
+const BASE = '/api/v1';
+const file = spec as unknown as { servers: { url: string }[]; paths: Record<string, PathItem>; components: Record<string, Record<string, unknown>> };
+const doc = { ...file, paths: Object.fromEntries(Object.entries(file.paths).map(([path, item]) => [path.slice(BASE.length), item])) };
+export const API = file.servers[0]!.url + BASE;
 
 /** Every operation but the CORS preflights, in the order of the file. */
 export const operations = Object.entries(doc.paths).flatMap(([path, item]) =>
@@ -276,7 +279,7 @@ export function operation(method: string, path: string, options: OperationOption
   const [status, main] = answers.find(([code, a]) => code.startsWith('2') && a.content) ?? answers.find(([code]) => code === '402' || code === '405')!;
   const answerSchema = jsonOf(main.content), answerObject = answerSchema && shared[open(answerSchema).name ?? ''];
   const headers = Object.entries(main.headers ?? {}).filter(([name]) => name !== 'Cache-Control').map(([name, h]) => [name, h.$ref ? (target(h.$ref) as typeof h) : h] as const);
-  const token = op.security?.some((s) => 'MerchantToken' in s), limit = op['x-rate-limit'];
+  const token = op.security?.some((s) => 'apiKey' in s), limit = op['x-rate-limit'];
 
   const part = (title: string, schema: Schema, at: string, request: boolean) => {
     const s = open(schema), forms = s.properties ? undefined : s.oneOf?.map(open);
