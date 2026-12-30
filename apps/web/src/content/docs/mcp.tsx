@@ -46,8 +46,10 @@ export default <>
   </Fields>
   <Fields title="Result">
     <Field name="outcome" type="string"><code>paid</code>: the receipt proves it. <code>no_payment</code>: the URL asked for none. If the URL is the page of a PQ402 checkout, the text says how to pay it. <code>unproven</code>: the payment was sent and may have gone through. <code>blocked</code>: the <a href="#guard">optional guard</a> or your <a href="#spending-rules">spending rules</a> stopped it, and nothing was sent.</Field>
-    <Field name="payment" type="object | null">The transaction ID, network, amount in lamports, payer and recipient. <code>simulated</code> is true on a local simulator.</Field>
+    <Field name="payment" type="object | null">The transaction ID, network, amount in lamports, payer and recipient. <code>simulated</code> is true if the terms say <code>local-sim</code>. <code>simulatedAccordingTo</code> then says who confirms it: the <code>facilitator</code> that you set in <code>PQ402_API</code>, or only the <code>seller</code>.</Field>
     <Field name="receipt" type="object | null">The full signed receipt, or null if it doesn’t prove this payment. <code>receiptProblem</code> says why.</Field>
+    <Field name="receiptUrlMatches" type="boolean | null">False if the receipt names another URL than the one that was paid. The seller chooses that URL. The payment is still <code>paid</code>.</Field>
+    <Field name="untrustedText" type="object">Only if there is any: short texts that the seller or another server chose, such as the reason for a refusal. They are never in the tool’s own statements.</Field>
     <Field name="untrustedBody" type="string | null">What the seller returned, cut to 4,000 characters.</Field>
   </Fields>
   <H3 id="verify">pq402_verify_receipt</H3>
@@ -67,7 +69,7 @@ export default <>
   <p>Shows whether the facilitator can settle payments now, which network it uses and which key signs its receipts. It takes no input.</p>
 
   <H2 id="settings">Settings</H2>
-  <p>Every setting is optional. Set them under <code>env</code>, next to <code>args</code>, where the model can’t change them. This one lowers the cap to 0.001 SOL for each payment.</p>
+  <p>Every setting is optional, but an empty limit stops the server at start. Set them under <code>env</code>, next to <code>args</code>, where the model can’t change them. This one lowers the cap to 0.001 SOL for each payment.</p>
   <Block title="claude_desktop_config.json" code={sample.mcpSettings} />
   <p>In Claude Code, name each one before the <code>--</code>.</p>
   <Block title="Terminal" lang="bash" code={code.mcpClaudeCodeSettings} />
@@ -84,7 +86,7 @@ export default <>
   <Block title="claude_desktop_config.json" code={sample.mcpSpendingRules} />
   <Fields>
     <Field name="PQ402_MAX_LAMPORTS_PER_DAY">The most to pay in any 24 hours, to everyone together.</Field>
-    <Field name="PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY">The most to pay one seller in any 24 hours. A seller is the origin of the URL.</Field>
+    <Field name="PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY">The most to pay one seller in any 24 hours. A seller is the origin of the URL. A dot at the end of the name makes no difference, and <code>localhost</code>, <code>127.0.0.1</code>, <code>[::1]</code> and the other names of this computer, such as <code>shop.localhost</code>, are one seller if the port is the same.</Field>
     <Field name="PQ402_EXPIRES_AT">No payment is made from this time on. It needs a time zone, such as <code>2027-12-31T00:00:00Z</code>.</Field>
     <Field name="PQ402_FREEZE_AFTER">Freezes all payments after this many blocked payments in a row.</Field>
     <Field name="PQ402_POLICY_DIR" type="default ~/.pq402/policy">Where the state is kept, as an absolute path to a folder that only you can open. It survives a restart.</Field>
@@ -113,7 +115,7 @@ export default <>
   <H2 id="offline">Work offline</H2>
   <p>Start the <a href="/docs/local">local simulator</a> in a terminal, then ask your agent to pay <code>http://localhost:4020/protected</code>.</p>
   <Block title="Terminal" lang="bash" code={code.devServer} />
-  <p>Results and receipts say <code>local-sim</code>, because no real payment is made. If your own local server uses the simulator from another port, set <code>PQ402_API</code> to <code>http://localhost:4020/api/v1</code>.</p>
+  <p>Results and receipts say <code>local-sim</code>. Without <code>PQ402_API</code>, only the seller’s own address says that it is a simulator, and the result tells you so. If your own local server uses the simulator from another port, set <code>PQ402_API</code> to <code>http://localhost:4020/api/v1</code>.</p>
 
   <H2 id="guard">Optional Qavvi guard</H2>
   <p>An optional integration with <a href="https://www.npmjs.com/package/@qavvi/capsules">@qavvi/capsules</a>, a separate project. It checks each payment on the test network before it is signed and blocks one above your limit. The guard is off by default. It needs version 0.9.0 or later of the MCP server and Node.js 22.13 or later. The package isn’t installed with the server, so name both.</p>

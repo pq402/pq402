@@ -27,6 +27,11 @@ export const walletPath = (keyDir: string, address: string) => join(keyDir, `${a
 /** Makes a directory that only its owner can open, or refuses one that others can. */
 export async function privateDir(dir: string, setting: string): Promise<void> {
   await mkdir(dir, { recursive: true, mode: 0o700 });
+  await assertPrivate(dir, setting);
+}
+
+/** The check alone, for whoever must not change anything. */
+export async function assertPrivate(dir: string, setting: string): Promise<void> {
   // mkdir leaves an existing directory as it is. Windows has no such modes.
   if (process.platform !== "win32" && (await stat(dir)).mode & 0o077) {
     throw new Error(`Other users can open ${dir}. Run chmod 700 on it, or set ${setting} to another directory.`);

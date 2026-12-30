@@ -15,7 +15,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { runCommand } from "../src/commands.js";
 import { loadConfig, type Config, type PolicyConfig } from "../src/config.js";
 import { place, takeLock } from "../src/lock.js";
-import { ServerPolicy } from "../src/policy.js";
+import { sellerOf, ServerPolicy } from "../src/policy.js";
 import { createServer, type Io } from "../src/server.js";
 import { makeBackend, type Backend } from "./backend.js";
 
@@ -142,6 +142,31 @@ describe("spending rules", () => {
     expect(await code(pay(client, "https://shop.test/other-page"))).toBe("over_seller_limit");
     expect(await code(pay(client, OTHER))).toBe("paid");
     expect(await status(client)).toMatchObject({ maxLamportsPerSellerPerDay: "1000" });
+  });
+
+  it("take every spelling of one server for one seller, also what an older version saved", async () => {
+    const same = [
+      ["https://shop.test", "https://SHOP.test/a", "https://shop.test./b", "https://shop.test:443/c"],
+      ["http://localhost:4020", "http://localhost:4020/a", "http://127.0.0.1:4020/", "http://[::1]:4020/", "http://sub.localhost.:4020/", "http://127.1:4020/"],
+    ];
+    for (const [seller, ...urls] of same) for (const url of urls) expect([url, sellerOf(url)]).toEqual([url, seller]);
+    const different = ["https://shop.test", "https://www.shop.test", "https://shop.test:8443", "https://localhost.shop.test", "https://127.0.0.1.shop.test", "http://localhost:4020", "http://localhost:4021", "https://localhost:4020"];
+    expect(new Set(different.map(sellerOf)).size).toBe(different.length);
+
+    // As 0.11.1 wrote it.
+    const entry = (id: string, seller: string) => ({ id, at: Date.now(), sent: true, seller, network: "test", asset: "SOL", amount: "1000" });
+    mkdirSync(dir, { mode: 0o700 });
+    writeFileSync(join(dir, "state.json"), JSON.stringify({ version: 1, stopped: false, frozen: false, blocked: 0, entries: [entry("1", "https://shop.test."), entry("2", "https://shop.test"), entry("3", "http://127.0.0.1:4020")] }));
+    const client = await connect({ maxLamportsPerSellerPerDay: 3000 });
+    const used = async () => ((await status(client)).limits as Array<{ seller: string; used: string }>).map((line) => [line.seller, line.used]);
+    expect(await used()).toEqual([["https://shop.test", "2000"], ["http://localhost:4020", "1000"]]);
+    expect(await code(pay(client, "https://shop.test./report"))).toBe("paid");
+    expect(await code(pay(client))).toBe("over_seller_limit");
+    expect(await code(pay(client, "https://shop.test./report"))).toBe("over_seller_limit");
+    expect(await used()).toEqual([["https://shop.test", "3000"], ["http://localhost:4020", "1000"]]);
+    // An older server that shares the folder still finds every spelling that it counts, with the new payment.
+    const saved = JSON.parse(readFileSync(join(dir, "state.json"), "utf8")) as { entries: Array<{ seller: string }> };
+    expect(saved.entries.map((line) => line.seller)).toEqual(["https://shop.test.", "https://shop.test", "http://127.0.0.1:4020", "https://shop.test."]);
   });
 
   it("count a payment without proof, and give back one that was never sent", async () => {
@@ -402,6 +427,56 @@ describe("the state", () => {
     expect(readFileSync(join(dir, "state.json"), "utf8")).toBe(content);
     expect(backend.chain.landed).toHaveLength(1);
     await expect(person("resume\n")).rejects.toThrow("If you delete state.json");
+  });
+});
+
+describe("the folder", () => {
+  const unavailable = { isError: true, data: { state: "unavailable" } };
+  const problem = async (client: Client) => (await status(client)).state;
+
+  it.runIf(process.platform !== "win32")("isn't called active if no payment could use it", async () => {
+    const client = await connect({ maxLamportsPerDay: 5000 });
+    // It doesn't exist yet. The status leaves it so.
+    expect(await problem(client)).toBe("active");
+    expect(existsSync(dir)).toBe(false);
+    chmodSync(root, 0o500);
+    expect(await call(client, "pq402_policy_status")).toMatchObject(unavailable);
+    chmodSync(root, 0o700);
+    expect(await code(pay(client))).toBe("paid");
+    for (const mode of [0o755, 0o500]) {
+      chmodSync(dir, mode);
+      const shown = await call(client, "pq402_policy_status");
+      expect([mode, shown]).toMatchObject([mode, unavailable]);
+      expect(shown.text).toContain("so nothing is paid");
+      expect([mode, await code(pay(client))]).toEqual([mode, "policy_unavailable"]);
+      chmodSync(dir, 0o700);
+      expect(await problem(client)).toBe("active");
+    }
+  });
+
+  it("isn't called active while an old lock is stuck in it, but is during a payment", async () => {
+    const client = await connect({ maxLamportsPerDay: 5000 });
+    mkdirSync(dir, { mode: 0o700 });
+    const file = join(dir, "lock");
+    writeFileSync(file, JSON.stringify({ pid: process.ppid, place: place(), id: "x" }));
+    expect(await problem(client)).toBe("active");
+    utimesSync(file, 0, 0);
+    expect(await call(client, "pq402_policy_status")).toMatchObject(unavailable);
+    expect(logs.join()).toContain("another process holds the lock");
+    // The next payment clears one whose process has ended.
+    const { pid } = spawnSync(process.execPath, ["-e", ""]);
+    writeFileSync(file, JSON.stringify({ pid, place: place(), id: "x" }));
+    utimesSync(file, 0, 0);
+    expect(await problem(client)).toBe("active");
+    expect(await code(pay(client))).toBe("paid");
+  });
+
+  it("starts from zero in a running server once a person deletes the state", async () => {
+    const client = await connect({ maxLamportsPerDay: 1000 });
+    expect(await code(pay(client))).toBe("paid");
+    expect(await code(pay(client))).toBe("over_day_limit");
+    rmSync(join(dir, "state.json"));
+    expect(await code(pay(client))).toBe("paid");
   });
 });
 

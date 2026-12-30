@@ -47,6 +47,8 @@ NIST places ML-DSA-44 in security category 2 and ML-DSA-65 in category 3 ([FIPS 
 | Take a payment at `/settle` and never answer, never end the answer, or answer with something unclear | The paywall waits at most 90 seconds and calls the result unknown. It names the transaction, says not to pay again, and serves nothing | `server-timeouts.test.ts` |
 | Pass off simulated money as a real payment | A paywall takes `local-sim` only if it says so, and only from a simulator on localhost. The hosted facilitator refuses it | `dev.test.ts` |
 | Get an AI model to raise its own spending limit | Refused. The MCP server takes the limit from its settings, which a model can't reach | `packages/mcp/test/server.test.ts` |
+| Put instructions for a model into the MCP server's own statements, through a refusal, the terms or a receipt | Text that a seller chose is only in blocks and fields marked as untrusted, as escaped strings or as the page's content, and in the signed `resource` of the receipt. That needs a facilitator that you trust: without `PQ402_API`, a program on your own computer can be the seller and the facilitator of a simulated payment, and sign any receipt. Of a receipt, only the signed parts are returned | `packages/mcp/test/server.test.ts` |
+| Call a payment on Edgenet a simulated one, to the MCP server | Refused if the facilitator in `PQ402_API` isn't a simulator. Without that setting, the result says that only the seller calls it one | `packages/mcp/test/server.test.ts` |
 | Use the MCP server to read private pages on your network | It returns only the status of a page that asks for no payment | `packages/mcp/test/server.test.ts` |
 | Pass off a Bridge Mode promise as a payment | `bridge_transfer_unconfirmed` | `security.test.ts`, `api.test.ts` |
 | Send malformed input | Refused without a crash | `security.test.ts`, `docs.test.ts` |
@@ -127,7 +129,7 @@ From 0.11.0. A [spending policy](../packages/sdk/README.md#add-a-spending-policy
 | A seller asks for a network or an asset that you set no limit for | Refused, as soon as the policy has any daily limit |
 | You stop the policy while a payment is being prepared or reviewed | Refused. The policy is checked again as the last step before the payment can leave |
 | The process restarts | With a store, the amounts, a stop and a freeze are kept. Without one, all of them are forgotten |
-| The store can't be read or written, or its state is damaged | Every payment is refused. A person has to repair or delete a damaged state, and deleting it also forgets what was spent, a stop and a freeze. A running process refuses every payment once its state is gone, so restart it after deleting |
+| The store can't be read or written, or its state is damaged | Every payment is refused. A person has to repair or delete a damaged state, and deleting it also forgets what was spent, a stop and a freeze. A process that uses `createSpendingPolicy` refuses every payment once its state is gone, so restart it after deleting. The MCP server reads the state anew for each payment, so once the file is deleted it starts from zero without a restart |
 | The store fails while a block or an unpaid hold is saved | The block may not count towards a freeze, and the held amount can count for up to 24 hours, or 48 after a restart. Neither lets more money out |
 | More than 1,000 payments at once, or to 1,000 different sellers, in 24 hours | Every further payment is refused until older ones no longer count |
 
@@ -149,7 +151,7 @@ From 0.11.0. A [spending policy](../packages/sdk/README.md#add-a-spending-policy
 - **Free test SOL.** On the test network without a `signer`, a temporary wallet asks the faucet before the policy is checked. That costs nothing, but it happens even if the payment is then refused.
 - **A wrong clock.** The 24 hours and the end date use the computer's clock. If it is set forward, old payments stop counting early. If it is set back, an end date comes later, and payments dated in the future still count.
 
-The MCP server can apply the same rules, set by the user in its settings. Its apps on one computer share one state, behind a lock. An app without the rules isn't limited, and an agent that can run commands or change files as the user can get around them.
+The MCP server can apply the same rules, set by the user in its settings. Its apps on one computer share one state, behind a lock. Several spellings of one address count as one seller there. An app without the rules isn't limited, and an agent that can run commands or change files as the user can get around them.
 
 `resume` ends a stop or a freeze. It restores no money, and an expired policy stays expired. Never give it to a model. `status` lists only the limits you set, so an asset without one isn't in it.
 

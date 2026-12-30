@@ -26,7 +26,8 @@ export interface PolicyConfig {
 export function loadConfig(env: Record<string, string | undefined>, argv: string[] = []): Config {
   // A misspelled option must not start a server without the guard that someone asked for.
   if (argv.some((arg) => arg !== "--qavvi-guard")) throw new Error("The only option is --qavvi-guard. The commands stop and resume are typed alone. Everything else is set with environment variables");
-  const maxLamports = env.PQ402_MAX_LAMPORTS ? lamports("PQ402_MAX_LAMPORTS", env.PQ402_MAX_LAMPORTS) : Number(DEFAULT_MAX_LAMPORTS);
+  // For a limit, an empty value is an error: nobody should lose one to a variable that wasn't filled in.
+  const maxLamports = env.PQ402_MAX_LAMPORTS === undefined ? Number(DEFAULT_MAX_LAMPORTS) : lamports("PQ402_MAX_LAMPORTS", env.PQ402_MAX_LAMPORTS);
   return {
     api: env.PQ402_API ? apiBase(env.PQ402_API) : undefined,
     maxLamports,
@@ -36,7 +37,7 @@ export function loadConfig(env: Record<string, string | undefined>, argv: string
   };
 }
 
-/** An empty value is an error here, unlike above: nobody should lose a limit to a variable that wasn't filled in. */
+/** An empty value is an error here too, also for the folder. */
 function policy(env: Record<string, string | undefined>): { policy?: PolicyConfig } {
   const day = env.PQ402_MAX_LAMPORTS_PER_DAY;
   const seller = env.PQ402_MAX_LAMPORTS_PER_SELLER_PER_DAY;
@@ -76,7 +77,7 @@ function time(name: string, value: string): string {
 
 function qavviLimit({ PQ402_QAVVI_GUARD: flag, PQ402_QAVVI_MAX_LAMPORTS: limit }: Record<string, string | undefined>, asked: boolean, maxLamports: number): number | undefined {
   if (flag && flag !== "0" && flag !== "1") throw new Error("PQ402_QAVVI_GUARD must be 1 or 0");
-  if (asked || flag === "1") return limit ? lamports("PQ402_QAVVI_MAX_LAMPORTS", limit) : maxLamports;
+  if (asked || flag === "1") return limit === undefined ? maxLamports : lamports("PQ402_QAVVI_MAX_LAMPORTS", limit);
   if (limit) throw new Error("PQ402_QAVVI_MAX_LAMPORTS does nothing without --qavvi-guard or PQ402_QAVVI_GUARD=1");
   return undefined;
 }
@@ -95,7 +96,7 @@ function apiBase(value: string): string {
 function lamports(name: string, value: string): number {
   const amount = Number(value);
   if (!/^[0-9]+$/.test(value) || amount < 1 || !Number.isSafeInteger(amount)) {
-    throw new Error(`${name} must be a whole number of lamports, 1 or more`);
+    throw new Error(`${name} must be a whole number of lamports, 1 or more${value === "" ? ". It is empty: fill it in or remove it" : ""}`);
   }
   return amount;
 }
