@@ -179,7 +179,7 @@ jobs:
     name: Create the GitHub release
     needs: npm
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     permissions:
       contents: write
     env:
@@ -198,3 +198,23 @@ jobs:
             gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
           fi
           gh release upload "$TAG" ./*.tgz SHA256SUMS.txt --clobber
+      # npm keeps the signed provenance of each package. This checks it against the file built here, and
+      # adds it to the release, so that a download from GitHub can be checked too.
+      - name: Attach the signed provenance
+        run: |
+          for name in sdk mcp; do
+            file="pq402xyz-$name-${TAG#v}.tgz"
+            url="https://registry.npmjs.org/-/npm/v1/attestations/@pq402xyz%2f$name@${TAG#v}"
+            deadline=$((SECONDS + 180))
+            until curl --silent --fail --max-time 20 --output attestations.json "$url"; do
+              if [ "$SECONDS" -ge "$deadline" ]; then
+                echo "::error::npm doesn't show the provenance of @pq402xyz/$name ${TAG#v} yet. Run this job again later."
+                exit 1
+              fi
+              sleep 10
+            done
+            jq -ec '.attestations[] | select(.predicateType == "https://slsa.dev/provenance/v1") | .bundle' attestations.json > "$file.intoto.jsonl"
+            gh attestation verify "$file" --bundle "$file.intoto.jsonl" --digest-alg sha512 --repo "$GH_REPO" \
+              --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-ref "refs/tags/$TAG"
+          done
+          gh release upload "$TAG" ./*.intoto.jsonl --clobber
