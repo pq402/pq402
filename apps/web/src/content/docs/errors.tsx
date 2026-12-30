@@ -475,7 +475,7 @@ export default <>
     ['policy_expired', 'The policy’s end date has passed', <>Create a policy with a later <code>expiresAt</code>.</>],
     ['policy_unavailable', 'The policy’s store can’t be read or written, or its state is damaged', <>Read <code>cause</code>, then repair the store. Deleting a damaged state also forgets what was spent, a stop and a freeze. It can also mean that the payment waited more than 24 hours, or that the policy already counts about 1,000 separate payments.</>],
     ['request_failed', 'The server didn’t answer the first request', 'Try again.'],
-    ['review_failed', <>The review in <code>mainnet.review</code> failed or couldn’t be reached</>, <>Read <code>cause</code>. Nothing was signed.</>],
+    ['review_failed', <>The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached</>, <>Read <code>cause</code>. This payment wasn’t signed.</>],
     ['payment_not_made', 'The payment couldn’t be made', <>Read <code>cause</code>, then try again.</>],
   ])}
   <H3 id="agent-paid">A payment was sent</H3>

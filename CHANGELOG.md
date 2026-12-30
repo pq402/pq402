@@ -7,7 +7,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 ### Check before you update
 
 - **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
-- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays with `createPq402Fetch` and that payment may have gone through, you still get that payment's error, such as `payment_outcome_unknown`.
+- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays with `createPq402Fetch`, throws that payment's error unchanged, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
 
 ### Added
 

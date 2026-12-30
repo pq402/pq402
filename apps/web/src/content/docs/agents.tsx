@@ -86,7 +86,7 @@ export default <>
   <ul>
     <li><strong>The order is fixed.</strong> <code>maxPerCall</code>, then <code>budget</code>, then a <a href="#spending-policy">spending policy</a> if you set one, then the review, then your <code>beforeSign</code>, then the wallet. A payment above a limit is never sent for review.</li>
     <li><strong>Ask a person in <code>onReview</code>.</strong> The review’s expiry is checked again after it. If it throws, nothing is signed.</li>
-    <li><strong>Limit how long it waits.</strong> A payment holds its part of the budget during the review, so give <code>onReview</code> a time limit. Aborting the call’s <code>signal</code> during the review also frees the money, with <code>review_failed</code>. Don’t use a short timeout as that signal: after the payment was sent, it can cost you the answer.</li>
+    <li><strong>Limit how long it waits.</strong> A payment holds its part of the budget during the review, so give <code>onReview</code> a time limit. Aborting the call’s <code>signal</code> during the review also frees the money, with <code>review_failed</code>. If your review pays for something itself, that payment may still go through, and only its own <code>onPayment</code> reports it. Don’t use a short timeout as that signal: after the payment was sent, it can cost you the answer.</li>
     <li><strong>It fails closed.</strong> If the review fails or Qavvi can’t be reached, the code is <code>review_failed</code> and nothing is signed.</li>
     <li><strong>Qavvi sees the terms.</strong> The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for its worker, in a stand-in with the same terms. It never sees the transaction your wallet signs, which PQ402’s own code checks. See <a href="/docs/review#scope">what the review covers</a>.</li>
   </ul>
@@ -201,7 +201,7 @@ export default <>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
-    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
+    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. If the review throws the error of its own <code>createPq402Fetch</code> payment that may have gone through, you get that error instead. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
     <Field name="over_day_limit" type="not paid">The price is more than what is left of the policy’s <code>perDay</code>, or the policy has no limit for this network and asset. This code and the next five come from a <a href="#spending-policy">spending policy</a>, from 0.11.0.</Field>
     <Field name="over_seller_limit" type="not paid">The price is more than what is left for this seller.</Field>
     <Field name="policy_stopped" type="not paid">Someone stopped the policy. It lasts until <code>resume</code>.</Field>
