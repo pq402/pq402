@@ -1,6 +1,6 @@
 {
   "name": "receipt-too-old",
-  "description": "A genuine receipt, one second older than this verifier allows.",
+  "description": "A genuine receipt, one second older than this verifier allows even if it adds its clock skew to the age limit.",
   "kind": "negative",
   "artifact": "receipt",
   "receipt": {
@@ -15,7 +15,7 @@
     }
   },
   "context": {
-    "now": 1703127057,
+    "now": 1703127357,
     "maxAgeSeconds": 3600,
     "clockSkewSeconds": 300,
     "payment": {
