@@ -163,6 +163,7 @@ describe("a lost answer to the paid request", () => {
     const error = (await createPq402Client({ keys: { agent }, fetch: server.fetch }).fetch("https://x.test/").catch((reason: unknown) => reason)) as Error;
     expect(server.rpc.sent).toHaveLength(1);
     expect(error.message).toMatch(/^The payment may have gone through\. Look up [0-9a-f]{64} before paying again: /);
+    expect(error).toMatchObject({ paid: "unknown" });
     expect(error.message).toContain([...server.rpc.landed][0]);
     expect(error.message).toContain(cause.message);
     expect(error.cause).toBe(cause);

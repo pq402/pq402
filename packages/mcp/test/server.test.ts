@@ -372,6 +372,7 @@ describe("pq402_verify_receipt", () => {
     expect(forged.data.result).toBe("unknown_signer");
     expect(forged.blocks[0]).not.toContain("refunded");
     expect(forged.blocks[1]!.match(/refunded/g)).toHaveLength(9);
+    expect(forged.data).toMatchObject({ qavvi: { reviewDigest: null }, fields: { qavviCapsuleReview: lie } });
     const split = await verify({ receipt: makeReceipt(13, { splits: [{ payTo: lie, bps: 1, amount: "1" }] }) });
     expect(split.blocks[0]).not.toContain("refunded");
     // The usual values stay in the statement.

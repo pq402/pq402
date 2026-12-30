@@ -89,7 +89,7 @@ export function createPq402Client(options: Pq402ClientOptions): Pq402Client {
     } catch (cause) {
       const id = computeTransactionId(base64ToBytes((payload.payload as { transaction: string }).transaction));
       const { name = "Error", message } = Object(cause) as Partial<Error>;
-      throw Object.assign(new Error(`The payment may have gone through. Look up ${id} before paying again: ${message}`, { cause }), { name });
+      throw Object.assign(new Error(`The payment may have gone through. Look up ${id} before paying again: ${message}`, { cause }), { name, paid: "unknown" });
     }
   };
 

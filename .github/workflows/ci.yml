@@ -74,12 +74,9 @@ jobs:
         run: pnpm --filter @pq402xyz/mcp test
       - name: Site and API tests
         run: pnpm --filter @pq402/web test
-      - name: Conformance tests
-        run: pnpm --filter @pq402/tests exec vitest run conformance.test.ts
-      - name: Fuzz tests
-        run: pnpm --filter @pq402/tests exec vitest run fuzz.test.ts
-      - name: OpenAPI validation
-        run: pnpm --filter @pq402/tests exec vitest run openapi.test.ts
+      # Conformance, fuzz, OpenAPI, docs and examples. All of them, so that a new file can't be left out.
+      - name: Tests across the packages
+        run: pnpm --filter @pq402/tests test
       - name: Check the built packages
         run: |
           node scripts/smoke-dist.mjs
