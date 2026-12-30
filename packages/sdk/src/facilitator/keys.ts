@@ -26,69 +26,50 @@ interface GlobalKeys {
   __pq402EphemeralKeys?: FacilitatorKeys;
 }
 
-function env(name: string): string | undefined {
+/** An environment variable without the spaces around it. Undefined if it is empty, or if there is no environment. */
+export function env(name: string): string | undefined {
   if (typeof process === "undefined" || !process.env) return undefined;
   const value = process.env[name];
   return value && value.trim() ? value.trim() : undefined;
 }
 
-function decodeSeed(value: string, label: string): Uint8Array {
+/** The bytes that an environment variable holds in base64, or undefined if it isn't set. */
+function envBytes(name: string, length: number): Uint8Array | undefined {
+  const value = env(name);
+  if (value === undefined) return undefined;
   const bytes = base64ToBytes(value);
-  if (bytes.length !== 32) throw new Error(`${label} must be base64 of 32 bytes`);
+  if (bytes.length !== length) throw new Error(`${name} must be base64 of ${length} bytes`);
   return bytes;
 }
 
-function loadMlDsa44(): { keypair: MlDsaKeypair; ephemeral: boolean } {
-  const seed = env("PQ402_MLDSA44_SEED");
-  if (seed) return { keypair: deriveMlDsa44Keypair(decodeSeed(seed, "PQ402_MLDSA44_SEED")), ephemeral: false };
-  const secret = env("PQ402_MLDSA44_SECRET_KEY");
-  if (secret) {
-    const secretKey = base64ToBytes(secret);
-    if (secretKey.length !== ML_DSA44_SECRET_KEY_LEN) {
-      throw new Error(`PQ402_MLDSA44_SECRET_KEY must be base64 of ${ML_DSA44_SECRET_KEY_LEN} bytes`);
-    }
-    return {
-      keypair: { secretKey, publicKey: mlDsa44PublicKeyFromSecret(secretKey) },
-      ephemeral: false,
-    };
-  }
-  return { keypair: deriveMlDsa44Keypair(randomWalletSeed()), ephemeral: true };
-}
-
-function loadMlDsa65(): { keypair: MlDsaKeypair; ephemeral: boolean } {
-  const seed = env("PQ402_MLDSA65_SEED");
-  if (seed) return { keypair: deriveMlDsa65Keypair(decodeSeed(seed, "PQ402_MLDSA65_SEED")), ephemeral: false };
-  const secret = env("PQ402_MLDSA65_SECRET_KEY");
-  if (secret) {
-    const secretKey = base64ToBytes(secret);
-    if (secretKey.length !== ML_DSA65_SECRET_KEY_LEN) {
-      throw new Error(`PQ402_MLDSA65_SECRET_KEY must be base64 of ${ML_DSA65_SECRET_KEY_LEN} bytes`);
-    }
-    return {
-      keypair: { secretKey, publicKey: mlDsa65PublicKeyFromSecret(secretKey) },
-      ephemeral: false,
-    };
-  }
-  return { keypair: generateMlDsa65Keypair(randomWalletSeed()), ephemeral: true };
+/** From a seed or else a secret key in the environment. Undefined if neither is set. */
+function envKeypair(
+  name: string,
+  secretKeyLength: number,
+  derive: (seed: Uint8Array) => MlDsaKeypair,
+  publicKeyOf: (secretKey: Uint8Array) => Uint8Array,
+): MlDsaKeypair | undefined {
+  const seed = envBytes(`${name}_SEED`, 32);
+  if (seed) return derive(seed);
+  const secretKey = envBytes(`${name}_SECRET_KEY`, secretKeyLength);
+  return secretKey && { secretKey, publicKey: publicKeyOf(secretKey) };
 }
 
 export function loadFacilitatorKeys(): FacilitatorKeys {
-  const loaded44 = loadMlDsa44();
-  const loaded65 = loadMlDsa65();
-  if (!loaded44.ephemeral && !loaded65.ephemeral) {
-    return pack(loaded44.keypair, loaded65.keypair, false);
-  }
+  const mldsa44 = envKeypair("PQ402_MLDSA44", ML_DSA44_SECRET_KEY_LEN, deriveMlDsa44Keypair, mlDsa44PublicKeyFromSecret);
+  const mldsa65 = envKeypair("PQ402_MLDSA65", ML_DSA65_SECRET_KEY_LEN, deriveMlDsa65Keypair, mlDsa65PublicKeyFromSecret);
+  if (mldsa44 && mldsa65) return pack(mldsa44, mldsa65, false);
 
   const globalState = globalThis as typeof globalThis & GlobalKeys;
   if (!globalState.__pq402EphemeralKeys) {
-    const mldsa44 = loaded44.ephemeral ? deriveMlDsa44Keypair(randomWalletSeed()) : loaded44.keypair;
-    const mldsa65 = loaded65.ephemeral ? generateMlDsa65Keypair(randomWalletSeed()) : loaded65.keypair;
-    globalState.__pq402EphemeralKeys = pack(mldsa44, mldsa65, loaded44.ephemeral || loaded65.ephemeral);
-    if (loaded44.ephemeral || loaded65.ephemeral) {
-      console.warn(
-        "[pq402] Facilitator key env vars are unset; using an ephemeral in-process keypair. Set PQ402_MLDSA44_SEED and PQ402_MLDSA65_SEED for a stable hosted facilitator.",
-      );
-    }
+    globalState.__pq402EphemeralKeys = pack(
+      mldsa44 ?? deriveMlDsa44Keypair(randomWalletSeed()),
+      mldsa65 ?? generateMlDsa65Keypair(randomWalletSeed()),
+      true,
+    );
+    console.warn(
+      "[pq402] Facilitator key env vars are unset; using an ephemeral in-process keypair. Set PQ402_MLDSA44_SEED and PQ402_MLDSA65_SEED for a stable hosted facilitator.",
+    );
   }
   return globalState.__pq402EphemeralKeys;
 }

@@ -5,7 +5,7 @@ import {
   verifyMlDsa65,
   type MlDsaKeypair,
 } from "../crypto/mldsa.js";
-import { isDigest } from "../checkout/order.js";
+import { defined, isDigest } from "../checks.js";
 import { isSplitOf } from "../checkout/splits.js";
 import type { SplitPayment } from "../checkout/types.js";
 import { isQavviVerdict, type QavviVerdict } from "../qavvi/verdict.js";
@@ -83,11 +83,13 @@ export function signBridgeAuthorization(
     resource: fields.resource,
     nonce: fields.nonce,
     expiresAt: fields.expiresAt,
-    ...(qavviCapsuleReview !== undefined && { qavviCapsuleReview }),
-    ...(qavviVerdict !== undefined && { qavviVerdict: { ...qavviVerdict } }),
-    ...(splits !== undefined && { splits: splits.map((item) => ({ ...item })) }),
-    ...(order !== undefined && { order }),
-    ...(transactionDigest !== undefined && { transactionDigest }),
+    ...defined({
+      qavviCapsuleReview,
+      qavviVerdict: qavviVerdict && { ...qavviVerdict },
+      splits: splits?.map((item) => ({ ...item })),
+      order,
+      transactionDigest,
+    }),
   };
   const message = bridgeAuthorizationBytes(complete);
   const signature = signMlDsa65(message, keypair.secretKey, {
