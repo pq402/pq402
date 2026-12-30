@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-It runs offline, with a stand-in shop and a stand-in client that signs nothing.
+It runs offline, with a stand-in shop and a stand-in client that signs nothing. Our automated tests use that stand-in too, not `x402-solana` itself. We checked this file separately with version 3.0.1 of the real client, without a real payment.
 
 ## Add it to your client
 
@@ -23,11 +23,11 @@ import { createX402Client } from "x402-solana/client";
 import { limitPayments } from "./limit-payments.js";
 
 const policy = createSpendingPolicy({ mainnet: { perDay: { usdc: 5_000_000n }, perSellerPerDay: { usdc: 1_000_000n } }, freezeAfter: 3 });
-const beforePayment = limitPayments({ policy, buyer: wallet.publicKey.toBase58(), maxPerPayment: 100_000n, allowedOrigins: ["https://shop.example"] });
+const beforePayment = limitPayments({ policy, buyer: wallet.publicKey.toString(), maxPerPayment: 100_000n, allowedOrigins: ["https://shop.example"] });
 const client = createX402Client({ wallet, network: "solana", beforePayment });
 ```
 
-Amounts are in millionths of a USDC. `buyer` is the address of the wallet that pays. If the user connects another wallet, call `limitPayments` again with the same `policy` and the new address, and make a new client. `await policy.stop()` refuses every payment from then on, and `await policy.resume()` ends a stop or a freeze. Never give `resume` to a model. Without a [`store`](https://github.com/pq402/pq402/blob/main/packages/sdk/README.md#add-a-spending-policy), a restart or a page reload forgets what was spent, and also a stop or a freeze.
+Amounts are in millionths of a USDC. `buyer` is the address of the wallet that pays. If the user connects another wallet, call `limitPayments` again with the same `policy` and the new address, and make a new client. Otherwise a seller can make the new wallet pay the network fee. `await policy.stop()` refuses every payment from then on, and `await policy.resume()` ends a stop or a freeze. Never give `resume` to a model. Without a [`store`](https://github.com/pq402/pq402/blob/main/packages/sdk/README.md#add-a-spending-policy), a restart or a page reload forgets what was spent, and also a stop or a freeze.
 
 A refused payment throws an error with a code in its text, such as `over_seller_limit`.
 
