@@ -13,11 +13,14 @@ import * as expressAdapter from "@pq402xyz/sdk/express";
 import * as honoAdapter from "@pq402xyz/sdk/hono";
 import * as nextAdapter from "@pq402xyz/sdk/next";
 import * as reactEntry from "@pq402xyz/sdk/react";
+import * as x402 from "@pq402xyz/sdk/x402";
 import { paywallByHand, paywallCors, paywallFastify, paywallNode, paywallStandard, paywallTerms } from "../apps/web/src/content/docs/samples/accept.js";
 import { receiptCheck, receiptSale } from "../apps/web/src/content/docs/samples/agents.js";
 import * as samples from "../apps/web/src/content/docs/samples/agents.js";
 import * as snippets from "../apps/web/src/content/snippets.js";
 import { fakeEdgenet, fill, wallet } from "./support.js";
+import { SharedStore } from "./support/shared-store.js";
+import { startSvmChain } from "./support/svm-chain.js";
 
 /** Webhooks of PQ402 Pay leave through node:https. They go to the snippet's own server here. */
 const hook = vi.hoisted(() => ({ deliver: async (_url: string, _init: { method: string; headers: Record<string, string>; body: string }): Promise<number> => 500 }));
@@ -52,6 +55,7 @@ const seller = sdk.base58Encode(wallet(5).address);
 const receiptKey = sdk.deriveMlDsa65Keypair(fill(3));
 
 const modules: Record<string, () => unknown> = {
+  "@pq402xyz/sdk/x402": () => x402,
   // The routes sign with a test key here, so the client can't expect the key of pq402.com.
   "@pq402xyz/sdk": () => ({
     ...sdk,
@@ -537,4 +541,41 @@ it("PQ402 Pay: an agent tool signs nothing for a checkout that needs more than a
   expect(signed).not.toHaveBeenCalled();
   expect(tool.budget()[0]!.reserved).toBe("0");
   expect(await buy({})).toMatchObject({ ok: true, payment: { paid: "yes" } });
+});
+
+it("the standard x402 samples pay, and send the same payment again if the answer got lost", async () => {
+  const network = x402.NETWORK_SOLANA_MAINNET;
+  const usdc = x402.EXACT_USDC[network];
+  const chain = await startSvmChain({ genesisHash: "5eykt4UsFv8P8NJdTREpY1vzqKqZKvdpKuc147dw2N9d" });
+  try {
+    const [sponsor, buyer, shop] = [chain.createWallet(1), chain.createWallet(2), chain.createWallet(3)];
+    chain.airdrop(sponsor.address, 1_000_000_000n);
+    chain.createMint({ address: usdc, decimals: 6 });
+    await chain.createTokenAccount(buyer.address, usdc, 1_000_000n);
+    await chain.createTokenAccount(shop.address, usdc, 0n);
+    const facilitator = x402.createExactFacilitator({ network, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new SharedStore(), assets: { [usdc]: 10_000n }, feeBudget: { lamports: 1_000_000n } });
+    const paywall = sdk.createPaywall({ networks: [], exact: x402.standardExact({ network, amount: 10_000, payTo: shop.address, facilitator }) });
+    let lost = 0;
+    sites[new URL(chain.url).host] = (request) => chain.fetch(request);
+    sites["api.example.com"] = async (request) => {
+      const answer = await paywall(request, () => new Response("content"));
+      if (request.headers.has("payment-signature") && lost > 0) {
+        lost -= 1;
+        throw new TypeError("connection lost");
+      }
+      return answer;
+    };
+    vi.stubEnv("MAINNET_RPC_URL", chain.url);
+    const { agentFetch } = (await run(samples.agentExact)) as unknown as { agentFetch: (wallet: sdk.MainnetWallet, key: sdk.MlDsaKeypair) => typeof fetch };
+    expect(await (await agentFetch(sdk.mainnetWalletFromSecretKey(buyer.secretKey), sdk.generateMlDsa65Keypair())("https://api.example.com/a")).text()).toBe("content");
+    expect(logged).toEqual([["yes", "10000", expect.any(String)]]);
+    const { buy: buyExact } = (await run(samples.buyExact)) as unknown as { buy: (url: string, secretKey: Uint8Array) => Promise<Response> };
+    expect(await (await buyExact("https://api.example.com/b", buyer.secretKey)).text()).toBe("content");
+    lost = 1;
+    await buyExact("https://api.example.com/c", buyer.secretKey);
+    expect(lost).toBe(0);
+    expect(await chain.tokenBalance(shop.address, usdc)).toBe(30_000n);
+  } finally {
+    await chain.close();
+  }
 });

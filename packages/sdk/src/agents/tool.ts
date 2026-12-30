@@ -1,4 +1,5 @@
 import { NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM } from "../index.js";
+import { NETWORK_SOLANA_MAINNET } from "../exact/index.js";
 import { createPayer, isOutcomeUnknown, Pq402AgentError, type AgentErrorCode, type AgentPayment, type BudgetLine, type Pq402FetchOptions } from "./payer.js";
 import type { PolicyStatus } from "./policy.js";
 
@@ -156,7 +157,7 @@ const describeError = ({ code, message }: Pq402AgentError) => ({ code, message }
 function describe(payment: AgentPayment | null): Pq402ToolResult["payment"] {
   if (!payment) return null;
   const { network, amount, asset, payTo, splits, payer, transaction, paid, receiptProblem } = payment;
-  const labels: Record<string, string> = { [NETWORK_EDGENET_PQ]: "Solana Edgenet · Test SOL", [NETWORK_LOCAL_SIM]: "Local simulator · Simulated SOL" };
+  const labels: Record<string, string> = { [NETWORK_EDGENET_PQ]: "Solana Edgenet · Test SOL", [NETWORK_LOCAL_SIM]: "Local simulator · Simulated SOL", [NETWORK_SOLANA_MAINNET]: "Solana Mainnet · Standard x402 · Real money" };
   const networkLabel = labels[network] ?? "Solana Mainnet Bridge · Real money";
   return { network, networkLabel, amount, asset, payTo, ...(splits && { splits }), payer, transaction, paid, receiptVerified: receiptProblem === null, receiptProblem };
 }

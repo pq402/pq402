@@ -672,13 +672,18 @@ export default <>
     <Field name="maxAmount" type="bigint" required>The most to pay, in the token’s smallest unit.</Field>
     <Field name="asset" type="string, default USDC">The mint of the only token to pay with.</Field>
     <Field name="beforeSign" type="(request: ExactSignRequest) => Promise<void> | void">Called with the exact transaction before it is signed. If it throws, nothing is signed or sent.</Field>
+    <Field name="signal" type="AbortSignal">For <code>prepareExactPayment</code>. <code>exactFetch</code> uses the one of <code>init</code>.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
-  <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>transaction</code> and <code>paid</code>, which is <code>yes</code> only if your RPC server shows exactly this payment as confirmed. After <code>unknown</code>, look it up before you pay again. <strong>Throws</strong> a <code>PaymentLimitError</code> if the price is above <code>maxAmount</code>.</p>
+  <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>transaction</code> and <code>paid</code>, which is <code>yes</code> only if your RPC server shows exactly this payment as confirmed. After <code>unknown</code>, look it up before you pay again. The seller’s answer waits up to 10 seconds for that. If there are several offers, it takes the first one within <code>maxAmount</code>.</p>
+  <p><strong>Throws</strong> a <code>PaymentLimitError</code> if the price is above <code>maxAmount</code>, and an <a href="#exact-payment-error"><code>ExactPaymentError</code></a> if the payment was sent and no answer came. After any other error, nothing was sent. Aborting <code>init.signal</code> before that also ends the wait for the wallet, and a signature that comes later is never sent.</p>
 
   <H3 id="prepare-exact-payment">prepareExactPayment and sendExactPayment</H3>
   <p>The two steps of <code>exactFetch</code>. The first signs a payment for a 402 answer and sends nothing. The second sends it with the original request. The same payment can be sent again without paying twice, for example after <code>settlement_pending</code>.</p>
   {sig('function prepareExactPayment(\n  url: string | URL,\n  answer: Response,\n  options: ExactPaymentOptions,\n): Promise<PreparedExactPayment>\n\nfunction sendExactPayment(\n  payment: PreparedExactPayment,\n  init: { method?: string; headers?: HeadersInit; body?: BodyInit | null; signal?: AbortSignal | null },\n  options: Pick<ExactPaymentOptions, "rpc" | "fetch">,\n): Promise<{ response: Response; transaction: string; paid: "yes" | "unknown" }>')}
+
+  <H3 id="exact-payment-error">ExactPaymentError</H3>
+  <p>Thrown by <code>exactFetch</code> and <code>sendExactPayment</code> if a payment was sent and no answer came. <code>paid</code> is <code>unknown</code>, <code>payment</code> is the signed payment, and <code>cause</code> is the original error. Don’t make a new payment. Pass <code>payment</code> to <code>sendExactPayment</code>, with the same method and body: it is the same transaction, which Solana takes only once, so it can’t cost you twice. The seller may refuse it because it was used already, and then <code>paid</code> can still be <code>yes</code>. You can also look for it on the chain, among the latest transactions of <code>payment.payer</code>. If it isn’t there a few minutes later, its blockhash has expired and it can’t land any more.</p>
 
   <H3 id="create-exact-facilitator">createExactFacilitator</H3>
   <p>Settles standard payments straight to the seller. Its key pays the network fees, so read <a href="https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments">the risks</a> first.</p>

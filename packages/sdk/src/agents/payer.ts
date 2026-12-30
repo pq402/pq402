@@ -20,6 +20,7 @@ import {
   type BridgeSignRequest,
   type EdgenetSignRequest,
   type PaymentRequired,
+  type PaymentRequirements,
   type PaymentResponse,
   type PreparedPayment,
   type SignedDeliveryReceipt,
@@ -164,7 +165,7 @@ export class Pq402AgentError extends Error {
 function ownPayment(cause: unknown, signal: AbortSignal | undefined): Pq402AgentError | null {
   for (let error = cause, depth = 0; error instanceof Error && depth < 5; error = error.cause, depth += 1) {
     if (signal?.aborted && error === signal.reason) return null;
-    // The errors of `createPq402Fetch`, `bridgeFetch` and `payCheckout` have it.
+    // The errors of `createPq402Fetch`, `bridgeFetch`, `payCheckout` and `exactFetch` have it.
     const { paid } = error as { paid?: unknown };
     if (paid !== "yes" && paid !== "unknown") continue;
     return error instanceof Pq402AgentError ? error : new Pq402AgentError(paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { cause, paid });
@@ -536,23 +537,26 @@ export function createPayer(options: Pq402FetchOptions): Payer {
 
   /** Standard x402, in USDC on Mainnet. The payment travels in a header, so the request keeps its method and body. */
   async function payExact({ url, headers, answer, request }: Asked, { wallet, rpc, maxPerCall: most }: Pq402MainnetOptions) {
-    const hold = new Hold(policy, url.origin, "mainnet", request.signal);
+    const { signal } = request;
+    const hold = new Hold(policy, url.origin, "mainnet", signal);
     let payment: PreparedExactPayment;
     try {
       payment = await prepareExactPayment(url, answer, {
-        wallet, rpc: rpc!, network: NETWORK_SOLANA_MAINNET, maxAmount: most.usdc ?? 0n, fetch: fetchImpl,
+        wallet, rpc: rpc!, network: NETWORK_SOLANA_MAINNET, maxAmount: most.usdc ?? 0n, fetch: fetchImpl, signal,
         beforeSign: async (asked) => {
           await hold.reserve(real[ASSET_USDC]!, ASSET_USDC, BigInt(asked.terms.amount));
           await options.beforeExactSign?.(asked);
+          // An aborted call has given its money back, and this may end long after it.
+          signal?.throwIfAborted();
           hold.confirm();
         },
       });
-      request.signal?.throwIfAborted();
+      signal?.throwIfAborted();
       // Again, because the wallet may have taken its time.
       hold.confirm();
     } catch (cause) {
       await hold.release(cause);
-      const own = ownPayment(cause, request.signal);
+      const own = ownPayment(cause, signal);
       if (own) throw own;
       if (cause instanceof Pq402AgentError && cause.paid === "no") throw cause;
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
@@ -564,7 +568,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     };
     // From here on the seller can have it settled, so the money stays reserved whatever it says.
     try {
-      const { response, transaction, paid } = await sendExactPayment(payment, { method: request.method, headers, body: request.body, signal: request.signal }, { rpc: rpc!, fetch: fetchImpl });
+      const { response, transaction, paid } = await sendExactPayment(payment, { method: request.method, headers, body: request.body, signal }, { rpc: rpc!, fetch: fetchImpl });
       const summary = tell(paid, transaction, response);
       await hold.sent();
       return { response, payment: summary };
@@ -584,8 +588,11 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       if (asked.answer.status !== 402) return { response: asked.answer, payment: null };
       if (request.body && !mainnet?.standardExact) throw new Pq402AgentError("body_not_supported");
       const [required, networks, standard] = await readTerms(hold(asked.answer, asked.answer.clone())).then((terms) => {
-        const standard = terms.accepts.some((item) => isExactOffer(item, NETWORK_SOLANA_MAINNET, USDC_MINT));
-        return [terms, usableOffers(terms.accepts).map((item) => item.network), standard] as const;
+        if ((terms.x402Version as number) === 1) throw new Error("x402 version 1 isn't supported, only version 2");
+        const isStandard = (item: PaymentRequirements) => isExactOffer(item, NETWORK_SOLANA_MAINNET, USDC_MINT);
+        // A standard offer was checked by the rules of its own scheme.
+        const offers = usableOffers(terms.accepts.map((item) => (isStandard(item) ? { ...item, extra: {} } : item)));
+        return [terms, offers.map((item) => item.network), terms.accepts.some(isStandard)] as const;
       }).catch((cause: unknown) => {
         throw new Pq402AgentError("unsupported_terms", { cause });
       });

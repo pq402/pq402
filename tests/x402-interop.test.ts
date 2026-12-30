@@ -162,10 +162,30 @@ describe.each([NETWORK_SOLANA_MAINNET, NETWORK_SOLANA_DEVNET] as ExactNetwork[])
   });
 });
 
+describe("optional fields in an official offer", () => {
+  it.each([
+    ["a blockhash that the buyer doesn't use", { recentBlockhash: "9".repeat(43), lastValidBlockHeight: "1" }],
+    ["an empty memo", { memo: "" }],
+    ["no splits", { splits: null }],
+    ["no flow", { paymentFlow: null }],
+  ])("PQ402's client pays one with %s", async (_name, extra) => {
+    const { sponsor, buyer, seller, balances } = await setUp(NETWORK_SOLANA_MAINNET);
+    const signer = toFacilitatorSvmSigner(await createKeyPairSignerFromBytes(sponsor.secretKey), { defaultRpcUrl: chain.url });
+    const facilitator = new x402Facilitator().register(NETWORK_SOLANA_MAINNET, new OfficialFacilitator(signer));
+    const app = officialShop(NETWORK_SOLANA_MAINNET, seller.address, facilitator, "authorization", extra);
+    const shop: typeof fetch = async (input, init) => (String(input).startsWith(chain.url) ? fetch(input, init) : app.fetch(new Request(input, init)));
+    const terms = JSON.parse(atob((await shop(URL_)).headers.get(HEADER_PAYMENT_REQUIRED)!)) as { accepts: Array<{ extra: object }> };
+    expect(terms.accepts[0]!.extra).toMatchObject(extra);
+    const result = await exactFetch(URL_, undefined, { wallet: mainnetWalletFromSecretKey(buyer.secretKey), network: NETWORK_SOLANA_MAINNET, rpc: chain.url, maxAmount: PRICE, fetch: shop });
+    expect([result.response.status, result.paid]).toEqual([200, "yes"]);
+    expect(await balances()).toEqual({ buyer: 1_000_000n - PRICE, seller: PRICE });
+  });
+});
+
 /** The reference server: @x402/hono on an @x402/core resource server with the @x402/svm scheme. */
-function officialShop(network: ExactNetwork, payTo: string, facilitator: object, paymentFlow: string): Hono {
+function officialShop(network: ExactNetwork, payTo: string, facilitator: object, paymentFlow: string, extra: object = {}): Hono {
   const app = new Hono();
-  const accepts = { scheme: "exact", network, payTo, price: { amount: String(PRICE), asset: EXACT_USDC[network] }, extra: { paymentFlow } };
+  const accepts = { scheme: "exact", network, payTo, price: { amount: String(PRICE), asset: EXACT_USDC[network] }, extra: { paymentFlow, ...extra } };
   app.use(paymentMiddleware({ "/report": { accepts, description: "A report", mimeType: "application/json" } } as never, new x402ResourceServer(facilitator as never).register(network, new OfficialSeller())));
   app.all("/report", async (c) => c.json({ body: await c.req.text() }));
   return app;

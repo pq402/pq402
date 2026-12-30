@@ -1,7 +1,7 @@
-import { BridgePaymentError, encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements, type PreparedBridgePayment } from "@pq402xyz/sdk";
-import { createPq402Fetch, createSpendingPolicy, Pq402AgentError, type AgentPayment, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
-import { createExactFacilitator, EXACT_USDC, exactFetch, isExactOffer, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactPaymentOptions } from "@pq402xyz/sdk/x402";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { base58Decode, BridgePaymentError, encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements, type PreparedBridgePayment } from "@pq402xyz/sdk";
+import { createPq402Fetch, createPq402Tool, createSpendingPolicy, Pq402AgentError, type AgentPayment, type PolicyEvent, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
+import { createExactFacilitator, EXACT_USDC, exactFetch, ExactPaymentError, isExactOffer, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, sendExactPayment, standardExact, type ExactPaymentOptions, type PreparedExactPayment } from "@pq402xyz/sdk/x402";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SharedStore } from "./support/shared-store.js";
 import { startSvmChain, type SvmChain, type SvmWallet } from "./support/svm-chain.js";
 
@@ -34,7 +34,11 @@ beforeEach(async () => {
     return paywall(request, async () => Response.json({ body: await request.text() }));
   };
 });
-afterEach(() => chain.close());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.restoreAllMocks();
+  return chain.close();
+});
 
 const received = () => chain.tokenBalance(seller.address, USDC);
 const wallet = () => mainnetWalletFromSecretKey(buyer.secretKey);
@@ -45,6 +49,14 @@ const withoutFetch = ({ fetch: _, ...rest }: Partial<ExactPaymentOptions>) => re
 const offer = (change: Partial<PaymentRequirements> = {}, extra: Record<string, unknown> = {}): PaymentRequirements => ({
   scheme: "exact", network: NETWORK, amount: String(PRICE), asset: USDC, payTo: seller.address, maxTimeoutSeconds: 60, ...change, extra: { feePayer: sponsor.address, ...extra },
 });
+const isPayment = (input: string | URL | Request, init?: RequestInit) => new Request(input, init).headers.has("payment-signature");
+/** The shop settles the payment, and then the connection breaks. */
+const losing: typeof fetch = async (input, init) => {
+  const response = await shop(input, init);
+  if (isPayment(input, init)) throw new TypeError("connection lost");
+  return response;
+};
+const forever = () => new Promise<never>(() => undefined);
 const asking = (...accepts: PaymentRequirements[]): typeof fetch => async () => Response.json({ x402Version: 2, resource: { url: `${ORIGIN}/a` }, accepts }, { status: 402 });
 
 describe("exactFetch", () => {
@@ -105,6 +117,75 @@ describe("exactFetch", () => {
     await expect(pay({ wallet: { address: buyer.address, signTransaction: (bytes) => bytes } })).rejects.toThrow("signature isn't valid");
     await expect(pay({ wallet: { address: buyer.address, signTransaction: other.signTransaction } })).rejects.toThrow("signature isn't valid");
     expect(paidRequests).toEqual([]);
+  });
+
+  it("says so if a payment was sent and no answer came, and can send the same one again", async () => {
+    const error = await pay({ fetch: losing }).catch((cause: unknown) => cause as ExactPaymentError);
+    expect(error).toBeInstanceOf(ExactPaymentError);
+    expect(error).toMatchObject({ name: "ExactPaymentError", paid: "unknown", payment: { payer: buyer.address }, cause: new TypeError("connection lost") });
+    expect(await received()).toBe(PRICE);
+    const { payment } = error as { payment: PreparedExactPayment };
+    for (let again = 0; again < 2; again += 1) {
+      expect(await sendExactPayment(payment, {}, { rpc: chain.url, fetch: through(shop) })).toMatchObject({ paid: "yes" });
+    }
+    expect(await received()).toBe(PRICE);
+    const unreachable = await pay({ fetch: () => Promise.reject(new TypeError("fetch failed")) }).catch((cause: unknown) => cause);
+    expect(unreachable).toBeInstanceOf(TypeError);
+    expect(unreachable).not.toHaveProperty("paid");
+  });
+
+  it("uses only its own RPC server's blockhash, so the payment can't land on another network", async () => {
+    let signed = "";
+    const foreign = "9".repeat(43);
+    const result = await pay({ fetch: (input, init) => (isPayment(input, init) ? shop(input, init) : asking(offer({}, { recentBlockhash: foreign, lastValidBlockHeight: "99999999" }))(input, init)), beforeSign: ({ transaction }) => { signed = Buffer.from(transaction).toString("hex"); } });
+    const hex = (blockhash: string) => Buffer.from(base58Decode(blockhash)).toString("hex");
+    expect(result.payment!.terms.extra).toMatchObject({ recentBlockhash: foreign });
+    expect(signed).not.toContain(hex(foreign));
+    expect(chain.calls.map(({ method }) => method)).toContain("getLatestBlockhash");
+  }, 15_000);
+
+  it("takes the first offer within the limit", async () => {
+    const offers = [offer({ amount: String(PRICE * 2n) }), offer(), offer({ amount: "1" })];
+    const chosen: string[] = [];
+    const beforeSign = ({ terms }: { terms: PaymentRequirements }) => { chosen.push(terms.amount); throw new Error("stop"); };
+    await expect(pay({ fetch: asking(...offers), beforeSign })).rejects.toThrow("stop");
+    expect(chosen).toEqual([String(PRICE)]);
+    await expect(pay({ fetch: asking(offers[0]!), beforeSign })).rejects.toMatchObject({ name: "PaymentLimitError", amount: PRICE * 2n });
+  });
+
+  it("waits for its own RPC server for 10 seconds at the most, or until the caller aborts", async () => {
+    chain.onCall("getTransaction", forever);
+    const { timeout } = AbortSignal;
+    const limits = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => timeout.call(AbortSignal, ms === 10_000 ? 50 : ms));
+    const served = await pay();
+    expect(served).toMatchObject({ paid: "unknown", response: { status: 200 } });
+    expect(await served.response.text()).toBe(JSON.stringify({ body: "" }));
+    limits.mockRestore();
+    const stop = new AbortController();
+    chain.onCall("getTransaction", () => { stop.abort(); return forever(); });
+    const stopped = exactFetch(`${ORIGIN}/b`, { signal: stop.signal }, { wallet: wallet(), network: NETWORK, rpc: chain.url, maxAmount: PRICE, fetch: through(shop) });
+    expect(await Promise.race([stopped, new Promise((resolve) => setTimeout(resolve, 2_000, "still waiting"))])).toMatchObject({ paid: "unknown", response: { status: 200 } });
+  });
+
+  it("limits the wait for an answer, not the time to read it", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"], shouldAdvanceTime: true });
+    const signals: AbortSignal[] = [];
+    expect(await pay({ fetch: (input, init) => { signals.push(init!.signal!); return shop(input, init); } })).toMatchObject({ paid: "yes" });
+    vi.advanceTimersByTime(200_000);
+    expect(signals.map(({ aborted }) => aborted)).toEqual([false, false]);
+    const waiting = pay({ fetch: (_input, init) => new Promise((_, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason as Error))) });
+    vi.advanceTimersByTime(200_000);
+    await expect(waiting).rejects.toMatchObject({ name: "TimeoutError" });
+  });
+
+  it("reads an empty memo, and null for the splits or the flow, as if they weren't there", async () => {
+    for (const extra of [{ memo: "" }, { splits: null }, { paymentFlow: null }]) expect(isExactOffer(offer({}, extra), NETWORK, USDC)).toBe(true);
+    const unsigned = new Set<string>();
+    const beforeSign = ({ transaction }: { transaction: Uint8Array }) => { unsigned.add(String(transaction)); throw new Error("stop"); };
+    for (let n = 0; n < 2; n += 1) await expect(pay({ fetch: asking(offer({}, { memo: "" })), beforeSign })).rejects.toThrow("stop");
+    // Two payments with the same terms still differ.
+    expect(unsigned.size).toBe(2);
+    await expect(pay({ fetch: async () => Response.json({ x402Version: 1, accepts: [offer()] }, { status: 402 }) })).rejects.toThrow("Only x402 version 2");
   });
 
   it("believes no server that only says it was paid", async () => {
@@ -172,13 +253,77 @@ describe("createPq402Fetch with standard sellers", () => {
     const refusing = agent({}, { beforeExactSign: () => { throw new Error("no"); } });
     await expect(refusing(`${ORIGIN}/a`)).rejects.toMatchObject({ code: "payment_not_made", paid: "no" });
     expect(left(refusing)).toMatchObject({ reserved: "0" });
-    const lost = agent({}, { fetch: async (input, init) => {
-      const response = await shop(input, init);
-      if (new Request(input, init).headers.has("payment-signature")) throw new TypeError("connection lost");
-      return response;
-    } });
+    const lost = agent({}, { fetch: losing });
     await expect(lost(`${ORIGIN}/a`)).rejects.toMatchObject({ code: "payment_outcome_unknown", paid: "unknown" });
     expect(left(lost)).toMatchObject({ reserved: "10000" });
+  });
+
+  describe("ends when the caller aborts, and gives the money back", () => {
+    const start = (step: "hook" | "wallet" | "rpc") => {
+      const stop = new AbortController();
+      const events: PolicyEvent[] = [];
+      const policy = createSpendingPolicy({ mainnet: { perDay: { usdc: PRICE } }, onEvent: (event) => void events.push(event) });
+      const signed = vi.fn<(transaction: Uint8Array) => void>();
+      let finish!: () => void;
+      let reached!: () => void;
+      const until = new Promise<void>((resolve) => (finish = resolve));
+      const stuck = new Promise<void>((resolve) => (reached = resolve));
+      const block = (at: typeof step) => { if (at === step) reached(); return at === step ? until : undefined; };
+      if (step === "rpc") chain.onCall("getAccountInfo", async ({ run }) => { await block("rpc"); return run(); });
+      const payer = agent({ wallet: { address: buyer.address, signTransaction: async (transaction: Uint8Array) => { signed(transaction); await block("wallet"); return wallet().signTransaction(transaction); } } }, { policy, beforeExactSign: () => block("hook") });
+      return { stop, events, signed, payer, policy, finish, stuck, answer: payer(`${ORIGIN}/a`, { signal: stop.signal }).then(() => null, (cause: unknown) => cause) };
+    };
+
+    it.each(["hook", "wallet", "rpc"] as const)("while it waits for this, whose result is never used: %s", async (step) => {
+      const { stop, events, signed, payer, policy, finish, stuck, answer } = start(step);
+      await stuck;
+      stop.abort();
+      expect(await Promise.race([answer, new Promise((resolve) => setTimeout(resolve, 2_000, "still waiting"))])).toMatchObject({ code: "payment_not_made", paid: "no", cause: { name: "AbortError" } });
+      expect(left(payer)).toMatchObject({ reserved: "0" });
+      finish();
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      expect(signed).toHaveBeenCalledTimes(step === "wallet" ? 1 : 0);
+      expect(paidRequests).toEqual([]);
+      expect(events).toEqual([]);
+      expect((await policy.status()).limits[0]).toMatchObject({ used: "0" });
+      expect((await payer(`${ORIGIN}/b`)).status).toBe(200);
+    });
+
+    it("also if the policy answers at that moment", async () => {
+      for (let later = 0; later < 12; later += 1) {
+        const stop = new AbortController();
+        const release = vi.fn(async () => undefined);
+        const reserve = () => {
+          const held = Promise.resolve({ confirm: () => undefined, release, sent: async () => undefined });
+          let turn: Promise<unknown> = held;
+          for (let n = 0; n < later; n += 1) turn = turn.then(() => undefined);
+          void turn.then(() => stop.abort());
+          return held;
+        };
+        const payer = agent({}, { policy: { reserve, refused: async () => undefined, status: async () => null } as never, beforeExactSign: forever });
+        await expect(payer(`${ORIGIN}/a`, { signal: stop.signal })).rejects.toMatchObject({ code: "payment_not_made", paid: "no" });
+        await new Promise((resolve) => setTimeout(resolve));
+        expect(release).toHaveBeenCalled();
+        expect(left(payer)).toMatchObject({ reserved: "0" });
+      }
+    });
+  });
+
+  it("pays offers with empty optional fields, and says that version 1 isn't supported", async () => {
+    for (const extra of [{ memo: "" }, { splits: null }, { paymentFlow: null }]) {
+      let sent = 0;
+      const payer = agent({}, { fetch: async (input, init) => (isPayment(input, init) ? (sent += 1, new Response("ok")) : asking(offer({}, extra))(input, init)) });
+      expect((await payer(`${ORIGIN}/a`)).status).toBe(200);
+      expect(sent).toBe(1);
+    }
+    const old = { scheme: "exact", network: "solana", maxAmountRequired: "10000", asset: USDC, payTo: seller.address, extra: { feePayer: sponsor.address } };
+    const payer = agent({}, { fetch: async () => Response.json({ x402Version: 1, accepts: [old] }, { status: 402 }) });
+    await expect(payer(`${ORIGIN}/a`)).rejects.toMatchObject({ code: "unsupported_terms", paid: "no", cause: new Error("x402 version 1 isn't supported, only version 2") });
+  });
+
+  it("doesn't call it a payment of PQ402's Bridge Mode", async () => {
+    const tool = createPq402Tool({ allowedOrigins: [ORIGIN], maxPerCall: 0n, budget: 0n, fetch: through(shop), mainnet: { wallet: wallet(), authorizationKey: undefined as never, rpc: new MainnetRpc({ url: chain.url }), maxPerCall: { usdc: PRICE }, budget: { usdc: PRICE }, standardExact: true } });
+    expect(await tool.execute({ url: `${ORIGIN}/a`, method: "GET" })).toMatchObject({ ok: true, payment: { networkLabel: "Solana Mainnet · Standard x402 · Real money", paid: "yes", receiptVerified: false } });
   });
 
   it("tells whether the seller delivered, apart from whether it was paid", async () => {
@@ -225,6 +370,8 @@ describe("createPq402Fetch with standard sellers", () => {
         const bridge = new BridgePaymentError("Real money", paid, {} as PreparedBridgePayment);
         expect(await failing(at, bridge)).toMatchObject({ name: "Pq402AgentError", code, paid, cause: bridge });
       }
+      const exact = new ExactPaymentError({} as PreparedExactPayment, new TypeError("connection lost"));
+      expect(await failing(at, exact)).toMatchObject({ name: "Pq402AgentError", code: "payment_outcome_unknown", paid: "unknown", cause: exact });
     });
 
     it("says that nothing was paid for any other error, and for an abort whose reason is another payment's error", async () => {

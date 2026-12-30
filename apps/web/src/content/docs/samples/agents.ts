@@ -46,14 +46,19 @@ export const agentFetch = (wallet: MainnetWallet, authorizationKey: MlDsaKeypair
   });`;
 
 export const buyExact = `import { mainnetWalletFromSecretKey } from "@pq402xyz/sdk";
-import { exactFetch, NETWORK_SOLANA_MAINNET } from "@pq402xyz/sdk/x402";
+import { exactFetch, ExactPaymentError, NETWORK_SOLANA_MAINNET, sendExactPayment } from "@pq402xyz/sdk/x402";
 
 export async function buy(url: string, secretKey: Uint8Array) {
+  const rpc = process.env.MAINNET_RPC_URL!;
   const { response, paid, transaction } = await exactFetch(url, undefined, {
     wallet: mainnetWalletFromSecretKey(secretKey), // real money
     network: NETWORK_SOLANA_MAINNET,
-    rpc: process.env.MAINNET_RPC_URL!,
+    rpc,
     maxAmount: 20_000n, // 0.02 USDC
+  }).catch((error: unknown) => {
+    if (!(error instanceof ExactPaymentError)) throw error; // nothing was sent
+    // It was sent, but no answer came. The same payment can't be made twice, a new one can.
+    return sendExactPayment(error.payment, {}, { rpc });
   });
   // "unknown" means that it may have been paid. Look it up before you pay again.
   if (paid === "unknown") throw new Error(\`Unknown outcome: \${transaction || "no transaction named"}\`);
