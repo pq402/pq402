@@ -3,7 +3,7 @@ import { site } from '@/config/site';
 /** Drawn by scripts/rob-agent/og.mjs, which also writes the hash. */
 export const PICTURE = { url: '/og/rob.png?v=5e510e07', width: 2400, height: 1260, type: 'image/png', alt: 'We leaked the keys. Rob this agent. An orange key about to enter a black lock. Solana Devnet, test SOL, unaudited.' };
 
-/** For next/head, with the same tags that privatePageMetadata in lib/metadata.ts gives a page in src/app. Not launched: search engines are told to stay away. */
+/** For next/head, with the same tags that privatePageMetadata in lib/metadata.ts gives a page in src/app. Search engines are told to stay away. */
 export function tags(title: string, description: string, picture?: typeof PICTURE) {
   const url = picture && new URL(picture.url, site.url).href;
   const names: [string, string][] = [

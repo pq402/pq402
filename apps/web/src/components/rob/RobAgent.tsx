@@ -212,7 +212,7 @@ function Hero({ leave, box, run, attack, look, clear, ...shared }: Shared & Omit
       <p className={css.place}>{PLACE[cluster].label}</p>
       <div className={css.claim} ref={claim}>
         <h1 id="rob-title"><span>We leaked the keys.</span> <span>Rob this <b className={site.pixel}>agent</b>.</span></h1>
-        <p className={css.lead}>This vault is a wallet for an AI agent. The agent’s key is public, and so are three more. The owner’s is still secret. Can you empty it?</p>
+        <p className={css.lead}>This vault is made for an AI agent. The agent’s key is public, and so are three more. The owner’s is still secret. Can you empty it?</p>
         {closed ? <Shut closed={closed} payMyself={payMyself} /> : <div className={css.actions}><button type="button" className={`${site.button} ${css.go}`} data-rob="first" aria-disabled={busy} onClick={() => { if (!busy) attack(FIRST); }}>Empty the vault</button></div>}
         <p className={`${css.small} ${css.balance}`}><Balance facts={facts} />{facts.server?.vault && (closed || own ? ' inside. No prize.' : ' inside. No wallet needed, no prize.')}</p>
         {own && <p className={css.small}>You pay the network fee from your test wallet {base58(own.wallet.publicKey).slice(0, 4)}…{base58(own.wallet.publicKey).slice(-4)}. <button type="button" className={css.inline} onClick={payMyself}>Change it</button>{facts.server?.attacks === null && <> or <button type="button" className={css.inline} onClick={leave}>let us pay again</button></>}</p>}
@@ -421,8 +421,8 @@ function Keys({ target: { places, keys }, facts, script }: Pick<Shared, 'target'
         <div className={css.more}>
           <details>
             <summary>Which keys are still secret</summary>
-            <p>Only the owner’s key can take test SOL out beyond the agent’s limits, and that key is secret. The agent’s leaked key can still spend {allowance(facts.server?.vault ?? null)} at one shop on the owner’s list. All visitors share that, {usedUp(facts.server?.vault) ? 'and it’s used up right now' : 'so it can be used up'}.</p>
-            <p>Three keys stay secret: the owner’s Falcon key, {GAME.chat ? 'the key of our talking agent' : 'the key of another agent that isn’t part of the game'}, and the key of the wallet that pays the network fees. Our server has two more for its own small wallets, and they have no power over this vault.</p>
+            <p>Only the owner’s key can take test SOL out beyond the agent’s limits, and that key is secret. The agent’s leaked key can still spend {allowance(facts.server?.vault ?? null)} at one shop on the owner’s list. That shop is another vault of ours, so this test SOL stays with us. All visitors share that, {usedUp(facts.server?.vault) ? 'and it’s used up right now' : 'so it can be used up'}.</p>
+            <p>These stay secret: the owner’s Falcon key, the keys of our other vaults{GAME.chat ? ', with the one of our talking agent among them,' : ''} and the keys of the wallets that our server pays from. Of these, only the owner’s has any power over this vault.</p>
           </details>
           <details>
             <summary>The addresses</summary>

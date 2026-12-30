@@ -85,7 +85,7 @@ export function closedWords(why: Exclude<Closed, null>, part: 'attacks' | 'chat'
     case 'network': return 'Our server can’t reach the chain right now.';
     case 'halted': return 'The chain has stopped making blocks. We can only wait until the people who run it start it again.';
     case 'reset': return 'The chain was reset by the people who run it, so this vault is gone.';
-    case 'busy': return 'A lot of people are doing this right now. Try again in a moment.';
+    case 'busy': return 'The server is busy. Try again in a moment.';
     case 'hour_limit': return chat ? 'The chat has used up its budget for this hour. It opens again at the next full hour.' : part === 'wallets' ? 'We’ve made all the ordinary wallets we can this hour. We make more from the next full hour.' : 'We’ve paid for all the attacks we can this hour. We pay again from the next full hour.';
     case 'day_limit': return chat ? 'The chat has used up its budget for today. It opens again at midnight UTC.' : part === 'wallets' ? 'We’ve made all the ordinary wallets we can today. We make more from midnight UTC.' : 'We’ve paid for all the attacks we can today. We pay again from midnight UTC.';
     case 'empty': return part === 'wallets' ? 'The wallet that funds this part is out of test SOL.' : 'The wallet that pays the fees is out of test SOL.';

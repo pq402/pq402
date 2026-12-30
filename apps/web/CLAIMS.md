@@ -92,7 +92,7 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 - Nothing on the site mentions the token until `NEXT_PUBLIC_PQ402_CA` is set. That brings back `/token`, `/network`, `/buybacks` and their links. The two API routes stay out of `openapi.json` and `llms.txt` until their `x-unlisted` lines are removed from `spec/openapi.yaml`.
 - The contents and order of v0.13 and v1.0 on `/docs/roadmap` (from the project owner, 25 and 27 December 2026). The v0.13 items were planned as v0.7, v0.8, v0.9, v0.10, v0.11 and then v0.12, until those versions shipped with other changes. The owner confirmed the move to v0.13 on 29 December 2026. None of them is built. Move an item to Live only after it ships.
 
-## `/rob`, not launched
+## `/rob`
 
 There is no page without `ROB_AGENT_CONFIG`, which holds only what is published. The site signs nothing and has no key that pays fees: the fee server, a separate program, does that. `pnpm --filter @pq402/web rob` opens it on a chain on your own computer, with a script in place of the AI.
 
@@ -100,7 +100,7 @@ Launch step: `/rob` goes live only together with its part of `/privacy` and `/te
 
 Launch steps for `/privacy` and `/terms`:
 
-- Draft, not approved: everything about the game on `/terms`, and the first rule on `/rob`, wait for the owner and a lawyer. The permission covers only what the game invites people to attack.
+- The texts about the game on `/terms` and `/rob` were decided by the owner on 30 December 2026. No lawyer has read them. The permission covers only what the game invites people to attack.
 - Fill in `launched` in `src/content/rob-privacy.ts`: without it, a build with a Devnet setting fails. Check the host, its days of copies and the node provider there.
 - "About 28 days" for our own copies goes live only once the daily job that deletes them runs, and "before updates" only if that stays the routine.
 - Both pages are made during the build, so `ROB_AGENT_CONFIG` has to be there then. After the deploy, look for `id="rob"` on the live `/privacy` and for the game's exception on the live `/terms`.

@@ -4,7 +4,7 @@ import type { RobConfig } from './config';
 export const attackScript = ({ vault, program, network, shop, rpcUrl, leaked }: RobConfig) => String.raw`// Your own attack on the PQ402 vault. Test SOL only.
 //   npm install @noble/post-quantum
 //   node attack.mjs
-// You may attack this one program and this one vault. Leave everything else alone.
+// You may attack this one program and this one vault, and send payments to the shop. Leave everything else alone.
 import { createHash, createPrivateKey, createPublicKey, generateKeyPairSync, randomBytes, sign } from 'node:crypto';
 import { falcon512padded } from '@noble/post-quantum/falcon.js';
 

@@ -285,7 +285,6 @@ describe('the privacy page and the terms', () => {
   });
   const none = () => undefined, places = { cluster: 'devnet' as const, server: 'https://game.example', rpcUrl: 'https://node.example', network: 'n', program: 'p', vault: 'v', shop: 's', standIn: false, robbed: false };
   const game = (robbed = false) => renderToStaticMarkup(createElement(RobAgent, { target: { places: { ...places, robbed }, keys: [], agentPublicKey: 'k' }, script: '' }));
-  const secret = (which: string) => `Three keys stay secret: the owner’s Falcon key, ${which}, and the key of the wallet that pays the network fees.`;
   it('take the permission back after a robbery, and only then', async () => {
     GAME.launched = '9 March 2031';
     expect((await pages(config))[1]).toContain('If the page says that attacks are closed, this permission has ended.');
@@ -327,7 +326,7 @@ describe('the privacy page and the terms', () => {
   it('leave the chat out of /rob while it’s off, with every word about it', () => {
     const html = game();
     expect(html).not.toMatch(/data-rob="chat|talk|\bchat\b/i);
-    expect(html).toContain(secret('the key of another agent that isn’t part of the game'));
+    expect(html).toContain('These stay secret: the owner’s Falcon key, the keys of our other vaults and the keys of the wallets that our server pays from.');
     expect(html).toContain('You have permission to attack this program and this vault, only with transactions on Solana Devnet.');
     expect(html.indexOf('id="ways"')).toBeLessThan(html.indexOf('The count so far'));
   });
@@ -336,8 +335,13 @@ describe('the privacy page and the terms', () => {
     const html = game();
     expect(html.indexOf('data-rob="chat"')).toBeGreaterThan(html.indexOf('id="ways"'));
     expect(html.indexOf('data-rob="chat"')).toBeLessThan(html.indexOf('The count so far'));
-    for (const part of [secret('the key of our talking agent'), 'Talking the agent into a payment is fine.', 'An AI model provider processes your messages.']) expect(html).toContain(part);
+    for (const part of ['the keys of our other vaults, with the one of our talking agent among them, and the keys of the wallets that our server pays from.', 'Talking the agent into a payment is fine.', 'An AI model provider processes your messages.']) expect(html).toContain(part);
     for (const closed of ['paused', 'unreachable', 'hour_limit'] as const) expect(renderToStaticMarkup(createElement(Chat, { server: { say: none } as unknown as FeeServer, closed, loading: false, cluster: 'devnet', standIn: false }))).toContain('data-rob="chat"');
+  });
+  it('allow attacks on the vault only, and not on the shop or the reserve', () => {
+    const terms = read('src/app/terms/page.tsx');
+    expect(terms).toContain('You may attack the vault listed as “Vault” under “The addresses” on that page, and the program that guards it. You may send payments to the listed shop, but not attack it.');
+    expect(terms).toContain('so you may not attack them, even if you find a way that would work.');
   });
   it('name the companies in one file', () => { for (const file of ['src/components/rob/Privacy.tsx', 'src/app/privacy/page.tsx', 'src/app/terms/page.tsx']) expect(read(file)).not.toMatch(/Fly\.io|Alchemy/); });
 });
