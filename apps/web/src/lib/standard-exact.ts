@@ -1,7 +1,7 @@
-import { base58Decode, isSecureUrl, type ExactSettler, type FacilitatorRequest, type SettlementStore, type SettleResult } from "@pq402xyz/sdk";
+import { base58Decode, isSecureUrl, type ExactSettler, type SettlementStore } from "@pq402xyz/sdk";
 import { createExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, type ExactFacilitatorOptions, type ExactNetwork } from "@pq402xyz/sdk/x402";
-import { countUse } from "./pay-store";
-import { standardSettleTotalLimiter } from "./rate-limit";
+import { takeUse } from "./pay-store";
+import { standardSettleTotalLimiter, standardTotalLimiter } from "./rate-limit";
 
 const PREFIX = "PQ402_STANDARD_X402_";
 /** With the default caps, one payment costs the fee payer at most 20,000 lamports, so a day costs at most 0.02 SOL. */
@@ -13,11 +13,14 @@ const SHARES_FOR_ANYONE = 10;
 const DEFAULT_UNITS = 200_000;
 const DEFAULT_PRICE = 50_000;
 const DAY_SECONDS = 86_400;
-/** A route has 60 seconds. If it ran out after the payment was sent, nobody would learn what became of it. */
+/**
+ * A route has 60 seconds. Usually far fewer are needed, but these don't keep it under that: with a very slow RPC server or store,
+ * it can run out after the payment was sent. The record then lets the same request be sent again.
+ */
 const RPC_TIMEOUT_MS = 4_000;
-const CONFIRM_TIMEOUT_MS = 20_000;
+const CONFIRM_TIMEOUT_MS = 15_000;
 
-export type StandardExactSettings = Omit<ExactFacilitatorOptions, "store" | "fetch"> & { dailySettlements: number };
+export type StandardExactSettings = Omit<ExactFacilitatorOptions, "store" | "fetch"> & { dailySettlements: number; perSeller: number };
 
 /**
  * Off unless a network is set. Then all the settings it needs have to be there, because this pays network fees for others.
@@ -52,6 +55,8 @@ export function standardExactSettings(env: Record<string, string | undefined> = 
   const maxComputeUnits = wholeNumber("MAX_COMPUTE_UNITS") ?? DEFAULT_UNITS;
   const maxComputeUnitPrice = wholeNumber("MAX_COMPUTE_UNIT_PRICE") ?? DEFAULT_PRICE;
   const dailySettlements = wholeNumber("DAILY_SETTLEMENTS") ?? DEFAULT_DAILY_SETTLEMENTS;
+  // One seller's payments can't use up the day of the others.
+  const perSeller = anyone ? Math.ceil(dailySettlements / SHARES_FOR_ANYONE) : Math.max(1, Math.floor(dailySettlements / wallets.length));
   const perPayment = 10_000 + Math.ceil((maxComputeUnits * maxComputeUnitPrice) / 1_000_000);
   return {
     network: network satisfies ExactNetwork,
@@ -62,8 +67,9 @@ export function standardExactSettings(env: Record<string, string | undefined> = 
     maxComputeUnitPrice,
     assets: { [EXACT_USDC[network]]: BigInt(wholeNumber("MIN_USDC") ?? DEFAULT_MIN_USDC) },
     // Counted in the store with the payments, so it also holds if the limits here fail.
-    feeBudget: { lamports: BigInt(dailySettlements) * BigInt(perPayment), perSeconds: DAY_SECONDS },
+    feeBudget: { lamports: BigInt(anyone ? dailySettlements : perSeller * wallets.length) * BigInt(perPayment), perSeconds: DAY_SECONDS },
     dailySettlements,
+    perSeller,
     confirmTimeoutMs: CONFIRM_TIMEOUT_MS,
   };
 }
@@ -93,44 +99,26 @@ function readList(list: unknown): Uint8Array {
 }
 
 /** Settles standard x402 payments, within limits for all callers together: each one costs the fee payer real SOL. */
-export function standardExactSettler({ dailySettlements, ...options }: StandardExactSettings, store: SettlementStore, shared: boolean): ExactSettler {
+export function standardExactSettler({ dailySettlements, perSeller, ...options }: StandardExactSettings, store: SettlementStore, shared: boolean): ExactSettler {
   // Mainnet can't tell whether a payment was used here, so every instance has to know.
   if (options.network === NETWORK_SOLANA_MAINNET && !shared) throw new Error("On Mainnet it needs the shared payment store");
-  const settler = createExactFacilitator({
+  return createExactFacilitator({
     ...options,
     store,
     fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) }),
-  });
-  // One seller's payments can't use up the day of the others.
-  const perSeller = Math.ceil(dailySettlements / (options.payTo?.length ?? SHARES_FOR_ANYONE));
-  const refuse = (errorReason: string, payer?: string, errorMessage?: string): SettleResult => ({
-    success: false, errorReason, ...(errorMessage && { errorMessage }), ...(payer && { payer }), transaction: "", network: settler.network,
-  });
-  return {
-    network: settler.network,
-    feePayer: settler.feePayer,
-    supported: () => settler.supported(),
-    isReady: () => settler.isReady(),
-    verify: (request) => settler.verify(request),
-    async settle(request: FacilitatorRequest) {
-      // First, so that only payments that would settle count, and junk can't use up what everyone shares.
-      const { isValid, payer, extra } = await settler.verify(request);
-      // `settle` checks again and gives the reason. A payment that was sent already costs nothing more, and its buyer has to get an answer.
-      if (!isValid || extra?.settlement === "pending") return settler.settle(request);
-      if (!standardSettleTotalLimiter.check("all").allowed) return refuse("rate_limited", payer);
-      const share = `standard-x402:${request.paymentRequirements.payTo}`;
-      try {
-        if (!(await countUse(share, perSeller, DAY_SECONDS, 0))) return refuse("rate_limited", payer, "This seller's payments for today are used up. Nothing was sent");
-        if (!(await countUse("standard-x402", dailySettlements, DAY_SECONDS, 0))) return refuse("rate_limited", payer);
-      } catch {
-        return refuse("payment_store_unavailable", payer);
-      }
-      const result = await settler.settle(request);
-      // Counted once it was sent, so that copies of one payment count once. Requests at once can go slightly over, but not over `feeBudget`.
-      if (result.transaction && result.errorReason !== "duplicate_settlement") {
-        await Promise.allSettled([share, "standard-x402"].map((name) => countUse(name, 1, DAY_SECONDS)));
-      }
-      return result;
+    // Only payments whose signature and terms are good get here, so junk can't use up what everyone shares.
+    admit: () => standardTotalLimiter.check("all").allowed,
+    // Taken in one step before a payment is sent, whatever becomes of it, and given back only if it wasn't.
+    async reserve({ payTo }) {
+      if (!standardSettleTotalLimiter.check("all").allowed) return null;
+      const share = await takeUse(`standard-x402:${payTo}`, perSeller, DAY_SECONDS);
+      if (!share) return null;
+      // The shares of named sellers add up to the day.
+      if (options.payTo) return share;
+      const day = await takeUse("standard-x402", dailySettlements, DAY_SECONDS);
+      if (day) return () => Promise.allSettled([share(), day()]);
+      await share();
+      return null;
     },
-  };
+  });
 }

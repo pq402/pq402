@@ -105,6 +105,27 @@ export function getFacilitator(): Facilitator {
   return globalState.__pq402Facilitator;
 }
 
+let wasReady = true;
+/**
+ * Without standard x402 payments while their RPC server doesn't answer or their fee payer is out of SOL. A seller elsewhere would
+ * otherwise go on to offer them, and buyers would sign payments that can't settle.
+ */
+export async function getSupportedNow(): Promise<ReturnType<Facilitator["getSupported"]>> {
+  const facilitator = getFacilitator();
+  const supported = facilitator.getSupported();
+  const { exact } = facilitator;
+  if (!exact) return supported;
+  const isReady = await exact.isReady();
+  if (!isReady && wasReady) console.error("[pq402] Standard x402 payments aren't offered for now: their RPC server gives no answer, or the fee payer has too little SOL");
+  wasReady = isReady;
+  if (isReady) return supported;
+  return {
+    ...supported,
+    kinds: supported.kinds.filter(({ network }) => network !== exact.network),
+    signers: Object.fromEntries(Object.entries(supported.signers).filter(([network]) => network !== exact.network)),
+  };
+}
+
 /**
  * Marks an Edgenet payment as used without settling it, so no route here will co-sign it. A fresh payment needs a new ID.
  * If the store is down this does nothing, but then nothing settles either.

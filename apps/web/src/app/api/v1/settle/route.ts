@@ -1,11 +1,15 @@
 import { getFacilitator } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
-import { bridgeTotalLimiter, clientIp, rateLimitExceeded, settleRateLimiter, standardTotalLimiter, type RateLimitResult } from "@/lib/rate-limit";
+import { readBody } from "@/lib/paid";
+import { bridgeTotalLimiter, clientIp, rateLimitExceeded, settleRateLimiter, type RateLimitResult } from "@/lib/rate-limit";
 import { NETWORK_MAINNET_BRIDGE, type FacilitatorRequest } from "@pq402xyz/sdk";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
+
+/** More than any paywall of the SDK takes from a buyer, with the terms on top. */
+const MAX_BODY_BYTES = 131_072;
 
 export function OPTIONS(request: Request) {
   return optionsResponse(request);
@@ -20,10 +24,12 @@ function tooMany(limited: RateLimitResult, request: Request) {
 export async function POST(request: Request) {
   const limited = settleRateLimiter.check(clientIp(request));
   if (!limited.allowed) return tooMany(limited, request);
-  const unreadable = (errorReason: string) => json({ success: false, errorReason, transaction: "", network: "" }, 400, undefined, request);
+  const unreadable = (errorReason: string, status = 400) => json({ success: false, errorReason, transaction: "", network: "" }, status, undefined, request);
   let body: FacilitatorRequest;
   try {
-    body = (await request.json()) as FacilitatorRequest;
+    const text = await readBody(request, MAX_BODY_BYTES);
+    if (text === null) return unreadable("body_too_large", 413);
+    body = JSON.parse(text) as FacilitatorRequest;
   } catch {
     return unreadable("invalid_json");
   }
@@ -33,12 +39,7 @@ export async function POST(request: Request) {
     const shared = bridgeTotalLimiter.check("all");
     if (!shared.allowed) return tooMany(shared, request);
   }
-  const facilitator = getFacilitator();
-  if (facilitator.exact && body.paymentRequirements?.network === facilitator.exact.network) {
-    const shared = standardTotalLimiter.check("all");
-    if (!shared.allowed) return tooMany(shared, request);
-  }
-  const result = await facilitator.settle(body);
+  const result = await getFacilitator().settle(body);
   if (!result.success && result.errorReason === "rate_limited") return tooMany({ allowed: false, retryAfterSeconds: 60 }, request);
   return json(result, result.success ? 200 : 400, undefined, request);
 }

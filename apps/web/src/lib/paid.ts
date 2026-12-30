@@ -162,8 +162,8 @@ function isForThis(payment: PaymentPayload, { path }: PaidEndpoint): boolean {
 }
 
 /** Null when it is too long. Stops reading there, whatever Content-Length says. */
-export async function readBody(request: Request): Promise<string | null> {
-  if (Number(request.headers.get('content-length')) > MAX_BODY_BYTES) return null;
+export async function readBody(request: Request, maxBytes = MAX_BODY_BYTES): Promise<string | null> {
+  if (Number(request.headers.get('content-length')) > maxBytes) return null;
   if (!request.body) return '';
   const reader = request.body.getReader();
   const decoder = new TextDecoder();
@@ -172,7 +172,7 @@ export async function readBody(request: Request): Promise<string | null> {
     const { done, value } = await reader.read();
     if (done) return text + decoder.decode();
     size += value.length;
-    if (size > MAX_BODY_BYTES) {
+    if (size > maxBytes) {
       void reader.cancel().catch(() => undefined);
       return null;
     }

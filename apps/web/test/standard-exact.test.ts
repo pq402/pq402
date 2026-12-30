@@ -37,8 +37,13 @@ function setUp(settings: Settings) {
 }
 
 const networks = async () => {
-  const body = (await (await supportedRoute(new Request("https://pq402.com/api/v1/supported"))).json()) as { kinds: Array<{ network: string }> };
+  const body = getFacilitator().getSupported();
   return body.kinds.map(({ network }) => network);
+};
+/** What `/supported` answers, which leaves out what can't settle now. */
+const offered = async () => {
+  const body = (await (await supportedRoute(new Request("https://pq402.com/api/v1/supported"))).json()) as { kinds: Array<{ network: string }>; signers: Record<string, string[]> };
+  return [body.kinds.map(({ network }) => network), Object.keys(body.signers)];
 };
 
 let log: ReturnType<typeof vi.spyOn>;
@@ -221,6 +226,75 @@ describe("the routes", () => {
     expect(limited.headers.get("retry-after")).toBe("60");
     expect(await chain.tokenBalance(seller, usdc)).toBe(10_000n);
   });
+
+  it("aren't offered while the RPC server is down or the fee payer is empty, and the log says so once", async () => {
+    expect((await offered())[0]).toContain(NETWORK_SOLANA_DEVNET);
+    expect(log).not.toHaveBeenCalled();
+    start({ RPC_URL: "https://127.0.0.1:1/" });
+    for (let i = 0; i < 2; i += 1) for (const list of await offered()) expect(list).toEqual(["solana-edgenet-pq"]);
+    expect(log).toHaveBeenCalledOnce();
+    expect(String(log.mock.calls[0])).not.toContain("127.0.0.1");
+    // Another fee payer, without SOL.
+    start({ FEE_PAYER_KEY: base58Encode(seed(70)) });
+    expect((await offered())[0]).toEqual(["solana-edgenet-pq"]);
+    start();
+    expect((await offered())[0]).toContain(NETWORK_SOLANA_DEVNET);
+  });
+
+  it("don't let junk use up the checks of everyone", async () => {
+    const request = await pay();
+    const junk = structuredClone(request);
+    junk.paymentRequirements.amount = junk.paymentPayload.accepted.amount = "20000";
+    const forged = structuredClone(request);
+    const wire = Buffer.from((forged.paymentPayload.payload as { transaction: string }).transaction, "base64");
+    wire[70]! ^= 1;
+    (forged.paymentPayload.payload as { transaction: string }).transaction = wire.toString("base64");
+    for (let i = 0; i < standardTotalLimiter.limit; i += 1) {
+      for (const route of [settleRoute, verifyRoute]) expect((await send(route, i % 2 ? junk : forged, `203.0.113.${i % 200}`)).status).toBe(400);
+    }
+    expect((await send(settleRoute, request)).body.success).toBe(true);
+  }, 30_000);
+
+  it("read no more than 128 KB of a request, whatever it is for", async () => {
+    const huge = { ...(await pay()), filler: "x".repeat(131_072) };
+    expect(await send(settleRoute, huge)).toMatchObject({ status: 413, body: { success: false, errorReason: "body_too_large" } });
+    expect(await send(verifyRoute, huge)).toMatchObject({ status: 413, body: { isValid: false, invalidReason: "body_too_large" } });
+    expect((await send(settleRoute, { ...huge, filler: "x".repeat(120_000) })).body.success).toBe(true);
+  });
+
+  it("charge a seller's own share for payments that fail on the chain, and give nothing back", async () => {
+    const other = mainnetWalletFromSecretKey(seed(64)).address;
+    await chain.createTokenAccount(other, usdc, 0n);
+    start({ PAY_TO: `${seller},${other}`, DAILY_SETTLEMENTS: "6" });
+    // The buyer moves the money away between the simulation and the block, then back.
+    chain.onCall("sendTransaction", async ({ params, run }) => {
+      (params[1] as { skipPreflight: boolean }).skipPreflight = true;
+      await chain.createTokenAccount(buyer.address, usdc, 0n);
+      const answer = await run();
+      await chain.createTokenAccount(buyer.address, usdc, 5_000_000n);
+      return answer;
+    });
+    const before = chain.balance(feePayer);
+    const results = [];
+    for (let i = 0; i < 8; i += 1) results.push((await send(settleRoute, await pay())).body);
+    expect(results.map(({ errorReason }) => errorReason)).toEqual([...Array<string>(3).fill("invalid_exact_svm_transaction_failed"), ...Array<string>(5).fill("rate_limited")]);
+    for (const { transaction } of results.slice(0, 3)) expect(transaction).not.toBe("");
+    expect(before - chain.balance(feePayer)).toBeLessThanOrEqual(3n * 20_000n);
+    chain.onCall("sendTransaction", null);
+    for (let i = 0; i < 3; i += 1) expect((await send(settleRoute, await pay({ ...terms, payTo: other }))).body.success).toBe(true);
+  });
+
+  it("don't let one small balance use up a seller's day with payments that can't all land", async () => {
+    start({ DAILY_SETTLEMENTS: "3" });
+    await chain.createTokenAccount(buyer.address, usdc, 10_000n);
+    const requests = [];
+    for (let i = 0; i < 6; i += 1) requests.push(await pay());
+    const results = await Promise.all(requests.map((request) => send(settleRoute, request)));
+    expect(results.filter(({ body }) => body.success)).toHaveLength(1);
+    expect(results.filter(({ body }) => body.errorReason === "settlement_pending")).toHaveLength(0);
+    await chain.createTokenAccount(buyer.address, usdc, 5_000_000n);
+    expect((await send(settleRoute, await pay())).body.success).toBe(true);
+  }, 20_000);
 
   it("limit the checks, which read the RPC server", async () => {
     const request = await pay();
