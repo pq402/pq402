@@ -138,13 +138,14 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     if (!message) return refuse("invalid_exact_svm_payload_memo_mismatch");
 
     const id = bytesToHex(sha256(message));
+    const takesAttempts = facilitator !== undefined || (await currentKind())?.attempts === true;
     const request: FacilitatorRequest = {
       x402Version: 2,
       paymentPayload: { ...payload, accepted: requirements, resource },
       paymentRequirements: requirements,
       // The same for the same payment, so this process can ask again after a lost answer. The buyer can't guess it.
       // Only for a facilitator that says it knows the field: another could refuse the whole request.
-      ...((facilitator ?? (await currentKind())?.attempts) && { attempt: bytesToHex(sha256(concatBytes(secret, message))) }),
+      ...(takesAttempts && { attempt: bytesToHex(sha256(concatBytes(secret, message))) }),
     };
     const startedAt = Date.now();
     let settle = await callSettle(request);

@@ -164,7 +164,7 @@ export default <>
     ['403', <><code key="e">qavvi_review_required</code>, <code>transaction_digest_required</code>, <code>qavvi_verdict_mismatch</code></>, <>With <code>requireQavvi</code>: the review is missing or doesn’t fit the payment.</>],
     ['413', <code key="e">payment_too_large</code>, 'Express: the body is over 100 KB. The paywall read no payment.'],
     ['414', <code key="e">url_too_long</code>, 'The URL is longer than 2,048 characters. The paywall read no payment.'],
-    ['500', <code key="e">handler_failed</code>, 'Next.js: your handler threw after the payment settled. The answer has the receipt.'],
+    ['500', <code key="e">handler_failed</code>, 'Next.js, and every paywall for a standard x402 payment: your handler threw after the payment settled. The answer has the receipt, or for a standard payment the transaction.'],
     ['500', <code key="e">payment_body_unreadable</code>, 'Hono and Express: something read the body first. The paywall read no payment.'],
     ['502', <code key="e">facilitator_unreachable</code>, 'The facilitator gave no clear answer, or none in time. A payment may have settled, so the buyer should look it up before paying again. If it was being settled, or was on Mainnet, X-PQ402-TRANSACTION has its ID.'],
     ['502', <code key="e">facilitator_key_mismatch</code>, 'The facilitator names another receipt key than the one you expect. This request took no payment.'],

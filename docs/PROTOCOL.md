@@ -848,9 +848,11 @@ For a [standard x402 payment](#standard-x402-payments), `settle` can also answer
 | Code | Meaning |
 |---|---|
 | `duplicate_settlement` | This payment was already settled, or is being settled now |
-| `settlement_pending` | The payment was sent and isn't confirmed yet. Send the same payment again to get the result, and don't make a new one. If the store keeps no settlement records, look up `transaction` instead |
+| `settlement_pending` | The payment was sent and isn't confirmed yet. Send the same payment again to get the result, and don't make a new one |
 | `invalid_exact_svm_transaction_simulation_failed` | The transaction would fail, so it wasn't sent. The usual reasons are too little money or an old blockhash |
-| `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, so no money moved |
+| `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, or expired before it got there, so no money moved |
+| `solana_unavailable` | The facilitator's Solana RPC server gave no usable answer. This request sent nothing. Send the same payment again |
+| `fee_budget_exhausted` | The facilitator has used up its budget for network fees for now. This request sent nothing |
 
 ### From receipt recovery
 
@@ -993,7 +995,7 @@ The hosted API answers 400 with `invalid_kem_public_key`. In the SDK, `ResponseE
 | Status and code | Meaning |
 |---|---|
 | 502 `facilitator_unreachable` | No clear answer from the facilitator, or none in time. The payment may have settled, so look it up before paying again. If it was `/settle`, or `/verify` on Mainnet, `X-PQ402-TRANSACTION` has the buyer's transaction |
-| 500 `handler_failed` | Next.js only: your handler threw after the payment settled. The answer has the receipt |
+| 500 `handler_failed` | Next.js, and every paywall for a [standard x402 payment](#standard-x402-payments): your handler threw after the payment settled. The answer has the receipt, or for a standard payment the transaction |
 | 500 `payment_body_unreadable` | Hono and Express: something read the body before the paywall, so it read no payment. A Mainnet buyer may have paid already, and should contact the seller and not pay again |
 | 413 `payment_too_large` | Express only: the body is over 102,400 bytes, so the paywall read no payment. A Mainnet buyer who has already paid should contact the seller and not pay again |
 | 400 `invalid_request` | Express only: the address or method is invalid |

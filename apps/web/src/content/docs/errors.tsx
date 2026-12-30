@@ -160,7 +160,9 @@ export default <>
     ['settlement_pending', 'The payment was sent and isn’t confirmed yet', <>{stop} Send the same payment again shortly.</>],
     ['duplicate_settlement', 'This payment was already settled, or is being settled now', <>{stop} Look up the transaction.</>],
     ['pay_to_not_allowed', 'The facilitator doesn’t pay network fees for this seller', 'As the seller, use another facilitator or have your wallet added.'],
-    ['solana_unavailable', 'The facilitator’s RPC server gave no usable answer, so nothing was sent', 'Send the same payment again later.'],
+    ['solana_unavailable', 'The facilitator’s RPC server gave no usable answer, so nothing was sent this time', 'Send the same payment again later.'],
+    ['amount_below_minimum', 'The facilitator doesn’t pay network fees for so small a payment', 'As the seller, use another facilitator or raise the price.'],
+    ['fee_budget_exhausted', 'The facilitator’s budget for network fees is used up for now, so nothing was sent', <>{stop} Send the same payment again shortly. As the seller, raise the budget or use another facilitator.</>],
     ['invalid_exact_svm_recipient_ata_missing', 'The seller’s wallet has no account for the token', 'As the seller, create it first.'],
     ['invalid_exact_svm_transaction_simulation_failed', 'The transaction would fail, so it wasn’t sent. Often the buyer has too little money, or the blockhash is too old', 'Check the balance and sign a new payment.'],
   ])}
@@ -417,7 +419,7 @@ export default <>
   <H3 id="paywall-answers">All drop-in paywalls</H3>
   {answers('Answers of all drop-in paywalls', [
     ['502', 'facilitator_unreachable', 'No clear answer from the facilitator, or none in time', <>Buyers: {stop} The payment may have settled, so look it up. If it was being settled, or was on Mainnet, <code>X-PQ402-TRANSACTION</code> has its ID.</>],
-    ['500', 'handler_failed', 'Next.js: your handler threw after the payment settled. The answer has the receipt', <>Buyers: {stop} Keep the receipt. Sellers: check your logs.</>],
+    ['500', 'handler_failed', 'Next.js, and every paywall for a standard x402 payment: your handler threw after the payment settled. The answer has the receipt, or for a standard payment the transaction', <>Buyers: {stop} Keep the receipt. Sellers: check your logs.</>],
     ['500', 'payment_body_unreadable', 'Hono and Express: something read the body before the paywall, which read no payment', 'Buyers: if you have already sent a Mainnet transfer, don’t pay again. Contact the seller. Sellers: put the paywall before whatever reads the body.'],
     ['413', 'payment_too_large', 'Express: the body is over 102,400 bytes. The paywall read no payment', 'Send only the payment. If you have already sent a Mainnet transfer, don’t pay again. Contact the seller.'],
     ['414', 'url_too_long', 'The URL is longer than 2,048 characters. Every paywall sends this, before it shows a price or reads a payment', 'Send a shorter URL. If you have already sent a Mainnet transfer for this one, don’t pay again. Contact the seller.'],
