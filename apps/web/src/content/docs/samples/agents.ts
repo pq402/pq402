@@ -368,7 +368,7 @@ npx @pq402xyz/sdk verify receipt.json --min-amount 1000 --asset SOL \\
   --resource https://pq402.com/api/v1/demo/protected`;
 
 export const receiptCargo = `[dependencies]
-pq402-wire = "0.11.1"
+pq402-wire = "0.12.0"
 base64 = "0.22"
 hex = "0.4"
 serde_json = "1"`;

@@ -70,7 +70,7 @@ export default <>
   </Note>
 
   <H3 id="delivered">Paid and delivered are different</H3>
-  <p>In SDK versions after 0.11.1, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
+  <p>From SDK 0.12.0, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
   <Fields>
     <Field name="httpStatus" type="number">The HTTP status of that answer. Missing if no usable answer came.</Field>
     <Field name="delivered" type="boolean"><code>true</code> for a 2xx status and <code>false</code> for 4xx or 5xx. Missing for a redirect, or if no usable answer came, because then nobody knows. Also missing if a seller that sends the transfer itself never gave a clear answer.</Field>

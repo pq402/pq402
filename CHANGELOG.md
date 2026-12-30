@@ -4,6 +4,14 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+## [0.12.0] - Unreleased
+
+The agent tools check the budget before a Mainnet review, and tell your code what the seller answered. If you use `mainnet.review`, read "Check before you update" first. The Rust crate has no code changes.
+
+`^0.11.0` doesn't update to 0.12 by itself, so change it in your `package.json`.
+
+PQ402 is beta software without an independent security audit. Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+
 ### Check before you update
 
 - **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
