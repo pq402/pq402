@@ -156,6 +156,31 @@ fn a_transaction_that_is_not_a_payment() {
 }
 
 #[test]
+fn the_number_of_signers_is_checked_before_their_scheme() {
+    let (first, second) = (key(1), key(2));
+    let signer = |key| address(&public_key(key), canonical_bump(key));
+    for signers in [1, 2, 3] {
+        let mut wire = message(&signer(&first), &signer(&second));
+        wire[1] = signers;
+        // The system program is the third address, so it is a signer too, or at least not read-only.
+        wire[3] = 0;
+        for _ in 0..signers {
+            wire.extend([0; 65]);
+        }
+        assert_eq!(
+            Transaction::parse(&wire).unwrap_err().code(),
+            "ed25519_signer"
+        );
+        let expected = if signers == 2 {
+            "ed25519_signer"
+        } else {
+            "malformed"
+        };
+        assert_eq!(code(&wire), expected, "{signers} signers");
+    }
+}
+
+#[test]
 fn a_transfer_from_an_address_that_did_not_sign_is_not_read() {
     let facilitator = key(1);
     let bump = canonical_bump(&facilitator);

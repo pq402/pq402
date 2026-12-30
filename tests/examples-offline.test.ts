@@ -27,6 +27,8 @@ function start(cwd: string, args: string[], env: Record<string, string>, ready: 
 }
 /** An example that isn't told to use the simulator would ask Solana's test network. Here it can reach only this computer. */
 const OFFLINE = `--import data:text/javascript,${encodeURIComponent('const real = fetch; globalThis.fetch = async (url, init) => { if (new URL(url.url ?? url).hostname !== "localhost") throw new TypeError("fetch failed"); return real(url, init); };')}`;
+/** The agent signs with a blockhash of the test network. This answers for it, and nothing else leaves this computer. */
+const BLOCKHASH = `--import data:text/javascript,${encodeURIComponent(`const real = fetch; globalThis.fetch = async (url, init) => { if (new URL(url.url ?? url).hostname === "localhost") return real(url, init); const { id, method } = JSON.parse(init.body); if (method !== "getLatestBlockhash") throw new TypeError("fetch failed"); return Response.json({ jsonrpc: "2.0", id, result: { context: { slot: 1 }, value: { blockhash: "${seller}", lastValidBlockHeight: 100 } } }); };`)}`;
 const example = (name: string) => resolve(root, "examples", name);
 const tsx = (name: string, file: string, args: string[], env: Record<string, string>, ready: RegExp) =>
   start(example(name), [resolve(example(name), "node_modules/tsx/dist/cli.mjs"), file, ...args], env, ready);
@@ -70,7 +72,7 @@ it.each([["express-paywall"], ["hono-paywall"]])("%s takes no simulated money un
   const url = await run({}, /http:\/\/localhost:\d+\/report/);
   const { accepts } = (await (await fetch(url)).json()) as { accepts: Array<{ network: string }> };
   expect(accepts.map(({ network }) => network)).toEqual(["solana-edgenet-pq"]);
-  await expect(tsx("agent-client", "src/agent.ts", [url], { FACILITATOR_URL: api }, /resource .*/)).rejects.toThrow("Not paid: 402");
+  await expect(tsx("agent-client", "src/agent.ts", [url], { NODE_OPTIONS: BLOCKHASH, FACILITATOR_URL: api }, /resource .*/)).rejects.toThrow("Not paid: 402");
   // Left on: it says so, and doesn't start where NODE_ENV is production.
   expect(await run({ PQ402_LOCAL_SIM: "1" }, /this route takes simulated money/)).toContain("simulated");
   await expect(run({ PQ402_LOCAL_SIM: "1", NODE_ENV: "production" }, /http:\/\/localhost:\d+\/report/)).rejects.toThrow("PQ402_LOCAL_SIM takes simulated money. Unset it in production");
