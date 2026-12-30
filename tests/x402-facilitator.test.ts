@@ -1068,8 +1068,7 @@ describe("the paywall", () => {
       chain.onCall("getSignatureStatuses", () => ({ context: { slot: 5_000 }, value: [null] }));
       chain.onCall(method, () => answer);
       const unclear = await ask();
-      // Without getEpochInfo there is no offer either, and then the paywall answers 503.
-      expect([unclear.status, unclear.headers.has("payment-required")]).toEqual([method === "getEpochInfo" ? 503 : 502, false]);
+      expect([unclear.status, unclear.headers.has("payment-required")]).toEqual([502, false]);
       for (const name of ["getEpochInfo", "getFirstAvailableBlock", "getSignatureStatuses"]) chain.onCall(name, null);
       expect((await ask()).status).toBe(200);
     });
@@ -1079,6 +1078,23 @@ describe("the paywall", () => {
       chain.onCall("getEpochInfo", () => null);
       expect(await facilitator().isReady()).toBe(false);
       expect(await offer().offer()).toBeNull();
+    });
+
+    it("doesn't turn away a buyer who has paid while there is no offer, and never answers with an empty bill", async () => {
+      const wire = await build(await usual());
+      blindly();
+      const ask = (request?: Request) => createPaywall({ networks: [], exact: offer() })(request ?? paid(wire), () => new Response("ok"));
+      expect((await ask()).status).toBe(502);
+      chain.onCall("getSignatureStatuses", null);
+      chain.onCall("getEpochInfo", () => null);
+      expect((await ask(new Request("https://shop.example/a"))).status).toBe(503);
+      expect((await ask()).status).toBe(200);
+      const other = await ask(paid(wire, { ...terms(), network: "solana-edgenet-pq" }));
+      expect([other.status, await other.json()]).toEqual([503, { error: "facilitator_unreachable" }]);
+      const wrong = await build([limit(), price(), await transfer({ amount: 1n }), memo("wrong")]);
+      const refusal = await ask(paid(wrong));
+      expect([refusal.status, refusal.headers.has("payment-required")]).toEqual([503, false]);
+      expect(await refusal.json()).toMatchObject({ error: "invalid_exact_svm_payload_amount_mismatch" });
     });
   });
 

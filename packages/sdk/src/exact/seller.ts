@@ -153,6 +153,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       if (!unsent) {
         return answer(502, { error, message: `The payment may have gone through. ${DONT_PAY_AGAIN} The same payment can be sent again.`, ...transaction });
       }
+      if (!required.accepts[0]) return answer(503, { error, message: "This payment was refused, and no other can be made for now." });
       const again = { ...required, error };
       return withResult(Response.json(again, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(again) } }), settle);
     },

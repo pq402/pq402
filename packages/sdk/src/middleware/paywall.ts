@@ -377,10 +377,9 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     const accepts = only ? [] : await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
     const offer = accepts && (await exact?.offer().catch(() => null));
     if (offer) accepts.push(offer);
-    if (!accepts?.[0]) {
-      // Whoever has already paid keeps the proof and can send it again.
-      return Response.json({ error: only ? "facilitator_unreachable" : "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
-    }
+    // Whoever has already paid keeps the proof and can send it again.
+    const unavailable = () => Response.json({ error: only ? "facilitator_unreachable" : "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
+    if (!accepts || (!only && !accepts[0])) return unavailable();
     const required: PaymentRequired = {
       x402Version: X402_VERSION,
       error: "PAYMENT-SIGNATURE header is required",
@@ -390,8 +389,10 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     const stopped = steps.terms?.(required);
     if (stopped) return stopped;
     const payload = await readPaymentPayload(request);
+    // Also without an offer for now, because this one may have been sent before.
+    if (exact && payload?.accepted?.network === exact.network) return exact.respond(payload, required, (context) => handler(request, context));
+    if (!accepts[0]) return unavailable();
     if (!payload) return paymentRequiredResponse(required);
-    if (exact && payload.accepted?.network === exact.network) return exact.respond(payload, required, (context) => handler(request, context));
 
     const submitted = submittedTransaction(payload, bridge);
     // On Mainnet the buyer has usually paid by now. On Edgenet nothing is sent before `settle`.

@@ -1192,6 +1192,7 @@ On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in mem
 | 402 | The refusal proves that nothing was sent, or that the payment failed for good. The refusals that only a facilitator with records can prove count if the payment names the fee payer that this facilitator offers now | May pay again |
 | 409 `duplicate_settlement` | The payment was used already | Not pay again. Look up `transaction`, if the answer has it |
 | 503 `other_payments_open` | A facilitator with records says so of a payment to its own fee payer: it was never sent | Send the same payment again shortly, not a new one |
+| 503 `facilitator_unreachable`, or the refusal's code | The route makes only the standard offer, and the facilitator can't settle for now. A payment that was signed before is still passed on, so one that landed is served | Come back later |
 | 502, with the facilitator's code or `facilitator_unreachable` | Anything else: `settlement_pending`, limits, errors of the store or of the RPC server, an unknown code, or no clear answer | Not make a new payment. The same one can be sent again |
 | 500 `handler_failed` | The payment settled, and the handler threw | Not pay again |
 
