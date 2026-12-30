@@ -148,7 +148,7 @@ function safeUrl(value: unknown): string {
 function readOptions(options: PQ402Options) {
   for (const [name, value] of Object.entries(options)) {
     if (!Object.hasOwn(KNOWN, name)) throw new PQ402OptionsError(name, "there is no such option");
-    if (value === undefined) throw new PQ402OptionsError(name, "it is undefined. Leave it out, or give it a value");
+    if (value === undefined) throw new PQ402OptionsError(name, "it is undefined");
   }
   const { price, asset, recipient, network = NETWORK_EDGENET_PQ, requireQavvi = false, receiptKey, facilitatorUrl, ...rest } = options;
   const mainnet = network === NETWORK_MAINNET_BRIDGE;

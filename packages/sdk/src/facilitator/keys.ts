@@ -73,7 +73,7 @@ export function loadFacilitatorKeys(): FacilitatorKeys {
       true,
     );
     console.warn(
-      "[pq402] Facilitator key env vars are unset; using an ephemeral in-process keypair. Set PQ402_MLDSA44_SEED and PQ402_MLDSA65_SEED for a stable hosted facilitator.",
+      "[pq402] Temporary keys. Set PQ402_MLDSA44_SEED and PQ402_MLDSA65_SEED to keep them",
     );
   }
   return globalState.__pq402EphemeralKeys;

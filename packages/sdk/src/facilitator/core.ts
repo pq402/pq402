@@ -79,10 +79,26 @@ export interface FacilitatorOptions {
    * review. Needs `mainnetRpc`. Verifying and settling payments never look at it.
    */
   reviewSponsor?: ReviewSponsorOptions;
+  /**
+   * Off by default. Settles standard x402 `exact` payments too, for clients that don't know PQ402. Comes from
+   * `createExactFacilitator` in `@pq402xyz/sdk/x402`. Its key pays their network fees.
+   */
+  exact?: ExactSettler;
   now?: () => Date;
 }
 
+/** Settles standard x402 payments on one network, which PQ402's own networks are told apart from by name. */
+export interface ExactSettler {
+  readonly network: string;
+  readonly feePayer: string;
+  supported(): SupportedKind;
+  isReady(): Promise<boolean>;
+  verify(request: FacilitatorRequest): Promise<VerifyResult>;
+  settle(request: FacilitatorRequest): Promise<SettleResult>;
+}
+
 export interface SupportedKind {
+  x402Version: number;
   scheme: string;
   network: string;
   extra: Record<string, unknown>;
@@ -120,9 +136,9 @@ type BridgeCheck = (VerifyResult & { isValid: false }) | (VerifyResult & { isVal
 type NoReceipt = (errorReason: string, errorMessage?: string, transaction?: string) => RecoverResult;
 
 /** The same answer for a payment that was never settled here and for one with other terms, so that it gives nothing away. */
-const NOT_FOUND = ["receipt_not_found", "No settlement here matches this payment and these terms. That doesn't show that it wasn't paid: look the transaction up before paying again"] as const;
-const UNKNOWN = ["settlement_unknown", "The payment may have gone through, and the network can't confirm it now. Ask again later, and don't pay again before looking the transaction up"] as const;
-const UNREADABLE = ["receipt_unreadable", "The payment was settled here, but this facilitator's receipt key can't open its receipt, perhaps because the key has changed. Don't pay again"] as const;
+const NOT_FOUND = ["receipt_not_found", "No settlement here matches this payment and these terms. It may still have been paid: look the transaction up before paying again"] as const;
+const UNKNOWN = ["settlement_unknown", "The payment may have gone through. Ask again later, and don't pay again before looking the transaction up"] as const;
+const UNREADABLE = ["receipt_unreadable", "The payment was settled here, but the facilitator's receipt key can't open its receipt. Don't pay again"] as const;
 const UNAVAILABLE = ["recovery_unavailable", "This facilitator's payment store doesn't keep what this needs"] as const;
 
 const startedAtMs = Date.now();
@@ -135,6 +151,7 @@ export class Facilitator {
   readonly autoAirdrop: boolean;
   readonly network: typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM;
   readonly mainnetRpc: MainnetRpc | null;
+  readonly exact: ExactSettler | null;
   private readonly reviewSponsor: ReviewSponsorOptions | null;
   private readonly apiBase: string;
   private readonly now: () => Date;
@@ -154,7 +171,7 @@ export class Facilitator {
       throw new Error(`A ${NETWORK_LOCAL_SIM} facilitator can't accept real money`);
     }
     if (options.reviewSponsor) {
-      if (!options.mainnetRpc) throw new Error("reviewSponsor needs mainnetRpc, which reads the balances");
+      if (!options.mainnetRpc) throw new Error("reviewSponsor needs mainnetRpc");
       assertReviewSponsor(options.reviewSponsor);
     }
     this.keys = options.keys ?? loadFacilitatorKeys();
@@ -164,6 +181,7 @@ export class Facilitator {
     this.network = options.network ?? NETWORK_EDGENET_PQ;
     this.mainnetRpc = options.mainnetRpc ?? null;
     this.reviewSponsor = options.reviewSponsor ? { ...options.reviewSponsor } : null;
+    this.exact = options.exact ?? null;
     this.apiBase = options.apiBase ?? PQ402_API_BASE;
     this.now = options.now ?? (() => new Date());
     this.store = options.store ?? new MemoryPaymentStore();
@@ -183,7 +201,8 @@ export class Facilitator {
     x402Version: number;
     origin: string;
     apiBase: string;
-    signers: Record<string, string>;
+    extensions: string[];
+    signers: Record<string, string[]>;
   } {
     return {
       x402Version: X402_VERSION,
@@ -191,6 +210,7 @@ export class Facilitator {
       apiBase: this.apiBase,
       kinds: [
         {
+          x402Version: X402_VERSION,
           scheme: SCHEME_EXACT,
           network: this.network,
           extra: {
@@ -205,6 +225,7 @@ export class Facilitator {
         ...(this.mainnetRpc
           ? [
               {
+                x402Version: X402_VERSION,
                 scheme: SCHEME_EXACT,
                 network: NETWORK_MAINNET_BRIDGE,
                 extra: {
@@ -218,9 +239,13 @@ export class Facilitator {
               },
             ]
           : []),
+        ...(this.exact ? [this.exact.supported()] : []),
       ],
+      extensions: [],
+      // The official x402 packages refuse the whole answer if a network's signers aren't a list.
       signers: {
-        [this.network]: base58Encode(this.keys.mldsa44.address),
+        [this.network]: [base58Encode(this.keys.mldsa44.address)],
+        ...(this.exact && { [this.exact.network]: [this.exact.feePayer] }),
       },
     };
   }
@@ -284,6 +309,7 @@ export class Facilitator {
 
   async verify(request: FacilitatorRequest): Promise<VerifyResult> {
     try {
+      if (this.exact?.network === networkOf(request)) return await this.exact.verify(request);
       this.assertEnvelope(request);
       const network = request.paymentRequirements.network;
       if (network === this.network) return await this.verifyEdgenet(request);
@@ -299,6 +325,7 @@ export class Facilitator {
   }
 
   async settle(request: FacilitatorRequest): Promise<SettleResult> {
+    if (this.exact?.network === networkOf(request)) return this.exact.settle(request);
     const verified = await this.verify(request);
     if (!verified.isValid) {
       return {

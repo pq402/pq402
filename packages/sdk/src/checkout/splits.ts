@@ -27,12 +27,12 @@ export function isPaymentAmount(value: unknown): value is string {
 export function splitAmounts(total: bigint | string, shares: SplitShare[]): SplitPayment[] {
   if (!isPaymentAmount(String(total))) throw new Error("The total must be a positive whole number");
   if (!isShares(shares)) {
-    throw new Error("A split needs two or three different addresses, with whole shares above zero that add up to 10,000 basis points");
+    throw new Error("A split needs 2 or 3 different addresses, with whole shares above zero that add up to 10,000");
   }
   const whole = BigInt(total);
   const amounts = shares.map(({ bps }) => (whole * BigInt(bps)) / BigInt(FULL));
   amounts[0]! += whole - amounts.reduce((sum, amount) => sum + amount, 0n);
-  if (amounts.some((amount) => amount === 0n)) throw new Error("The total is too small for this split: a share would be zero");
+  if (amounts.some((amount) => amount === 0n)) throw new Error("The total is too small for this split");
   return shares.map(({ payTo, bps }, index) => ({ payTo, bps, amount: String(amounts[index]) }));
 }
 

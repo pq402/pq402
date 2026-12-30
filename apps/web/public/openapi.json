@@ -151,13 +151,14 @@
                 },
                 "examples": {
                   "hosted": {
-                    "summary": "Recorded from pq402.com on 2026-12-25",
+                    "summary": "With the test network alone",
                     "value": {
                       "x402Version": 2,
                       "origin": "https://pq402.com",
                       "apiBase": "https://pq402.com/api/v1",
                       "kinds": [
                         {
+                          "x402Version": 2,
                           "scheme": "exact",
                           "network": "solana-edgenet-pq",
                           "extra": {
@@ -170,8 +171,11 @@
                           }
                         }
                       ],
+                      "extensions": [],
                       "signers": {
-                        "solana-edgenet-pq": "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV"
+                        "solana-edgenet-pq": [
+                          "DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV"
+                        ]
                       }
                     }
                   }
@@ -256,7 +260,14 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/ValidPayment"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/ValidPayment"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StandardValidPayment"
+                    }
+                  ]
                 },
                 "examples": {
                   "exact-price": {
@@ -298,6 +309,16 @@
               }
             }
           },
+          "413": {
+            "description": "The body is over 131,072 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvalidPayment"
+                }
+              }
+            }
+          },
           "429": {
             "$ref": "#/components/responses/RateLimited"
           }
@@ -321,7 +342,7 @@
           "Facilitator"
         ],
         "summary": "Settle a payment and get a receipt",
-        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n",
+        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n\nIf this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's\ntransaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA\nauthorization and no receipt. One address can send `/verify` and `/settle` 20 such requests a minute together. For all callers\ntogether, each server checks 120 a minute and sends 30 new payments a minute. Asking again about a pending payment counts\nas a check, not as a new payment. There is also a limit for each day, of which each seller has a share, and payments that\nfail on the chain count too. Past any limit the answer is `rate_limited`.\n",
         "x-rate-limit": {
           "requests": 30,
           "windowSeconds": 60
@@ -374,11 +395,18 @@
         },
         "responses": {
           "200": {
-            "description": "The payment is confirmed on Edgenet, or finalized on Mainnet in Bridge Mode.",
+            "description": "The payment is confirmed on Edgenet or, for standard x402, on Solana, or finalized on Mainnet in Bridge Mode.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Settled"
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/Settled"
+                    },
+                    {
+                      "$ref": "#/components/schemas/StandardSettled"
+                    }
+                  ]
                 },
                 "examples": {
                   "exact-price": {
@@ -436,6 +464,16 @@
                       "network": ""
                     }
                   }
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is over 131,072 bytes.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NotSettled"
                 }
               }
             }
@@ -834,6 +872,7 @@
                         "url": "https://pq402.com/api/v1",
                         "kinds": [
                           {
+                            "x402Version": 2,
                             "scheme": "exact",
                             "network": "solana-edgenet-pq",
                             "extra": {
@@ -6634,7 +6673,6 @@
         "description": "`pqm_` and 43 characters. A secret of the seller, for PQ402 Pay only. It can't move money or change where it goes."
       }
     },
-    "requestBodies": {},
     "responses": {
       "Preflight": {
         "description": "Any origin may call the API. The answer is good for a day.",
@@ -8715,6 +8753,7 @@
           "origin",
           "apiBase",
           "kinds",
+          "extensions",
           "signers"
         ],
         "properties": {
@@ -8730,19 +8769,47 @@
           "kinds": {
             "$ref": "#/components/schemas/SupportedKinds"
           },
+          "extensions": {
+            "type": "array",
+            "maxItems": 0,
+            "items": {
+              "type": "string"
+            },
+            "description": "No x402 extension is supported."
+          },
           "signers": {
             "type": "object",
-            "description": "The facilitator's address for each network.",
+            "description": "The facilitator's addresses for each network, always as a list. A network of standard x402 is there only if this server settles it.",
             "required": [
               "solana-edgenet-pq"
             ],
             "properties": {
               "solana-edgenet-pq": {
-                "$ref": "#/components/schemas/Address"
+                "$ref": "#/components/schemas/Signers"
+              },
+              "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp": {
+                "$ref": "#/components/schemas/Signers"
+              },
+              "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1": {
+                "$ref": "#/components/schemas/Signers"
               }
             }
           }
         }
+      },
+      "Signers": {
+        "type": "array",
+        "minItems": 1,
+        "items": {
+          "$ref": "#/components/schemas/Address"
+        }
+      },
+      "StandardNetwork": {
+        "description": "The networks of standard x402 `exact`, by their CAIP-2 names. The first is Mainnet, with real money, and the second is devnet.",
+        "enum": [
+          "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+          "solana:EtWTRABZaYq6iMfeYKouRu166VU2xqa1"
+        ]
       },
       "SupportedKinds": {
         "type": "array",
@@ -8751,11 +8818,15 @@
             {
               "type": "object",
               "required": [
+                "x402Version",
                 "scheme",
                 "network",
                 "extra"
               ],
               "properties": {
+                "x402Version": {
+                  "const": 2
+                },
                 "scheme": {
                   "const": "exact"
                 },
@@ -8799,11 +8870,15 @@
               "type": "object",
               "description": "Mainnet Bridge Mode. Present when this server is set up for it.",
               "required": [
+                "x402Version",
                 "scheme",
                 "network",
                 "extra"
               ],
               "properties": {
+                "x402Version": {
+                  "const": 2
+                },
                 "scheme": {
                   "const": "exact"
                 },
@@ -8841,6 +8916,49 @@
                     },
                     "commitment": {
                       "const": "finalized"
+                    }
+                  }
+                }
+              }
+            },
+            {
+              "type": "object",
+              "description": "Standard x402 `exact`, for clients that don't know PQ402. Present only when this server is set up for it, which is off by default. Its payments are signed with Ed25519 alone and get no receipt.",
+              "required": [
+                "x402Version",
+                "scheme",
+                "network",
+                "extra"
+              ],
+              "properties": {
+                "x402Version": {
+                  "const": 2
+                },
+                "scheme": {
+                  "const": "exact"
+                },
+                "network": {
+                  "$ref": "#/components/schemas/StandardNetwork"
+                },
+                "extra": {
+                  "type": "object",
+                  "required": [
+                    "feePayer",
+                    "transactionVersions"
+                  ],
+                  "properties": {
+                    "feePayer": {
+                      "$ref": "#/components/schemas/Address",
+                      "description": "Pays the network fee."
+                    },
+                    "transactionVersions": {
+                      "const": [
+                        0
+                      ]
+                    },
+                    "attempts": {
+                      "const": true,
+                      "description": "`/settle` takes `attempt`, a secret string of the seller. The same request with the same `attempt` gets a success again after a lost answer."
                     }
                   }
                 }
@@ -9053,7 +9171,7 @@
           },
           "network": {
             "type": "string",
-            "description": "`solana-edgenet-pq`, or `solana-mainnet-bridge` for real money."
+            "description": "`solana-edgenet-pq`, or `solana-mainnet-bridge` for real money. Standard x402 has the names of `StandardNetwork`."
           },
           "amount": {
             "$ref": "#/components/schemas/Lamports"
@@ -10789,8 +10907,30 @@
               },
               {
                 "$ref": "#/components/schemas/BridgePayment"
+              },
+              {
+                "$ref": "#/components/schemas/StandardPayment"
               }
             ]
+          }
+        }
+      },
+      "StandardPayment": {
+        "type": "object",
+        "description": "Standard x402 `exact` on Solana. It has no `mode`, no ML-DSA authorization and no receipt.",
+        "required": [
+          "transaction"
+        ],
+        "not": {
+          "required": [
+            "mode"
+          ]
+        },
+        "properties": {
+          "transaction": {
+            "type": "string",
+            "contentEncoding": "base64",
+            "description": "A version 0 transaction of at most 1,232 bytes. The buyer has signed it, and the fee payer's signature is still empty."
           }
         }
       },
@@ -10970,6 +11110,10 @@
           "paymentRequirements": {
             "$ref": "#/components/schemas/PaymentRequirements",
             "description": "The seller's own terms. Never take them from the payer."
+          },
+          "attempt": {
+            "type": "string",
+            "description": "Only for standard x402 `exact`, optional: a secret of the seller for this payment. The same request with the same `attempt` gets a success again after a lost answer."
           }
         }
       },
@@ -11041,6 +11185,34 @@
           }
         }
       },
+      "StandardValidPayment": {
+        "type": "object",
+        "description": "For standard x402 `exact`.",
+        "required": [
+          "isValid",
+          "payer"
+        ],
+        "properties": {
+          "isValid": {
+            "const": true
+          },
+          "payer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "extra": {
+            "type": "object",
+            "description": "Only for a payment that was sent already and waits for its result, which `/settle` gives.",
+            "required": [
+              "settlement"
+            ],
+            "properties": {
+              "settlement": {
+                "const": "pending"
+              }
+            }
+          }
+        }
+      },
       "InvalidPayment": {
         "type": "object",
         "required": [
@@ -11052,11 +11224,18 @@
             "const": false
           },
           "invalidReason": {
-            "$ref": "#/components/schemas/VerifyReason"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/VerifyReason"
+              },
+              {
+                "$ref": "#/components/schemas/StandardReason"
+              }
+            ]
           },
           "invalidMessage": {
             "type": "string",
-            "description": "More about `invalid_payload` and `bridge_transfer_unconfirmed`."
+            "description": "More about some of the reasons."
           },
           "payer": {
             "type": "string",
@@ -11086,6 +11265,7 @@
         "enum": [
           "invalid_payload",
           "invalid_json",
+          "body_too_large",
           "unsupported_network",
           "unsupported_asset",
           "mode_mismatch",
@@ -11124,12 +11304,73 @@
           "invalid_authorization"
         ]
       },
+      "StandardReason": {
+        "description": "Only for standard x402 `exact`, with the names that x402 has for them. After `settlement_pending` the payment was sent and\nisn't confirmed yet, or another request is checking it: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment\nwas already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller, and\n`amount_below_minimum` that it doesn't for so small a payment. The two `unexpected_` codes are errors of the server. They\ndon't say whether the payment was sent. After `other_payments_open` it was never sent: send the same one again shortly.\n",
+        "enum": [
+          "amount_below_minimum",
+          "duplicate_settlement",
+          "fee_budget_exhausted",
+          "invalid_exact_svm_fee_payer_mismatch",
+          "invalid_exact_svm_fee_payer_not_managed_by_facilitator",
+          "invalid_exact_svm_network_mismatch",
+          "invalid_exact_svm_payload_amount_mismatch",
+          "invalid_exact_svm_payload_excessive_signers",
+          "invalid_exact_svm_payload_guard_count_exceeded",
+          "invalid_exact_svm_payload_guard_not_allowed",
+          "invalid_exact_svm_payload_invalid_lighthouse_instruction",
+          "invalid_exact_svm_payload_memo_count",
+          "invalid_exact_svm_payload_memo_mismatch",
+          "invalid_exact_svm_payload_mint_mismatch",
+          "invalid_exact_svm_payload_missing_fee_payer",
+          "invalid_exact_svm_payload_no_transfer_instruction",
+          "invalid_exact_svm_payload_recipient_mismatch",
+          "invalid_exact_svm_payload_signature_invalid",
+          "invalid_exact_svm_payload_transaction_could_not_be_decoded",
+          "invalid_exact_svm_payload_transaction_fee_payer_transferring_funds",
+          "invalid_exact_svm_payload_transaction_instructions_compute_limit_instruction",
+          "invalid_exact_svm_payload_transaction_instructions_compute_limit_instruction_too_high",
+          "invalid_exact_svm_payload_transaction_instructions_compute_price_instruction",
+          "invalid_exact_svm_payload_transaction_instructions_compute_price_instruction_too_high",
+          "invalid_exact_svm_payload_transaction_instructions_order",
+          "invalid_exact_svm_payload_transaction_size_exceeded",
+          "invalid_exact_svm_payload_unknown_instruction",
+          "invalid_exact_svm_recipient_ata_missing",
+          "invalid_exact_svm_smart_wallet_alt_resolution_not_available",
+          "invalid_exact_svm_splits_invalid",
+          "invalid_exact_svm_transaction_failed",
+          "invalid_exact_svm_transaction_simulation_failed",
+          "invalid_exact_svm_unsupported_scheme",
+          "invalid_payload",
+          "invalid_payment_requirements",
+          "invalid_x402_version",
+          "other_payments_open",
+          "pay_to_not_allowed",
+          "payment_store_unavailable",
+          "rate_limited",
+          "settlement_pending",
+          "solana_unavailable",
+          "split_ata_creation_not_authorized",
+          "split_count_exceeded",
+          "unexpected_settle_error",
+          "unexpected_verify_error",
+          "unsupported_transaction_version"
+        ]
+      },
       "SettleReason": {
         "description": "Each code is explained in PROTOCOL.md under \"From settle\".",
         "enum": [
           "transaction_replayed",
           "payment_store_unavailable",
-          "settlement_failed"
+          "settlement_failed",
+          "duplicate_settlement",
+          "settlement_pending",
+          "solana_unavailable",
+          "fee_budget_exhausted",
+          "rate_limited",
+          "other_payments_open",
+          "unexpected_settle_error",
+          "invalid_exact_svm_transaction_simulation_failed",
+          "invalid_exact_svm_transaction_failed"
         ]
       },
       "RecoverReason": {
@@ -11256,6 +11497,36 @@
           }
         }
       },
+      "StandardSettled": {
+        "type": "object",
+        "description": "For standard x402 `exact`. There is no receipt.",
+        "required": [
+          "success",
+          "payer",
+          "transaction",
+          "network",
+          "amount"
+        ],
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "payer": {
+            "$ref": "#/components/schemas/Address"
+          },
+          "transaction": {
+            "$ref": "#/components/schemas/MainnetSignature",
+            "description": "The transaction's signature."
+          },
+          "network": {
+            "$ref": "#/components/schemas/StandardNetwork"
+          },
+          "amount": {
+            "$ref": "#/components/schemas/Lamports",
+            "description": "In the token's smallest unit."
+          }
+        }
+      },
       "AnyTransaction": {
         "description": "An Edgenet transaction ID, or a Mainnet signature in Bridge Mode.",
         "anyOf": [
@@ -11280,12 +11551,15 @@
             "const": false
           },
           "errorReason": {
-            "oneOf": [
+            "anyOf": [
               {
                 "$ref": "#/components/schemas/VerifyReason"
               },
               {
                 "$ref": "#/components/schemas/SettleReason"
+              },
+              {
+                "$ref": "#/components/schemas/StandardReason"
               }
             ]
           },

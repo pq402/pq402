@@ -3,7 +3,7 @@ import type { AddressInfo } from "node:net";
 import { setFlagsFromString } from "node:v8";
 import { runInNewContext } from "node:vm";
 import { afterAll, beforeAll, expect, it } from "vitest";
-import { createPq402Fetch, Pq402AgentError } from "../src/agents/index.js";
+import { createPq402Fetch, createPq402Tool, Pq402AgentError } from "../src/agents/index.js";
 import { startSimulator, type Simulator } from "../src/cli/dev/server.js";
 import { agentFromKeypair, createPq402Client, generateMlDsa44Keypair, sendPayment, type PreparedPayment } from "../src/index.js";
 
@@ -95,11 +95,14 @@ it.each(waits)("%s: a cancel or a timeout still ends the wait for the rest of an
   expect([await wait(ask, cancelled), await wait(ask, () => AbortSignal.timeout(300))]).toEqual(["AbortError", "TimeoutError"]);
 });
 
-it("createPq402Client takes a Request in a browser without AbortSignal.any", async () => {
+it("createPq402Client takes a Request in a browser without AbortSignal.any, and the tool gets an answer", async () => {
   const any = Object.getOwnPropertyDescriptor(AbortSignal, "any")!;
   Reflect.deleteProperty(AbortSignal, "any");
   try {
     expect((await client().fetch(new Request(`${simulator.origin}/api/v1/status`))).status).toBe(200);
+    const tool = createPq402Tool({ allowedOrigins: [simulator.origin], maxPerCall: 1_000n, budget: 1_000n });
+    const { signal } = new AbortController();
+    expect(await tool.execute({ url: `${simulator.origin}/protected`, method: "GET" }, { signal })).toMatchObject({ ok: true, payment: { paid: "yes" } });
   } finally {
     Object.defineProperty(AbortSignal, "any", any);
   }

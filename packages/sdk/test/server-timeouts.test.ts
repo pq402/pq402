@@ -398,7 +398,7 @@ describe.each(stalls)("a Redis server that is %s", (how) => {
     expect(first).toMatchObject({ success: false, errorReason: "payment_store_unavailable", transaction: id });
     stuck = false;
     expect(await own.settle(request)).toMatchObject({ success: false, errorReason: "transaction_replayed" });
-    expect(commands).toEqual(["SET", "GET", "SET", "GET"]);
+    expect(commands).toEqual(["SET", "EVAL", "SET", "EVAL"]);
     expect(rpc.sent).toHaveLength(0);
   });
 });

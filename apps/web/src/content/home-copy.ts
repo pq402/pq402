@@ -18,7 +18,7 @@ export const home: HomeCopy = {
   },
   hero: {
     title: 'Post-quantum payments on Solana',
-    lead: 'Sell to humans and AI agents with checkout links, or charge for your API by the request. Every payment returns a receipt signed with ML-DSA-65.',
+    lead: 'Sell to humans and AI agents with checkout links, or charge for your API by the request. Every PQ402 payment returns a receipt signed with ML-DSA-65.',
     primary: { label: 'Run a live payment', href: '/playground#demo' },
     secondary: { label: 'Create a checkout link', href: '/pay' },
     note: mainnet,

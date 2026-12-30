@@ -1,4 +1,4 @@
-import { getFacilitator } from "@/lib/facilitator";
+import { getSupportedNow } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
 
 export const runtime = "nodejs";
@@ -9,5 +9,5 @@ export function OPTIONS(request: Request) {
 }
 
 export async function GET(request: Request) {
-  return json(getFacilitator().getSupported(), 200, undefined, request);
+  return json(await getSupportedNow(), 200, undefined, request);
 }

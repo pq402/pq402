@@ -53,7 +53,7 @@ export function Console({ children, saved }: { children: ReactNode; saved: Saved
   const [picked, setPicked] = useState<FeedItem | typeof RUN | typeof SAVED | null>(null);
   const [now, setNow] = useState(0);
   const { data, failed, refresh } = useLive<Feed>('/api/v1/feed', near && !agent, 15_000);
-  const { data: supported } = useLive<{ signers?: Record<string, string> }>('/api/v1/supported', near && !agent, 600_000);
+  const { data: supported } = useLive<{ signers?: Record<string, string[]> }>('/api/v1/supported', near && !agent, 600_000);
   const { run, payments, start } = useLiveRun((id) => { setPicked((p) => (p === RUN ? null : p)); setSettled(id); void refresh(); });
   /** The last payment made here, shown as soon as it settles unless another row was picked meanwhile. */
   const [settled, setSettled] = useState('');
@@ -119,7 +119,7 @@ export function Console({ children, saved }: { children: ReactNode; saved: Saved
     tabs.current?.querySelectorAll('button')[next]?.focus();
   }
 
-  const facilitator = supported?.signers?.['solana-edgenet-pq'];
+  const facilitator = supported?.signers?.['solana-edgenet-pq']?.[0];
   const status = running ? (run.steps.length ? `Step ${stepOf(run) + 1} of ${STEPS.length}: ${STEPS[stepOf(run)]!.label}` : 'Starting') : settled && !run ? 'Your payment settled. The receipt is valid.' : '';
 
   return (

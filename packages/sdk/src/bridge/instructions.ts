@@ -67,7 +67,7 @@ export function inspectBridgeTransaction(transaction: Uint8Array): BridgeInspect
       const hash = text.slice(MEMO_PREFIX.length);
       if (text.startsWith(MEMO_PREFIX) && data.length === MEMO_PREFIX.length + 64 && isDigest(hash)) return { type: "memo", authorizationHash: hash };
     }
-    throw new Error("The transaction has an instruction that a PQ402 payment never has");
+    throw new Error("The transaction has an unexpected instruction");
   });
   const digests = digestBridgeTransaction(transaction);
   return {

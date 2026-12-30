@@ -259,14 +259,15 @@ export const examples: Record<string, Example> = {
           x402Version: 2, origin: 'https://pq402.com', apiBase: 'https://pq402.com/api/v1',
           kinds: [
             {
-              scheme: 'exact', network: 'solana-edgenet-pq',
+              x402Version: 2, scheme: 'exact', network: 'solana-edgenet-pq',
               extra: {
                 asset: 'SOL', transactionVersion: 2, signatureScheme: 'ml-dsa-44', feePayer: 'DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV',
                 payTo: 'DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV', maxTransactionBytes: 8192,
               },
             },
           ],
-          signers: { 'solana-edgenet-pq': 'DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV' },
+          extensions: [],
+          signers: { 'solana-edgenet-pq': ['DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV'] },
         },
       },
     ],
@@ -384,7 +385,7 @@ export const examples: Record<string, Example> = {
             url: 'https://pq402.com/api/v1',
             kinds: [
               {
-                scheme: 'exact', network: 'solana-edgenet-pq',
+                x402Version: 2, scheme: 'exact', network: 'solana-edgenet-pq',
                 extra: {
                   asset: 'SOL', transactionVersion: 2, signatureScheme: 'ml-dsa-44', feePayer: 'DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV',
                   payTo: 'DNQojCoh8EgXcxag2zNs3t7Ez6BcbE33ZEUbAe7L6qKV', maxTransactionBytes: 8192,

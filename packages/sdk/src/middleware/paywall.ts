@@ -61,6 +61,8 @@ export interface PaywallOptions {
    * One network, Edgenet by default. They can't be combined, or test money would unlock what others
    * pay real money for. `solana-mainnet-bridge` takes real SOL or USDC in ordinary Ed25519 transactions.
    * `local-sim` works only with the simulator that `pq402 dev` runs on this computer.
+   *
+   * An empty list with `exact` leaves only the standard offer, for directories that refuse terms with networks of other names.
    */
   networks?: Array<typeof NETWORK_EDGENET_PQ | typeof NETWORK_LOCAL_SIM | typeof NETWORK_MAINNET_BRIDGE>;
   /** This server's public origin, such as `https://example.com`. Set it behind a proxy that changes the address. */
@@ -71,8 +73,24 @@ export interface PaywallOptions {
    */
   basePath?: string;
   maxTimeoutSeconds?: number;
+  /**
+   * Off by default. Also takes standard x402 `exact` payments, from clients that don't know PQ402. Comes from `standardExact`
+   * in `@pq402xyz/sdk/x402`. They are signed with Ed25519 alone: no ML-DSA authorization, and no receipt.
+   */
+  exact?: ExactSeller;
   rpc?: EdgenetRpc;
   fetch?: typeof fetch;
+}
+
+/** A second way to pay, for clients of standard x402. */
+export interface ExactSeller {
+  readonly network: string;
+  /** Whether it takes real money. */
+  readonly mainnet: boolean;
+  /** Null if it can't be paid now, or if that isn't known `limitMs` after it was first asked. Without a limit, it waits for the answer. */
+  offer(limitMs?: number): Promise<PaymentRequirements | null>;
+  /** Settles a payment for its own offer, then calls the handler. Its answer says whether it is safe to pay again. */
+  respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response, signal?: AbortSignal, arrivedAt?: number): Promise<Response>;
 }
 
 export interface PaywallContext {
@@ -216,6 +234,8 @@ function paymentRequiredResponse(required: PaymentRequired, transaction?: string
   return Response.json(required, {
     status: 402,
     headers: {
+      // The terms can differ each time, and an answer to a payment is only for its buyer.
+      "cache-control": "no-store",
       [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(required),
       ...(transaction && { [HEADER_PQ402_TRANSACTION]: transaction }),
     },
@@ -311,6 +331,9 @@ function assertPrice(name: string, price: Price): void {
   }
 }
 
+/** How long a route with other offers waits for the standard one. */
+const OFFER_WAIT_MS = 2_000;
+
 export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {}) {
   const known: string[] = [NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE];
   const unknown = options.networks?.find((network) => !known.includes(network));
@@ -318,10 +341,15 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
   const bridge = options.networks?.includes(NETWORK_MAINNET_BRIDGE) ?? false;
   // Without this, a hosted facilitator's own address would be used, and the seller would never be paid.
   if (options.facilitatorUrl && !options.facilitator && !options.payTo && !envPayTo()) {
-    throw new Error("payTo is required with facilitatorUrl: set it to the address that should be paid");
+    throw new Error("payTo is required with facilitatorUrl");
   }
   if (!bridge && options.priceUsdc !== undefined) throw new Error(`priceUsdc works only with ${NETWORK_MAINNET_BRIDGE}`);
-  if (!bridge || options.priceLamports !== undefined) assertPrice("priceLamports", options.priceLamports ?? "");
+  const { exact } = options;
+  const only = options.networks?.length === 0;
+  if (only && (!exact || options.priceLamports !== undefined || options.facilitator || options.facilitatorUrl)) {
+    throw new Error("Without networks, a paywall needs exact with its own price and facilitator");
+  }
+  if ((!bridge && !only) || options.priceLamports !== undefined) assertPrice("priceLamports", options.priceLamports ?? "");
   if (options.priceUsdc !== undefined) assertPrice("priceUsdc", options.priceUsdc);
   if (options.origin !== undefined && new URL(options.origin).origin !== options.origin) {
     throw new Error("origin must be only a scheme and a host, such as https://example.com");
@@ -339,9 +367,12 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       throw new Error("payTo must be the Solana address to pay");
     }
   }
-  const facilitator = options.facilitator ?? (options.facilitatorUrl ? null : createFacilitator());
+  // Test money must never unlock what others pay real money for.
+  if (exact && !only && exact.mainnet !== bridge) throw new Error(`exact on Mainnet needs ${NETWORK_MAINNET_BRIDGE}, and on devnet a test network`);
+  const facilitator = options.facilitator ?? (options.facilitatorUrl || only ? null : createFacilitator());
 
   return async function paywall(request: Request, handler: WebHandler): Promise<Response> {
+    const arrivedAt = Date.now();
     const url = bridge || options.origin || basePath ? resourceUrl(request, options.origin, basePath) : request.url;
     // Without the quotes. A backslash counts twice, as it does in the receipt. Nothing is settled here, but a Mainnet buyer can
     // have paid already, if the terms came from a version without this limit.
@@ -349,11 +380,15 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       const message = `The URL is longer than ${MAX_RESOURCE_URL} characters. No payment was read. If you already paid for it, contact the seller.`;
       return Response.json({ error: "url_too_long", message }, { status: 414, headers: { "cache-control": "no-store" } });
     }
-    const accepts = await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
-    if (!accepts) {
-      // Whoever has already paid keeps the proof and can send it again.
-      return Response.json({ error: "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
-    }
+    const accepts = only ? [] : await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
+    const payload = await readPaymentPayload(request);
+    const isExact = payload?.accepted?.network === exact?.network;
+    // A facilitator that hangs must not hold up the other offers, and a payment for one of those needs no standard offer.
+    const offer = accepts && (await exact?.offer(only && !payload ? undefined : payload && !isExact ? 0 : OFFER_WAIT_MS).catch(() => null));
+    if (offer) accepts.push(offer);
+    // Whoever has already paid keeps the proof and can send it again.
+    const unavailable = () => Response.json({ error: only ? "facilitator_unreachable" : "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
+    if (!accepts || (!only && !accepts[0])) return unavailable();
     const required: PaymentRequired = {
       x402Version: X402_VERSION,
       error: "PAYMENT-SIGNATURE header is required",
@@ -362,7 +397,9 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     };
     const stopped = steps.terms?.(required);
     if (stopped) return stopped;
-    const payload = await readPaymentPayload(request);
+    // Also without an offer for now, because this one may have been sent before.
+    if (exact && payload && isExact) return exact.respond(payload, required, (context) => handler(request, context), request.signal, arrivedAt);
+    if (!accepts[0]) return unavailable();
     if (!payload) return paymentRequiredResponse(required);
 
     const submitted = submittedTransaction(payload, bridge);

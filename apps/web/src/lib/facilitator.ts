@@ -1,7 +1,9 @@
-import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
+import { after } from "next/server";
+import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type ExactSettler, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions, type SettlementStore } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 import { PAY_KEEP } from "./pay-rules";
 import { publicOrigin } from "./public-origin";
+import { standardExactSettings, standardExactSettler } from "./standard-exact";
 
 const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator; __pq402Payments?: PaymentStore };
 
@@ -20,7 +22,7 @@ class SharedPaymentStore extends RedisRestPaymentStore {
 }
 
 /** Vercel runs several instances, so production needs a store they all share. */
-function sharedPaymentStore(): PaymentStore | undefined {
+function sharedPaymentStore(): SettlementStore | undefined {
   const url = process.env.KV_REST_API_URL?.trim() || process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.KV_REST_API_TOKEN?.trim() || process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (url && token) return new SharedPaymentStore({ url, token });
@@ -71,6 +73,17 @@ function facilitatorWith(options: FacilitatorOptions): Facilitator {
   }
 }
 
+/** Standard x402 payments, whose network fees this server pays. A mistake in the settings turns only them off. */
+function standardExact(store: SettlementStore, shared: boolean): ExactSettler | undefined {
+  try {
+    const settings = standardExactSettings();
+    return settings && standardExactSettler(settings, store, shared);
+  } catch (error) {
+    console.error(`[pq402] Standard x402 payments are off: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
 export function getFacilitator(): Facilitator {
   if (!globalState.__pq402Facilitator) {
     const store = sharedPaymentStore();
@@ -78,8 +91,9 @@ export function getFacilitator(): Facilitator {
     // Real money needs a record of used payments that every server shares, and an RPC server of our own choice.
     const mainnetRpc = store && mainnetUrl ? new MainnetRpc({ url: mainnetUrl, timeoutMs: 5_000 }) : undefined;
     const origin = publicOrigin();
-    const payments = (globalState.__pq402Payments = store ?? new MemoryPaymentStore());
-    const facilitator = facilitatorWith({ store: payments, mainnetRpc, ...(origin !== null && { apiBase: `${origin}/api/v1` }) });
+    const payments = store ?? new MemoryPaymentStore();
+    globalState.__pq402Payments = payments;
+    const facilitator = facilitatorWith({ store: payments, mainnetRpc, exact: standardExact(payments, store !== undefined), ...(origin !== null && { apiBase: `${origin}/api/v1` }) });
     // Every route settles through this one method, so the public feed misses nothing and holds only real settlements.
     const settle = facilitator.settle.bind(facilitator);
     facilitator.settle = async (request) => {
@@ -90,6 +104,47 @@ export function getFacilitator(): Facilitator {
     globalState.__pq402Facilitator = facilitator;
   }
   return globalState.__pq402Facilitator;
+}
+
+const READY_WAIT_MS = 1_000;
+/** Whether standard payments could be settled when that was last known. */
+const lastReady = new WeakMap<ExactSettler, boolean>();
+
+async function askReady(exact: ExactSettler): Promise<boolean> {
+  const isReady = await exact.isReady();
+  if (!isReady && lastReady.get(exact) !== false) console.error(`[pq402] Standard x402 payments aren't offered for now: their RPC server or the payment store gives no answer, or the fee payer ${exact.feePayer} has too little SOL`);
+  lastReady.set(exact, isReady);
+  return isReady;
+}
+
+/** Waits a moment for the answer. If it takes longer, this returns the last one, and "no" before there was one. */
+async function isReadyNow(exact: ExactSettler): Promise<boolean> {
+  const asked = askReady(exact);
+  // Keeps a serverless instance alive until the answer is there for the next request. Outside a request, it comes anyway.
+  try { after(() => asked); } catch { /* Not in a request. */ }
+  let timer!: ReturnType<typeof setTimeout>;
+  const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(lastReady.get(exact) ?? false), READY_WAIT_MS)));
+  try {
+    return await Promise.race([asked, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/**
+ * Without standard x402 payments while their RPC server doesn't answer or their fee payer is out of SOL. A seller elsewhere would
+ * otherwise go on to offer them, and buyers would sign payments that can't settle.
+ */
+export async function getSupportedNow(): Promise<ReturnType<Facilitator["getSupported"]>> {
+  const facilitator = getFacilitator();
+  const supported = facilitator.getSupported();
+  const { exact } = facilitator;
+  if (!exact || (await isReadyNow(exact))) return supported;
+  return {
+    ...supported,
+    kinds: supported.kinds.filter(({ network }) => network !== exact.network),
+    signers: Object.fromEntries(Object.entries(supported.signers).filter(([network]) => network !== exact.network)),
+  };
 }
 
 /**

@@ -114,7 +114,9 @@ jobs:
       - name: Build the SDK
         run: pnpm --filter @pq402xyz/sdk build
       - name: Coverage
-        run: pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+        run: |
+          pnpm --filter @pq402xyz/sdk exec vitest run --coverage
+          pnpm --filter @pq402xyz/sdk exec vitest run --coverage --config vitest.exact.config.ts
       - name: Bundle size
         run: node scripts/size.mjs
 

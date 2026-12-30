@@ -49,13 +49,14 @@ export class EdgenetRpc {
 
   constructor(options: RpcClientOptions = {}) {
     this.url = options.url ?? EDGENET_RPC_URL;
-    // Browsers throw "Illegal invocation" if their own fetch is called as a method of another object.
     this.fetchImpl = options.fetch ?? ((input, init) => fetch(input, init));
     this.timeoutMs = options.timeoutMs ?? RPC_TIMEOUT_MS;
   }
 
   async call<T>(method: string, params: unknown[] = []): Promise<T> {
-    const response = await this.fetchImpl(this.url, {
+    // Browsers throw "Illegal invocation" if their own fetch is called as a method of another object.
+    const { fetchImpl } = this;
+    const response = await fetchImpl(this.url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ jsonrpc: "2.0", id: 1, method, params }),

@@ -4,7 +4,7 @@ import { CRATE } from '@/content/site-map';
 import * as code from '@/content/snippets';
 
 export default <>
-  <p>Every settled payment gets a receipt signed with ML-DSA-65. Anyone can check one offline, in your code, in a terminal or in the <a href="/verify">Receipt Verifier</a>. A valid receipt shows that the facilitator saw this payment confirmed.</p>
+  <p>Every settled PQ402 payment gets a receipt signed with ML-DSA-65. <a href="/docs/paywalls#standard-x402">Standard x402 payments</a> don’t. Anyone can check a receipt offline, in your code, in a terminal or in the <a href="/verify">Receipt Verifier</a>. A valid receipt shows that the facilitator saw this payment confirmed.</p>
   <Tabs label="Language" sync="lang">
     <Tab name="TypeScript" title="receipt.ts" code={sample.receiptCheck}><p>This accepts a receipt from the <a href="/docs/quickstart">demo payment</a>. For your own sales, use the <a href="#requirements">seller’s version</a>. <code>verifyReceipt</code> has PQ402’s published key built in and needs SDK 0.8.0 or later. It takes untrusted input and throws only if your options are wrong.</p></Tab>
     <Tab name="Rust" title="src/lib.rs" code={sample.receiptRust}>

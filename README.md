@@ -11,7 +11,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-ff4b1f" alt="MIT license"></a>
 </p>
 
-**Post-quantum payments for AI agents on Solana.** PQ402 is a TypeScript SDK, an MCP server and a hosted API for HTTP 402 payments. An agent pays for an API within the limit you set, and gets a receipt signed with ML-DSA-65. Sellers can accept SOL and USDC on Solana Mainnet.
+**Post-quantum payments for AI agents on Solana.** PQ402 is a TypeScript SDK, an MCP server and a hosted API for HTTP 402 payments. An agent pays for an API within the limit you set, and gets a receipt signed with ML-DSA-65 for each PQ402 payment. Sellers can accept SOL and USDC on Solana Mainnet.
 
 [Website](https://pq402.com) · [Docs](https://pq402.com/docs) · [Examples](examples) · [Protocol](docs/PROTOCOL.md) · [Wire format](docs/WIRE-FORMAT.md) · [OpenAPI](spec/openapi.yaml) · [Threat model](docs/THREAT-MODEL.md) · [Changelog](CHANGELOG.md)
 
@@ -238,6 +238,7 @@ HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functio
 | Paywalls for Next.js, Hono, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
 | [Checkout Links](docs/PROTOCOL.md#pq402-pay): links, checkouts and receipts on both networks | Agent credits on Mainnet |
 | [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |
+| [Standard x402 payments](docs/PROTOCOL.md#standard-x402-payments) in USDC, if the seller turns them on: Ed25519 only, with no ML-DSA authorization and no receipt. Nothing about them is post-quantum. Needs a release after 0.11.1 | Standard x402 payments from smart wallets, or split between sellers |
 
 ## Mainnet Bridge Mode
 
@@ -295,7 +296,7 @@ Starter templates that each work on their own. [How to copy one](examples/README
 | [agent-client](examples/agent-client) | An agent that pays with ML-DSA-44 and checks the receipt. Also pays on Mainnet with Bridge Mode |
 | [qavvi-capsule-bridge](examples/qavvi-capsule-bridge) | A Bridge Mode payment that is signed only after the separate `@qavvi/capsules` package has reviewed its terms |
 
-If you run your own facilitator on more than one server, give them a shared store such as `RedisRestPaymentStore`. If the store is down, payments are refused.
+If you run your own facilitator on more than one server, give them a shared store such as `RedisRestPaymentStore`. If the store is down, payments are refused. [Set up Redis for it](docs/PROTOCOL.md#how-it-settles): no eviction, near your servers, and a plan without a monthly limit of commands.
 
 ## Cross-verification
 

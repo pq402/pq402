@@ -65,8 +65,8 @@ const find = (name: string) => operations.find(({ path, method }) => `${method.t
 describe("a directory of x402 APIs", () => {
   it("can read the file that pq402.com serves", () => {
     expect(problems(served)).toEqual([]);
-    // The YAML refers to one request body three times. That alone made the directory drop the whole file.
-    expect(problems(source)).toEqual(["/verify", "/settle", "/settle/recover"].map((path) => `${path}.post.requestBody.content`));
+    // A `$ref` to a request body, instead of the YAML anchor, would make the directory drop the whole file.
+    expect(problems(source)).toEqual([]);
   });
 
   it("finds every operation again by its URL", () => {

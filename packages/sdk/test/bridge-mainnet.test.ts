@@ -574,7 +574,7 @@ describe("the buyer's clock", () => {
 
   it.each([-6, -11, -60])("%i minutes off: refuses before the wallet signs", async (minutes) => {
     const { signTransaction, paid } = payAt(minutes);
-    await expect(paid).rejects.toThrow(/clock and the facilitator's differ.*5 minutes behind, so nothing was signed\. Check it/);
+    await expect(paid).rejects.toThrow(/clock is over 5 minutes behind the facilitator's, so nothing was signed/);
     expect(signTransaction).not.toHaveBeenCalled();
     expect(chain.landed.size).toBe(0);
   });
