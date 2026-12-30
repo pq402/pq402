@@ -11,7 +11,7 @@ const status = `{
 }`;
 
 export default <>
-  <p>PQ402 settles on two networks and one simulator. Take real SOL and USDC through Mainnet Bridge Mode. Before that, build in the local simulator, or on Solana’s temporary test network while it runs. Money has no value in either.</p>
+  <p>PQ402’s own payments settle on two networks and one simulator. Take real SOL and USDC through Mainnet Bridge Mode. Before that, build in the local simulator, or on Solana’s temporary test network while it runs. Money has no value in either.</p>
   <Table label="Networks compared" head={['', 'Mainnet Bridge Mode', 'Test network', 'Local simulator']} rows={[
     ['Network ID', <code key="m">solana-mainnet-bridge</code>, <code key="e">solana-edgenet-pq</code>, <code key="l">local-sim</code>],
     ['Money', 'Real SOL and USDC', 'Test SOL, no value', 'Simulated SOL'],

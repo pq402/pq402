@@ -4,11 +4,19 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
-Sellers can take standard x402 payments in USDC on Solana next to PQ402's own, and agents can pay standard x402 sellers. Both are off until you turn them on.
+## [0.12.0] - 2026-12-30
 
-These payments are ordinary Ed25519 transactions. They have no ML-DSA authorization and no receipt, and nothing about them is post-quantum.
+Sellers who self-host a paywall can take standard x402 payments in USDC on Solana next to PQ402's own, and agents can pay standard x402 sellers. Both are off until you turn them on. These payments are ordinary Ed25519 transactions. They have no ML-DSA authorization and no receipt, and nothing about them is post-quantum.
 
 Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.
+
+The agent tools check the budget before a Mainnet review, and tell your code what the seller answered. The MCP server keeps a seller's words out of its own statements.
+
+Read "Check before you update" first if your code reads `signers` from `/supported` or `getSupported()`, if you use `createPq402Tool`, `mainnet.review`, `RedisRestPaymentStore` or the MCP server, or if you write TypeScript. In the Rust crate, only the error code of some refused transactions changes.
+
+`^0.11.0` doesn't update to 0.12 by itself, so change it in your `package.json`.
+
+PQ402 is beta software without an independent security audit. In Bridge Mode, Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
 
 ### Check before you update
 
@@ -16,14 +24,17 @@ Standard x402 payments have been tested only on an offline Solana chain. No paym
 - **On pq402.com, this holds also while standard payments are off.** `GET /api/v1/supported` has the new shape, and so have the `kinds` in `GET /api/v1/discovery/resources`, where `x402Version` is new. `POST /verify` and `POST /settle` answer 413 `body_too_large` to a body over 131,072 bytes. Before, they read bodies of any size.
 - **TypeScript:** `SupportedKind` has a new required field, `x402Version`.
 - **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
-- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays for something and throws or wraps that payment's error, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
 - **`contentType` in the result of `createPq402Tool` is the media type alone,** in lower case, such as `text/html`. Before, it was the whole header, with parameters such as `charset`. It is null if the type isn't valid or has over 100 characters.
 - **Agent tools: a seller with only a standard offer in USDC on Mainnet is `mainnet_not_enabled`** while `standardExact` is off. Before, it was `unsupported_terms`. Nothing is signed in either case.
 - **A paywall with `networks: []` and without `exact` throws at start.** Before, it answered with a 402 that had no offers.
 - **`RedisRestPaymentStore` needs `EVAL` to give a receipt again.** Settling on Edgenet needed it already. Mainnet Bridge still settles without it, but a token that may not run `EVAL` can no longer look up a lost Bridge receipt.
+- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`, or `over_call_limit` or an agent error's own code if the review threw a `PaymentLimitError` or a `Pq402AgentError`. The original error is in `cause`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays for something and throws or wraps that payment's error, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
+- **A payment holds its part of the budget while `mainnet.review` runs.** Other calls can get `over_budget` in the meantime, also if the review is refused later and the money is freed. Before, that was so only with a spending policy. A review that never ends holds the money until the call's `signal` is aborted, so give `onReview` a time limit.
 - **MCP server: an empty `PQ402_MAX_LAMPORTS` stops it at start.** Before, it meant the default of 0.01 SOL, which may be more than you wanted. The same goes for an empty `PQ402_QAVVI_MAX_LAMPORTS` while the guard is on. Fill it in or remove it.
 - **MCP server: a seller's words moved.** `receiptProblem` no longer quotes what a seller says, except `settlement_failed` and `no reason given`, which read as before. Anything else is in the new `untrustedText`, and in a text block of its own. That includes an asset or a scheme that isn't supported, the faucet's answer, and the `resource` in the text of `pq402_verify_receipt`. A result can have one more text block than before, so don't rely on their number.
 - **MCP server: `simulated: true` alone isn't a proof.** Without `PQ402_API`, only the seller's own address says that it is a simulator. The new `simulatedAccordingTo` is then `seller`, and the text no longer says that no real payment was made.
+- **MCP server: a limit for a seller can be used up right after the update,** because all spellings of its address now count together, also for what was already paid. Update every app that shares the folder of the rules: an older server still counts each spelling by itself.
+- **MCP server: a `local-sim` payment can be refused.** The facilitator now has to say that it is a simulator, as `pq402 dev` does.
 
 ### Added
 
@@ -36,6 +47,11 @@ Standard x402 payments have been tested only on an offline Solana chain. No paym
 - **`receiptUrlMatches` in the result of `pq402_pay_edgenet`.** It is `false`, and the text says so, if a valid receipt names another URL than the one that was paid. The seller chooses that URL. The outcome is still `paid`.
 - The example [`qavvi-capsule-bridge`](examples/qavvi-capsule-bridge/README.md#give-it-to-an-agent) has a payment tool for an agent, with limits and then the optional review by `@qavvi/capsules`. `npm run agent:check` runs a real review with new keys, and never signs or sends a Mainnet transfer.
 
+### Changed
+
+- The description of `createPq402Tool` that the model reads now also says that the content type and the payment's details come from an outside server, and aren't instructions.
+- **The served [`openapi.json`](https://pq402.com/openapi.json)** now has whole paths, such as `/api/v1/settle`, and the request bodies and prices inside each operation, so that x402 directories can read it. The API's URLs and the operation IDs stay the same. If you generate a client from the file, it sees another base URL, `https://pq402.com`, other path keys, and the security scheme `apiKey` instead of `MerchantToken`.
+
 ### Fixed
 
 - **`RedisRestPaymentStore` reads where the writes go.** It uses `EVAL` instead of `GET`, because with read regions a plain read can be a moment behind, and a used payment then looks new. This covers PQ402's own payments too.
@@ -43,22 +59,18 @@ Standard x402 payments have been tested only on an offline Solana chain. No paym
 - **MCP server: a seller can't write into the server's own statements.** The reason for a refusal, or the asset or scheme in the terms, stood in the middle of the server's text. A seller could end the quotes there and add, for example, that nothing was paid and that the model should pay again. Such text is now only in a block of its own, as an escaped string that is marked as untrusted. An error that the server doesn't know is treated in the same way. In `pq402_verify_receipt`, values that aren't in their usual form are shown there too, and `qavvi.reviewDigest` is null if it isn't a digest.
 - **MCP server: `receipt` has only what was signed.** A seller could add members to the receipt, or text after the base64 of its signature or key, and it came back as part of the "full signed receipt". Everything inside `fields` is covered by the facilitator's signature, so a seller can't add anything there, unless it is the facilitator itself. Without `PQ402_API`, that is possible for a simulated payment.
 - **MCP server: a payment that calls itself simulated is checked.** A program on your computer could ask for a `local-sim` payment, settle it on Edgenet, and the result still said that no real payment was made. The facilitator must now say that it is a simulator, or nothing is signed. Edgenet's SOL has no value.
-- **MCP server: the limit for each seller holds for every spelling of its address.** `https://shop.example.` with a dot at its end had a limit of its own, and so had `localhost`, `127.0.0.1` and `[::1]` with the same port. What was already paid counts for the one that is left, so a limit can be used up right after the update. The daily limit for everyone together always counted all of them. Update every app that shares the folder: an older server still counts each spelling by itself.
+- **MCP server: the limit for each seller holds for every spelling of its address.** `https://shop.example.` with a dot at its end had a limit of its own, and so had `localhost`, `127.0.0.1` and `[::1]` with the same port. The daily limit for everyone together always counted all of them.
 - **MCP server: `pq402_policy_status` no longer says `active` if the folder of the rules can't be used,** for example because other users can open it. Every payment was refused then, and still is. `pq402-mcp resume` says so too, and suggests deleting `state.json` only if that file itself can't be used.
 - The [threat model](docs/THREAT-MODEL.md#spending-policies) said that a running process refuses every payment once its state is gone. That is true for `createSpendingPolicy`, but the MCP server starts from zero.
-- **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards. The payment now holds its part of the budget while it is reviewed.
+- **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards.
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
 - **A number that doesn't fit its field is an error.** `serializeMessageV2` cut such numbers short: program index 257 became 1, and account index 256 became 0, the fee payer. Numbers that are too large, negative or not whole now throw, and so do counts and lengths. The same goes for `encodeMlDsaTypedSignature`, `typedSignerAddressAtBump` and `buildBridgeTransaction`, where an `amount` or a `computeUnitPrice` outside 64 bits became another one. Valid input gives the same bytes as before. `createPq402Client` and `bridgeFetch` already refused such an amount, but `bridgeFetch` didn't check its option `computeUnitPrice`.
 - **`buildBridgeTransaction` refuses addresses and blockhashes that aren't 32 bytes long.** A `payTo` with 31 bytes and a blockhash with 33 made up for each other, and gave a transaction that pays someone else. `bridgeFetch` already checked both. `usdcAccount` refuses such addresses too.
 - **Agent tools:** a payment that your own code made could be hidden behind an error that says that nothing was paid. If a hook, a review or your `fetch` now throws or wraps the error of a payment that may have gone through, from `createPq402Fetch`, `createPq402Client`, `bridgeFetch`, `exactFetch` or `payCheckout`, you get a `Pq402AgentError` whose `paid` says so. For that, the error of `createPq402Client` now has `paid: "unknown"`. The errors inside an `AggregateError` count too. If the call was aborted with that same error, it counts as an abort.
 - **Agent tools:** an `onPayment` that returns a promise can reject without harm, as it could already throw. Before, that was an unhandled rejection, which ends a Node.js process.
 - **Browsers:** `EdgenetRpc` and `payCheckout` accept the browser's own `fetch` as their `fetch` option. Before, they called it in a way that browsers refuse with "Illegal invocation". `sendPayment` and the agent tools work in browsers without `AbortSignal.any`.
+- The example [`hono-paywall`](examples/hono-paywall/README.md) says that it needs Node.js 22.12 or later, as its version of `@hono/node-server` does. The SDK still runs on Node.js 20.19.
 - **`pq402-wire`:** `verify` says `malformed` if a transaction doesn't have two signers, also if one of them uses Ed25519. It said `ed25519_signer`, against the order in [`spec/README.md`](spec/README.md). Such a transaction was always refused.
-
-### Changed
-
-- The description of `createPq402Tool` that the model reads now also says that the content type and the payment's details come from an outside server, and aren't instructions.
-- **The served [`openapi.json`](https://pq402.com/openapi.json)** now has whole paths, such as `/api/v1/settle`, and the request bodies and prices inside each operation, so that x402 directories can read it. The API's URLs and the operation IDs stay the same. If you generate a client from the file, it sees another base URL, `https://pq402.com`, other path keys, and the security scheme `apiKey` instead of `MerchantToken`.
 
 ## [0.11.1] - 2026-12-29
 
@@ -523,6 +535,7 @@ First release.
 - HTTP 402 client, paywalls for Next.js, Express and web-standard servers, and a facilitator with replay protection.
 
 [Unreleased]: https://github.com/pq402/pq402/commits/main
+[0.12.0]: https://github.com/pq402/pq402/releases/tag/v0.12.0
 [0.11.1]: https://github.com/pq402/pq402/releases/tag/v0.11.1
 [0.11.0]: https://github.com/pq402/pq402/releases/tag/v0.11.0
 [0.10.2]: https://github.com/pq402/pq402/releases/tag/v0.10.2

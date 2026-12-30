@@ -238,7 +238,7 @@ HTTP 402 is one way to use it. The SDK's wallet, transaction and receipt functio
 | Paywalls for Next.js, Hono, Express and web-standard servers | Mainnet payments from the command line or the MCP server |
 | [Checkout Links](docs/PROTOCOL.md#pq402-pay): links, checkouts and receipts on both networks | Agent credits on Mainnet |
 | [Bridge Mode](#mainnet-bridge-mode): Mainnet SOL and USDC, sent with Ed25519 | Tokens other than SOL and USDC on Mainnet |
-| [Standard x402 payments](docs/PROTOCOL.md#standard-x402-payments) in USDC, if the seller turns them on: Ed25519 only, with no ML-DSA authorization and no receipt. Nothing about them is post-quantum. Needs a release after 0.11.1 | Standard x402 payments from smart wallets, or split between sellers |
+| [Standard x402 payments](docs/PROTOCOL.md#standard-x402-payments) in USDC, if the seller turns them on: Ed25519 only, with no ML-DSA authorization and no receipt. Nothing about them is post-quantum. From 0.12.0 | Standard x402 payments from smart wallets, or split between sellers |
 
 ## Mainnet Bridge Mode
 

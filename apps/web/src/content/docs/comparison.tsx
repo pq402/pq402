@@ -33,6 +33,7 @@ export default <>
   </ul>
 
   <H2 id="different">What is different</H2>
+  <p>This is about PQ402’s own payments. A paywall can <a href="#compatibility">take standard ones too</a>.</p>
   <ul>
     <li><strong>The networks are PQ402’s own.</strong> They are <code>solana-edgenet-pq</code>, <code>solana-mainnet-bridge</code> and, for development, <code>local-sim</code>.</li>
     <li><strong>Payments travel in the body.</strong> A post-quantum payment is too large for a header, so the client sends <code>PAYMENT-SIGNATURE: body</code> and the payment as JSON.</li>
@@ -42,7 +43,7 @@ export default <>
 
   <H2 id="compatibility">Use them together</H2>
   <p>A standard x402 Solana client can’t make PQ402’s own payments. It doesn’t support TransactionV2, and Bridge Mode needs an ML-DSA-65 authorization. For those, buyers need the PQ402 SDK, command line or MCP server.</p>
-  <p>A seller can also take <a href="/docs/paywalls#standard-x402">standard x402 payments</a> in USDC, which are off by default and need a release after 0.11.1. They are ordinary Ed25519 transfers with no ML-DSA authorization and no PQ402 receipt, so nothing about them is post-quantum.</p>
+  <p>A seller can also take <a href="/docs/paywalls#standard-x402">standard x402 payments</a> in USDC, which are off by default and work from 0.12.0. They are ordinary Ed25519 transfers with no ML-DSA authorization and no PQ402 receipt, so nothing about them is post-quantum. They haven’t been tested with real money yet. An agent can also <a href="/docs/agents#standard-x402">pay standard x402 sellers</a>.</p>
   <p>An x402 client can still read PQ402’s terms, and find its paid resources at <a href="https://pq402.com/api/v1/discovery/resources">/discovery/resources</a>, in the format of x402 version 2’s discovery API.</p>
 
   <H2 id="next">Next steps</H2>

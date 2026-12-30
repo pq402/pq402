@@ -70,7 +70,7 @@ export const questions = {
     { question: 'Who holds the money?', answer: 'Checkout payments go from the buyer’s wallet to yours. PQ402 charges no protocol fee in beta. Prepaid agent sessions work differently: PQ402 holds the test SOL deposit until the session closes.' },
     { question: 'Why does Solana need new signatures?', answer: 'An ordinary Solana address is an Ed25519 public key. Shor’s algorithm, on a large enough quantum computer, could recover the secret key from it. No such machine is publicly known to exist. ML-DSA has no known efficient quantum attack.' },
     { question: 'Which cryptography does PQ402 use?', answer: 'ML-DSA, the signature standard NIST published as FIPS 204. ML-DSA-44 signs transactions, and ML-DSA-65 signs authorizations and receipts. ML-KEM-768 encrypts paid API answers. All of it runs on the open-source @noble/post-quantum library.' },
-    { question: 'How does PQ402 work with x402?', answer: 'PQ402 uses the same HTTP 402 flow and adds TransactionV2, the Solana format that carries ML-DSA signatures. Buyers and sellers use the PQ402 SDK, which covers both sides.' },
+    { question: 'How does PQ402 work with x402?', answer: 'PQ402 uses the same HTTP 402 flow and adds TransactionV2, the Solana format that carries ML-DSA signatures. Buyers and sellers use the PQ402 SDK, which covers both sides. Sellers who host their own paywall can also take standard x402 payments in USDC. Those use Ed25519 alone, with no ML-DSA authorization and no receipt.' },
   ],
 };
 
@@ -119,7 +119,7 @@ export const roadmap = {
   eyebrow: 'Roadmap',
   title: 'Live today, native on Mainnet next',
   stages: [
-    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.11.1', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
+    { state: 'live', label: 'Live', when: 'Shipped', version: 'v0.12.0', lead: 'Checkout links, API paywalls and agent payments, with SOL and USDC on Mainnet.', points: [
       'Checkout links, split payments and public receipts, paid straight to the seller’s wallet',
       'Mainnet Bridge Mode for SOL and USDC, with ML-DSA-65 receipts. Transfers settle with Ed25519',
       'TransactionV2 (0x82) with two ML-DSA-44 signers, in the local simulator and on Solana’s test network while it runs',
@@ -131,7 +131,7 @@ export const roadmap = {
       'Signed settlement webhooks, and an optional integration with @qavvi/capsules',
       'A Solana 3.0 readiness scanner with a GitHub Action, and wallet risk scores from A to F',
     ] },
-    { state: 'planned', label: 'Planned', when: 'In planning', version: 'v0.12', lead: 'More ways to hold keys, route payments and connect agents.', points: [
+    { state: 'planned', label: 'Planned', when: 'In planning', version: 'v0.13', lead: 'More ways to hold keys, route payments and connect agents.', points: [
       'Winternitz (WOTS+) vault for post-quantum custody on Mainnet',
       'Routing across more than one facilitator',
       'Adapters for more AI agent frameworks',
@@ -142,7 +142,7 @@ export const roadmap = {
       'A drop-in cutover for apps that use PQ402',
     ] },
   ],
-  note: 'From post-quantum authorization to native on-chain signing. v0.11.1 is live. v0.12 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
+  note: 'From post-quantum authorization to native on-chain signing. v0.12.0 is live. v0.13 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
   more: [link('Solana’s status page', 'https://solana.com/upgrades/post-quantum-transaction-signing'), link('the full timeline', '/quantum#roadmap')],
 };
 

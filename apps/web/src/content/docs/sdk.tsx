@@ -10,7 +10,7 @@ const table = (label: string, head: string[], rows: [string, ReactNode][]) => <T
 const reasons = (label: string, list: string) => <p>{label} {names(list)}.</p>;
 
 export default <>
-  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.11.1 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
+  <p>The TypeScript SDK pays for HTTP 402 resources, sells them, and checks receipts. This page lists everything that <code>@pq402xyz/sdk</code> 0.12.0 exports. For a guided start, see the <a href="/docs/quickstart">Quickstart</a>.</p>
   <Block title="Terminal" lang="bash" code={code.install} />
   <Block title="pay.mts" code={code.pay} />
   <p>It needs Node.js 20.19 or later. It ships as ES modules and CommonJS, with types. The main entry, <code>/agents</code> and <code>/x402</code> also run in browsers. Going by the features they use, that takes Chrome or Edge 103, Firefox 100 or Safari 16, and <code>payCheckout</code> needs Chrome or Edge 120, Firefox 115 or Safari 17. Only Chromium was tested. The package has no side effects, so bundlers can drop what you don’t use. Below version 1.0, a minor version can break existing code.</p>
@@ -23,7 +23,7 @@ export default <>
     ['@pq402xyz/sdk/hono', 'pq402Middleware, paywall and requireReceipt as Hono middleware'],
     ['@pq402xyz/sdk/express', 'pq402Middleware, paywall and requireReceipt as Express middleware'],
     ['@pq402xyz/sdk/agents', 'A model tool and a fetch, both with an allowlist and a budget'],
-    ['@pq402xyz/sdk/x402', 'Standard x402 payments on Solana, for buyers and sellers that don’t use PQ402. Needs a release after 0.11.1'],
+    ['@pq402xyz/sdk/x402', 'Standard x402 payments on Solana, for buyers and sellers that don’t use PQ402. From 0.12.0'],
     ['@pq402xyz/sdk/react', 'A checkout button and dialog. Needs React 18 or later'],
     ['@pq402xyz/sdk/qavvi', 'An optional integration with @qavvi/capsules, which you install yourself. It needs Node.js 22.13 or later'],
   ])}
@@ -370,7 +370,7 @@ export default <>
     <Field name="signer" type="TxV2Signer">The wallet that pays on the test network. Without it, each payment uses a temporary wallet with free test SOL.</Field>
     <Field name="allowedMethods" type={'("GET" | "HEAD" | "POST")[], default ["GET"]'}>Methods that may be requested.</Field>
     <Field name="api" type="string, default PQ402_API_BASE">The API base of the facilitator to trust.</Field>
-    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt. After 0.11.1, <code>httpStatus</code> and <code>delivered</code> say <a href="/docs/agents#delivered">what the seller answered</a>, if it did.</Field>
+    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt. From 0.12.0, <code>httpStatus</code> and <code>delivered</code> say <a href="/docs/agents#delivered">what the seller answered</a>, if it did.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top. With <code>standardExact: true</code>, it also <a href="/docs/agents#standard-x402">pays standard x402 sellers</a> in USDC.</Field>
     <Field name="beforeExactSign" type="(request: ExactSignRequest) => Promise<void> | void">Called before the transaction of a standard x402 payment is signed. If it throws, nothing is signed or sent.</Field>
@@ -646,7 +646,7 @@ export default <>
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
 
   <H2 id="standard-x402">Standard x402</H2>
-  <p>From <code>@pq402xyz/sdk/x402</code>, for the <code>exact</code> scheme of x402 on Solana. These are ordinary Ed25519 payments, with no ML-DSA authorization and no PQ402 receipt. It needs a release after 0.11.1, and <a href="/docs/paywalls#standard-x402">it hasn’t been tested with real money</a>. The guides are <a href="/docs/paywalls#standard-x402">for sellers</a> and <a href="/docs/agents#standard-x402">for agents</a>.</p>
+  <p>From <code>@pq402xyz/sdk/x402</code>, for the <code>exact</code> scheme of x402 on Solana. These are ordinary Ed25519 payments, with no ML-DSA authorization and no PQ402 receipt. It works from 0.12.0, and <a href="/docs/paywalls#standard-x402">it hasn’t been tested with real money</a>. The guides are <a href="/docs/paywalls#standard-x402">for sellers</a> and <a href="/docs/agents#standard-x402">for agents</a>.</p>
 
   <H3 id="standard-exact">standardExact</H3>
   <p>Makes the standard offer for the <code>exact</code> option of a paywall.</p>

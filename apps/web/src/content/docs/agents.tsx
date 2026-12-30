@@ -70,7 +70,7 @@ export default <>
   </Note>
 
   <H3 id="delivered">Paid and delivered are different</H3>
-  <p>In SDK versions after 0.11.1, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
+  <p>From SDK 0.12.0, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
   <Fields>
     <Field name="httpStatus" type="number">The HTTP status of that answer. Missing if no usable answer came.</Field>
     <Field name="delivered" type="boolean"><code>true</code> for a 2xx status and <code>false</code> for 4xx or 5xx. Missing for a redirect, or if no usable answer came, because then nobody knows. Also missing if a seller that sends the transfer itself never gave a clear answer.</Field>
@@ -83,6 +83,7 @@ export default <>
 
   <H3 id="review">Require a review</H3>
   <p>To have each Mainnet payment’s terms reviewed first, set <code>review: createQavviBridgeReview()</code> inside <code>mainnet</code>. It is an optional integration with <code>@qavvi/capsules</code>, a separate open-source package. The model can’t turn it off.</p>
+  <p>This describes SDK 0.12.0. In 0.11.1 and earlier, a failed review is <code>payment_not_made</code>, aborting doesn’t end the review, and without a spending policy the budget is checked after the review.</p>
   <ul>
     <li><strong>The order is fixed.</strong> <code>maxPerCall</code>, then <code>budget</code>, then a <a href="#spending-policy">spending policy</a> if you set one, then the review, then your <code>beforeSign</code>, then the wallet. A payment above a limit is never sent for review.</li>
     <li><strong>Ask a person in <code>onReview</code>.</strong> The review’s expiry is checked again after it. If it throws, nothing is signed.</li>
@@ -90,10 +91,10 @@ export default <>
     <li><strong>It fails closed.</strong> If the review fails or Qavvi can’t be reached, the code is <code>review_failed</code> and nothing is signed.</li>
     <li><strong>Qavvi sees the terms.</strong> The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for its worker, in a stand-in with the same terms. It never sees the transaction your wallet signs, which PQ402’s own code checks. See <a href="/docs/review#scope">what the review covers</a>.</li>
   </ul>
-  <p>In SDK 0.11.1 and earlier, a failed review is <code>payment_not_made</code>, aborting doesn’t end the review, and without a spending policy the budget is checked after the review. The <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge#give-it-to-an-agent`}>example</a> has a check that runs a real review and spends nothing.</p>
+  <p>The <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge#give-it-to-an-agent`}>example</a> has a check that runs a real review and spends nothing.</p>
 
   <H3 id="standard-x402">Pay standard x402 sellers</H3>
-  <p>With <code>mainnet.standardExact</code>, the agent also pays sellers that offer only x402’s <code>exact</code> scheme, in USDC on Solana Mainnet. It is off by default, and it needs a release after 0.11.1.</p>
+  <p>With <code>mainnet.standardExact</code>, the agent also pays sellers that offer only x402’s <code>exact</code> scheme, in USDC on Solana Mainnet. It is off by default, and it works from 0.12.0.</p>
   <Note kind="warning" title="Not tested with real money"><p>Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.</p></Note>
   <Block title="agent.ts" code={sample.agentExact} />
   <p>Make <code>wallet</code> with <code>mainnetWalletFromSecretKey</code> and <code>authorizationKey</code> with <code>deriveMlDsa65Keypair</code>. The key is required, but standard payments don’t use it.</p>

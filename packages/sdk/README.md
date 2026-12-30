@@ -466,7 +466,7 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 - **PQ402's facilitator doesn't check the review.** It copies the digest. `verifyQavviReviewBinding({ evidence, authorization, receipt, receiptKey, transaction })` checks the link and, if you pass the signed `transaction`, that it is the authorized one, and `verifySolanaReview` from `@qavvi/capsules` checks the review itself.
 - **The receipt holds the result.** From 0.9.0, `qavviVerdict` in the signed receipt has the review's ID, the hash of its policy, the transaction's digest and the time. `checkQavviVerdict(receipt.fields)` compares them with the payment offline, and `pq402 verify` shows them. It is what the payer's client reported: only the evidence proves it.
 - **Split payments** get one review for each recipient.
-- **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed. The agent tools then answer `review_failed`, after 0.11.1.
+- **It fails closed.** If the review fails or Qavvi can't be reached, nothing is signed. From 0.12.0, the agent tools then answer `review_failed`.
 - **It sends the terms**, encrypted for the worker, to `qavvi.xyz`. You trust Qavvi's package to check the worker. PQ402 hasn't audited it.
 
 `createQavviEdgenetGuard({ maxLamports })` is the same idea for test payments on Edgenet, as `beforeEdgenetSign` in `preparePayment` and `createSessionClient`. It refuses a payment above `maxLamports` with a `QavviPolicyError` before anything is signed.
@@ -477,7 +477,7 @@ To check Mainnet payments with your own facilitator, give it an RPC server you t
 
 ## Standard x402 payments
 
-Needs a release after 0.11.1. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. It is off by default.
+From 0.12.0. With `exact`, a paywall also takes USDC payments on Solana from standard x402 clients with an ordinary wallet. It is off by default.
 
 **Not tested with real money.** Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts. Phantom and Solflare can add guards to a payment, which are extra safety checks. The [ones they were seen to add](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#guards-that-wallets-add) are accepted by `createExactFacilitator`.
 

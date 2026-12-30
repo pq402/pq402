@@ -86,7 +86,7 @@ export default <>
   <p><code>expressPaywall</code>, also in the main entry, sends what your handler returns: a <code>Response</code>, or a value as JSON. The handler can also answer through <code>res</code> before it returns. It needs <code>express.json()</code> before it. For new Express code, use <code>paywall</code> or <code>pq402Middleware</code>.</p>
 
   <H2 id="standard-x402">Take standard x402 payments</H2>
-  <p>With the <code>exact</code> option, standard x402 clients with an ordinary Solana wallet can pay your route in USDC, also ones that don’t know PQ402. It is off by default, and it needs a release after 0.11.1.</p>
+  <p>With the <code>exact</code> option, standard x402 clients with an ordinary Solana wallet can pay your route in USDC, also ones that don’t know PQ402. It is off by default, and it works from 0.12.0.</p>
   <Block title="app/api/report/route.ts" code={more.paywallExact} />
   <Note kind="warning" title="Not tested with real money"><p>Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.</p></Note>
   <Note kind="warning" title="Ordinary Ed25519 payments"><p>A standard payment has no ML-DSA authorization and no PQ402 receipt. Nothing about it is post-quantum. Your handler gets <code>settle</code> with the payer and the transaction, and <code>payment.receipt</code> is null. <code>withPQ402</code> and <code>pq402Middleware</code> don’t take this option, because they promise a receipt.</p></Note>

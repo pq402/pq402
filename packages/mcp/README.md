@@ -99,7 +99,7 @@ An optional integration with [`@qavvi/capsules`](https://www.npmjs.com/package/@
   "mcpServers": {
     "pq402": {
       "command": "npx",
-      "args": ["-y", "-p", "@pq402xyz/mcp", "-p", "@qavvi/capsules@0.32.0", "pq402-mcp", "--qavvi-guard"],
+      "args": ["-y", "-p", "@pq402xyz/mcp", "-p", "@qavvi/capsules@0.37.0", "pq402-mcp", "--qavvi-guard"],
       "env": { "PQ402_QAVVI_MAX_LAMPORTS": "1000000" }
     }
   }
