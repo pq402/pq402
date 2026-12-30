@@ -6,7 +6,7 @@ import { GET as discoveryRoute } from "@/app/api/v1/discovery/resources/route";
 import { GET as supportedRoute } from "@/app/api/v1/supported/route";
 import { POST as verifyRoute } from "@/app/api/v1/verify/route";
 import { getFacilitator } from "@/lib/facilitator";
-import { resetPayMemory } from "@/lib/pay-store";
+import { giveUseBack, resetPayMemory, takeUse } from "@/lib/pay-store";
 import { resetRateLimiters, standardSettleTotalLimiter, standardTotalLimiter } from "@/lib/rate-limit";
 import { standardExactSettings, standardExactSettler } from "@/lib/standard-exact";
 import { wellKnown } from "@/lib/well-known";
@@ -297,6 +297,29 @@ describe("the routes", () => {
     chain.onCall("sendTransaction", null);
     expect(await settler().settle(await pay())).toMatchObject({ success: true });
     expect(await settler().settle(await pay())).toMatchObject({ errorReason: "rate_limited" });
+  });
+
+  it("give back what they took, although the settings count by other names by now", async () => {
+    start({ PAY_TO: "*", DAILY_SETTLEMENTS: "10" });
+    const store = new MemoryPaymentStore();
+    const settler = () => standardExactSettler({ ...standardExactSettings()!, confirmTimeoutMs: 300 }, store, true);
+    const used = () => [...(globalThis as unknown as { __pq402Pay: { values: Map<string, { value: string }> } }).__pq402Pay.values].filter(([key]) => key.includes("standard-x402")).map(([, { value }]) => value);
+    chain.onCall("sendTransaction", () => "accepted");
+    const named = await pay();
+    vi.stubEnv("PQ402_STANDARD_X402_PAY_TO", seller);
+    expect(await settler().settle(named)).toMatchObject({ errorReason: "settlement_pending" });
+    expect(used()).toEqual(["1"]);
+    chain.expireBlockhash();
+    chain.expireBlockhash();
+    vi.stubEnv("PQ402_STANDARD_X402_PAY_TO", "*");
+    expect(await settler().settle(named)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_failed" });
+    expect(used()).toEqual(["0"]);
+  });
+
+  it("never count below zero", async () => {
+    const at = Date.now();
+    for (let i = 0; i < 3; i += 1) await giveUseBack("test", 60, at);
+    expect([await takeUse("test", 1, 60, at), await takeUse("test", 1, 60, at)]).toEqual([true, false]);
   });
 
   it("give the share back if the minute is used up, or the store fails before the day is taken", async () => {

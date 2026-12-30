@@ -14,8 +14,8 @@ const DEFAULT_UNITS = 200_000;
 const DEFAULT_PRICE = 50_000;
 const DAY_SECONDS = 86_400;
 /**
- * A route has 60 seconds. Usually far fewer are needed, but these don't keep it under that: with a very slow RPC server or store,
- * it can run out after the payment was sent. The record then lets the same request be sent again.
+ * A route has 60 seconds. With these, a settlement stops waiting after 30, and only its last questions come on top. If the RPC server
+ * or the store is so slow that it still runs out, the record lets the same request be sent again.
  */
 const RPC_TIMEOUT_MS = 4_000;
 const CONFIRM_TIMEOUT_MS = 15_000;
@@ -127,7 +127,7 @@ export function standardExactSettler({ dailySettlements, perSeller, ...options }
           taken.push(name);
         }
         // Last, so a seller without a share left can't use up the minute of the others.
-        if (hasShare && standardSettleTotalLimiter.check("all").allowed) return true;
+        if (hasShare && standardSettleTotalLimiter.check("all").allowed) return taken.join(" ");
       } catch (error) {
         await giveBack(taken, at);
         throw error;
@@ -135,7 +135,8 @@ export function standardExactSettler({ dailySettlements, perSeller, ...options }
       await giveBack(taken, at);
       return false;
     },
-    release: ({ payTo, at }) => giveBack(shares(payTo).map(([name]) => name), at),
+    // By what was recorded. The settings may count other things by now.
+    release: async ({ note, at }) => giveBack(note?.split(" ") ?? [], at),
   });
 }
 

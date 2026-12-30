@@ -217,9 +217,9 @@ export async function takeUse(name: string, limit: number, windowSeconds: number
   return false;
 }
 
-/** Gives back what `takeUse` took, with the same `at`, so it goes to the window that it came from. */
+/** Gives back what `takeUse` took, with the same `at`, so it goes to the window that it came from. Never leaves less than 0, which would allow more than the limit. */
 export async function giveUseBack(name: string, windowSeconds: number, at: number): Promise<void> {
-  await addUse(name, windowSeconds, at, -1);
+  if ((await addUse(name, windowSeconds, at, -1)) < 0) await addUse(name, windowSeconds, at, 1);
 }
 
 /** Counts one use in a fixed window. False once `limit` is exceeded. With 0 it counts nothing, and says if one more would be allowed. */
