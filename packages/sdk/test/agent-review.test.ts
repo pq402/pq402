@@ -2,8 +2,8 @@ import { getEventListeners } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPq402Fetch, createPq402Tool, Pq402AgentError, type AgentPayment, type Pq402MainnetOptions } from "../src/agents/index.js";
 import {
-  agentFromKeypair, createFacilitator, createPaywall, deriveMlDsa44Keypair, deriveMlDsa65Keypair, mainnetWalletFromSecretKey,
-  MemoryPaymentStore, NETWORK_MAINNET_BRIDGE,
+  agentFromKeypair, BridgePaymentError, createFacilitator, createPaywall, deriveMlDsa44Keypair, deriveMlDsa65Keypair, mainnetWalletFromSecretKey,
+  MemoryPaymentStore, NETWORK_MAINNET_BRIDGE, type PreparedBridgePayment,
 } from "../src/index.js";
 import { createQavviBridgeReview } from "../src/qavvi/index.js";
 import { FakeMainnet } from "./fake-mainnet.js";
@@ -92,6 +92,22 @@ describe("an agent's Mainnet payment with a review", () => {
     const pay = createPq402Fetch(options({ review }));
     await expect(pay(URL_A)).rejects.toMatchObject({ code, paid, payment: { transaction: "check" } });
     expect([steps, reserved(pay)]).toEqual([[], "0"]);
+    nothingSent();
+  });
+
+  it.each(["review", "beforeSign", "onSigned"] as const)("passes on a payment with bridgeFetch that %s made and wrapped in an error", async (hook) => {
+    const cause = new Error("The check failed", { cause: new BridgePaymentError("Real money", "yes", {} as PreparedBridgePayment) });
+    const pay = createPq402Fetch(options({ [hook]: () => Promise.reject(cause) }));
+    await expect(pay(URL_A)).rejects.toMatchObject({ code: "paid_without_answer", paid: "yes", cause });
+    expect(reserved(pay)).toBe("0");
+    nothingSent();
+  });
+
+  it("is review_failed if the review is aborted with another payment's error", async () => {
+    const stop = new AbortController();
+    const reason = new Pq402AgentError("payment_outcome_unknown", { paid: "unknown" });
+    const pay = createPq402Fetch(options({ review: () => new Promise(() => stop.abort(reason)) }));
+    await expect(pay(URL_A, { signal: stop.signal })).rejects.toMatchObject({ code: "review_failed", paid: "no", cause: reason });
     nothingSent();
   });
 

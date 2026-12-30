@@ -157,6 +157,21 @@ export class Pq402AgentError extends Error {
   }
 }
 
+/**
+ * The app's own code, a hook, a review or its `fetch`, may have paid for something itself. Its error must not look like
+ * "nothing was paid", also if the app wrapped it. An abort reason can be such an error too, but says nothing about this payment.
+ */
+function ownPayment(cause: unknown, signal: AbortSignal | undefined): Pq402AgentError | null {
+  for (let error = cause, depth = 0; error instanceof Error && depth < 5; error = error.cause, depth += 1) {
+    if (signal?.aborted && error === signal.reason) return null;
+    if (error instanceof Pq402AgentError && error.paid !== "no") return error;
+    if (error instanceof BridgePaymentError && error.paid !== "no") {
+      return new Pq402AgentError(error.paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { cause, paid: error.paid });
+    }
+  }
+  return null;
+}
+
 /** Whether an answer has to be reported as an error, because it would look like any failed request, and trying again would pay again. */
 export const isOutcomeUnknown = (response: Response, payment: AgentPayment | null): payment is AgentPayment => payment?.paid === "unknown" && !response.ok;
 
@@ -361,7 +376,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
           signal: signals.length > 0 ? follow(signals) : undefined,
         });
       } catch (cause) {
-        throw new Pq402AgentError("request_failed", { cause });
+        throw ownPayment(cause, request.signal) ?? new Pq402AgentError("request_failed", { cause });
       }
       const location = [301, 302, 303, 307, 308].includes(answer.status) ? answer.headers.get("location") : null;
       // A browser hides where a redirect leads.
@@ -430,7 +445,9 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       hold.confirm();
     } catch (cause) {
       await hold.release(cause);
-      if (policy && cause instanceof Pq402AgentError) throw cause;
+      const own = ownPayment(cause, request.signal);
+      if (own) throw own;
+      if (policy && cause instanceof Pq402AgentError && cause.paid === "no") throw cause;
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
     }
     // From here on the seller has a payment it could still settle, so the money stays reserved whatever it says.
@@ -477,9 +494,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
               void Promise.resolve(bridge.review!(asked)).then(resolve, reject);
             });
           } catch (cause) {
-            // The review may have paid for something itself, and that must not look like "nothing was paid".
-            if (cause instanceof Pq402AgentError && cause.paid !== "no") throw cause;
-            throw new Pq402AgentError("review_failed", { cause });
+            throw ownPayment(cause, signal) ?? new Pq402AgentError("review_failed", { cause });
           } finally {
             signal?.removeEventListener("abort", stop);
           }
@@ -507,7 +522,9 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       const paid = !signed ? "no" : cause instanceof BridgePaymentError ? cause.paid : "unknown";
       if (paid === "no") {
         await hold.release(cause);
-        if (cause instanceof Pq402AgentError) throw cause;
+        const own = ownPayment(cause, signal);
+        if (own) throw own;
+        if (cause instanceof Pq402AgentError && cause.paid === "no") throw cause;
         throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
       }
       const code = paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown";
