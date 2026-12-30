@@ -4,7 +4,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
-## [0.12.0] - Unreleased
+## [0.12.0] - 2026-12-30
 
 Sellers who self-host a paywall can take standard x402 payments in USDC on Solana next to PQ402's own, and agents can pay standard x402 sellers. Both are off until you turn them on. These payments are ordinary Ed25519 transactions. They have no ML-DSA authorization and no receipt, and nothing about them is post-quantum.
 
