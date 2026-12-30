@@ -87,8 +87,8 @@ export interface ExactSeller {
   readonly network: string;
   /** Whether it takes real money. */
   readonly mainnet: boolean;
-  /** Null if it can't be paid now. */
-  offer(): Promise<PaymentRequirements | null>;
+  /** Null if it can't be paid now, or if that isn't known `limitMs` after it was first asked. Without a limit, it waits for the answer. */
+  offer(limitMs?: number): Promise<PaymentRequirements | null>;
   /** Settles a payment for its own offer, then calls the handler. Its answer says whether it is safe to pay again. */
   respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response, signal?: AbortSignal): Promise<Response>;
 }
@@ -331,6 +331,9 @@ function assertPrice(name: string, price: Price): void {
   }
 }
 
+/** How long a route with other offers waits for the standard one. */
+const OFFER_WAIT_MS = 2_000;
+
 export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {}) {
   const known: string[] = [NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE];
   const unknown = options.networks?.find((network) => !known.includes(network));
@@ -377,7 +380,10 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       return Response.json({ error: "url_too_long", message }, { status: 414, headers: { "cache-control": "no-store" } });
     }
     const accepts = only ? [] : await (bridge ? buildBridgeRequirements(options, facilitator) : buildRequirements(options, facilitator, networks));
-    const offer = accepts && (await exact?.offer().catch(() => null));
+    const payload = await readPaymentPayload(request);
+    const isExact = payload?.accepted?.network === exact?.network;
+    // A facilitator that hangs must not hold up the other offers, and a payment for one of those needs no standard offer.
+    const offer = accepts && (await exact?.offer(only ? undefined : payload && !isExact ? 0 : OFFER_WAIT_MS).catch(() => null));
     if (offer) accepts.push(offer);
     // Whoever has already paid keeps the proof and can send it again.
     const unavailable = () => Response.json({ error: only ? "facilitator_unreachable" : "mainnet_unavailable" }, { status: 503, headers: { "retry-after": "15" } });
@@ -390,9 +396,8 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     };
     const stopped = steps.terms?.(required);
     if (stopped) return stopped;
-    const payload = await readPaymentPayload(request);
     // Also without an offer for now, because this one may have been sent before.
-    if (exact && payload?.accepted?.network === exact.network) return exact.respond(payload, required, (context) => handler(request, context), request.signal);
+    if (exact && payload && isExact) return exact.respond(payload, required, (context) => handler(request, context), request.signal);
     if (!accepts[0]) return unavailable();
     if (!payload) return paymentRequiredResponse(required);
 

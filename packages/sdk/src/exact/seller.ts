@@ -140,8 +140,10 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   return {
     network,
     mainnet: network === NETWORK_SOLANA_MAINNET,
-    async offer() {
-      const kind = await currentKind();
+    async offer(limitMs) {
+      const asked = currentKind();
+      // Counted from the question, so that only the first requests wait for a facilitator that hangs.
+      const kind = limitMs === undefined ? await asked : await within(asked, Math.max(0, cached!.at + limitMs - Date.now()));
       if (!kind) return null;
       return terms({ feePayer: kind.feePayer });
     },

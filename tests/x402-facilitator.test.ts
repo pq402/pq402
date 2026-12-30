@@ -2,7 +2,7 @@ import {
   AccountRole, address, appendTransactionMessageInstructions, blockhash, compileTransaction, createKeyPairSignerFromBytes, createTransactionMessage,
   getBase64EncodedWireTransaction, getTransactionDecoder, partiallySignTransaction, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { base58Decode, base58Encode, base64ToBytes, createPaywall, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, MemoryPaymentStore, encodeHeaderJson, decodeHeaderJson, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
+import { base58Decode, base58Encode, base64ToBytes, createFacilitator, createPaywall, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, MainnetRpc, MemoryPaymentStore, encodeHeaderJson, decodeHeaderJson, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
 import { withPaywall } from "@pq402xyz/sdk/next";
 import { createExactFacilitator, ExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactFacilitatorOptions } from "@pq402xyz/sdk/x402";
 import { createHash } from "node:crypto";
@@ -1879,6 +1879,41 @@ describe("the paywall", () => {
       expect(await refusal.json()).toMatchObject({ error: "invalid_exact_svm_payload_amount_mismatch" });
     });
   });
+
+  it("doesn't let a facilitator or an RPC server that hangs hold up PQ402's own offers", async () => {
+    const ended = new AbortController();
+    const hang: typeof fetch = (_, init) => new Promise((_, reject) => { for (const signal of [init!.signal!, ended.signal]) signal.addEventListener("abort", () => reject(new Error("aborted"))); });
+    const hanging = () => [
+      offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: hang }),
+      offer({ facilitator: facilitator({ fetch: hang }) }),
+    ];
+    const own = { payTo: seller.address, priceLamports: 1_000_000, networks: ["solana-mainnet-bridge" as const] };
+    const bridge = createFacilitator({ payTo: seller.address, store: new MemoryPaymentStore(), mainnetRpc: new MainnetRpc({ url: chain.url, fetch: chain.fetch }) });
+    const timed = async (work: () => Promise<Response>) => { const at = performance.now(); const { status, headers } = await work(); return { status, ms: performance.now() - at, networks: decodeHeaderJson<{ accepts?: PaymentRequirements[] }>(headers.get("payment-required")!).accepts?.map(({ network }) => network) }; };
+    const ask = () => new Request("https://shop.example/a");
+    for (const exact of hanging()) {
+      const shop = createPaywall({ ...own, facilitator: bridge, exact });
+      const first = await timed(() => shop(ask(), () => new Response("ok")));
+      expect(first).toMatchObject({ status: 402, networks: ["solana-mainnet-bridge"] });
+      expect(first.ms).toBeLessThan(3_500);
+      // Later ones don't wait again while the same question is open.
+      const second = await timed(() => shop(ask(), () => new Response("ok")));
+      expect(second).toMatchObject({ status: 402, networks: ["solana-mainnet-bridge"] });
+      expect(second.ms).toBeLessThan(500);
+    }
+    for (const exact of hanging()) {
+      const paying = paid("AA==", { ...terms(), network: "solana-mainnet-bridge" });
+      const answer = await timed(() => createPaywall({ ...own, facilitator: bridge, exact })(paying, () => new Response("ok")));
+      expect(answer.status).toBe(402);
+      expect(answer.ms).toBeLessThan(500);
+    }
+    ended.abort();
+    // A route with nothing else to offer waits longer.
+    const target = facilitator();
+    const slow: typeof fetch = async () => (await new Promise((resolve) => setTimeout(resolve, 2_500)), Response.json({ kinds: [target.supported()] }));
+    const only = createPaywall({ networks: [], exact: offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: slow }) });
+    expect(await timed(() => only(ask(), () => new Response("ok")))).toMatchObject({ status: 402, networks: [NETWORK] });
+  }, 60_000);
 
   it("remembers that the facilitator knows attempts when /supported fails", async () => {
     let down = false;
