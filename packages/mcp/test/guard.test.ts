@@ -142,7 +142,7 @@ describe("its settings", () => {
     expect(() => limit({}, ["--qavi-guard"])).toThrow("--qavvi-guard");
     expect(() => limit({ PQ402_QAVVI_GUARD: "true" })).toThrow("must be 1 or 0");
     expect(() => limit({ PQ402_QAVVI_MAX_LAMPORTS: "7" })).toThrow("does nothing without");
-    for (const value of ["0", "-1", "1e3"]) expect(() => limit({ PQ402_QAVVI_MAX_LAMPORTS: value }, ["--qavvi-guard"])).toThrow("PQ402_QAVVI_MAX_LAMPORTS must be");
+    for (const value of ["", "0", "-1", "1e3"]) expect(() => limit({ PQ402_QAVVI_MAX_LAMPORTS: value }, ["--qavvi-guard"])).toThrow("PQ402_QAVVI_MAX_LAMPORTS must be");
   });
 });
 
