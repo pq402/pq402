@@ -16,8 +16,8 @@ const SETTLE_TIMEOUT_MS = 90_000;
 const RETRY_WITHIN_MS = 30_000;
 /** Longer than a facilitator remembers a payment. */
 const DELIVERED_MS = 2 * 86_400_000;
-/** How long a copy of a payment waits for the first request with it. Longer than that one can take, unless its facilitator hangs. */
-const COPY_WAIT_MS = SETTLE_TIMEOUT_MS + RETRY_WITHIN_MS;
+/** After "pending", what says no more about the payment than that did. */
+const STILL_OPEN = new Set(["payment_store_unavailable", "rate_limited", "settlement_pending", "solana_unavailable", "unexpected_settle_error"]);
 
 const FAILED = "invalid_exact_svm_transaction_failed";
 /**
@@ -60,12 +60,17 @@ export interface StandardExactOptions {
   /** Instead of `facilitatorUrl`: one in this process, from `createExactFacilitator`. */
   facilitator?: ExactSettler;
   maxTimeoutSeconds?: number;
+  /**
+   * How long a request keeps asking about a payment that was sent and isn't confirmed yet. Defaults to 80 seconds, after which it has
+   * usually landed or expired. Only for a PQ402 facilitator. The last question can take 30 seconds on top. Set less if your host ends requests earlier.
+   */
+  pendingTimeoutMs?: number;
   fetch?: typeof fetch;
 }
 
 /** For the `exact` option of a paywall: takes payments from any client of standard x402, next to PQ402's own. */
 export function standardExact(options: StandardExactOptions): ExactSeller {
-  const { network, payTo, facilitator, facilitatorUrl, maxTimeoutSeconds = 60, fetch: fetchImpl = fetch } = options;
+  const { network, payTo, facilitator, facilitatorUrl, maxTimeoutSeconds = 60, pendingTimeoutMs = 80_000, fetch: fetchImpl = fetch } = options;
   if (!Object.hasOwn(EXACT_USDC, network)) throw new Error(`Unknown network ${String(network)}`);
   const asset = options.asset ?? EXACT_USDC[network];
   const amount = String(options.amount);
@@ -199,7 +204,8 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     // The facilitator can't tell the requests of one process apart. Whoever sees the payment on the chain can send a copy, and must
     // not be served before the buyer. All copies go on together after this, so none of them can hold up the others.
     const earlier = settling.get(id);
-    if (earlier) await within(earlier, COPY_WAIT_MS);
+    // Longer than that one can take, unless its facilitator hangs.
+    if (earlier) await within(earlier, pendingTimeoutMs + SETTLE_TIMEOUT_MS + RETRY_WITHIN_MS);
     const mine = settleOnce(request, id, ours, transfer.feePayer);
     if (!settling.has(id)) {
       settling.set(id, mine);
@@ -215,6 +221,16 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     const wasLost = settle === "lost";
     for (let tries = 1; settle === "lost" && tries < 3 && Date.now() - startedAt < RETRY_WITHIN_MS; tries += 1) {
       await new Promise((resolve) => setTimeout(resolve, 500 * tries));
+      settle = await callSettle(request);
+    }
+    // Whoever sees the payment on the chain can send a copy, so the buyer mustn't have to come back for it. Only ours keeps the place.
+    let pending: SettleResult | null = null;
+    for (let pause = 1_000; ours; pause = Math.min(2 * pause, 4_000)) {
+      if (typeof settle !== "string" && settle.errorReason === "settlement_pending") pending = settle;
+      const isOpen: boolean = typeof settle === "string" || (!settle.success && STILL_OPEN.has(settle.errorReason!));
+      if (!pending || !isOpen) break;
+      if (Date.now() + pause - startedAt > pendingTimeoutMs) return { settle: pending, unsent: false };
+      await new Promise((resolve) => setTimeout(resolve, pause));
       settle = await callSettle(request);
     }
     if (settle === "lost" || settle === "unclear") return { settle: null };

@@ -52,8 +52,12 @@ const SIGNATURE_FEE = 5_000n;
 const CLAIM_MS = 20_000;
 const POLL_MS = 200;
 const ASKER_POLL_MS = 500;
-const FAILED_MS = 5_000;
-const MAX_FAILED = 1_000;
+/** Once refused, always refused, for longer than its blockhash can last. The buyer was told to pay again, so it must never be sent. */
+const REFUSED_SECONDS = 3_600;
+/** What the first asker can need besides its wait for the chain: to write the record and read it back, to send, and for the last question. */
+const ASKER_MARGIN_MS = 60_000;
+/** A paywall that was told "pending" asks again before this. */
+const ASKER_RETURNS_MS = 10_000;
 /** How many payments from one token account may be on their way or wait at once. They all stand in one record. */
 const MAX_OPEN = 100;
 const OPEN_WAIT_MS = 5_000;
@@ -134,6 +138,8 @@ interface Claim {
   /** Makes each claim differ. */
   by: string;
 }
+/** The record of a payment that was refused for good. Nothing was sent, or it failed on the chain. */
+interface Refusal { state: "refused"; by: string; reason: string; message: string; transaction: string }
 /** The record of a payment that was sent, or is about to be. "delivered": one caller was told that it settled. "void": it failed. */
 interface Sent {
   state: "pending" | "delivered" | "void";
@@ -149,7 +155,7 @@ interface Sent {
   hold?: { key: string; lamports: string };
   /** What `release` needs besides the payment itself. */
   reserved?: { payTo: string; fee: string; at: number };
-  /** The hash of the `attempt` that came first. Until `waits`, only that one may have the success. Then its server must have stopped. */
+  /** The hash of the `attempt` that came first. Until `waits`, which each of its requests renews, only that one may have the success. */
   asker?: string;
   waits?: number | undefined;
   /** The hash of the `attempt` that was told. */
@@ -159,6 +165,8 @@ interface Sent {
 }
 type Held<T = Claim | Sent> = { text: string; entry: T };
 const isSent = (held: Held | null): held is Held<Sent> => held !== null && held.entry.state !== "claimed";
+/** These don't say that the payment is bad. A paywall answers none of them with a new bill, so the same payment may still be sent. */
+const OPEN_REASONS = new Set(["duplicate_settlement", "fee_budget_exhausted", "other_payments_open", "payment_store_unavailable", "rate_limited", "settlement_pending", "solana_unavailable"]);
 /** Takes a reservation back. */
 type Undo = () => Promise<unknown>;
 type Outcome = "confirmed" | "failed" | "unknown";
@@ -197,8 +205,6 @@ export class ExactFacilitator implements ExactSettler {
   private readonly maxUnits: number;
   private readonly maxPrice: number;
   private readonly confirmTimeoutMs: number;
-  /** The latest payments that failed in the simulation, oldest first. */
-  private readonly failed = new Map<string, { until: number; refusal: Refused }>();
   private readonly admit: ExactFacilitatorOptions["admit"];
   private readonly reserve: ExactFacilitatorOptions["reserve"];
   private readonly release: ExactFacilitatorOptions["release"];
@@ -273,11 +279,14 @@ export class ExactFacilitator implements ExactSettler {
       payer = signed.payer;
       const held = await this.look(signed.id);
       if (!isSent(held)) {
-        const checked = await this.checkUnrecorded(signed, request);
-        const failure = held ? undefined : this.recentFailure(signed.id);
-        if (failure) throw failure;
+        const checked = await this.checkUnrecorded(signed, held, request);
         await this.admitted();
-        await this.checkNew(signed, checked, request.paymentRequirements);
+        try {
+          await this.checkNew(signed, checked, request.paymentRequirements);
+        } catch (error) {
+          // A seller that hears "invalid" may ask for a new payment, so no other request may send this one later.
+          throw await this.refuse(signed.id, held, error);
+        }
         return { isValid: true, payer };
       }
       if (held.entry.state === "delivered" || !this.pays(signed, request)) throw new Refused("duplicate_settlement");
@@ -288,6 +297,8 @@ export class ExactFacilitator implements ExactSettler {
       return { isValid: true, payer, extra: { settlement: "pending" } };
     } catch (error) {
       const { reason, message } = asRefusal(error, "unexpected_verify_error");
+      // Another request is on it, and only `settle` can wait for that.
+      if (reason === "settlement_pending" && payer) return { isValid: true, payer, extra: { settlement: "pending" } };
       return { isValid: false, invalidReason: reason, invalidMessage: message, ...(payer && { payer }) };
     }
   }
@@ -320,8 +331,8 @@ export class ExactFacilitator implements ExactSettler {
         return await this.finish(signed, held, request, fail, false);
       }
       // While another request has it, only the wait below can say whether it was sent. The settings may have changed since.
-      if (!held) await this.checkUnrecorded(signed, request);
-      if (!this.recentFailure(signed.id)) await this.admitted();
+      if (!held) await this.checkUnrecorded(signed, held, request);
+      await this.admitted();
       held = await this.claim(signed.id);
       if (!held) {
         return fail("settlement_pending", "Another request is settling this payment. Send the same request again to ask");
@@ -339,14 +350,11 @@ export class ExactFacilitator implements ExactSettler {
     let next: Sent;
     try {
       const checked = this.check(signed, request, false);
-      // Only with the claim, because until then another server could be sending it.
-      const failure = this.recentFailure(id);
-      if (failure) throw failure;
       undo.push(await this.open(signed, by));
       await this.checkNew(signed, checked, request.paymentRequirements);
       const now = await this.epoch("confirmed");
       // The simulation knew the blockhash, so it is at most this many blocks from its end.
-      next = { state: "pending", by, signature: this.sign(signed), slot: now.absoluteSlot, until: now.blockHeight + BLOCKHASH_BLOCKS, waits: Date.now() + this.askerMs() };
+      next = { state: "pending", by, signature: this.sign(signed), slot: now.absoluteSlot, until: now.blockHeight + BLOCKHASH_BLOCKS };
       const asker = attemptHash(request);
       if (asker) next.asker = asker;
       if (this.reserve) {
@@ -364,11 +372,14 @@ export class ExactFacilitator implements ExactSettler {
       }
     } catch (error) {
       await this.takeBack(undo);
-      const wasMine = await this.write(id, claim.text, null, RECORD_TTL_SECONDS).catch(() => false);
       const { reason, message, transaction } = asRefusal(error, "payment_store_unavailable");
+      // A refusal that asks for a new payment stays. Else a copy that waits for this claim could still send the payment.
+      const isFinal = error instanceof Refused && !OPEN_REASONS.has(reason);
+      const wasMine = await (isFinal ? this.write(id, claim.text, refusalText(by, error), REFUSED_SECONDS) : this.write(id, claim.text, null, RECORD_TTL_SECONDS)).catch(() => false);
       // Without the claim, another request may have sent it by now. Only what the chain says still holds.
       return wasMine || transaction ? fail(reason, message, transaction) : fail("payment_store_unavailable", LOST_CLAIM);
     }
+    next.waits = Date.now() + this.askerMs();
     const text = JSON.stringify(next);
     try {
       // Before anything is sent, so a crash leaves this behind. It fails if this took so long that another request took over.
@@ -384,8 +395,9 @@ export class ExactFacilitator implements ExactSettler {
   }
 
   /** Learns what became of a recorded payment, sends it if that is still open, and lets one caller have the success. */
-  private async finish(signed: Signed, { text, entry }: Held<Sent>, request: FacilitatorRequest, fail: Fail, isNew: boolean): Promise<SettleResult> {
+  private async finish(signed: Signed, held: Held<Sent>, request: FacilitatorRequest, fail: Fail, isNew: boolean): Promise<SettleResult> {
     const { id, payer, wire } = signed;
+    let { text, entry } = held;
     const { signature } = entry;
     const attempt = attemptHash(request);
     // For other terms than those it pays, the caller only learns that the payment was used.
@@ -396,12 +408,27 @@ export class ExactFacilitator implements ExactSettler {
     const pending = () => fail("settlement_pending", "The payment was sent and isn't confirmed yet. Send the same request again to ask", signature);
     if (entry.state === "delivered") return pays && attempt !== undefined && attempt === entry.attempt ? success() : used();
 
-    const isAsker = isNew || (attempt !== undefined && attempt === entry.asker);
-    // Whoever sees the payment on the chain can send a copy of it here, before the first one to ask has its answer.
-    if (entry.state === "pending" && !isAsker) {
-      const later = await this.waitForAsker(id, { text, entry });
-      if (!isSent(later)) return pending();
-      if (later.text !== text) return this.finish(signed, later, request, fail, false);
+    let isAsker = isNew || (attempt !== undefined && attempt === entry.asker);
+    if (entry.state === "pending" && !isNew) {
+      // Whoever sees the payment on the chain can send a copy of it here, before the first one to ask has its answer.
+      const later = isAsker ? held : await this.waitForAsker(id, held);
+      if (!later) return pending();
+      if (later.entry.state !== "pending") return this.finish(signed, later, request, fail, false);
+      ({ text, entry } = later);
+      // The first asker is back, or it is gone and this one takes its place.
+      if (pays && attempt) {
+        const mine: Sent = { ...entry, asker: attempt, waits: Date.now() + this.askerMs() };
+        const renewed = await this.write(id, text, JSON.stringify(mine), RECORD_TTL_SECONDS).catch(() => null);
+        if (renewed === false) {
+          const other = await this.look(id).catch(() => null);
+          return isSent(other) && other.text !== text ? this.finish(signed, other, request, fail, false) : pending();
+        }
+        if (renewed) {
+          isAsker = true;
+          entry = mine;
+          text = JSON.stringify(mine);
+        }
+      }
     }
 
     let outcome: Outcome;
@@ -423,8 +450,8 @@ export class ExactFacilitator implements ExactSettler {
     }
     if (outcome === "unknown") {
       const { waits, ...open } = entry;
-      // It has its answer, so nobody has to wait for it any more. If this fails, `waits` runs out.
-      if (isAsker && waits) await this.store.replaceRecord(id, text, JSON.stringify(open), RECORD_TTL_SECONDS).catch(() => undefined);
+      // One with an `attempt` is a paywall that asks again at once. Any other has its answer, so nobody has to wait for it any more.
+      if (isAsker && waits) await this.store.replaceRecord(id, text, JSON.stringify({ ...open, ...(attempt && { waits: Date.now() + ASKER_RETURNS_MS }) }), RECORD_TTL_SECONDS).catch(() => undefined);
       return pending();
     }
     await this.close(signed, entry.by);
@@ -446,20 +473,25 @@ export class ExactFacilitator implements ExactSettler {
     }
   }
 
-  /** How long only the first asker can have the success: as long as it can wait for the chain, and some more. */
+  /** How long only the first asker can have the success, from when it writes the record. */
   private askerMs(): number {
-    return this.confirmTimeoutMs + 10_000;
+    return this.confirmTimeoutMs + ASKER_MARGIN_MS;
   }
 
-  /** The record once it has changed, or as it is when the first asker has had its time. By this server's clock too, should the other one be ahead. */
-  private async waitForAsker(id: string, held: Held<Sent>): Promise<Held | null> {
-    const deadline = Math.min(held.entry.waits ?? 0, Date.now() + this.askerMs());
-    while (Date.now() < deadline) {
-      await sleep(ASKER_POLL_MS);
-      const now = await this.look(id).catch(() => held);
-      if (now?.text !== held.text) return now;
+  /** The record once another request may go on with it, or null if the first asker still has time and this one has waited long enough. */
+  private async waitForAsker(id: string, held: Held<Sent>): Promise<Held<Sent> | null> {
+    let latest = held;
+    for (const deadline = Date.now() + this.confirmTimeoutMs + 10_000; ; ) {
+      const { state, waits = 0 } = latest.entry;
+      const left = waits - Date.now();
+      if (state !== "pending" || left <= 0) return latest;
+      // More time than anyone gets: the other server's clock is ahead, so it says nothing.
+      if (Date.now() > deadline) return left > this.askerMs() ? latest : null;
+      await sleep(Math.min(ASKER_POLL_MS, left));
+      const now = await this.look(id).catch(() => latest);
+      if (!isSent(now)) return null;
+      latest = now;
     }
-    return held;
   }
 
   /** The fee payer's signature, which is also the transaction's ID. Always the same for the same message. */
@@ -467,13 +499,28 @@ export class ExactFacilitator implements ExactSettler {
     return base58Encode(ed25519.sign(parsed.message, this.secret));
   }
 
+  /** The record of a payment. Throws the refusal if it was refused for good. */
   private async look(id: string): Promise<Held | null> {
+    let held: Held<Claim | Sent | Refusal> | null;
     try {
       const text = await this.store.readRecord(id);
-      return text === null ? null : { text, entry: JSON.parse(text) as Claim | Sent };
+      held = text === null ? null : { text, entry: JSON.parse(text) as Claim | Sent | Refusal };
     } catch {
       throw new Refused("payment_store_unavailable");
     }
+    if (held?.entry.state === "refused") throw new Refused(held.entry.reason, held.entry.message, held.entry.transaction);
+    return held as Held | null;
+  }
+
+  /**
+   * Makes a refusal final, for a request that has no claim. Returns what to say: something else if another request has the payment,
+   * because that one may still send it.
+   */
+  private async refuse(id: string, held: Held | null, error: unknown): Promise<unknown> {
+    if (!(error instanceof Refused) || OPEN_REASONS.has(error.reason)) return error;
+    if (held && !isStale(held.entry as Claim)) return new Refused("settlement_pending");
+    const isMine = await this.write(id, held?.text ?? null, refusalText(bytesToHex(randomBytes(8)), error), REFUSED_SECONDS).catch(() => null);
+    return isMine ? error : new Refused(isMine === null ? "payment_store_unavailable" : "settlement_pending", "Another request may be settling this payment. Send the same request again to ask");
   }
 
   /** Makes this the one request that checks and sends the payment, or returns what another one recorded. Null if that takes too long. */
@@ -506,40 +553,26 @@ export class ExactFacilitator implements ExactSettler {
     await Promise.allSettled(undo.map(async (run) => run()));
   }
 
-  /** The refusal of a moment ago, so one payment that can't land doesn't cost a look at the chain each time. */
-  private recentFailure(id: string): Refused | undefined {
-    const recent = this.failed.get(id);
-    return recent && Date.now() < recent.until ? recent.refusal : undefined;
-  }
-
   /**
    * Like `check`, for a payment without a record. If a setting refuses it now, an older one may have let it through before the
    * record was lost, so this looks for it on the chain. It can't find one that was sent with another fee payer's key.
    */
-  private async checkUnrecorded(signed: Signed, request: FacilitatorRequest): Promise<Checked> {
+  private async checkUnrecorded(signed: Signed, held: Held | null, request: FacilitatorRequest): Promise<Checked> {
     try {
       return this.check(signed, request, false);
     } catch (error) {
       const { paymentPayload } = request;
       // What doesn't pay the terms that it accepted itself was never sent from here.
       if (signed.parsed.accountKeys[0] !== this.feePayer || !this.pays(signed, { ...request, paymentRequirements: paymentPayload.accepted })) throw error;
-      const key = `unsent:${signed.id}`;
-      if (this.recentFailure(key)) throw error;
       await this.admitted();
       const signature = this.sign(signed);
       const { status } = await this.seen(signature).catch(() => {
         throw new Refused("solana_unavailable");
       });
       if (status && !status.err) throw new Refused("duplicate_settlement", undefined, signature);
-      this.remember(key, error as Refused);
-      throw error;
+      // Another server may still have the older setting.
+      throw await this.refuse(signed.id, held, error);
     }
-  }
-
-  private remember(key: string, refusal: Refused): void {
-    this.failed.delete(key);
-    this.failed.set(key, { until: Date.now() + FAILED_MS, refusal });
-    if (this.failed.size > MAX_FAILED) this.failed.delete(this.failed.keys().next().value!);
   }
 
   /** Whether the chain would take a payment that has no record. */
@@ -560,7 +593,6 @@ export class ExactFacilitator implements ExactSettler {
     });
     if (status) return status.err ? new Refused(FAILED, undefined, signature) : new Refused("duplicate_settlement", undefined, signature);
     if (refusal.message.includes("AlreadyProcessed")) return new Refused("duplicate_settlement");
-    this.remember(signed.id, refusal);
     return refusal;
   }
 
@@ -670,7 +702,11 @@ export class ExactFacilitator implements ExactSettler {
 
   /** Whether an open payment has left the balance already, or can't any more. */
   private async isOver({ id, by }: OpenPayment): Promise<boolean> {
-    const held = await this.look(id);
+    const held = await this.look(id).catch((error: unknown) => {
+      // Refused for good, so it can't be sent any more.
+      if (error instanceof Refused && error.reason !== "payment_store_unavailable") return null;
+      throw error;
+    });
     // Without its record, a request can't send. Another one that took the payment over has an entry of its own.
     if (!held || held.entry.by !== by) return true;
     if (isSent(held)) return held.entry.state !== "pending" || (await this.statusOf(held.entry.signature)) !== "unknown" || (await this.isExpired(held.entry));
@@ -965,6 +1001,8 @@ const isTransfer = (item: ExactInstruction) => TOKEN_PROGRAMS.includes(item.prog
 
 /** A request that takes longer than this loses its claim, and then can't send. The clock of its server may be ahead. */
 const isStale = ({ at }: Claim) => Math.abs(Date.now() - at) > CLAIM_MS;
+
+const refusalText = (by: string, { reason, message, transaction }: Refused) => JSON.stringify({ state: "refused", by, reason, message, transaction } satisfies Refusal);
 
 type OpenPayment = { id: string; by: string; amount: string; until: number };
 const openPayments = (text: string | null) => (JSON.parse(text ?? "[]") as OpenPayment[]).filter(({ until }) => until > Date.now());
