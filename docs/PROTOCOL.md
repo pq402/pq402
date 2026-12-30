@@ -853,7 +853,8 @@ For a [standard x402 payment](#standard-x402-payments), `settle` can also answer
 | `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, or expired before it got there, so no money moved. `transaction` names it |
 | `solana_unavailable` | The facilitator's Solana RPC server gave no usable answer. This request sent nothing. Send the same payment again |
 | `fee_budget_exhausted` | The facilitator has used up its budget for network fees for now. This request sent nothing |
-| `rate_limited` | Too many payments for now: in all, for this seller, or from this token account. A buyer who makes many payments at once can get this too. This request sent nothing, but an earlier one may have |
+| `rate_limited` | Too many payments for now: in all, or for this seller. This request sent nothing, but an earlier one may have |
+| `other_payments_open` | Other payments from this token account are on their way, and its balance doesn't cover this one too, or there are 100 already. This payment was never sent. Send the same one again shortly |
 | `unexpected_settle_error` | An error of the facilitator that has no code of its own. It doesn't say whether the payment was sent. Send the same payment again |
 
 ### From receipt recovery
@@ -1172,7 +1173,7 @@ It comes last in `accepts`:
 6. No memo starts with `pq402:`. Bridge Mode reads such a memo as its own, so one transfer could otherwise count twice. The paywall checks this too, whatever facilitator it uses.
 7. The seller's token account exists, and a simulation of the transaction succeeds.
 
-Before the last check it claims the message's hash in its store, so only one of several copies is simulated and sent. Payments from one token account go on together only if its balance covers all of them, at most five at a time. A payment that waits for others longer than about 5 seconds gets `rate_limited`, and nothing was sent. So a buyer who makes many payments at once from one account should expect that, and send the same payments again.
+Before the last check it claims the message's hash in its store, so only one of several copies is simulated. The others wait, and can then send the same signed transaction again, which Solana takes only once. Payments from one token account go on together only if its balance covers all of them, and at most 100 at a time, because they stand in one record. After about 5 seconds, a payment that still waits looks up the ten oldest of the others. It stops counting those that landed, failed or can't be sent any more, for example because their server stopped. If the balance still doesn't cover it, the answer is `other_payments_open`, and it was never sent.
 
 A payment that fails in the simulation gets the same refusal for 5 seconds from that process, without another look at the chain.
 
@@ -1190,6 +1191,7 @@ On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in mem
 |---|---|---|
 | 402 | The refusal proves that nothing was sent, or that the payment failed for good. The refusals that only a facilitator with records can prove count if the payment names the fee payer that this facilitator offers now | May pay again |
 | 409 `duplicate_settlement` | The payment was used already | Not pay again. Look up `transaction`, if the answer has it |
+| 503 `other_payments_open` | A facilitator with records says so of a payment to its own fee payer: it was never sent | Send the same payment again shortly, not a new one |
 | 502, with the facilitator's code or `facilitator_unreachable` | Anything else: `settlement_pending`, limits, errors of the store or of the RPC server, an unknown code, or no clear answer | Not make a new payment. The same one can be sent again |
 | 500 `handler_failed` | The payment settled, and the handler threw | Not pay again |
 
@@ -1201,7 +1203,7 @@ Not supported: transactions of version 1, address lookup tables, smart wallets, 
 
 ### Codes of standard payments
 
-The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`, and `invalid_payment_requirements` for terms that the facilitator can't settle or the payment doesn't accept, and `invalid_x402_version`. PQ402 adds four. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller, and `amount_below_minimum` that it doesn't for so small a payment. `fee_budget_exhausted` means that its budget for fees is used up for now. `solana_unavailable` means that its RPC server gave no usable answer. After any of these, this request sent nothing. `unexpected_verify_error` and `unexpected_settle_error` are x402's codes for errors of the facilitator that have no code of their own. They don't say whether the payment was sent.
+The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`, and `invalid_payment_requirements` for terms that the facilitator can't settle or the payment doesn't accept, and `invalid_x402_version`. PQ402 adds five. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller, and `amount_below_minimum` that it doesn't for so small a payment. `fee_budget_exhausted` means that its budget for fees is used up for now. `solana_unavailable` means that its RPC server gave no usable answer. `other_payments_open` means that the payment waits for others from the same account. After any of these, this request sent nothing. `unexpected_verify_error` and `unexpected_settle_error` are x402's codes for errors of the facilitator that have no code of their own. They don't say whether the payment was sent.
 
 ### Whether a payment may exceed the price
 

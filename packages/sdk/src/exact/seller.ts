@@ -1,11 +1,12 @@
 import { sha256 } from "@noble/hashes/sha2.js";
 import {
-  base64ToBytes, bytesToHex, concatBytes, encodeHeaderJson, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_RESPONSE, isSecureUrl, randomBytes,
+  base64ToBytes, bytesToHex, concatBytes, encodeHeaderJson, HEADER_PAYMENT_REQUIRED, HEADER_PAYMENT_RESPONSE, isMainnetWallet, isSecureUrl, randomBytes,
   type ExactSeller, type ExactSettler, type FacilitatorRequest, type PaymentPayload, type PaymentRequirements, type ResourceInfo, type SettleResult,
 } from "../index.js";
+import { isAddress } from "../base58.js";
 import { isObject } from "../checks.js";
 import { hold } from "../client/hold.js";
-import { EXACT_USDC, isAddress, isOnCurveAddress, isPq402Memo, NETWORK_SOLANA_MAINNET, parseExactTransaction, takesVersion0, type ExactNetwork } from "./transaction.js";
+import { EXACT_USDC, isPq402Memo, NETWORK_SOLANA_MAINNET, parseExactTransaction, takesVersion0, type ExactNetwork } from "./transaction.js";
 
 const OFFER_CACHE_MS = 60_000;
 const OFFER_TIMEOUT_MS = 10_000;
@@ -68,7 +69,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
   if (!/^[1-9][0-9]{0,19}$/.test(amount) || BigInt(amount) >= 1n << 64n) throw new Error("amount must be a positive whole number of the token's smallest unit");
   if (!isAddress(asset)) throw new Error("asset must be a token mint address");
   // An ML-DSA-44 address is off the curve, and nobody could spend what arrives there.
-  if (!isOnCurveAddress(payTo)) throw new Error("payTo must be an ordinary Solana wallet");
+  if (!isMainnetWallet(payTo)) throw new Error("payTo must be an ordinary Solana wallet");
   if (Boolean(facilitator) === Boolean(facilitatorUrl)) throw new Error("Set either facilitator or facilitatorUrl");
   if (facilitator && facilitator.network !== network) throw new Error(`This facilitator settles only ${facilitator.network}`);
   if (facilitatorUrl && !isSecureUrl(new URL(facilitatorUrl))) throw new Error("facilitatorUrl needs https, unless it is localhost");
@@ -92,7 +93,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       isOurs = kind.extra.attempts === true;
       ownFeePayer = kind.extra.feePayer;
     }
-    return isObject(kind?.extra) && isAddress(kind.extra.feePayer) && takesVersion0(kind.extra.transactionVersions) ? kind.extra : null;
+    return isObject(kind?.extra) && isMainnetWallet(kind.extra.feePayer) && takesVersion0(kind.extra.transactionVersions) ? kind.extra : null;
   }
 
   function currentKind(): Promise<Record<string, unknown> | null> {
@@ -128,7 +129,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       return terms({ feePayer: kind.feePayer });
     },
     async respond(payload, required, handler) {
-      const { settle, requirements, unsent } = await settlePayment(payload, required.resource);
+      const { settle, requirements, unsent, isWaiting } = await settlePayment(payload, required.resource);
       const answer = (status: number, body: object) => withResult(Response.json(body, { status, headers: { "cache-control": "no-store" } }), settle);
       if (settle?.success === true) {
         try {
@@ -144,6 +145,10 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       if (error === "duplicate_settlement") {
         return answer(409, { error, message: `This payment was used already. ${DONT_PAY_AGAIN}`, ...transaction });
       }
+      if (isWaiting) {
+        const message = "Nothing was sent, because other payments from this account are still open. Send the same payment again shortly, and don't make a new one.";
+        return answer(503, { error, message });
+      }
       // A client that sees a 402 may pay again, so it only gets one if nothing can have been sent.
       if (!unsent) {
         return answer(502, { error, message: `The payment may have gone through. ${DONT_PAY_AGAIN} The same payment can be sent again.`, ...transaction });
@@ -153,14 +158,17 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
     },
   };
 
-  /** `settle` is null if nothing says what became of the payment. `unsent` only if it can't have moved money, and never will. */
-  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo): Promise<{ settle: SettleResult | null; requirements: PaymentRequirements; unsent?: boolean }> {
+  /**
+   * `settle` is null if nothing says what became of the payment. `unsent` only if it can't have moved money, and never will.
+   * `isWaiting` if nothing was sent, but the same payment can still go through.
+   */
+  async function settlePayment({ accepted, ...payload }: PaymentPayload, resource: ResourceInfo): Promise<{ settle: SettleResult | null; requirements: PaymentRequirements; unsent?: boolean; isWaiting?: boolean }> {
     // The price is this seller's own, and only the fee payer comes from the buyer: the facilitator may have changed it since.
     const feePayer = isObject(accepted.extra) ? accepted.extra.feePayer : undefined;
     const requirements = terms({ feePayer });
     const refuse = (errorReason: string, transaction = "", unsent = true) => ({ settle: { success: false, errorReason, transaction, network }, requirements, unsent });
     if (accepted.scheme !== "exact") return refuse("invalid_payment_requirements");
-    if (!isAddress(feePayer)) return refuse("invalid_exact_svm_payload_missing_fee_payer");
+    if (!isMainnetWallet(feePayer)) return refuse("invalid_exact_svm_payload_missing_fee_payer");
     const { transaction } = (payload.payload ?? {}) as { transaction?: unknown };
     const transfer = typeof transaction === "string" ? readOwnTransfer(transaction) : null;
     // Other facilitators don't know this: Bridge Mode takes a transfer with such a memo as its own, so the money would count twice.
@@ -200,7 +208,13 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       if (delivered.has(id)) return refuse("duplicate_settlement", settle.transaction, false);
       delivered.set(id, now);
     }
-    return { settle, requirements, unsent: !settle.success && isUnsent(settle, ours, ours && transfer.feePayer === ownFeePayer, wasLost) };
+    const isOwnFeePayer = ours && transfer.feePayer === ownFeePayer;
+    return {
+      settle,
+      requirements,
+      unsent: !settle.success && isUnsent(settle, ours, isOwnFeePayer, wasLost),
+      isWaiting: isOwnFeePayer && !wasLost && settle.errorReason === "other_payments_open" && !settle.transaction,
+    };
   }
 
   /** "lost" can be asked again, and "unclear" says nothing about the payment. */

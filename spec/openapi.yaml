@@ -3841,7 +3841,7 @@ components:
         isn't confirmed yet, or another request is checking it: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment
         was already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller, and
         `amount_below_minimum` that it doesn't for so small a payment. The two `unexpected_` codes are errors of the server. They
-        don't say whether the payment was sent.
+        don't say whether the payment was sent. After `other_payments_open` it was never sent: send the same one again shortly.
       enum:
         - amount_below_minimum
         - duplicate_settlement
@@ -3877,6 +3877,7 @@ components:
         - invalid_payload
         - invalid_payment_requirements
         - invalid_x402_version
+        - other_payments_open
         - pay_to_not_allowed
         - payment_store_unavailable
         - rate_limited
@@ -3890,7 +3891,7 @@ components:
 
     SettleReason:
       description: Each code is explained in PROTOCOL.md under "From settle".
-      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, rate_limited, unexpected_settle_error, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
+      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, rate_limited, other_payments_open, unexpected_settle_error, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
 
     RecoverReason:
       description: Each code is explained in PROTOCOL.md under "From receipt recovery".

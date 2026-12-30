@@ -1,4 +1,5 @@
-import { base58Decode, base58Encode, bytesToUtf8, createProgramAddress, isOnCurve } from "../index.js";
+import { base58Decode, base58Encode, bytesToUtf8, createProgramAddress } from "../index.js";
+import { isAddress } from "../base58.js";
 import { concatBytes, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
 
 /** Networks of standard x402 are CAIP-2 names: the first 32 characters of the chain's genesis hash. PQ402's own networks never look like this. */
@@ -43,17 +44,8 @@ export interface ExactTransaction {
 /** Its message is the `errorReason` that x402 has for it. */
 export class ExactFormatError extends Error {}
 
-/** Whether this is 32 bytes in base58, spelled the only way there is. */
-export function isAddress(value: unknown): value is string {
-  try {
-    return typeof value === "string" && value.length <= 44 && base58Decode(value).length === 32 && base58Encode(base58Decode(value)) === value;
-  } catch {
-    return false;
-  }
-}
-
-/** Whether a wallet with an ordinary Ed25519 key can own this address. */
-export const isOnCurveAddress = (value: unknown): value is string => isAddress(value) && isOnCurve(base58Decode(value));
+/** Whether this can own a token account that someone can use. The system program, which is 32 zeros, has no key. */
+export const canBePaid = (value: unknown): value is string => isAddress(value) && base58Decode(value).some((byte) => byte !== 0);
 
 /** Without a list, only version 0 is taken. One that holds anything but 0 and 1 is invalid as a whole. */
 export function takesVersion0(versions: unknown): boolean {

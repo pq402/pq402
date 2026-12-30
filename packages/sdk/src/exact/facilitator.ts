@@ -15,16 +15,18 @@ import {
   type PaymentRequirements,
   type SettlementStore,
   type SettleResult,
+  type SignatureStatus,
   type SupportedKind,
   type VerifyResult,
 } from "../index.js";
+import { isAddress } from "../base58.js";
 import { readUint, utf8ToBytes } from "../bytes.js";
 import { isObject } from "../checks.js";
 import {
+  canBePaid,
   COMPUTE_BUDGET,
   EXACT_USDC,
   ExactFormatError,
-  isAddress,
   isPq402Memo,
   LIGHTHOUSE,
   MAX_BYTES,
@@ -50,10 +52,11 @@ const CLAIM_MS = 20_000;
 const POLL_MS = 200;
 const FAILED_MS = 5_000;
 const MAX_FAILED = 1_000;
-/** How many payments from one token account may be on their way at once, and how many more may wait for them. */
-const MAX_OPEN = 5;
-const MAX_WAITING = 50;
+/** How many payments from one token account may be on their way or wait at once. They all stand in one record. */
+const MAX_OPEN = 100;
 const OPEN_WAIT_MS = 5_000;
+/** How many of them one payment looks up at most, so that it can't cost many questions. The oldest are the likeliest to be over. */
+const MAX_LOOKED_UP = 10;
 /** Longer than a blockhash lasts. An open payment can't land after this. */
 const OPEN_SECONDS = 180;
 const FAILED = "invalid_exact_svm_transaction_failed";
@@ -214,7 +217,7 @@ export class ExactFacilitator implements ExactSettler {
     }
     this.feeBudget = feeBudget ? { ...feeBudget } : null;
     this.payTo = payTo ? [...payTo] : null;
-    if (this.payTo && (this.payTo.length === 0 || !this.payTo.every(isAddress))) throw new Error("payTo must be wallet addresses");
+    if (this.payTo && (this.payTo.length === 0 || !this.payTo.every(canBePaid))) throw new Error("payTo must be wallet addresses");
     if (this.payTo?.includes(this.feePayer)) throw new Error("The fee payer can't be a seller");
     if (!inRange(maxComputeUnits, SPEC_MAX_UNITS)) throw new Error(`maxComputeUnits must be a whole number up to ${SPEC_MAX_UNITS}`);
     if (!inRange(maxComputeUnitPrice, SPEC_MAX_PRICE)) throw new Error(`maxComputeUnitPrice must be a whole number up to ${SPEC_MAX_PRICE}`);
@@ -231,12 +234,12 @@ export class ExactFacilitator implements ExactSettler {
     return { x402Version: 2, scheme: "exact", network: this.network, extra: { feePayer: this.feePayer, transactionVersions: [0], attempts: true } };
   }
 
-  /** Whether the RPC server is on this network and the fee payer can pay. Cached for 15 seconds. */
+  /** Whether the RPC server is on this network and knows what `settle` asks it, and the fee payer can pay. Cached for 15 seconds. */
   isReady(): Promise<boolean> {
     if (!this.ready || Date.now() - this.ready.at > READY_CACHE_MS) {
       const result = this.assertNetwork()
-        .then(() => this.rpc.getBalance(this.feePayer))
-        .then((balance) => balance >= MIN_FEE_PAYER_LAMPORTS, () => false);
+        .then(() => Promise.all([this.rpc.getBalance(this.feePayer), this.epoch("confirmed")]))
+        .then(([balance]) => balance >= MIN_FEE_PAYER_LAMPORTS, () => false);
       this.ready = { at: Date.now(), result };
     }
     return this.ready.result;
@@ -423,8 +426,7 @@ export class ExactFacilitator implements ExactSettler {
     for (;;) {
       const held = await this.look(id);
       if (isSent(held)) return held;
-      // A request that takes longer than this loses its claim, and then can't send. The clock of its server may be ahead.
-      if (!held || Math.abs(Date.now() - (held.entry as Claim).at) > CLAIM_MS) {
+      if (!held || isStale(held.entry as Claim)) {
         const entry: Claim = { state: "claimed", at: Date.now(), by: bytesToHex(randomBytes(8)) };
         const text = JSON.stringify(entry);
         const mine = await this.store.replaceRecord(id, held?.text ?? null, text, RECORD_TTL_SECONDS).catch(() => {
@@ -460,7 +462,7 @@ export class ExactFacilitator implements ExactSettler {
     } catch (error) {
       if (!(error instanceof Refused) || error.reason !== SIMULATION_FAILED) throw error;
       // It also fails if the payment is on the chain already, under a record that this store has lost.
-      const status = await this.rpc.getSignatureStatus(this.sign(signed)).catch(() => {
+      const { status } = await this.seen(this.sign(signed)).catch(() => {
         throw new Refused("solana_unavailable");
       });
       if (status?.err) throw new Refused(FAILED);
@@ -474,12 +476,12 @@ export class ExactFacilitator implements ExactSettler {
 
   /** Changes a record that others change too. `change` returns null to leave it, and then this returns false. Throws if the store can't say. */
   private async update(key: string, ttlSeconds: number, change: (text: string | null) => string | null): Promise<boolean> {
-    for (let tries = 0; tries < 30; tries += 1) {
+    for (let tries = 0; tries < 100; tries += 1) {
       const text = await this.store.readRecord(key);
       const next = change(text);
       if (next === null) return false;
       if (await this.store.replaceRecord(key, text, next, ttlSeconds)) return true;
-      await sleep(Math.random() * 20 * (tries + 1));
+      await sleep(Math.random() * Math.min(20 * (tries + 1), 300));
     }
     throw new Error("The payment store is too busy");
   }
@@ -506,19 +508,27 @@ export class ExactFacilitator implements ExactSettler {
   private async open(signed: Signed, by: string): Promise<Undo> {
     const { id, source, amount } = signed;
     let before: OpenPayment[] = [];
-    const added = await this.update(this.openKey(signed), OPEN_SECONDS, (text) => {
+    const add = () => this.update(this.openKey(signed), OPEN_SECONDS, (text) => {
       before = openPayments(text).filter((one) => one.id !== id);
-      return before.length < MAX_WAITING ? JSON.stringify([...before, { id, by, amount: String(amount), until: Date.now() + OPEN_SECONDS * 1000 }]) : null;
+      return before.length < MAX_OPEN ? JSON.stringify([...before, { id, by, amount: String(amount), until: Date.now() + OPEN_SECONDS * 1000 }]) : null;
     });
-    const tooMany = () => new Refused("rate_limited", "Other payments from this account are still open. Nothing was sent");
-    if (!added) throw tooMany();
+    // Only for a payment without a record, so it certainly wasn't sent. A paywall relies on that.
+    const tooMany = () => new Refused("other_payments_open", "Other payments from this account are still open. Nothing was sent. Send the same payment again shortly");
+    if (!(await add())) {
+      await this.closeOver(signed, before);
+      if (!(await add())) throw tooMany();
+    }
     const close = () => this.close(signed, by);
     try {
+      let isLast = false;
       for (const deadline = Date.now() + OPEN_WAIT_MS; before.length > 0; ) {
         const needed = before.reduce((sum, one) => sum + BigInt(one.amount), amount);
-        if (before.length < MAX_OPEN && (await this.balanceOf(source)) >= needed) break;
-        if (Date.now() > deadline) throw tooMany();
-        await sleep(POLL_MS);
+        if ((await this.balanceOf(source)) >= needed) break;
+        if (isLast) throw tooMany();
+        if (Date.now() > deadline) {
+          isLast = true;
+          await this.closeOver(signed, before);
+        } else await sleep(POLL_MS);
         const list = openPayments(await this.store.readRecord(this.openKey(signed)));
         const place = list.findIndex((one) => one.id === id && one.by === by);
         before = place < 0 ? list : list.slice(0, place);
@@ -531,8 +541,28 @@ export class ExactFacilitator implements ExactSettler {
   }
 
   /** Only the entry of this claim: another request may have taken the payment over, and sent it. */
-  private async close(signed: Signed, by: string): Promise<void> {
-    const isIt = (one: OpenPayment) => one.id === signed.id && one.by === by;
+  private close(signed: Signed, by: string): Promise<void> {
+    return this.closeAll(signed, [{ id: signed.id, by }]);
+  }
+
+  /** Closes what a server that stopped has left open, which would otherwise hold up the account until the entry runs out. */
+  private async closeOver(signed: Signed, open: OpenPayment[]): Promise<void> {
+    const oldest = open.slice(0, MAX_LOOKED_UP);
+    const over = await Promise.all(oldest.map((one) => this.isOver(one).catch(() => false)));
+    await this.closeAll(signed, oldest.filter((_, i) => over[i]));
+  }
+
+  /** Whether an open payment has left the balance already, or can't any more. */
+  private async isOver({ id, by }: OpenPayment): Promise<boolean> {
+    const held = await this.look(id);
+    // Without its record, a request can't send. Another one that took the payment over has an entry of its own.
+    if (!held || held.entry.by !== by) return true;
+    if (isSent(held)) return held.entry.state !== "pending" || (await this.statusOf(held.entry.signature)) !== "unknown" || (await this.isExpired(held.entry));
+    return isStale(held.entry as Claim) && (await this.store.replaceRecord(id, held.text, null, RECORD_TTL_SECONDS));
+  }
+
+  private async closeAll(signed: Signed, over: Array<Pick<OpenPayment, "id" | "by">>): Promise<void> {
+    const isIt = (one: OpenPayment) => over.some(({ id, by }) => one.id === id && one.by === by);
     await this.update(this.openKey(signed), OPEN_SECONDS, (text) => {
       const list = openPayments(text);
       return list.some(isIt) ? JSON.stringify(list.filter((one) => !isIt(one))) : null;
@@ -559,8 +589,19 @@ export class ExactFacilitator implements ExactSettler {
     return info;
   }
 
+  /**
+   * What the RPC server knows of a transaction, and at which slot. Throws unless the answer has the form that Solana gives it,
+   * because "not found" can decide that a payment failed.
+   */
+  private async seen(signature: string): Promise<{ status: SignatureStatus | null; slot: number }> {
+    const { context, value } = await this.rpc.call<{ context: { slot: number }; value: Array<SignatureStatus | null> }>("getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
+    const status = value[0];
+    if (!Number.isSafeInteger(context.slot) || (status !== null && !(isObject(status) && "err" in status))) throw new Refused("solana_unavailable");
+    return { status, slot: context.slot };
+  }
+
   private async statusOf(signature: string): Promise<Outcome> {
-    const status = await this.rpc.getSignatureStatus(signature).catch(() => null);
+    const status = await this.seen(signature).then((seen) => seen.status, () => null);
     if (status?.confirmationStatus !== "confirmed" && status?.confirmationStatus !== "finalized") return "unknown";
     return status.err ? "failed" : "confirmed";
   }
@@ -568,7 +609,7 @@ export class ExactFacilitator implements ExactSettler {
   /** For a payment that counts as failed. One wrong answer from the RPC server must not cost the buyer the money for good. */
   private async lookAgain(signature: string): Promise<Outcome> {
     try {
-      if ((await this.rpc.getSignatureStatus(signature)) === null) return "failed";
+      if ((await this.seen(signature)).status === null) return "failed";
     } catch {
       return "unknown";
     }
@@ -588,12 +629,13 @@ export class ExactFacilitator implements ExactSettler {
   private async isExpired({ signature, slot, until }: Sent): Promise<boolean> {
     try {
       // Without its history back to then, the server wouldn't know the transaction if it had landed.
-      if (!((await this.rpc.call<number>("getFirstAvailableBlock")) <= slot)) return false;
+      const first = await this.rpc.call<number>("getFirstAvailableBlock");
+      if (!Number.isSafeInteger(first) || first > slot) return false;
       const { absoluteSlot, blockHeight } = await this.epoch("finalized");
       if (blockHeight <= until) return false;
-      const { context, value } = await this.rpc.call<{ context: { slot: number }; value: unknown[] }>("getSignatureStatuses", [[signature], { searchTransactionHistory: true }]);
+      const seen = await this.seen(signature);
       // Several servers may answer under one address. This one has to have seen the slot at which it was too late.
-      return value[0] === null && context.slot >= absoluteSlot;
+      return seen.status === null && seen.slot >= absoluteSlot;
     } catch {
       return false;
     }
@@ -657,7 +699,7 @@ export class ExactFacilitator implements ExactSettler {
     }
     const { amount, asset, payTo } = terms;
     if (typeof amount !== "string" || !/^[1-9][0-9]{0,19}$/.test(amount)) throw new Refused("invalid_payment_requirements", "amount must be a positive whole number as a string");
-    if (!isAddress(payTo)) throw new Refused("invalid_payment_requirements", "payTo must be a Solana address");
+    if (!canBePaid(payTo)) throw new Refused("invalid_payment_requirements", "payTo must be the Solana address of a wallet");
     if (!recorded) {
       const least = this.assets.get(asset);
       if (least === undefined) throw new Refused("invalid_payment_requirements", "This facilitator doesn't take this asset");
@@ -793,6 +835,9 @@ function keepsPart(mint: Uint8Array): boolean {
 }
 
 const isTransfer = (item: ExactInstruction) => TOKEN_PROGRAMS.includes(item.program) && item.data[0] === TRANSFER_CHECKED;
+
+/** A request that takes longer than this loses its claim, and then can't send. The clock of its server may be ahead. */
+const isStale = ({ at }: Claim) => Math.abs(Date.now() - at) > CLAIM_MS;
 
 type OpenPayment = { id: string; by: string; amount: string; until: number };
 const openPayments = (text: string | null) => (JSON.parse(text ?? "[]") as OpenPayment[]).filter(({ until }) => until > Date.now());

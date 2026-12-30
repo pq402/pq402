@@ -194,6 +194,11 @@ describe("draining the fee payer", () => {
     await refused(request(await build([limit(), price(), await transfer({ to: await ata(sponsor.address) })]), own), "invalid_payment_requirements");
     expect(() => facilitator({ payTo: [sponsor.address] })).toThrow("can't be a seller");
     expect(() => facilitator({ payTo: [] })).toThrow("payTo");
+    // Nobody has a key for it, so money sent there is lost.
+    expect(() => facilitator({ payTo: [seller.address, SYSTEM] })).toThrow("payTo");
+    const lost = terms({ payTo: SYSTEM });
+    await chain.createTokenAccount(SYSTEM, USDC, 0n);
+    await refused(request(await build([limit(), price(), await transfer({ to: await ata(SYSTEM) }), memo("lost")]), lost), "invalid_payment_requirements");
   });
 
   it("refuses to start with caps above the spec's, or on Mainnet without a store", () => {
@@ -491,6 +496,67 @@ describe("what the fees can cost in all", () => {
     } finally {
       Date.now = now;
     }
+  });
+
+  describe("payments from one account", () => {
+    const openKey = () => store.keys().find((name) => name.startsWith("exact-open:"))!;
+    const open = async () => (JSON.parse((await store.readRecord(openKey())) ?? "[]") as unknown[]).length;
+    /** Settles a payment on a server that stops at the first call of `method`, before or after the chain got it. */
+    async function stopAt(method: string, asked: FacilitatorRequest, isAfter = false) {
+      let hasStopped = false;
+      const dying: typeof fetch = async (input, init) => {
+        if (hasStopped || String(init?.body).includes(method)) {
+          if (!hasStopped && isAfter) await fetch(input, init);
+          hasStopped = true;
+          return new Promise<Response>(() => undefined);
+        }
+        return fetch(input, init);
+      };
+      void facilitator({ fetch: dying }).settle(asked);
+      await vi.waitFor(() => expect(hasStopped).toBe(true), 5_000);
+    }
+
+    it("all settle at once if the balance covers them, also with a slow store", async () => {
+      await chain.createTokenAccount(buyer.address, USDC, 40n * PRICE);
+      const { readRecord, replaceRecord } = store;
+      const slowly = () => new Promise((resolve) => setTimeout(resolve, Math.random() * 20));
+      store.readRecord = async (id) => { await slowly(); return readRecord(id); };
+      store.replaceRecord = async (...change) => { await slowly(); return replaceRecord(...change); };
+      const asked = await Promise.all(Array.from({ length: 40 }, async (_, i) => request(await build(await usual(String(i))))));
+      const servers = [facilitator({ confirmTimeoutMs: 10_000 }), facilitator({ confirmTimeoutMs: 10_000 })];
+      const results = await Promise.all(asked.map((one, i) => servers[i % 2]!.settle(one)));
+      expect(results.map((result) => result.errorReason ?? "success")).toEqual(Array<string>(40).fill("success"));
+      expect(await chain.tokenBalance(seller.address, USDC)).toBe(40n * PRICE);
+    });
+
+    it("aren't held up by one that landed before its server stopped", async () => {
+      await chain.createTokenAccount(buyer.address, USDC, 2n * PRICE);
+      const first = request(await build(await usual("first")));
+      await stopAt("sendTransaction", first, true);
+      expect(await chain.tokenBalance(seller.address, USDC)).toBe(PRICE);
+      expect(await facilitator().settle(request(await build(await usual("second"))))).toMatchObject({ success: true });
+      expect(await open()).toBe(0);
+      expect(await facilitator().settle(first)).toMatchObject({ success: true });
+    });
+
+    it("aren't held up by one that can't be sent any more, and that one still can't be sent twice", async () => {
+      await chain.createTokenAccount(buyer.address, USDC, 2n * PRICE);
+      const first = request(await build(await usual("first")));
+      await stopAt("simulateTransaction", first);
+      await chain.createTokenAccount(buyer.address, USDC, PRICE);
+      const second = request(await build(await usual("second")));
+      // Its server may only be slow, so the money stays set aside for it at first.
+      expect(await facilitator().settle(second)).toMatchObject({ errorReason: "other_payments_open", transaction: "" });
+      const now = Date.now;
+      Date.now = () => now() + 21_000;
+      try {
+        expect(await facilitator().settle(second)).toMatchObject({ success: true });
+      } finally {
+        Date.now = now;
+      }
+      expect(await facilitator().settle(first)).toMatchObject({ errorReason: "invalid_exact_svm_transaction_simulation_failed" });
+    });
+
   });
 
   it("lets a balance pay for one payment only, however many arrive together", async () => {
@@ -950,6 +1016,72 @@ describe("the paywall", () => {
     });
   });
 
+  it("answers a payment that waits for others with a 503 that asks for the same payment, and no new bill", async () => {
+    await chain.createTokenAccount(buyer.address, USDC, PRICE);
+    blindly();
+    chain.onCall("sendTransaction", () => "accepted");
+    const wires = [await build(await usual("first")), await build(await usual("second"))] as const;
+    expect(await facilitator().settle(request(wires[0]))).toMatchObject({ errorReason: "settlement_pending" });
+    const target = facilitator();
+    const remote = (answers: { lost?: boolean; attempts?: boolean; feePayer?: string }): typeof fetch => async (input, init) => {
+      const { extra, ...kind } = target.supported();
+      if (String(input).endsWith("supported")) return Response.json({ kinds: [{ ...kind, extra: { ...extra, attempts: answers.attempts ?? true, feePayer: answers.feePayer ?? sponsor.address } }] });
+      if (answers.lost) { answers.lost = false; throw new TypeError("fetch failed"); }
+      return Response.json(await target.settle(JSON.parse(String(init!.body))), { status: 400 });
+    };
+    const ask = async (options: Parameters<typeof offer>[0]) => {
+      const answer = await createPaywall({ networks: [], exact: offer(options) })(paid(wires[1]), () => new Response("ok"));
+      const { error, message } = (await answer.json()) as Record<string, string>;
+      expect([error, answer.headers.has("payment-required")]).toEqual(["other_payments_open", false]);
+      return [answer.status, message!.includes("Nothing was sent")];
+    };
+    const facilitatorUrl = "https://facilitator.example";
+    const results = await Promise.all([
+      ask({ facilitator: target }),
+      ask({ facilitator: undefined, facilitatorUrl, fetch: remote({}) }),
+      // It isn't certain after a lost answer, from a facilitator without records, or for the fee payer of another one.
+      ask({ facilitator: undefined, facilitatorUrl, fetch: remote({ lost: true }) }),
+      ask({ facilitator: undefined, facilitatorUrl, fetch: remote({ attempts: false }) }),
+      ask({ facilitator: undefined, facilitatorUrl, fetch: remote({ feePayer: thief.address }) }),
+    ]);
+    expect(results).toEqual([[503, true], [503, true], [502, false], [502, false], [502, false]]);
+    expect(chain.calls.filter(({ method }) => method === "sendTransaction")).toHaveLength(1);
+  });
+
+  describe("an RPC server that gives no usable answer", () => {
+    const garbage: Array<[string, unknown]> = [
+      ["getFirstAvailableBlock", null], ["getFirstAvailableBlock", "0"], ["getFirstAvailableBlock", -0.5],
+      ["getEpochInfo", null], ["getEpochInfo", { absoluteSlot: null, blockHeight: 9e9 }],
+      ["getSignatureStatuses", { context: { slot: null }, value: [null] }], ["getSignatureStatuses", { context: { slot: "9000000000" }, value: [null] }], ["getSignatureStatuses", { context: { slot: 9e9 }, value: [] }],
+      ["getSignatureStatuses", { context: { slot: 9e9 }, value: null }], ["getSignatureStatuses", { context: { slot: 9e9 }, value: [{}] }],
+      ["getSignatureStatuses", { context: { slot: 9e9 }, value: [{ confirmationStatus: "confirmed" }] }],
+    ];
+    it.each(garbage)("never makes a payment that landed a failed one: %s says %j", async (method, answer) => {
+      const wire = await build(await usual());
+      blindly();
+      const ask = () => createPaywall({ networks: [], exact: offer() })(paid(wire), () => new Response("ok"));
+      expect((await ask()).status).toBe(502);
+      expect(await chain.tokenBalance(seller.address, USDC)).toBe(PRICE);
+      // Late enough for everything else to say that it expired.
+      chain.onCall("getEpochInfo", () => ({ absoluteSlot: 5_000, blockHeight: 5_000 }));
+      chain.onCall("getFirstAvailableBlock", () => 0);
+      chain.onCall("getSignatureStatuses", () => ({ context: { slot: 5_000 }, value: [null] }));
+      chain.onCall(method, () => answer);
+      const unclear = await ask();
+      // Without getEpochInfo there is no offer either, and then the paywall answers 503.
+      expect([unclear.status, unclear.headers.has("payment-required")]).toEqual([method === "getEpochInfo" ? 503 : 502, false]);
+      for (const name of ["getEpochInfo", "getFirstAvailableBlock", "getSignatureStatuses"]) chain.onCall(name, null);
+      expect((await ask()).status).toBe(200);
+    });
+
+    it("to getEpochInfo gets no offer, because nothing could settle", async () => {
+      expect(await facilitator().isReady()).toBe(true);
+      chain.onCall("getEpochInfo", () => null);
+      expect(await facilitator().isReady()).toBe(false);
+      expect(await offer().offer()).toBeNull();
+    });
+  });
+
   it("remembers that the facilitator knows attempts when /supported fails", async () => {
     let down = false;
     let lose = false;
@@ -1031,5 +1163,10 @@ describe("the paywall", () => {
     // Off the curve, as a token account or an ML-DSA-44 address is.
     const offCurve = await ata(seller.address);
     expect(() => offer({ payTo: offCurve })).toThrow("ordinary Solana wallet");
+    expect(() => offer({ payTo: SYSTEM })).toThrow("ordinary Solana wallet");
+    for (const [feePayer, isGood] of [[sponsor.address, true], [SYSTEM, false], [offCurve, false]] as const) {
+      const remote: typeof fetch = async () => Response.json({ kinds: [{ x402Version: 2, scheme: "exact", network: NETWORK, extra: { feePayer } }] });
+      expect((await offer({ facilitator: undefined, facilitatorUrl: "https://facilitator.example", fetch: remote }).offer()) !== null).toBe(isGood);
+    }
   });
 });

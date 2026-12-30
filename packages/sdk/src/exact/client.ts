@@ -10,6 +10,7 @@ import {
   equalBytes,
   HEADER_PAYMENT_RESPONSE,
   HEADER_PAYMENT_SIGNATURE,
+  isMainnetWallet,
   isSecureUrl,
   PaymentLimitError,
   randomBytes,
@@ -17,12 +18,12 @@ import {
   type PaymentRequirements,
 } from "../index.js";
 import { utf8ToBytes } from "../bytes.js";
+import { isAddress } from "../base58.js";
 import { isObject } from "../checks.js";
 import {
   buildExactTransaction,
+  canBePaid,
   EXACT_USDC,
-  isAddress,
-  isOnCurveAddress,
   MAX_MEMO_BYTES,
   parseExactTransaction,
   takesVersion0,
@@ -91,8 +92,8 @@ export function isExactOffer(offer: unknown, network: string, asset: string): of
   const { feePayer, memo, splits, ataCreationRequired, transactionVersions, assetTransferMethod, paymentFlow = "authorization" } = isObject(offer.extra) ? offer.extra : {};
   return (
     typeof offer.amount === "string" && /^[1-9][0-9]{0,19}$/.test(offer.amount) && BigInt(offer.amount) < 1n << 64n &&
-    isAddress(offer.payTo) &&
-    isOnCurveAddress(feePayer) &&
+    canBePaid(offer.payTo) &&
+    isMainnetWallet(feePayer) &&
     (memo === undefined || (typeof memo === "string" && memo !== "" && utf8ToBytes(memo).length <= MAX_MEMO_BYTES && !memo.startsWith("pq402:"))) &&
     (splits === undefined || (Array.isArray(splits) && splits.length === 0)) &&
     (ataCreationRequired === undefined || ataCreationRequired === false) &&
@@ -118,7 +119,7 @@ export async function prepareExactPayment(url: string | URL, answer: Response, o
   if (amount > maxAmount) throw new PaymentLimitError(amount, maxAmount, "of the token's smallest unit");
   const { feePayer, memo, recentBlockhash } = terms.extra as { feePayer: string; memo?: string; recentBlockhash?: unknown };
   const payer = wallet.address;
-  if (!isOnCurveAddress(payer)) throw new Error("The wallet's address isn't an ordinary Solana wallet");
+  if (!isMainnetWallet(payer)) throw new Error("The wallet's address isn't an ordinary Solana wallet");
   if (feePayer === payer || terms.payTo === payer) throw new Error("The wallet can't be the fee payer or the seller of its own payment");
 
   const rpc = toRpc(options.rpc, options.fetch);

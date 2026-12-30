@@ -70,6 +70,8 @@ describe("exactFetch", () => {
     ["another token", { asset: "So11111111111111111111111111111111111111112" }, {}],
     ["another scheme", { scheme: "upto" }, {}],
     ["no fee payer", {}, { feePayer: undefined }],
+    ["a fee payer without a key", {}, { feePayer: "1".repeat(32) }],
+    ["a seller without a key", { payTo: "1".repeat(32) }, {}],
     ["splits", {}, { splits: [{ payTo: "x", amount: "1" }] }],
     ["account creation", {}, { ataCreationRequired: true }],
     ["an escrow", {}, { paymentFlow: "escrow" }],
