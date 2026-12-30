@@ -56,9 +56,14 @@ pub struct Transfer<'a> {
 /// A transaction with one signer, or more than two, isn't a PQ402 payment and is
 /// refused as malformed.
 pub fn verify(wire: &[u8]) -> Result<Transaction<'_>, Error> {
-    let transaction = Transaction::parse(wire)?;
+    const NOT_TWO_SIGNERS: Error = Error::Malformed("a payment has two signers");
+    let transaction = match Transaction::parse(wire) {
+        // `parse` has read every signer, so byte 1, their number, is there.
+        Err(Error::Ed25519Signer(_)) if wire[1] != 2 => return Err(NOT_TWO_SIGNERS),
+        parsed => parsed?,
+    };
     if transaction.signatures.len() != 2 {
-        return Err(Error::Malformed("a payment has two signers"));
+        return Err(NOT_TWO_SIGNERS);
     }
     transaction.verify_signers()?;
     Ok(transaction)
