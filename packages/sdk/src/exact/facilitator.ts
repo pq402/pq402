@@ -55,8 +55,11 @@ const POLL_MS = 200;
 const SLOW_POLL_MS = 1_500;
 /** How long all the waiting of one `settle` can take besides `confirmTimeoutMs`, whatever it waits for. */
 const SETTLE_MARGIN_MS = 15_000;
-/** How long `verify` waits for a request that is just checking the same payment. That takes a second or two, or 5 if other payments are open. */
-const VERIFY_WAIT_MS = 10_000;
+/**
+ * How long `verify` waits for a request that is just checking the same payment. Usually that takes a second or two, but a claim can live
+ * for `CLAIM_MS`. x402's official server answers any failed `verify` with a 402, also one that only says "not now", so it has to wait.
+ */
+const VERIFY_WAIT_MS = CLAIM_MS + 5_000;
 /** Once refused, always refused, for longer than its blockhash can last. The buyer was told to pay again, so it must never be sent. */
 const REFUSED_SECONDS = 3_600;
 /**
