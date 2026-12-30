@@ -98,6 +98,9 @@ export interface AgentPayment {
   receipt: SignedDeliveryReceipt | null;
   /** Why the receipt doesn't prove this payment, or null if it does. */
   receiptProblem: string | null;
+  httpStatus?: number;
+  /** What the seller answered: true for 2xx, false for 4xx and 5xx, otherwise unknown. Not proof that the content is right. */
+  delivered?: boolean;
 }
 
 /** `reserved` includes payments whose outcome is unknown. Amounts are in the asset's smallest unit. */
@@ -126,6 +129,7 @@ const MESSAGES = {
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",
   over_call_limit: "The price is above the limit for one request. Nothing was paid.",
   over_budget: "The price is more than what is left of the budget. Nothing was paid.",
+  review_failed: "The review didn't pass, so this payment wasn't signed.",
   policy_stopped: `Payments were stopped, and only a person can allow them again. ${REFUSED}`,
   policy_frozen: `Payments are frozen after too many blocked ones in a row, and only a person can allow them again. ${REFUSED}`,
   policy_expired: `The spending policy has expired. ${REFUSED}`,
@@ -377,10 +381,10 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     }
   }
 
-  function report(payment: PreparedPayment, result: Omit<PaymentResponse, "response"> | null, paid: AgentPayment["paid"]): AgentPayment {
+  function report(payment: PreparedPayment, result: PaymentResponse | null, paid: AgentPayment["paid"]): AgentPayment {
     const { network, amount, asset } = payment.terms;
     const { payTo, splits } = paymentRecipients(payment.terms);
-    const summary: AgentPayment = {
+    return announce({
       url: payment.url,
       network,
       amount,
@@ -392,7 +396,13 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       paid,
       receipt: result?.receipt ?? null,
       receiptProblem: result ? result.receiptProblem : "missing or unreadable",
-    };
+    }, result?.response);
+  }
+
+  /** Adds what the seller answered, and tells `onPayment`. */
+  function announce(payment: AgentPayment, response?: Response): AgentPayment {
+    const status = response?.status;
+    const summary = { ...payment, ...(status && { httpStatus: status, delivered: status < 300 || (status < 400 ? undefined : false) }) };
     try {
       options.onPayment?.(summary);
     } catch {
@@ -443,6 +453,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
     const hold = new Hold(policy, url.origin, "mainnet", request.signal);
     const reserve = ({ terms }: Pick<BridgeSignRequest, "terms">) => hold.reserve(real[terms.asset]!, terms.asset, BigInt(terms.amount));
     let signed: PreparedPayment | undefined;
+    const { signal } = request;
     const bridged: typeof fetch = async (input, init) => {
       // The price is already here.
       const given = first;
@@ -450,15 +461,28 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       return given ?? fetchImpl(input, init);
     };
     try {
-      const result = await bridgeFetch(url, { method: request.method, headers, signal: request.signal }, {
+      const result = await bridgeFetch(url, { method: request.method, headers, signal }, {
         ...bridge,
         maxLamports: most.lamports,
         maxUsdc: most.usdc,
         fetch: bridged,
-        // The review comes before `beforeSign`.
         review: bridge.review && (async (asked) => {
-          if (policy) await reserve(asked);
-          return bridge.review!(asked);
+          // First, so nobody reviews a payment above a limit.
+          await reserve(asked);
+          let stop!: () => void;
+          try {
+            signal?.throwIfAborted();
+            return await new Promise((resolve, reject) => {
+              signal?.addEventListener("abort", (stop = () => reject(signal.reason)));
+              void Promise.resolve(bridge.review!(asked)).then(resolve, reject);
+            });
+          } catch (cause) {
+            // The review may have paid for something itself, and that must not look like "nothing was paid".
+            if (cause instanceof Pq402AgentError && cause.paid !== "no") throw cause;
+            throw new Pq402AgentError("review_failed", { cause });
+          } finally {
+            signal?.removeEventListener("abort", stop);
+          }
         }),
         beforeSign: async (asked) => {
           await reserve(asked);
@@ -467,7 +491,7 @@ export function createPayer(options: Pq402FetchOptions): Payer {
         },
         onSigned: async (payment) => {
           await bridge.onSigned?.(payment);
-          request.signal?.throwIfAborted();
+          signal?.throwIfAborted();
           // Again, because the wallet may have taken its time.
           hold.confirm();
           // Broadcast comes next, here or by the seller.
@@ -515,20 +539,14 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
     }
     const { terms, payer } = payment;
-    const tell = (paid: AgentPayment["paid"], transaction = ""): AgentPayment => {
+    const tell = (paid: AgentPayment["paid"], transaction = "", response?: Response): AgentPayment => {
       const { network, amount, payTo } = terms;
-      const summary: AgentPayment = { url: payment.url, network, amount, asset: ASSET_USDC, payTo, payer, transaction, paid, receipt: null, receiptProblem: "a standard x402 payment has no ML-DSA receipt" };
-      try {
-        options.onPayment?.(summary);
-      } catch {
-        // The payment was sent, so its result has to reach the caller.
-      }
-      return summary;
+      return announce({ url: payment.url, network, amount, asset: ASSET_USDC, payTo, payer, transaction, paid, receipt: null, receiptProblem: "a standard x402 payment has no ML-DSA receipt" }, response);
     };
     // From here on the seller can have it settled, so the money stays reserved whatever it says.
     try {
       const { response, transaction, paid } = await sendExactPayment(payment, { method: request.method, headers, body: request.body, signal: request.signal }, { rpc: rpc!, fetch: fetchImpl });
-      const summary = tell(paid, transaction);
+      const summary = tell(paid, transaction, response);
       await hold.sent();
       return { response, payment: summary };
     } catch (cause) {

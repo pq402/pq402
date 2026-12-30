@@ -370,7 +370,7 @@ export default <>
     <Field name="signer" type="TxV2Signer">The wallet that pays on the test network. Without it, each payment uses a temporary wallet with free test SOL.</Field>
     <Field name="allowedMethods" type={'("GET" | "HEAD" | "POST")[], default ["GET"]'}>Methods that may be requested.</Field>
     <Field name="api" type="string, default PQ402_API_BASE">The API base of the facilitator to trust.</Field>
-    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt.</Field>
+    <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt. After 0.11.1, <code>httpStatus</code> and <code>delivered</code> say <a href="/docs/agents#delivered">what the seller answered</a>, if it did.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top. With <code>standardExact: true</code>, it also <a href="/docs/agents#standard-x402">pays standard x402 sellers</a> in USDC.</Field>
     <Field name="beforeExactSign" type="(request: ExactSignRequest) => Promise<void> | void">Called before the transaction of a standard x402 payment is signed. If it throws, nothing is signed or sent.</Field>
@@ -401,7 +401,7 @@ export default <>
 
   <H3 id="pq402-agent-error">Pq402AgentError</H3>
   <p>Its <code>message</code> never quotes a server. The original error is in <code>cause</code>, or the <code>Response</code> if the seller answered a payment without proving it. <code>paid</code> is <code>no</code>, <code>yes</code> or <code>unknown</code>, and <code>payment</code> is an <code>AgentPayment</code> or <code>null</code>. Request the same URL again only if <code>paid</code> is <code>no</code>.</p>
-  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms checkout_needs_more mainnet_not_enabled over_call_limit over_budget over_day_limit over_seller_limit policy_stopped policy_frozen policy_expired policy_unavailable payment_not_made payment_outcome_unknown paid_without_answer')}
+  {reasons('The code is one of', 'invalid_arguments invalid_url origin_not_allowed method_not_allowed redirect_refused request_failed body_not_supported unsupported_terms checkout_needs_more mainnet_not_enabled over_call_limit over_budget over_day_limit over_seller_limit policy_stopped policy_frozen policy_expired policy_unavailable review_failed payment_not_made payment_outcome_unknown paid_without_answer')}
 
   <H2 id="sessions">Sessions</H2>
   <p>One deposit, then a signed voucher for each call. Vouchers are off-chain ML-DSA-65 claims settled against the session deposit. PQ402’s facilitator holds the deposit and enforces the cap. Sessions use test SOL only. The guide is <a href="/docs/sessions">Sessions and credits</a>.</p>

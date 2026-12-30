@@ -1,5 +1,5 @@
 import { encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements } from "@pq402xyz/sdk";
-import { createPq402Fetch, createSpendingPolicy, type AgentPayment, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
+import { createPq402Fetch, createSpendingPolicy, Pq402AgentError, type AgentPayment, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
 import { createExactFacilitator, EXACT_USDC, exactFetch, isExactOffer, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactPaymentOptions } from "@pq402xyz/sdk/x402";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SharedStore } from "./support/shared-store.js";
@@ -177,6 +177,34 @@ describe("createPq402Fetch with standard sellers", () => {
     } });
     await expect(lost(`${ORIGIN}/a`)).rejects.toMatchObject({ code: "payment_outcome_unknown", paid: "unknown" });
     expect(left(lost)).toMatchObject({ reserved: "10000" });
+  });
+
+  it("tells whether the seller delivered, apart from whether it was paid", async () => {
+    const seen: AgentPayment[] = [];
+    const run = async (answer?: (response: Response) => Response) => {
+      const payer = agent({}, { onPayment: (payment) => void seen.push(payment), fetch: async (input, init) => {
+        const response = await shop(input, init);
+        return answer && new Request(input, init).headers.has("payment-signature") ? answer(response) : response;
+      } });
+      await payer(`${ORIGIN}/a`).catch(() => undefined);
+      return seen.at(-1)!;
+    };
+    expect(await run()).toMatchObject({ paid: "yes", delivered: true, httpStatus: 200 });
+    expect(await run(({ headers }) => new Response("{}", { status: 500, headers }))).toMatchObject({ paid: "yes", delivered: false, httpStatus: 500 });
+    const moved = await run(({ headers }) => new Response(null, { status: 302, headers }));
+    expect([moved.httpStatus, moved.delivered]).toEqual([302, undefined]);
+    const lost = await run(() => { throw new TypeError("connection lost"); });
+    expect(lost.paid).toBe("unknown");
+    for (const name of ["delivered", "httpStatus"]) expect(lost).not.toHaveProperty(name);
+  });
+
+  it.each(["unknown", "yes"] as const)("passes on a payment that beforeExactSign itself made, with paid: %s", async (paid) => {
+    // For example a paid risk check, bought with createPq402Fetch.
+    const inner = new Pq402AgentError(paid === "yes" ? "paid_without_answer" : "payment_outcome_unknown", { paid, payment: { transaction: "check" } as AgentPayment });
+    const payer = agent({}, { beforeExactSign: () => Promise.reject(inner) });
+    expect(await payer(`${ORIGIN}/a`).catch((error: unknown) => error)).toBe(inner);
+    expect(left(payer)).toMatchObject({ reserved: "0" });
+    expect(paidRequests).toEqual([]);
   });
 
   it("won't start with hooks that don't see these payments, or without an RPC server", () => {

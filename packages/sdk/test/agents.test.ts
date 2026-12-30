@@ -166,6 +166,36 @@ describe("createPq402Fetch", () => {
     expect(reserved(pay)).toBe("1000");
   });
 
+  it("tells whether the seller delivered, apart from whether it was paid", async () => {
+    const url = `${simulator.origin}/protected`;
+    const run = async (answer?: () => Response) => {
+      const payments: AgentPayment[] = [];
+      const pay = createPq402Fetch(base({
+        onPayment: (payment) => payments.push(payment),
+        fetch: async (input, init) => {
+          const response = await fetch(input, init);
+          return String(input) === url && init?.body && answer ? answer() : response;
+        },
+      }));
+      await pay(url).catch(() => undefined);
+      expect(payments).toHaveLength(1);
+      return payments[0]!;
+    };
+    expect(await run()).toMatchObject({ paid: "yes", delivered: true, httpStatus: 200 });
+    // Without a receipt, a success is still only what the seller answered.
+    expect(await run(() => new Response("thanks"))).toMatchObject({ paid: "unknown", delivered: true, httpStatus: 200 });
+    for (const status of [402, 404, 500]) expect(await run(() => new Response("{}", { status }))).toMatchObject({ paid: "unknown", delivered: false, httpStatus: status });
+    const moved = await run(() => new Response(null, { status: 302, headers: { location: "/elsewhere" } }));
+    expect(moved.httpStatus).toBe(302);
+    expect(moved.delivered).toBeUndefined();
+    for (const unknown of [() => Response.error(), () => { throw new TypeError("socket closed"); }]) {
+      const payment = await run(unknown);
+      expect(payment.paid).toBe("unknown");
+      expect(payment).not.toHaveProperty("delivered");
+      expect(payment).not.toHaveProperty("httpStatus");
+    }
+  });
+
   it("frees nothing and spends nothing if it is cancelled before paying", async () => {
     const abort = new AbortController();
     const pay = createPq402Fetch(base({
@@ -426,6 +456,26 @@ describe("real money", () => {
     const dropped = make({}, { fetch: ((url, init) => (init?.body ? Promise.reject(new Error("gone")) : shop(url, init))) as typeof fetch });
     expect(await dropped.execute(input)).toMatchObject({ ok: false, error: { code: "paid_without_answer" }, payment: { paid: "yes", receiptVerified: false } });
     expect(dropped.budget()[1]!.reserved).toBe("1000000");
+  });
+
+  it("reports a paid request that the seller answered with an error, or not at all", async () => {
+    const run = async (answer?: () => Response) => {
+      const payments: AgentPayment[] = [];
+      const paying = (async (url, init) => {
+        const response = await shop(url, init);
+        if (!init?.body || !answer) return response;
+        const { status, statusText } = answer();
+        return new Response("{}", { status, statusText, headers: response.headers });
+      }) as typeof fetch;
+      const result = await make({}, { fetch: paying, onPayment: (payment: AgentPayment) => payments.push(payment) }).execute(input);
+      expect(result.payment).not.toHaveProperty("delivered");
+      return payments;
+    };
+    expect(await run()).toMatchObject([{ paid: "yes", delivered: true, httpStatus: 200 }]);
+    expect(await run(() => new Response(null, { status: 500 }))).toMatchObject([{ paid: "yes", receiptProblem: null, delivered: false, httpStatus: 500 }]);
+    const [lost] = await run(() => { throw new Error("gone"); });
+    expect(lost).toMatchObject({ paid: "yes" });
+    expect(lost).not.toHaveProperty("delivered");
   });
 
   it("keeps the limits when the price is too high", async () => {

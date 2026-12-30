@@ -41,4 +41,40 @@ npm start -- https://example.com/report
 
 If it stops with `paid: unknown`, look up the transaction before you do anything else. If it says `paid: yes`, don't pay again.
 
+## Give it to an agent
+
+[`agent.ts`](agent.ts) is a payment tool for a model, with the same review. Try it first without money:
+
+```bash
+npm run agent:check
+```
+
+It makes new keys, reviews a sample payment for 0.001 SOL on Qavvi's hosted worker, and stops when the wallet is asked to sign. The seller is inside the program, the wallet can't sign, and nothing is sent to Mainnet. It exits with an error if the review fails.
+
+To pay for real, set the variables above and a total: `BUDGET_USDC` with `MAX_USDC`, and `BUDGET_LAMPORTS` with `MAX_LAMPORTS`. The total is kept in memory, so a restart starts from zero.
+
+```bash
+npm run agent -- https://example.com/report
+```
+
+| Step | If it fails |
+|---|---|
+| 1. The price is within the limit for one request | `over_call_limit` |
+| 2. The price fits what is left of the total | `over_budget` |
+| 3. PQ402 decodes the exact transaction, and Qavvi reviews the stand-in | `review_failed` |
+| 4. `onReview`, where you can ask a person | `review_failed`, also if the review expired in the meantime |
+| 5. Your ML-DSA-65 key signs the authorization, which names the review | `payment_not_made` |
+| 6. `beforeSign`, if you set it, then the wallet signs | `payment_not_made` |
+| 7. PQ402 compares the signed transaction with the reviewed payment, and only then is it sent | `payment_not_made` |
+
+With each of these codes, nothing was paid, and the amount goes back to the budget. Qavvi never gets a payment that a limit refuses. In SDK 0.11.1 and earlier, a failed review is `payment_not_made`, and without a spending policy step 2 comes after the review.
+
+**If `payment` isn't null, never pay again, whatever the error code or status.** A payment was sent. If its `paid` is `unknown`, look up the transaction: it may have gone through. This is so with the codes `payment_outcome_unknown` and `paid_without_answer`, but there can also be no code at all, for example with a 200 without a receipt, or a 500 with one. In SDK 0.10.2 and earlier, a 404, a redirect or a 500 without a receipt has no code either. The amount still counts against the budget. The program prints this too.
+
+Once a payment was sent, the program saves it with its receipt in `payment-<transaction>.json`. Keep that file: the tool's result, which the model sees, doesn't hold the receipt. It also holds the full URL, with any token in its query, so keep it private. It never overwrites a file: if one exists, the program prints the payment instead. After SDK 0.11.1 the file also has `delivered`, which says whether the seller answered with a 2xx status. That is separate from `paid`.
+
+Put a time limit on `onReview` if it waits for a person. Until it ends, the payment holds its part of the budget, and other calls can get `over_budget`. After SDK 0.11.1, aborting the `signal` given to `tool.execute` during the review also ends it with `review_failed` and frees the money. Don't use a short timeout as that signal: if it fires after the payment was sent, you can lose the answer.
+
+The model can't turn the review off: it picks only a URL and a method. The review doesn't judge whether the purchase is a good idea, or whether the seller is honest.
+
 Uses `@pq402xyz/sdk` 0.7.0 or later. The digest of the exact transaction needs 0.8.0. [How the protocol works](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md)

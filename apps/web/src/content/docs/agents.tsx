@@ -1,5 +1,6 @@
 import { Block, Card, Cards, Field, Fields, H2, H3, Note, Tab, Table, Tabs } from '@/components/docs/kit';
 import * as sample from '@/content/docs/samples/agents';
+import { GITHUB } from '@/content/site-map';
 import * as code from '@/content/snippets';
 
 export default <>
@@ -51,7 +52,7 @@ export default <>
     <Field name="budget" type="bigint" required>The most to pay in total, for as long as this object lives. Requests that run in parallel can’t share the same money.</Field>
     <Field name="signer" type="TxV2Signer">The ML-DSA-44 wallet that pays. Without it, each payment uses a temporary wallet.</Field>
     <Field name="allowedMethods" type="string[]">Any of <code>GET</code>, <code>HEAD</code> and <code>POST</code>. The default is <code>GET</code> alone. A paid request carries the payment as its body, so it can’t have another.</Field>
-    <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here.</Field>
+    <Field name="onPayment" type="function">Called when a payment was sent, whatever became of it. Keep the receipt from here. <a href="#delivered"><code>delivered</code></a> says what the seller answered.</Field>
     <Field name="beforeEdgenetSign" type="function">Called with the exact transaction on the test network before it is signed. If it throws, nothing is signed or sent. Needs SDK 0.9.0 or later.</Field>
     <Field name="api" type="string">The facilitator to trust. The default is <code>https://pq402.com/api/v1</code>. A <code>local-sim</code> payment trusts the seller’s own origin instead, so to test your own server with <code>pq402 dev</code>, set <code>http://localhost:4020/api/v1</code>. The tool doesn’t say why a payment failed: <code>createPq402Fetch</code> has the reason in <code>error.cause</code>.</Field>
     <Field name="policy" type="SpendingPolicy">Daily limits, an end date, a stop and an automatic freeze, on top of the limits above. See <a href="#spending-policy">Set a spending policy</a>. Leave it out for none: <code>undefined</code> is an error, so a missing setting can’t switch the limits off. From 0.11.0.</Field>
@@ -68,9 +69,28 @@ export default <>
     <p>A restart, a second process or a new object starts from zero. A <a href="#spending-policy">spending policy</a> with a store keeps its daily limits after a restart. Keep only what the agent may spend in its wallet. If a payment’s outcome is unknown, its amount stays reserved.</p>
   </Note>
 
+  <H3 id="delivered">Paid and delivered are different</H3>
+  <p>In SDK versions after 0.11.1, <code>onPayment</code> also gets the seller’s answer to the paid request. <code>paid</code> says whether the payment is proven, and <code>delivered</code> how the seller answered. Either can be good while the other isn’t.</p>
+  <Fields>
+    <Field name="httpStatus" type="number">The HTTP status of that answer. Missing if no usable answer came.</Field>
+    <Field name="delivered" type="boolean"><code>true</code> for a 2xx status and <code>false</code> for 4xx or 5xx. Missing for a redirect, or if no usable answer came, because then nobody knows. Also missing if a seller that sends the transfer itself never gave a clear answer.</Field>
+  </Fields>
+  <p><code>delivered: true</code> is only what the seller answered, before the body was read. It doesn’t prove that the content is right or complete. <code>delivered: false</code> doesn’t mean that the money is back, so never pay again because of it.</p>
+
   <H3 id="mainnet">Pay on Mainnet</H3>
   <p>Requests for real money are refused with <code>mainnet_not_enabled</code> unless you set <code>mainnet</code>. It takes the options of <a href="/docs/bridge">Mainnet Bridge Mode</a>, plus a <code>maxPerCall</code> and a <code>budget</code>, each with <code>lamports</code>, <code>usdc</code> or both. An asset without both limits is refused. Network fees come on top.</p>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode is in beta and hasn’t been independently audited. Payments are final, so start with small limits.</p>
+
+  <H3 id="review">Require a review</H3>
+  <p>To have each Mainnet payment’s terms reviewed first, set <code>review: createQavviBridgeReview()</code> inside <code>mainnet</code>. It is an optional integration with <code>@qavvi/capsules</code>, a separate open-source package. The model can’t turn it off.</p>
+  <ul>
+    <li><strong>The order is fixed.</strong> <code>maxPerCall</code>, then <code>budget</code>, then a <a href="#spending-policy">spending policy</a> if you set one, then the review, then your <code>beforeSign</code>, then the wallet. A payment above a limit is never sent for review.</li>
+    <li><strong>Ask a person in <code>onReview</code>.</strong> The review’s expiry is checked again after it. If it throws, nothing is signed.</li>
+    <li><strong>Limit how long it waits.</strong> A payment holds its part of the budget during the review, so give <code>onReview</code> a time limit. Aborting the call’s <code>signal</code> during the review also frees the money, with <code>review_failed</code>. If your review pays for something itself, that payment may still go through, and only its own <code>onPayment</code> reports it. Don’t use a short timeout as that signal: after the payment was sent, it can cost you the answer.</li>
+    <li><strong>It fails closed.</strong> If the review fails or Qavvi can’t be reached, the code is <code>review_failed</code> and nothing is signed.</li>
+    <li><strong>Qavvi sees the terms.</strong> The payer, recipient, amount and blockhash go to qavvi.xyz, encrypted for its worker, in a stand-in with the same terms. It never sees the transaction your wallet signs, which PQ402’s own code checks. See <a href="/docs/review#scope">what the review covers</a>.</li>
+  </ul>
+  <p>In SDK 0.11.1 and earlier, a failed review is <code>payment_not_made</code>, aborting doesn’t end the review, and without a spending policy the budget is checked after the review. The <a href={`${GITHUB}/tree/main/examples/qavvi-capsule-bridge#give-it-to-an-agent`}>example</a> has a check that runs a real review and spends nothing.</p>
 
   <H3 id="standard-x402">Pay standard x402 sellers</H3>
   <p>With <code>mainnet.standardExact</code>, the agent also pays sellers that offer only x402’s <code>exact</code> scheme, in USDC on Solana Mainnet. It is off by default, and it needs a release after 0.11.1.</p>
@@ -195,6 +215,7 @@ export default <>
     <Field name="mainnet_not_enabled" type="not paid">The server asks for real money, and <code>mainnet</code> isn’t set.</Field>
     <Field name="over_call_limit" type="not paid">The price is above <code>maxPerCall</code>.</Field>
     <Field name="over_budget" type="not paid">The price is more than what is left of the budget.</Field>
+    <Field name="review_failed" type="not paid">The review in <code>mainnet.review</code> failed, was cancelled or couldn’t be reached. This payment wasn’t signed. A review result that doesn’t fit the payment is <code>payment_not_made</code>. If the review throws the error of its own <code>createPq402Fetch</code> payment that may have gone through, you get that error instead. SDK 0.11.1 and earlier say <code>payment_not_made</code>.</Field>
     <Field name="over_day_limit" type="not paid">The price is more than what is left of the policy’s <code>perDay</code>, or the policy has no limit for this network and asset. This code and the next five come from a <a href="#spending-policy">spending policy</a>, from 0.11.0.</Field>
     <Field name="over_seller_limit" type="not paid">The price is more than what is left for this seller.</Field>
     <Field name="policy_stopped" type="not paid">Someone stopped the policy. It lasts until <code>resume</code>.</Field>

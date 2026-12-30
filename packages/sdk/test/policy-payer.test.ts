@@ -589,9 +589,21 @@ describe("a policy on Mainnet", () => {
     expect(await used(restarted)).toBe("1000000");
   });
 
-  it("changes nothing without a policy: the review still comes before the budget", async () => {
+  it("asks for no review above the budget without a policy too", async () => {
     const tool = make(undefined, { review: reviewed(), budget: { lamports: 1n } });
     expect(await tool.execute(input)).toMatchObject({ error: { code: "over_budget" } });
-    expect(steps).toEqual(["review"]);
+    expect(steps).toEqual([]);
+  });
+
+  it("gives the budget and the policy's money back once if the review fails or is cancelled", async () => {
+    const abort = new AbortController();
+    const reviews: Array<Pq402MainnetOptions["review"]> = [() => Promise.reject(new Error("no")), () => (abort.abort(), new Promise<never>(() => undefined))];
+    for (const review of reviews) {
+      steps = [];
+      const policy = fakePolicy();
+      const tool = make(policy, { review });
+      expect(await tool.execute(input, { signal: abort.signal })).toMatchObject({ error: { code: "review_failed" }, payment: null });
+      expect([steps, policy.counted, reserved(tool)]).toEqual([["reserve", "release"], [], ["0", "0", "0"]]);
+    }
   });
 });
