@@ -219,6 +219,7 @@ export function buildBridgeTransaction(input: {
     throw new Error("The reference must be an address with no other part in the payment");
   }
   const memo = utf8ToBytes(bridgeMemo(input.authorizationHash));
+  if (memo.length > 127) throw new Error("The authorization hash is too long");
   const instruction = (program: string, accounts: number[], data: Uint8Array) =>
     concatBytes(Uint8Array.of(keys.indexOf(program), accounts.length, ...accounts, data.length), data);
   const instructions = [
@@ -234,7 +235,7 @@ export function buildBridgeTransaction(input: {
     }),
     instruction(MEMO_PROGRAM, [], memo),
   ];
-  // Every count here is under 128, where Solana's compact form is a single byte.
+  // Every count and length here is under 128, where Solana's compact form is a single byte.
   return concatBytes(
     Uint8Array.of(1),
     new Uint8Array(64),
