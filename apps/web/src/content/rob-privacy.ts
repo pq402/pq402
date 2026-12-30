@@ -3,7 +3,7 @@ import type { RobConfig } from '@/lib/rob-agent/config';
 /** What /privacy and /terms say about the game and what can still change before launch, all in one place. Both pages use it only with ROB_AGENT_CONFIG. */
 export const GAME = {
   /** The day of the launch, filled in then, such as '9 March 2031'. */
-  launched: null as string | null,
+  launched: '30 December 2026' as string | null,
   /** Who hosts the game's server, and for how many days it keeps copies of the disk. */
   host: 'Fly.io', hostCopyDays: 14,
   /** Whose Solana nodes the server uses. */
