@@ -4,6 +4,21 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+### Check before you update
+
+- **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
+- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays with `createPq402Fetch`, throws that payment's error unchanged, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
+
+### Added
+
+- **`onPayment` of the agent tools says what the seller answered.** `AgentPayment` has an optional `httpStatus`, and `delivered`: `true` for a 2xx status, `false` for 4xx or 5xx. Both are missing if no usable answer came, or if a seller that sends the transfer itself never gave a clear one, and `delivered` is also missing for a redirect. `delivered: true` doesn't prove that the content is right or complete, and `delivered: false` doesn't mean that the payment failed. `paid` works as before.
+- The example [`qavvi-capsule-bridge`](examples/qavvi-capsule-bridge/README.md#give-it-to-an-agent) has a payment tool for an agent, with limits and then the optional review by `@qavvi/capsules`. `npm run agent:check` runs a real review with new keys, and never signs or sends a Mainnet transfer.
+
+### Fixed
+
+- **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards. The payment now holds its part of the budget while it is reviewed.
+- **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
+
 ## [0.11.1] - 2026-12-29
 
 A fix for code that reads TransactionV2 bytes with the SDK or the Rust crate. Payments aren't affected.

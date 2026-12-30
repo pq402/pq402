@@ -67,6 +67,9 @@ export default <>
   <Block title="check-review.ts" code={samples.checkReview} />
   <p>It doesn’t check Qavvi’s own signature. <code>verifySolanaReview</code> from @qavvi/capsules does that.</p>
 
+  <H2 id="agents">Require it for an agent</H2>
+  <p>The <a href="/docs/agents#review">agent tools</a> take the same <code>review</code> for Mainnet. They check your spending limits first.</p>
+
   <H2 id="require">Require a review as a seller</H2>
   <p>Set <code>requireQavviCapsule</code> on a Mainnet checkout, or <code>requireQavvi</code> in <code>withPQ402</code>. With <code>requireQavvi</code>, PQ402’s client signs nothing without a review. A checkout refuses a payment without one with <code>qavvi_review_required</code> before it sends the transfer, so nothing is charged.</p>
   <p>This isn’t a protection against the buyer. PQ402 checks that a review is named, not that it happened. With a paywall, another client can ignore the terms and send the transfer anyway. It is refused after the money has reached you, and you may owe a refund.</p>
