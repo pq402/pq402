@@ -7,7 +7,8 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 ### Check before you update
 
 - **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
-- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays with `createPq402Fetch`, throws that payment's error unchanged, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
+- **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`, or `over_call_limit` or an agent error's own code if the review threw a `PaymentLimitError` or a `Pq402AgentError`. The original error is in `cause`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays with `createPq402Fetch`, throws that payment's error unchanged, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
+- **A payment holds its part of the budget while `mainnet.review` runs.** Other calls can get `over_budget` in the meantime, also if the review is refused later and the money is freed. Before, that was so only with a spending policy. A review that never ends holds the money until the call's `signal` is aborted, so give `onReview` a time limit.
 
 ### Added
 
@@ -16,7 +17,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ### Fixed
 
-- **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards. The payment now holds its part of the budget while it is reviewed.
+- **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards.
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
 
 ## [0.11.1] - 2026-12-29
