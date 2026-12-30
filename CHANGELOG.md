@@ -19,6 +19,7 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 - **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards.
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
+- The example [`hono-paywall`](examples/hono-paywall/README.md) says that it needs Node.js 22.12 or later, as its version of `@hono/node-server` does. The SDK still runs on Node.js 20.19.
 
 ## [0.11.1] - 2026-12-29
 

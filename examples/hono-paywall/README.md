@@ -8,7 +8,7 @@ Runs in the local simulator, or on Solana Edgenet, a temporary test network whos
 
 ## Run it
 
-You need Node.js 20.19 or later, and a Solana address to be paid at. `npx @pq402xyz/sdk keygen` makes one and saves its seed in `pq402-key.json`. Don't commit that file.
+You need Node.js 22.12 or later, because `@hono/node-server` does, and a Solana address to be paid at. `npx @pq402xyz/sdk keygen` makes one and saves its seed in `pq402-key.json`. Don't commit that file.
 
 Start the simulator, and leave it running. Its money isn't real, and it needs no network:
 
