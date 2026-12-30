@@ -198,11 +198,12 @@ export async function sendExactPayment(
   options: Pick<ExactPaymentOptions, "rpc" | "fetch">,
 ): Promise<{ response: Response; transaction: string; paid: "yes" | "unknown" }> {
   const { fetch: fetchImpl = fetch } = options;
-  const { signal } = init;
+  // By name, because a spread leaves out what an object inherits, and a `Request` inherits all of it.
+  const { method, body, signal } = init;
   signal?.throwIfAborted();
   const headers = new Headers(init.headers);
   headers.set(HEADER_PAYMENT_SIGNATURE, payment.header);
-  const response = await send(fetchImpl, payment.url, { ...init, headers }, PAYMENT_TIMEOUT_MS).catch((cause: unknown) => {
+  const response = await send(fetchImpl, payment.url, { ...init, method, headers, body, signal }, PAYMENT_TIMEOUT_MS).catch((cause: unknown) => {
     throw new ExactPaymentError(payment, cause);
   });
   const transaction = readTransaction(response, payment);
@@ -232,11 +233,18 @@ const toRpc = (rpc: EdgenetRpc | string, fetchImpl?: typeof fetch) => (typeof rp
 async function send(fetchImpl: typeof fetch, url: string | URL, init: RequestInit, limitMs: number): Promise<Response> {
   const { signal } = init;
   const late = new AbortController();
-  const timer = setTimeout(() => late.abort(new DOMException("The server didn't answer in time", "TimeoutError")), limitMs);
+  let timer!: ReturnType<typeof setTimeout>;
+  const slow = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const reason = new DOMException("The server didn't answer in time", "TimeoutError");
+      late.abort(reason);
+      reject(reason);
+    }, limitMs);
+  });
   try {
-    // Older browsers have no `AbortSignal.any`. There, the caller's signal goes before the limit.
+    // Older browsers have no `AbortSignal.any`. There, the caller's signal goes to `fetch`, and the limit only ends the wait.
     const both = signal && "any" in AbortSignal ? follow([signal, late.signal]) : signal;
-    return await fetchImpl(url, { ...init, redirect: "manual", signal: both ?? late.signal });
+    return await Promise.race([fetchImpl(url, { ...init, redirect: "manual", signal: both ?? late.signal }), slow]);
   } finally {
     clearTimeout(timer);
   }

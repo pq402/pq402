@@ -258,7 +258,7 @@ Give the model `tool.anthropic`, `tool.openai` (Responses API) or `tool.openaiCh
 - The model picks a URL and a method. The origins, limits and wallet are in your code.
 - Pass `signer` to pay from your own ML-DSA-44 wallet. Without it, each payment uses a temporary wallet with free test SOL.
 - Only `GET` is allowed unless you set `allowedMethods`. Mainnet payments are refused unless you set `mainnet`, with its own limits and an optional [`review`](#optional-a-review-by-qavvi).
-- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. The tool reports `payment_outcome_unknown` with the payment, and `createPq402Fetch` throws it. Don't pay again: look up its transaction.
+- A payment whose outcome is unknown counts against the budget, and the SDK never sends it again. The tool reports `payment_outcome_unknown` with the payment, and `createPq402Fetch` throws it. Don't pay again: look up its transaction. For standard x402, an ID that isn't found proves nothing, so look at the wallet's latest transactions.
 - On Deno, `fetch` can repeat a paid request by itself if the answer is lost. It is the same transaction, so it can't be charged twice, but `createPq402Client` and `sendPayment` then return a 402 with `transaction_replayed`. The first copy probably paid, so don't pay again.
 - To test with `pq402 dev`: a `local-sim` payment trusts the facilitator at the seller's own origin. For your own server, set `api: "http://localhost:4020/api/v1"`. The tool doesn't say why a payment failed. `createPq402Fetch` has the reason in `error.cause`.
 - Treat what comes back as data, not instructions.

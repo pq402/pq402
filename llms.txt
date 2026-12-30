@@ -9,7 +9,7 @@ Read this before writing code:
 - **Bridge Mode (`solana-mainnet-bridge`) moves real SOL or USDC on Mainnet.** Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Never tell anyone that a Mainnet wallet or transfer is quantum-safe.
 - Amounts are integers: lamports (1 SOL = 1,000,000,000) or USDC base units (1 USDC = 1,000,000).
 - Never put a wallet seed or key in source code, logs or a prompt.
-- If a payment's result is unknown, look up its transaction ID. Don't pay again.
+- If a payment's result is unknown, look up its transaction ID. Don't pay again. For standard x402, an ID that isn't found proves nothing: look at the wallet's latest transactions.
 
 ## Packages
 

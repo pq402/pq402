@@ -300,6 +300,26 @@ describe("exactFetch", () => {
     expect([headers.get("x-own"), headers.get("payment-signature")]).toEqual(["1", result.payment!.header]);
   });
 
+  it("takes the method, the body and the signal of a Request", async () => {
+    const { payment } = await pay({ fetch: losing }).catch((cause: unknown) => cause as { payment: PreparedExactPayment });
+    const stop = new AbortController();
+    const request = new Request(`${ORIGIN}/a`, { method: "POST", body: "question", signal: stop.signal });
+    const seen: RequestInit[] = [];
+    const hanging: typeof fetch = (_, init) => { seen.push(init!); return new Promise((_resolve, reject) => { init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason as Error)); stop.abort(); }); };
+    await expect(sendExactPayment(payment!, request, { rpc: chain.url, fetch: through(hanging) })).rejects.toMatchObject({ name: "ExactPaymentError", cause: { name: "AbortError" } });
+    expect(seen).toMatchObject([{ method: "POST", body: request.body }]);
+  });
+
+  it("gives up on a silent server in time, also with a signal where AbortSignal.any is missing", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    const { signal } = new AbortController();
+    await withoutAny(async () => {
+      const result = exactFetch(`${ORIGIN}/a`, { signal }, { wallet: wallet(), network: NETWORK, rpc: chain.url, maxAmount: PRICE, fetch: forever }).catch((cause: unknown) => cause);
+      await vi.advanceTimersByTimeAsync(30_000);
+      expect(await Promise.race([result, "still waiting"])).toMatchObject({ name: "TimeoutError" });
+    });
+  });
+
   it("sends nothing if the signal was aborted before the call", async () => {
     const { payment } = await pay({ fetch: losing }).catch((cause: unknown) => cause as { payment: PreparedExactPayment });
     let requests = 0;
