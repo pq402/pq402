@@ -190,17 +190,9 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: release
-      - name: Create or update the release
-        run: |
-          if gh release view "$TAG" > /dev/null 2>&1; then
-            gh release edit "$TAG" --title "$TAG" --notes-file notes.md
-          else
-            gh release create "$TAG" --verify-tag --title "$TAG" --notes-file notes.md
-          fi
-          gh release upload "$TAG" ./*.tgz SHA256SUMS.txt --clobber
       # npm keeps the signed provenance of each package. This checks it against the file built here, and
-      # adds it to the release, so that a download from GitHub can be checked too.
-      - name: Attach the signed provenance
+      # adds it to the release, so that a download from GitHub can be checked too. First, so that no release is public without it.
+      - name: Check the signed provenance
         run: |
           for name in sdk mcp; do
             file="pq402xyz-$name-${TAG#v}.tgz"
@@ -217,4 +209,14 @@ jobs:
             gh attestation verify "$file" --bundle "$file.intoto.jsonl" --digest-alg sha512 --repo "$GH_REPO" \
               --signer-workflow "$GH_REPO/.github/workflows/release.yml" --source-ref "refs/tags/$TAG"
           done
-          gh release upload "$TAG" ./*.intoto.jsonl --clobber
+      - name: Create or update the release
+        run: |
+          assets=(./*.tgz ./*.intoto.jsonl SHA256SUMS.txt)
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            # Also completes a draft that an earlier run left.
+            gh release upload "$TAG" "${assets[@]}" --clobber
+            gh release edit "$TAG" --title "$TAG" --notes-file notes.md --draft=false
+          else
+            # With files, gh makes a draft, uploads them, and publishes it last.
+            gh release create "$TAG" "${assets[@]}" --verify-tag --title "$TAG" --notes-file notes.md
+          fi

@@ -52,12 +52,27 @@ it.each([
   }
   const checkout = new CheckoutError("outcome_unknown", "No clear answer", { paid: "unknown" });
   expect(await failing({ thrown: checkout, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: checkout }, ...unpaid });
+  const several = new AggregateError([new Error("no"), new Error("The check failed", { cause: checkout })]);
+  expect(await failing({ thrown: several, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: several }, ...unpaid });
+  // As many as `Promise.any` can give, and one that can't be read.
+  const unreadable = Object.defineProperty(new Error("no"), "cause", { get: () => { throw new TypeError("unreadable"); } });
+  for (const count of [60, 9_000]) {
+    const many = new AggregateError([...Array.from({ length: count }, () => new Error("no"))], "all failed", { cause: new Error("The check failed", { cause: checkout }) });
+    expect(await failing({ thrown: many, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown" }, ...unpaid });
+  }
+  // Beyond the limit of the search, one that isn't wrapped is still found.
+  const flood = new AggregateError([...Array.from({ length: 200_000 }, () => new Error("no")), checkout]);
+  expect(await failing({ thrown: flood, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown" }, ...unpaid });
+  const last = new AggregateError([unreadable, ...Array.from({ length: 60 }, () => new Error("no")), new Error("The check failed", { cause: checkout })]);
+  expect(await failing({ thrown: last, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown" }, ...unpaid });
 });
 
 it("says that nothing was paid if the app's code refuses for another reason", async () => {
   const loop = new Error("a cause that is its own");
   loop.cause = loop;
-  for (const thrown of [new Error("no"), loop, new Pq402AgentError("over_budget"), new BridgePaymentError("Cancelled", "no", {} as PreparedBridgePayment)]) {
+  const several: AggregateError = new AggregateError([loop, new Error("no")]);
+  several.errors.push(several);
+  for (const thrown of [new Error("no"), loop, several, new Pq402AgentError("over_budget"), new BridgePaymentError("Cancelled", "no", {} as PreparedBridgePayment)]) {
     expect(await failing({ thrown })).toMatchObject({ error: { code: "payment_not_made", paid: "no", cause: thrown }, ...unpaid });
     expect(await failing({ thrown, at: "fetch" })).toMatchObject({ error: { code: "request_failed", paid: "no", cause: thrown }, ...unpaid });
   }
