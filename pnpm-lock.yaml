@@ -50,6 +50,15 @@ importers:
       '@fontsource/geist-mono':
         specifier: 6.0.1
         version: 6.0.1
+      '@noble/curves':
+        specifier: 2.5.2
+        version: 2.5.2
+      '@noble/hashes':
+        specifier: 2.5.1
+        version: 2.5.1
+      '@noble/post-quantum':
+        specifier: 0.8.1
+        version: 0.8.1
       '@pq402xyz/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk
@@ -187,6 +196,31 @@ importers:
       '@qavvi/capsules':
         specifier: 0.37.0
         version: 0.37.0(react@19.3.1)
+    devDependencies:
+      '@types/node':
+        specifier: 22.20.8
+        version: 22.20.8
+      tsx:
+        specifier: 4.23.16
+        version: 4.23.16
+      typescript:
+        specifier: 5.9.3
+        version: 5.9.3
+
+  examples/qavvi-edgenet-agent:
+    dependencies:
+      '@hono/node-server':
+        specifier: 2.2.0
+        version: 2.2.0(hono@5.0.6)
+      '@pq402xyz/sdk':
+        specifier: ^0.11.0 || ^0.12.0
+        version: link:../../packages/sdk
+      '@qavvi/capsules':
+        specifier: 0.37.0
+        version: 0.37.0(react@19.3.1)
+      hono:
+        specifier: 5.0.6
+        version: 5.0.6
     devDependencies:
       '@types/node':
         specifier: 22.20.8
