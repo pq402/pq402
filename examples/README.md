@@ -15,10 +15,11 @@ cd my-app && npm install
 | [nextjs-402-route](nextjs-402-route) | Charge for a Next.js route handler |
 | [agent-client](agent-client) | An agent that pays, and checks the receipt. Also has a Mainnet Bridge Mode script |
 | [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms. Also as a payment tool for an agent, with a check that spends nothing |
+| [x402-solana-limits](x402-solana-limits) | A spending policy for payments made with `x402-solana`, a separate client. Runs offline with a stand-in shop. Those are ordinary Ed25519 payments, not post-quantum |
 
 [payment-channel-sizes](payment-channel-sizes) is different: a Rust program that measures ML-DSA-44 payment channel transactions. It runs only inside this repository, with `cargo run --package payment-channel-sizes`.
 
-The others need `@pq402xyz/sdk` 0.7.0 or later. To run them against the SDK in this repository instead:
+The others need `@pq402xyz/sdk` 0.7.0 or later, and x402-solana-limits needs 0.11.0. To run them against the SDK in this repository instead:
 
 ```bash
 pnpm install
