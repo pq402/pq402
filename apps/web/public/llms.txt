@@ -133,7 +133,7 @@ Needs a release after 0.11.1, and is off by default. From `@pq402xyz/sdk/x402`, 
 
 - **Sell to clients of standard x402:** pass `exact: standardExact({ network, amount, payTo, facilitatorUrl })` to `nextPaywall`, `withPq402Paywall`, `withPaywall` or `paywall`. The facilitator can be any that settles `exact` on Solana. `withPQ402` and `pq402Middleware` don't take it. `payTo` needs a USDC account already.
 - **Buy from standard x402 sellers:** set `mainnet.standardExact: true` in `createPq402Fetch` or `createPq402Tool`, or call `exactFetch` with a `maxAmount`. If `paid` is `"unknown"`, look the payment up and don't pay again.
-- **Settle:** `createExactFacilitator`. Its key pays the network fees, so list the sellers in `payTo` and keep little SOL on it.
+- **Settle:** `createExactFacilitator`. Its key pays the network fees, so keep little SOL on it. Mainnet needs `store`, `assets` with the smallest payment for each token, and `feeBudget`. `payTo` lists the sellers to settle for, but doesn't limit the fees.
 
 Code to copy: [paywalls](https://pq402.com/docs/paywalls.md), [agents](https://pq402.com/docs/agents.md), [reference](https://pq402.com/docs/sdk.md).
 

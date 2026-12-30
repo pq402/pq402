@@ -34,7 +34,6 @@ import type {
   PaymentPayload,
   PaymentRequired,
   PaymentRequirements,
-  ResourceInfo,
   SettleResult,
 } from "../x402/types.js";
 
@@ -89,8 +88,8 @@ export interface ExactSeller {
   readonly mainnet: boolean;
   /** Null if it can't be paid now. */
   offer(): Promise<PaymentRequirements | null>;
-  /** Null if nothing says what became of the payment. */
-  settle(payload: PaymentPayload, resource: ResourceInfo): Promise<PaywallContext | null>;
+  /** Settles a payment for its own offer, then calls the handler. Its answer says whether it is safe to pay again. */
+  respond(payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response): Promise<Response>;
 }
 
 export interface PaywallContext {
@@ -395,7 +394,7 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
     if (stopped) return stopped;
     const payload = await readPaymentPayload(request);
     if (!payload) return paymentRequiredResponse(required);
-    if (exact && payload.accepted?.network === exact.network) return payExact(exact, payload, required, (context) => handler(request, context));
+    if (exact && payload.accepted?.network === exact.network) return exact.respond(payload, required, (context) => handler(request, context));
 
     const submitted = submittedTransaction(payload, bridge);
     // On Mainnet the buyer has usually paid by now. On Edgenet nothing is sent before `settle`.
@@ -474,22 +473,6 @@ export function createPaywall(options: PaywallOptions, steps: PaywallSteps = {})
       headers,
     });
   };
-}
-
-/** A standard payment settles before the handler, which its offer says with `paymentFlow: "upfront"`. */
-async function payExact(exact: ExactSeller, payload: PaymentPayload, required: PaymentRequired, handler: (context: PaywallContext) => Promise<Response> | Response): Promise<Response> {
-  const context = await exact.settle(payload, required.resource).catch(() => null);
-  const settled = context?.settle;
-  const error = settled ? settled.errorReason : "facilitator_unreachable";
-  let response: Response;
-  if (settled?.success === true) response = await handler(context!);
-  // It may still land, and a buyer who sees a 402 would pay again.
-  else if (!settled || error === "settlement_pending") {
-    response = Response.json({ error, message: "The payment may have gone through. Don't make a new one: send the same one again, or contact the seller." }, { status: 502 });
-  } else response = paymentRequiredResponse({ ...required, error });
-  const headers = new Headers(response.headers);
-  if (settled) headers.set(HEADER_PAYMENT_RESPONSE, encodeHeaderJson(settled));
-  return new Response(hold(response, response).body, { status: response.status, statusText: response.statusText, headers });
 }
 
 /** Web Standard adapter: wrap a Request handler behind HTTP 402. */

@@ -145,13 +145,15 @@ export const GET = handler;
 export const POST = handler;`;
 
 export const exactFacilitator = `import { RedisRestPaymentStore } from "@pq402xyz/sdk";
-import { createExactFacilitator, NETWORK_SOLANA_MAINNET } from "@pq402xyz/sdk/x402";
+import { createExactFacilitator, EXACT_USDC, NETWORK_SOLANA_MAINNET } from "@pq402xyz/sdk/x402";
 
 export const facilitator = createExactFacilitator({
   network: NETWORK_SOLANA_MAINNET,
   feePayer: Buffer.from(process.env.FEE_PAYER_SECRET!, "base64"), // keep little SOL on it
   rpcUrl: process.env.MAINNET_RPC_URL!,
   payTo: ["YOUR_MAINNET_WALLET"], // the sellers you pay fees for
+  assets: { [EXACT_USDC[NETWORK_SOLANA_MAINNET]]: 10_000n }, // no payments under 0.01 USDC
+  feeBudget: { lamports: 20_000_000n }, // at most 0.02 SOL a day
   store: new RedisRestPaymentStore({
     url: process.env.REDIS_REST_URL!,
     token: process.env.REDIS_REST_TOKEN!,

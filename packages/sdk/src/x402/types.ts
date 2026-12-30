@@ -101,6 +101,11 @@ export interface FacilitatorRequest {
   x402Version: number;
   paymentPayload: PaymentPayload;
   paymentRequirements: PaymentRequirements;
+  /**
+   * For standard x402 payments, optional: a secret of the seller for this payment. If the answer to `settle` gets lost, the same
+   * request with the same `attempt` gets it again, and nobody else does. Never let the buyer see it.
+   */
+  attempt?: string;
 }
 
 export {

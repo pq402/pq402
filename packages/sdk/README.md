@@ -503,7 +503,7 @@ export { handler as GET, handler as POST };
 
 These are ordinary Ed25519 payments. They have no ML-DSA authorization and no receipt, so `withPQ402` and `pq402Middleware` don't offer them.
 
-To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. `createExactFacilitator` settles standard payments, and its key pays the network fees. [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
+To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. `createExactFacilitator` settles standard payments, and its key pays the network fees. On Mainnet it needs a shared `store`, the smallest payment for each token in `assets`, and a `feeBudget`. [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
 
 ## Run your own facilitator
 

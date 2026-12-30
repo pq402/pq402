@@ -7,7 +7,7 @@ import { gzipSync } from "node:zlib";
 
 // Budgets in bytes. Linux compresses the package about 1 KB worse than macOS, so they leave room for that. Raise one only for a change that is worth it.
 const NPM_PACKAGE_BUDGET = 526_000;
-const BROWSER_GZIP_BUDGET = 74_000;
+const BROWSER_GZIP_BUDGET = 73_000;
 
 const sdk = fileURLToPath(new URL("../packages/sdk/", import.meta.url));
 

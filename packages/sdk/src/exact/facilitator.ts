@@ -6,15 +6,12 @@ import {
   base64ToBytes,
   bytesToBase64,
   bytesToHex,
-  canonicalJson,
   EdgenetRpc,
   equalBytes,
   MemoryPaymentStore,
-  RpcError,
   type ExactSettler,
   type FacilitatorRequest,
   type PaymentRequirements,
-  type PaymentStore,
   type SettlementStore,
   type SettleResult,
   type SupportedKind,
@@ -43,8 +40,12 @@ import {
 } from "./transaction.js";
 
 /** Far past the life of a blockhash, after which the transaction can't land. */
-const CLAIM_TTL_SECONDS = 86_400;
-const PREFLIGHT_FAILURE = -32002;
+const RECORD_TTL_SECONDS = 86_400;
+/** How many blocks a blockhash lasts, and some more for servers that lag behind each other. */
+const BLOCKHASH_BLOCKS = 150 + 32;
+const SIGNATURE_FEE = 5_000n;
+const FAILED = "invalid_exact_svm_transaction_failed";
+const SIMULATION_FAILED = "invalid_exact_svm_transaction_simulation_failed";
 const READY_CACHE_MS = 15_000;
 /** Below this, the fee payer can't pay a fee and keep the balance that Solana requires of an account. */
 const MIN_FEE_PAYER_LAMPORTS = 1_000_000n;
@@ -58,10 +59,18 @@ export interface ExactFacilitatorOptions {
   feePayer: Uint8Array;
   /** Your own RPC server for this network. */
   rpcUrl: string;
-  /** Records used payments. Required on Mainnet, where every instance that settles has to share it. */
-  store?: PaymentStore;
-  /** The token mints to accept. Defaults to USDC. */
-  assets?: string[];
+  /**
+   * Records each payment before it is sent. Required on Mainnet, where every instance that settles has to share it and it has to
+   * outlive a restart, such as `RedisRestPaymentStore`.
+   */
+  store?: SettlementStore;
+  /** The token mints to accept, each with the smallest payment to pay a fee for. Required on Mainnet. On devnet, any amount of USDC. */
+  assets?: Record<string, bigint>;
+  /**
+   * The most to spend on network fees in each window, a day unless `perSeconds` is set, over all instances that share the store.
+   * Required on Mainnet. Nothing else limits the total, not even `payTo`: anyone can pay an allowed seller tiny amounts.
+   */
+  feeBudget?: { lamports: bigint; perSeconds?: number };
   /** The only wallets whose sales you pay the fees for. Without it, anyone can have you pay for theirs. */
   payTo?: string[];
   /** The most compute units of one payment. Defaults to 200,000. */
@@ -73,7 +82,18 @@ export interface ExactFacilitatorOptions {
   fetch?: typeof fetch;
 }
 
-type Checked = { payer: string; id: string; message: Uint8Array; wire: Uint8Array; terms: string; tokenProgram: string };
+/** `fee` is the most that the network can charge for it. */
+type Checked = { payer: string; id: string; message: Uint8Array; wire: Uint8Array; tokenProgram: string; fee: bigint };
+/** The record of a payment. "delivered": one caller was told that it settled. "void": it can never move money. */
+interface Entry {
+  state: "pending" | "delivered" | "void";
+  /** Past this finalized block height, the transaction can't land. */
+  until: number;
+  /** The hash of the `attempt` that was told. */
+  attempt?: string;
+}
+type Held = { text: string; entry: Entry };
+type Fail = (errorReason: string, errorMessage?: string, transaction?: string) => SettleResult;
 
 const PREFIX = "invalid_exact_svm_payload_";
 const LAYOUT = `${PREFIX}transaction_instructions_`;
@@ -100,9 +120,9 @@ export class ExactFacilitator implements ExactSettler {
   readonly feePayer: string;
   private readonly secret: Uint8Array;
   private readonly rpc: EdgenetRpc;
-  private readonly store: PaymentStore;
-  private readonly records: SettlementStore | null;
-  private readonly assets: string[];
+  private readonly store: SettlementStore;
+  private readonly feeBudget: { lamports: bigint; perSeconds?: number } | null;
+  private readonly assets: Map<string, bigint>;
   private readonly payTo: string[] | null;
   private readonly maxUnits: number;
   private readonly maxPrice: number;
@@ -114,8 +134,15 @@ export class ExactFacilitator implements ExactSettler {
   constructor(options: ExactFacilitatorOptions) {
     const { network, feePayer, assets, payTo, store, maxComputeUnits = 200_000, maxComputeUnitPrice = 50_000 } = options;
     if (!Object.hasOwn(EXACT_USDC, network)) throw new Error(`Unknown network ${String(network)}`);
-    if (network === NETWORK_SOLANA_MAINNET && !store) {
-      throw new Error("Standard payments on Mainnet need a payment store that every instance shares, such as RedisRestPaymentStore");
+    if (network === NETWORK_SOLANA_MAINNET) {
+      if (!store || store instanceof MemoryPaymentStore) {
+        throw new Error("Standard payments on Mainnet need a payment store that every instance shares and that outlives a restart, such as RedisRestPaymentStore");
+      }
+      if (!assets) throw new Error("Standard payments on Mainnet need assets, with the smallest payment of each");
+      if (!options.feeBudget) throw new Error("Standard payments on Mainnet need a feeBudget");
+    }
+    if (store && (["readRecord", "replaceRecord"] as const).some((name) => typeof store[name] !== "function")) {
+      throw new Error("The payment store has to keep settlement records, as SettlementStore says");
     }
     if (!options.rpcUrl) throw new Error("Standard payments need the rpcUrl of your own Solana RPC server");
     if (feePayer.length !== 32 && feePayer.length !== 64) throw new Error("An Ed25519 secret key has 32 or 64 bytes");
@@ -124,8 +151,15 @@ export class ExactFacilitator implements ExactSettler {
     if (feePayer.length === 64 && !equalBytes(feePayer.subarray(32), publicKey)) throw new Error("The two halves of the secret key don't match");
     this.network = network;
     this.feePayer = base58Encode(publicKey);
-    this.assets = [...(assets ?? [EXACT_USDC[network]])];
-    if (this.assets.length === 0 || !this.assets.every(isAddress)) throw new Error("assets must be token mint addresses");
+    this.assets = new Map(Object.entries(assets ?? { [EXACT_USDC[network]]: 1n }));
+    if (this.assets.size === 0 || ![...this.assets].every(([mint, least]) => isAddress(mint) && typeof least === "bigint" && least > 0n)) {
+      throw new Error("assets must be token mint addresses, each with its smallest payment as a bigint above zero");
+    }
+    const { feeBudget } = options;
+    if (feeBudget && (typeof feeBudget.lamports !== "bigint" || feeBudget.lamports < 1n || !inRange(feeBudget.perSeconds ?? 1, 31_536_000))) {
+      throw new Error("feeBudget needs lamports as a bigint above zero, and perSeconds of at most a year");
+    }
+    this.feeBudget = feeBudget ? { ...feeBudget } : null;
     this.payTo = payTo ? [...payTo] : null;
     if (this.payTo && (this.payTo.length === 0 || !this.payTo.every(isAddress))) throw new Error("payTo must be wallet addresses");
     if (this.payTo?.includes(this.feePayer)) throw new Error("The fee payer can't be a seller");
@@ -136,12 +170,10 @@ export class ExactFacilitator implements ExactSettler {
     this.confirmTimeoutMs = options.confirmTimeoutMs ?? 30_000;
     this.rpc = new EdgenetRpc({ url: options.rpcUrl, fetch: options.fetch });
     this.store = store ?? new MemoryPaymentStore();
-    const { claimHolder, readRecord, replaceRecord } = this.store as Partial<SettlementStore>;
-    this.records = claimHolder && readRecord && replaceRecord ? (this.store as SettlementStore) : null;
   }
 
   supported(): SupportedKind {
-    return { x402Version: 2, scheme: "exact", network: this.network, extra: { feePayer: this.feePayer, transactionVersions: [0] } };
+    return { x402Version: 2, scheme: "exact", network: this.network, extra: { feePayer: this.feePayer, transactionVersions: [0], attempts: true } };
   }
 
   /** Whether the RPC server is on this network and the fee payer can pay. Cached for 15 seconds. */
@@ -158,18 +190,24 @@ export class ExactFacilitator implements ExactSettler {
   async verify(request: FacilitatorRequest): Promise<VerifyResult> {
     try {
       const checked = this.checkOffline(request);
-      if ((await this.checkState(checked, request.paymentRequirements)) === "used") throw new Refused("duplicate_settlement", undefined, checked.payer);
-      return { isValid: true, payer: checked.payer };
+      const held = (await this.look(checked.id)) ?? (await this.checkNew(checked, request.paymentRequirements));
+      if (held?.entry.state === "delivered") throw new Refused("duplicate_settlement", undefined, checked.payer);
+      if (held?.entry.state === "void") throw new Refused(FAILED, undefined, checked.payer);
+      return { isValid: true, payer: checked.payer, ...(held && { extra: { settlement: "pending" } }) };
     } catch (error) {
       const { reason, message, payer } = asRefusal(error);
       return { isValid: false, invalidReason: reason, invalidMessage: message, ...(payer && { payer }) };
     }
   }
 
-  /** Checks everything itself, because with the payment flow `upfront` nobody has to call `verify` first. */
+  /**
+   * Checks everything itself, because with the payment flow `upfront` nobody has to call `verify` first. Reports a payment as
+   * settled once. Only the `attempt` that got that answer gets it again, so a seller can ask again after a lost answer.
+   */
   async settle(request: FacilitatorRequest): Promise<SettleResult> {
+    const terms = request?.paymentRequirements;
     let checked: Checked | undefined;
-    const fail = (errorReason: string, errorMessage?: string, transaction = ""): SettleResult => ({
+    const fail: Fail = (errorReason, errorMessage, transaction = "") => ({
       success: false,
       errorReason,
       ...(errorMessage && { errorMessage }),
@@ -179,95 +217,141 @@ export class ExactFacilitator implements ExactSettler {
     });
     try {
       checked = this.checkOffline(request);
-      const state = await this.checkState(checked, request.paymentRequirements);
-      if (state === "used") return fail("duplicate_settlement");
-      if (state === "pending") return await this.finishPending(checked, request.paymentRequirements, fail);
+      const held = (await this.look(checked.id)) ?? (await this.checkNew(checked, terms));
+      if (held) return await this.finish(checked, held, request, fail, false);
     } catch (error) {
       const { reason, message } = asRefusal(error);
-      return fail(reason, message);
+      return fail(reason, message, checked && reason === "duplicate_settlement" ? this.sign(checked) : "");
     }
-    const { id, wire } = checked;
-    // Before the fee payer signs, and in one step, so that of several requests at once only one goes on.
+
+    let until: number;
     try {
-      if (!(await this.store.claim(id, CLAIM_TTL_SECONDS))) return fail("duplicate_settlement");
+      // The simulation knew the blockhash, so it is at most this many blocks from its end.
+      until = (await this.rpc.call<number>("getBlockHeight", [{ commitment: "confirmed" }])) + BLOCKHASH_BLOCKS;
+      if (!Number.isSafeInteger(until)) throw new Error("Not a block height");
+    } catch {
+      return fail("solana_unavailable");
+    }
+    const { id, fee } = checked;
+    const text = JSON.stringify({ state: "pending", until } satisfies Entry);
+    try {
+      if (!(await this.addFees(fee))) return fail("fee_budget_exhausted", "The facilitator's budget for network fees is used up for now. Nothing was sent");
+      // Before anything is sent, and in one step: of several requests at once only one goes on, and a crash leaves this behind.
+      if (!(await this.store.replaceRecord(id, null, text, RECORD_TTL_SECONDS))) {
+        await this.addFees(-fee).catch(() => undefined);
+        const other = await this.look(id);
+        return other ? await this.finish(checked, other, request, fail, false) : fail("payment_store_unavailable");
+      }
     } catch {
       return fail("payment_store_unavailable");
     }
-    // Always the same for the same message, so a later call finds the same transaction.
-    const signature = this.sign(checked);
-    wire.set(base58Decode(signature), 1);
-    try {
-      await this.rpc.sendTransaction(wire);
-    } catch (error) {
-      // Only this answer means that the server didn't pass it on. After any other, it may still land.
-      if (error instanceof RpcError && error.code === PREFLIGHT_FAILURE) {
-        await this.store.release(id).catch(() => undefined);
-        return fail("invalid_exact_svm_transaction_simulation_failed");
-      }
-    }
-    const outcome = await this.waitFor(signature);
-    if (outcome === "confirmed") return this.success(checked, signature, request.paymentRequirements);
-    if (outcome === "failed") return fail("invalid_exact_svm_transaction_failed", undefined, signature);
-    // Lets the same request ask again, and get the result once.
-    await this.records?.replaceRecord(id, null, checked.terms, CLAIM_TTL_SECONDS).catch(() => undefined);
-    return fail("settlement_pending", "The payment was sent and isn't confirmed yet. Send the same request again to ask", signature);
+    return this.finish(checked, { text, entry: { state: "pending", until } }, request, fail, true);
   }
 
-  /** The fee payer's signature, which is also the transaction's ID. */
+  /** Learns what became of a recorded payment, sends it if that is still open, and lets one caller have the success. */
+  private async finish(checked: Checked, { text, entry }: Held, request: FacilitatorRequest, fail: Fail, isNew: boolean): Promise<SettleResult> {
+    const { id, payer, wire } = checked;
+    const signature = this.sign(checked);
+    const attempt = typeof request.attempt === "string" ? bytesToHex(sha256(utf8ToBytes(request.attempt))) : undefined;
+    const success: SettleResult = { success: true, payer, transaction: signature, network: this.network, amount: request.paymentRequirements.amount };
+    if (entry.state === "delivered") return attempt !== undefined && attempt === entry.attempt ? success : fail("duplicate_settlement", undefined, signature);
+    // No money moved, so there is no transaction to look up.
+    if (entry.state === "void") return fail(FAILED, `Nothing was paid. Transaction ${signature}`);
+
+    let outcome = isNew ? "unknown" : await this.statusOf(signature);
+    if (outcome === "unknown" && (isNew || !(await this.isExpired(entry, signature)))) {
+      wire.set(base58Decode(signature), 1);
+      // Whatever the answer, a server in between may have passed it on, so only the chain can say. Sending it again changes nothing.
+      await this.rpc.sendTransaction(wire).catch(() => undefined);
+      outcome = await this.waitFor(signature);
+    }
+    if (outcome === "unknown" && (await this.isExpired(entry, signature))) outcome = "failed";
+    const pending = () => fail("settlement_pending", "The payment was sent and isn't confirmed yet. Send the same request again to ask", signature);
+    if (outcome === "unknown") return pending();
+    const next: Entry = outcome === "confirmed" ? { state: "delivered", until: entry.until, ...(attempt && { attempt }) } : { state: "void", until: entry.until };
+    try {
+      if (await this.store.replaceRecord(id, text, JSON.stringify(next), RECORD_TTL_SECONDS)) {
+        return outcome === "confirmed" ? success : fail(FAILED, `Nothing was paid. Transaction ${signature}`);
+      }
+      const other = await this.look(id);
+      return other && other.entry.state !== "pending" ? await this.finish(checked, other, request, fail, false) : pending();
+    } catch {
+      return pending();
+    }
+  }
+
+  /** The fee payer's signature, which is also the transaction's ID. Always the same for the same message. */
   private sign({ message }: Checked): string {
     return base58Encode(ed25519.sign(message, this.secret));
   }
 
-  private success({ payer }: Checked, signature: string, { amount }: PaymentRequirements): SettleResult {
-    return { success: true, payer, transaction: signature, network: this.network, amount };
-  }
-
-  /** A payment that an earlier call sent without learning what became of it. Whoever takes its record away gets the success. */
-  private async finishPending(checked: Checked, requirements: PaymentRequirements, fail: (reason: string, message?: string, transaction?: string) => SettleResult): Promise<SettleResult> {
-    const { id, terms } = checked;
-    const signature = this.sign(checked);
-    const outcome = await this.waitFor(signature);
-    if (outcome === "unknown") return fail("settlement_pending", undefined, signature);
+  private async look(id: string): Promise<Held | null> {
     try {
-      if (!(await this.records!.replaceRecord(id, terms, null, CLAIM_TTL_SECONDS))) return fail("duplicate_settlement");
-    } catch {
-      return fail("settlement_pending", undefined, signature);
-    }
-    return outcome === "confirmed" ? this.success(checked, signature, requirements) : fail("invalid_exact_svm_transaction_failed", undefined, signature);
-  }
-
-  /** Whether the payment is new, and then whether the chain would take it. A sent one isn't simulated: that would only say that it was sent. */
-  private async checkState(checked: Checked, requirements: PaymentRequirements): Promise<"new" | "pending" | "used"> {
-    const state = await this.readState(checked);
-    if (state !== "new") return state;
-    try {
-      await this.checkOnChain(checked, requirements);
-      return state;
-    } catch (error) {
-      // Another request may have sent it in the meantime, and that is why it fails now.
-      const later = await this.readState(checked);
-      if (later === "new") throw error;
-      return later;
-    }
-  }
-
-  private async readState({ id, terms }: Checked): Promise<"new" | "pending" | "used"> {
-    if (!this.records) return "new";
-    try {
-      if ((await this.records.claimHolder(id)) === null) return "new";
-      return (await this.records.readRecord(id)) === terms ? "pending" : "used";
+      const text = await this.store.readRecord(id);
+      return text === null ? null : { text, entry: JSON.parse(text) as Entry };
     } catch {
       throw new Refused("payment_store_unavailable");
     }
   }
 
+  /** Whether the chain would take a payment that has no record. Returns the record if another request made one in the meantime. */
+  private async checkNew(checked: Checked, terms: PaymentRequirements): Promise<Held | null> {
+    try {
+      await this.checkOnChain(checked, terms);
+      return null;
+    } catch (error) {
+      const other = await this.look(checked.id);
+      if (other) return other;
+      if (!(error instanceof Refused) || error.reason !== SIMULATION_FAILED) throw error;
+      // It also fails if the payment is on the chain already, under a record that this store has lost.
+      const status = await this.rpc.getSignatureStatus(this.sign(checked)).catch(() => {
+        throw new Refused("solana_unavailable", undefined, checked.payer);
+      });
+      if (status?.err) throw new Refused(FAILED, undefined, checked.payer);
+      if (status || error.message.includes("AlreadyProcessed")) throw new Refused("duplicate_settlement", undefined, checked.payer);
+      throw error;
+    }
+  }
+
+  /** Adds to what this window's payments may cost, or returns false if that is too much. Throws if the store can't say. */
+  private async addFees(lamports: bigint): Promise<boolean> {
+    if (!this.feeBudget) return true;
+    const { lamports: most, perSeconds = 86_400 } = this.feeBudget;
+    const key = `exact-fees:${this.network}:${this.feePayer}:${Math.floor(Date.now() / 1000 / perSeconds)}`;
+    for (let tries = 0; tries < 30; tries += 1) {
+      const text = await this.store.readRecord(key);
+      const spent = BigInt(text ?? 0) + lamports;
+      if (lamports > 0n && spent > most) return false;
+      if (await this.store.replaceRecord(key, text, String(spent < 0n ? 0n : spent), 2 * perSeconds)) return true;
+      // Others are writing it too.
+      await new Promise((resolve) => setTimeout(resolve, Math.random() * 20 * (tries + 1)));
+    }
+    throw new Error("The payment store is too busy");
+  }
+
+  private async statusOf(signature: string): Promise<"confirmed" | "failed" | "unknown"> {
+    const status = await this.rpc.getSignatureStatus(signature).catch(() => null);
+    if (status?.confirmationStatus !== "confirmed" && status?.confirmationStatus !== "finalized") return "unknown";
+    return status.err ? "failed" : "confirmed";
+  }
+
   private async waitFor(signature: string): Promise<"confirmed" | "failed" | "unknown"> {
     const deadline = Date.now() + this.confirmTimeoutMs;
     for (let delay = 250; ; delay = 1_000) {
-      const status = await this.rpc.getSignatureStatus(signature).catch(() => null);
-      if (status?.confirmationStatus === "confirmed" || status?.confirmationStatus === "finalized") return status.err ? "failed" : "confirmed";
-      if (Date.now() + delay > deadline) return "unknown";
+      const outcome = await this.statusOf(signature);
+      if (outcome !== "unknown" || Date.now() + delay > deadline) return outcome;
       await new Promise((resolve) => setTimeout(resolve, delay));
+    }
+  }
+
+  /** Whether the transaction can't land any more: its blockhash is too old for every finalized block to come, and nobody has seen it. */
+  private async isExpired({ until }: Entry, signature: string): Promise<boolean> {
+    try {
+      const height = await this.rpc.call<number>("getBlockHeight", [{ commitment: "finalized" }]);
+      // Only then the signature, because it could have landed just before.
+      return height > until && (await this.rpc.getSignatureStatus(signature)) === null;
+    } catch {
+      return false;
     }
   }
 
@@ -285,7 +369,9 @@ export class ExactFacilitator implements ExactSettler {
     const { amount, asset, payTo } = terms;
     if (typeof amount !== "string" || !/^[1-9][0-9]{0,19}$/.test(amount)) throw new Refused("invalid_payment_requirements", "amount must be a positive whole number as a string");
     if (!isAddress(payTo)) throw new Refused("invalid_payment_requirements", "payTo must be a Solana address");
-    if (!this.assets.includes(asset)) throw new Refused("invalid_payment_requirements", "This facilitator doesn't take this asset");
+    const least = this.assets.get(asset);
+    if (least === undefined) throw new Refused("invalid_payment_requirements", "This facilitator doesn't take this asset");
+    if (BigInt(amount) < least) throw new Refused("amount_below_minimum", `This facilitator settles payments from ${least} of the token's smallest unit`);
     if (this.payTo && !this.payTo.includes(payTo)) throw new Refused("pay_to_not_allowed", "This facilitator doesn't pay the fees for this seller");
     const extra = isObject(terms.extra) ? terms.extra : {};
     if (typeof extra.feePayer !== "string") throw new Refused("invalid_exact_svm_payload_missing_fee_payer");
@@ -306,15 +392,15 @@ export class ExactFacilitator implements ExactSettler {
     if (parsed.signatures.length !== 2) throw new Refused(`${PREFIX}excessive_signers`, "The only signers can be the fee payer and the buyer");
     // Strict, so that no signature passes here that Solana refuses.
     if (!isValidSignature(parsed.signatures[1]!, parsed.message, base58Decode(payer!))) throw new Refused(`${PREFIX}signature_invalid`, undefined, payer);
-    const tokenProgram = this.checkInstructions(parsed, payer!, terms, extra.memo);
+    const { tokenProgram, fee } = this.checkInstructions(parsed, payer!, terms, extra.memo);
     return {
       payer: payer!,
       // The signatures aren't part of it, so the same transfer can't come back in another form.
       id: `exact:${bytesToHex(sha256(parsed.message))}`,
       message: parsed.message,
       wire,
-      terms: bytesToHex(sha256(utf8ToBytes(canonicalJson({ amount, asset, payTo, memo: extra.memo ?? null, resource: String(payment.resource?.url ?? "") })))),
       tokenProgram,
+      fee,
     };
   }
 
@@ -327,8 +413,8 @@ export class ExactFacilitator implements ExactSettler {
     if (assetTransferMethod !== undefined) throw new Refused("invalid_payment_requirements", "Unsupported asset transfer method");
   }
 
-  /** The fixed layout of the spec, section 3.1. Returns the token program. */
-  private checkInstructions(parsed: ExactTransaction, payer: string, terms: PaymentRequirements, expectedMemo: unknown): string {
+  /** The fixed layout of the spec, section 3.1. Returns the token program and the highest fee. */
+  private checkInstructions(parsed: ExactTransaction, payer: string, terms: PaymentRequirements, expectedMemo: unknown): { tokenProgram: string; fee: bigint } {
     const no = (reason: string, message?: string) => new Refused(reason, message, payer);
     for (const { program, accounts, data } of parsed.instructions) {
       // First, and for every instruction. Whatever a program does, it can't touch the money of an account that it isn't given.
@@ -348,9 +434,11 @@ export class ExactFacilitator implements ExactSettler {
     if (readUint(price.data, 1, 8) > BigInt(this.maxPrice)) throw no(`${LAYOUT}compute_price_instruction_too_high`);
 
     const { program, accounts, data } = transfer!;
-    const [, mint, destination, authority] = accounts;
+    const [source, mint, destination, authority] = accounts;
     // More accounts would mean a multisig or a transfer hook, whose effect isn't known here.
     if (accounts.length !== 4 || data.length !== 10 || authority !== payer) throw no(`${PREFIX}no_transfer_instruction`, "The transfer must be a plain one by the buyer");
+    // Even if its owner once let the buyer spend from it.
+    if (source === tokenAccount(this.feePayer, mint!, program)) throw no(`${PREFIX}transaction_fee_payer_transferring_funds`);
     if (mint !== terms.asset) throw no(`${PREFIX}mint_mismatch`);
     if (destination !== tokenAccount(terms.payTo, terms.asset, program)) throw no(`${PREFIX}recipient_mismatch`);
     if (readUint(data, 1, 8) !== BigInt(terms.amount)) throw no(`${PREFIX}amount_mismatch`);
@@ -364,7 +452,9 @@ export class ExactFacilitator implements ExactSettler {
       if (memos.length !== 1) throw no(`${PREFIX}memo_count`);
       if (!equalBytes(memos[0]!.data, utf8ToBytes(expectedMemo))) throw no(`${PREFIX}memo_mismatch`);
     }
-    return program;
+    // Solana rounds the priority fee up.
+    const priority = (readUint(limit!.data, 1, 4) * readUint(price.data, 1, 8) + 999_999n) / 1_000_000n;
+    return { tokenProgram: program, fee: 2n * SIGNATURE_FEE + priority };
   }
 
   private async checkOnChain({ payer, wire, tokenProgram }: Checked, { asset, payTo }: PaymentRequirements): Promise<void> {
@@ -391,7 +481,7 @@ export class ExactFacilitator implements ExactSettler {
     }
     // Anything but a clear success counts as a failure.
     if (!isObject(simulated?.value) || simulated.value.err !== null) {
-      throw no("invalid_exact_svm_transaction_simulation_failed", `The payment would fail: ${JSON.stringify(simulated?.value?.err ?? "no answer")}`);
+      throw no(SIMULATION_FAILED, `The payment would fail: ${JSON.stringify(simulated?.value?.err ?? "no answer")}`);
     }
   }
 

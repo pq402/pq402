@@ -12,6 +12,7 @@ import { ExactSvmScheme as OfficialFacilitator } from "@x402/svm/exact/facilitat
 import { ExactSvmScheme as OfficialSeller } from "@x402/svm/exact/server";
 import { Hono } from "hono";
 import { afterEach, describe, expect, it } from "vitest";
+import { SharedStore } from "./support/shared-store.js";
 import { startSvmChain, type SvmChain } from "./support/svm-chain.js";
 
 /**
@@ -37,7 +38,7 @@ async function setUp(network: ExactNetwork) {
   chain.createMint({ address: usdc, decimals: 6 });
   await chain.createTokenAccount(buyer.address, usdc, 1_000_000n);
   await chain.createTokenAccount(seller.address, usdc, 0n);
-  const exact = createExactFacilitator({ network, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new MemoryPaymentStore() });
+  const exact = createExactFacilitator({ network, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new SharedStore(), assets: { [usdc]: PRICE }, feeBudget: { lamports: 1_000_000n } });
   const balances = async () => ({ buyer: await chain.tokenBalance(buyer.address, usdc), seller: await chain.tokenBalance(seller.address, usdc) });
   return { sponsor, buyer, seller, usdc, exact, balances };
 }
@@ -95,7 +96,7 @@ describe.each([NETWORK_SOLANA_MAINNET, NETWORK_SOLANA_DEVNET] as ExactNetwork[])
     globalThis.fetch = api;
     try {
       const supported = await new HTTPFacilitatorClient({ url: FACILITATOR }).getSupported();
-      expect(supported.kinds).toContainEqual({ x402Version: 2, scheme: "exact", network, extra: { feePayer: exact.feePayer, transactionVersions: [0] } });
+      expect(supported.kinds).toContainEqual({ x402Version: 2, scheme: "exact", network, extra: { feePayer: exact.feePayer, transactionVersions: [0], attempts: true } });
     } finally {
       globalThis.fetch = original;
     }

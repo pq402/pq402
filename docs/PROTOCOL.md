@@ -1159,15 +1159,30 @@ It comes last in `accepts`:
 
 `createExactFacilitator` settles these payments, alone or as the `exact` option of `createFacilitator`. It is off by default, also in the site's own facilitator, whose settings are in [`.env.example`](../.env.example). Whoever runs it pays the network fees, and never holds the money. It checks:
 
-1. The scheme, network, amount, asset and recipient are the same in the payment and in the seller's terms. The asset is on its list, which is USDC by default, and so is the seller, if it has a list.
+1. The scheme, network, amount, asset and recipient are the same in the payment and in the seller's terms. The asset is on its list, the amount is at least the smallest one for it, and the seller is on its list, if it has one.
 2. The transaction is version 0, at most 1,232 bytes, without address lookup tables, and has two signers: the fee payer first, then the buyer, whose signature is valid.
-3. No instruction names the fee payer.
+3. No instruction names the fee payer, and its own token account isn't the source.
 4. The instructions are a compute limit, a compute price, one `TransferChecked` and optional memos, in this order. The limit and the price are at most 200,000 units and 50,000 millionths of a lamport by default. Lighthouse checks may stand between them. Anything else is refused.
 5. The transfer goes from the buyer to the seller's token account, for exactly the price.
 6. No memo starts with `pq402:`. Bridge Mode reads such a memo as its own, so one transfer could otherwise count twice. The paywall checks this too, whatever facilitator it uses.
 7. The seller's token account exists, and a simulation of the transaction succeeds.
 
-Only then does it claim the message's hash in the store, add the fee payer's signature and send the transaction. A payment that is sent but not confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, and gets the result once.
+Then it adds the most that the payment can cost to `feeBudget`, writes a pending record under the message's hash, adds the fee payer's signature and sends the transaction. It sends nothing if the record can't be written. Whatever the RPC server answers to that, only the transaction's status on the chain decides. A payment that isn't confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, also to another server with the same store or after a crash, and one request gets the success. A pending payment counts as failed once its blockhash has expired at `finalized` and the transaction isn't found.
+
+On Mainnet, `createExactFacilitator` needs a `SettlementStore` that isn't in memory, `assets` with the smallest payment for each token, and a `feeBudget`.
+
+**When the answer of `/settle` gets lost.** `/supported` has `attempts: true` in `extra` for this facilitator. A seller can then send a secret string `attempt` next to `paymentRequirements`. The same request with the same `attempt` gets the success again, and any other gets `duplicate_settlement`. `standardExact` does this by itself. It is an addition to x402, and `standardExact` doesn't send it to a facilitator that doesn't announce it.
+
+**What the paywall answers** when a standard payment isn't served:
+
+| Status | When | What the buyer should do |
+|---|---|---|
+| 402 | The refusal proves that nothing was sent, or that the payment failed for good | May pay again |
+| 409 `duplicate_settlement` | The payment was used already | Not pay again. Look up `transaction`, if the answer has it |
+| 502, with the facilitator's code or `facilitator_unreachable` | Anything else: `settlement_pending`, limits, errors of the store or of the RPC server, an unknown code, or no clear answer | Not make a new payment. The same one can be sent again |
+| 500 `handler_failed` | The payment settled, and the handler threw | Not pay again |
+
+From another facilitator, a failed simulation or transaction gets 502 too, because it may say that of a payment that has landed.
 
 Not supported: transactions of version 1, smart wallets, splits, and creating the seller's token account.
 
@@ -1175,7 +1190,7 @@ Not supported: transactions of version 1, smart wallets, splits, and creating th
 
 ### Codes of standard payments
 
-The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`. PQ402 adds two. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller. `solana_unavailable` means that its RPC server gave no usable answer, and that nothing was sent.
+The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`. PQ402 adds four. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller, and `amount_below_minimum` that it doesn't for so small a payment. `fee_budget_exhausted` means that its budget for fees is used up for now. `solana_unavailable` means that its RPC server gave no usable answer. After any of these, this request sent nothing.
 
 ### Whether a payment may exceed the price
 

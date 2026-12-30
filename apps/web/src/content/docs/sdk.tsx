@@ -688,9 +688,10 @@ export default <>
     <Field name="network" type="ExactNetwork" required>The network to settle on.</Field>
     <Field name="feePayer" type="Uint8Array" required>The Ed25519 secret key that pays the fees: 32 or 64 bytes. Keep little SOL on it.</Field>
     <Field name="rpcUrl" type="string" required>Your own RPC server for this network.</Field>
-    <Field name="store" type="PaymentStore">Records used payments. Required on Mainnet, where every instance has to share it.</Field>
-    <Field name="payTo" type="string[]">The only wallets whose sales you pay the fees for. Without it, anyone can have you pay for theirs.</Field>
-    <Field name="assets" type="string[], default USDC">The token mints to accept.</Field>
+    <Field name="store" type="SettlementStore">Records each payment before it is sent. Required on Mainnet, where every instance has to share it, and where <code>MemoryPaymentStore</code> is refused.</Field>
+    <Field name="feeBudget" type="{ lamports: bigint; perSeconds?: number }">The most to spend on network fees in each window, a day by default, over all instances that share the store. Required on Mainnet.</Field>
+    <Field name="payTo" type="string[]">The only wallets whose sales you pay the fees for. Without it, anyone can have you pay for theirs. It doesn’t limit the fees: that is what <code>feeBudget</code> is for.</Field>
+    <Field name="assets" type="Record<string, bigint>">The token mints to accept, each with the smallest payment. Required on Mainnet. On devnet, the default is any amount of USDC.</Field>
     <Field name="maxComputeUnits" type="number, default 200,000">The most compute units of one payment.</Field>
     <Field name="maxComputeUnitPrice" type="number, default 50,000">The highest priority fee, in millionths of a lamport for each compute unit.</Field>
     <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed.</Field>

@@ -234,7 +234,8 @@ paths:
         If this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's
         transaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA
         authorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each
-        server, of which 30 can settle. There is also a limit for each day. Past any of them the answer is `rate_limited`.
+        server, of which 30 can settle. There is also a limit for each day, of which each seller has a share. Past any of them the answer is
+        `rate_limited`. A payment that is already pending doesn't count again.
       x-rate-limit: { requests: 30, windowSeconds: 60 }
       requestBody: *payment-body
       responses:
@@ -3116,6 +3117,7 @@ components:
                 properties:
                   feePayer: { $ref: "#/components/schemas/Address", description: Pays the network fee. }
                   transactionVersions: { const: [0] }
+                  attempts: { const: true, description: "`/settle` takes `attempt`, a secret string of the seller. The same request with the same `attempt` gets a success again after a lost answer." }
 
     Discovery:
       type: object
@@ -3720,6 +3722,7 @@ components:
         paymentRequirements:
           $ref: "#/components/schemas/PaymentRequirements"
           description: The seller's own terms. Never take them from the payer.
+        attempt: { type: string, description: "Only for standard x402 `exact`, optional: a secret of the seller for this payment. The same request with the same `attempt` gets a success again after a lost answer." }
 
     ValidPayment:
       type: object
@@ -3752,6 +3755,12 @@ components:
       properties:
         isValid: { const: true }
         payer: { $ref: "#/components/schemas/Address" }
+        extra:
+          type: object
+          description: Only for a payment that was sent already and waits for its result, which `/settle` gives.
+          required: [settlement]
+          properties:
+            settlement: { const: pending }
 
     InvalidPayment:
       type: object
@@ -3818,9 +3827,12 @@ components:
       description: |
         Only for standard x402 `exact`, with the names that x402 has for them. After `settlement_pending` the payment was sent and
         isn't confirmed yet: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment
-        was already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller.
+        was already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller, and
+        `amount_below_minimum` that it doesn't for so small a payment.
       enum:
+        - amount_below_minimum
         - duplicate_settlement
+        - fee_budget_exhausted
         - invalid_exact_svm_fee_payer_mismatch
         - invalid_exact_svm_fee_payer_not_managed_by_facilitator
         - invalid_exact_svm_network_mismatch

@@ -25,7 +25,7 @@ const named = (settings: Settings) => Object.fromEntries(Object.entries(settings
 
 /** Whatever the computer that runs this has set, the routes see only these. */
 function setUp(settings: Settings) {
-  const none = ["NETWORK", "FEE_PAYER_KEY", "RPC_URL", "PAY_TO", "MAX_COMPUTE_UNITS", "MAX_COMPUTE_UNIT_PRICE", "DAILY_SETTLEMENTS"].map((name) => [NAME + name, ""]);
+  const none = ["NETWORK", "FEE_PAYER_KEY", "RPC_URL", "PAY_TO", "MAX_COMPUTE_UNITS", "MAX_COMPUTE_UNIT_PRICE", "DAILY_SETTLEMENTS", "MIN_USDC"].map((name) => [NAME + name, ""]);
   const others = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PQ402_MAINNET_RPC_URL", "PQ402_QAVVI_SPONSOR_MINT", "PQ402_QAVVI_SPONSOR_MIN_BALANCE", "VERCEL"].map((name) => [name, ""]);
   const keys = { PQ402_MLDSA44_SEED: Buffer.from(seed(1)).toString("base64"), PQ402_MLDSA65_SEED: Buffer.from(seed(3)).toString("base64"), PQ402_AUTO_AIRDROP: "false" };
   for (const [name, value] of Object.entries({ ...Object.fromEntries([...none, ...others]), ...keys, ...named(settings) })) vi.stubEnv(name, value as string);
@@ -237,6 +237,50 @@ describe("the routes", () => {
     for (let i = 0; i < 31; i += 1) last = (await send(settleRoute, { paymentRequirements: terms }, "203.0.113.5")).status;
     expect(last).toBe(429);
     expect((await send(settleRoute, await pay(), "203.0.113.6")).body.success).toBe(true);
+  });
+
+  it("give a pending payment its answer although every limit for new ones is used up", async () => {
+    start({ DAILY_SETTLEMENTS: "1" });
+    chain.onCall("getSignatureStatuses", () => { throw new DroppedAnswer(); });
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() });
+    const request = await pay();
+    const asked = send(settleRoute, request);
+    // Skips the wait for a confirmation that doesn't come.
+    const skip = setInterval(() => vi.setSystemTime(Date.now() + 5_000), 100);
+    expect(await asked).toMatchObject({ status: 400, body: { errorReason: "settlement_pending" } });
+    clearInterval(skip);
+    vi.useRealTimers();
+    chain.onCall("getSignatureStatuses", null);
+    while (standardSettleTotalLimiter.check("all").allowed);
+    expect((await send(settleRoute, await pay())).status).toBe(429);
+    expect(await send(settleRoute, request)).toMatchObject({ status: 200, body: { success: true } });
+  });
+
+  it("refuse dust, and don't let one seller use up the day of another", async () => {
+    expect(await send(settleRoute, await pay({ ...terms, amount: "9999" }))).toMatchObject({ status: 400, body: { errorReason: "amount_below_minimum" } });
+    const other = mainnetWalletFromSecretKey(seed(64)).address;
+    await chain.createTokenAccount(other, usdc, 0n);
+    start({ PAY_TO: `${seller},${other}`, DAILY_SETTLEMENTS: "4" });
+    const results = [];
+    for (let i = 0; i < 3; i += 1) results.push((await send(settleRoute, await pay())).status);
+    expect(results).toEqual([200, 200, 429]);
+    expect((await send(settleRoute, await pay({ ...terms, payTo: other }))).status).toBe(200);
+  });
+
+  it("count many copies of one payment once", async () => {
+    start({ DAILY_SETTLEMENTS: "3" });
+    const request = await pay();
+    await Promise.all(Array.from({ length: 6 }, () => send(settleRoute, request)));
+    const results = [];
+    for (let i = 0; i < 3; i += 1) results.push((await send(settleRoute, await pay())).status);
+    expect(results).toEqual([200, 200, 429]);
+  });
+
+  it("repeat a success to the seller that got it, and to nobody else", async () => {
+    const request = { ...(await pay()), attempt: "a secret of the seller" };
+    const { body } = await send(settleRoute, request);
+    expect(await send(settleRoute, request)).toMatchObject({ status: 200, body: { success: true, transaction: body.transaction } });
+    expect(await send(settleRoute, { ...request, attempt: "a guess" })).toMatchObject({ status: 400, body: { errorReason: "duplicate_settlement" } });
   });
 
   it("stop at the limit for the day", async () => {

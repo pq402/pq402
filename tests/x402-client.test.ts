@@ -1,7 +1,8 @@
-import { encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, MemoryPaymentStore, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements } from "@pq402xyz/sdk";
+import { encodeHeaderJson, HEADER_PAYMENT_RESPONSE, MainnetRpc, mainnetWalletFromSecretKey, NETWORK_MAINNET_BRIDGE, PaymentLimitError, createPaywall, type PaymentRequirements } from "@pq402xyz/sdk";
 import { createPq402Fetch, createSpendingPolicy, type AgentPayment, type Pq402FetchOptions } from "@pq402xyz/sdk/agents";
 import { createExactFacilitator, EXACT_USDC, exactFetch, isExactOffer, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactPaymentOptions } from "@pq402xyz/sdk/x402";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { SharedStore } from "./support/shared-store.js";
 import { startSvmChain, type SvmChain, type SvmWallet } from "./support/svm-chain.js";
 
 /** What a buyer is protected from, with real transfers on an offline chain. */
@@ -24,7 +25,7 @@ beforeEach(async () => {
   chain.createMint({ address: USDC, decimals: 6 });
   await chain.createTokenAccount(buyer.address, USDC, 1_000_000n);
   await chain.createTokenAccount(seller.address, USDC, 0n);
-  const facilitator = createExactFacilitator({ network: NETWORK, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new MemoryPaymentStore(), confirmTimeoutMs: 300 });
+  const facilitator = createExactFacilitator({ network: NETWORK, feePayer: sponsor.secretKey, rpcUrl: chain.url, store: new SharedStore(), assets: { [USDC]: PRICE }, feeBudget: { lamports: 1_000_000n }, confirmTimeoutMs: 300 });
   const paywall = createPaywall({ networks: [], exact: standardExact({ network: NETWORK, amount: PRICE, payTo: seller.address, facilitator }) });
   paidRequests = [];
   shop = async (input, init) => {

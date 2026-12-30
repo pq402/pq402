@@ -1,4 +1,4 @@
-import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type ExactSettler, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
+import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type ExactSettler, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions, type SettlementStore } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 import { PAY_KEEP } from "./pay-rules";
 import { publicOrigin } from "./public-origin";
@@ -21,7 +21,7 @@ class SharedPaymentStore extends RedisRestPaymentStore {
 }
 
 /** Vercel runs several instances, so production needs a store they all share. */
-function sharedPaymentStore(): PaymentStore | undefined {
+function sharedPaymentStore(): SettlementStore | undefined {
   const url = process.env.KV_REST_API_URL?.trim() || process.env.UPSTASH_REDIS_REST_URL?.trim();
   const token = process.env.KV_REST_API_TOKEN?.trim() || process.env.UPSTASH_REDIS_REST_TOKEN?.trim();
   if (url && token) return new SharedPaymentStore({ url, token });
@@ -73,7 +73,7 @@ function facilitatorWith(options: FacilitatorOptions): Facilitator {
 }
 
 /** Standard x402 payments, whose network fees this server pays. A mistake in the settings turns only them off. */
-function standardExact(store: PaymentStore, shared: boolean): ExactSettler | undefined {
+function standardExact(store: SettlementStore, shared: boolean): ExactSettler | undefined {
   try {
     const settings = standardExactSettings();
     return settings && standardExactSettler(settings, store, shared);
@@ -90,7 +90,8 @@ export function getFacilitator(): Facilitator {
     // Real money needs a record of used payments that every server shares, and an RPC server of our own choice.
     const mainnetRpc = store && mainnetUrl ? new MainnetRpc({ url: mainnetUrl, timeoutMs: 5_000 }) : undefined;
     const origin = publicOrigin();
-    const payments = (globalState.__pq402Payments = store ?? new MemoryPaymentStore());
+    const payments = store ?? new MemoryPaymentStore();
+    globalState.__pq402Payments = payments;
     const facilitator = facilitatorWith({ store: payments, mainnetRpc, exact: standardExact(payments, store !== undefined), ...(origin !== null && { apiBase: `${origin}/api/v1` }) });
     // Every route settles through this one method, so the public feed misses nothing and holds only real settlements.
     const settle = facilitator.settle.bind(facilitator);

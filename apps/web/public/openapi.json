@@ -323,7 +323,7 @@
           "Facilitator"
         ],
         "summary": "Settle a payment and get a receipt",
-        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n\nIf this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's\ntransaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA\nauthorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each\nserver, of which 30 can settle. There is also a limit for each day. Past any of them the answer is `rate_limited`.\n",
+        "description": "Checks the payment again, co-signs it, sends it to Edgenet and waits until it is confirmed. A payment can be\nsettled once. After `settlement_failed` it may still land, so look up `transaction` before paying again.\nAfter `payment_store_unavailable`, send the same payment again. If that gets `transaction_replayed` on Mainnet,\nthe money has moved: don't pay again, and use `/settle/recover` or contact the seller.\n\nIn Bridge Mode the buyer has already sent the transfer. This checks it on Mainnet, claims its signature so it\ncan't be used again, and signs the receipt. Bridge Mode requests to `/verify` and `/settle` share a further\nlimit of 120 a minute for all callers together, on each server.\n\nIf this server is set up for it, it also settles standard x402 `exact`: it adds the fee payer's signature to the buyer's\ntransaction, which pays the seller directly, and waits until Solana has confirmed it. Those payments have no ML-DSA\nauthorization and no receipt. For all callers together, `/verify` and `/settle` take 120 such requests a minute on each\nserver, of which 30 can settle. There is also a limit for each day, of which each seller has a share. Past any of them the answer is\n`rate_limited`. A payment that is already pending doesn't count again.\n",
         "x-rate-limit": {
           "requests": 30,
           "windowSeconds": 60
@@ -8605,6 +8605,10 @@
                       "const": [
                         0
                       ]
+                    },
+                    "attempts": {
+                      "const": true,
+                      "description": "`/settle` takes `attempt`, a secret string of the seller. The same request with the same `attempt` gets a success again after a lost answer."
                     }
                   }
                 }
@@ -10756,6 +10760,10 @@
           "paymentRequirements": {
             "$ref": "#/components/schemas/PaymentRequirements",
             "description": "The seller's own terms. Never take them from the payer."
+          },
+          "attempt": {
+            "type": "string",
+            "description": "Only for standard x402 `exact`, optional: a secret of the seller for this payment. The same request with the same `attempt` gets a success again after a lost answer."
           }
         }
       },
@@ -10840,6 +10848,18 @@
           },
           "payer": {
             "$ref": "#/components/schemas/Address"
+          },
+          "extra": {
+            "type": "object",
+            "description": "Only for a payment that was sent already and waits for its result, which `/settle` gives.",
+            "required": [
+              "settlement"
+            ],
+            "properties": {
+              "settlement": {
+                "const": "pending"
+              }
+            }
           }
         }
       },
@@ -10934,9 +10954,11 @@
         ]
       },
       "StandardReason": {
-        "description": "Only for standard x402 `exact`, with the names that x402 has for them. After `settlement_pending` the payment was sent and\nisn't confirmed yet: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment\nwas already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller.\n",
+        "description": "Only for standard x402 `exact`, with the names that x402 has for them. After `settlement_pending` the payment was sent and\nisn't confirmed yet: send the same request again, and don't make a new payment. After `duplicate_settlement` the payment\nwas already taken. `pay_to_not_allowed` means that this server doesn't pay the network fees for that seller, and\n`amount_below_minimum` that it doesn't for so small a payment.\n",
         "enum": [
+          "amount_below_minimum",
           "duplicate_settlement",
+          "fee_budget_exhausted",
           "invalid_exact_svm_fee_payer_mismatch",
           "invalid_exact_svm_fee_payer_not_managed_by_facilitator",
           "invalid_exact_svm_network_mismatch",
