@@ -39,6 +39,7 @@ These payments are ordinary Ed25519 transactions. They have no ML-DSA authorizat
 - The [threat model](docs/THREAT-MODEL.md#spending-policies) said that a running process refuses every payment once its state is gone. That is true for `createSpendingPolicy`, but the MCP server starts from zero.
 - **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards. The payment now holds its part of the budget while it is reviewed.
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
+- **A number that doesn't fit its field is an error.** `serializeMessageV2` cut such numbers short: program index 257 became 1, and account index 256 became 0, the fee payer. Numbers that are too large, negative or not whole now throw, and so do counts and lengths. The same goes for `encodeMlDsaTypedSignature`, `typedSignerAddressAtBump` and `buildBridgeTransaction`, where an `amount` or a `computeUnitPrice` outside 64 bits became another one. Valid input gives the same bytes as before. `createPq402Client` and `bridgeFetch` already refused such an amount, but `bridgeFetch` didn't check its option `computeUnitPrice`.
 
 ## [0.11.1] - 2026-12-29
 
