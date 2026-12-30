@@ -19,6 +19,10 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 - **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards. The payment now holds its part of the budget while it is reviewed.
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
 
+### Changed
+
+- **The served [`openapi.json`](https://pq402.com/openapi.json)** now has whole paths, such as `/api/v1/settle`, and the request bodies and prices inside each operation, so that x402 directories can read it. The API's URLs and the operation IDs stay the same. If you generate a client from the file, it sees another base URL, `https://pq402.com`, other path keys, and the security scheme `apiKey` instead of `MerchantToken`.
+
 ## [0.11.1] - 2026-12-29
 
 A fix for code that reads TransactionV2 bytes with the SDK or the Rust crate. Payments aren't affected.
