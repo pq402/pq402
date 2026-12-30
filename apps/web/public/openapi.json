@@ -1513,7 +1513,7 @@
           "PQ402 Pay"
         ],
         "summary": "Ask for the terms of a checkout",
-        "description": "An x402 client can start here. A payment in the `PAYMENT-SIGNATURE` header is settled, as with `POST`.\n",
+        "description": "A PQ402 client can start here. A payment in the `PAYMENT-SIGNATURE` header is settled, as with `POST`.\n",
         "x-rate-limit": {
           "requests": 60,
           "windowSeconds": 60

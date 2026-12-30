@@ -666,7 +666,7 @@ paths:
       tags: [PQ402 Pay]
       summary: Ask for the terms of a checkout
       description: |
-        An x402 client can start here. A payment in the `PAYMENT-SIGNATURE` header is settled, as with `POST`.
+        A PQ402 client can start here. A payment in the `PAYMENT-SIGNATURE` header is settled, as with `POST`.
       x-rate-limit: { requests: 60, windowSeconds: 60 }
       x-payment-info: { price: { mode: dynamic }, protocols: [{ pq402: {} }] }
       parameters:
