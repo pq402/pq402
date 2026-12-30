@@ -522,6 +522,17 @@ describe("what the fees can cost in all", () => {
       const slowly = () => new Promise((resolve) => setTimeout(resolve, Math.random() * 20));
       store.readRecord = async (id) => { await slowly(); return readRecord(id); };
       store.replaceRecord = async (...change) => { await slowly(); return replaceRecord(...change); };
+      // Confirmed 1.2 seconds after it was sent, about as on Mainnet.
+      const sentAt = new Map<string, number>();
+      chain.onCall("sendTransaction", async ({ run }) => {
+        const signature = String(await run());
+        if (!sentAt.has(signature)) sentAt.set(signature, Date.now());
+        return signature;
+      });
+      chain.onCall("getSignatureStatuses", async ({ params, run }) => {
+        const at = sentAt.get((params[0] as string[])[0]!);
+        return at !== undefined && Date.now() - at < 1_200 ? { context: { slot: 1 }, value: [null] } : run();
+      });
       const asked = await Promise.all(Array.from({ length: 40 }, async (_, i) => request(await build(await usual(String(i))))));
       const servers = [facilitator({ confirmTimeoutMs: 10_000 }), facilitator({ confirmTimeoutMs: 10_000 })];
       const results = await Promise.all(asked.map((one, i) => servers[i % 2]!.settle(one)));
