@@ -81,7 +81,10 @@ describe("at launch", () => {
     for (const own of [address, treasury, reserve]) expect(html).not.toContain(own);
     for (const name of names) vi.stubEnv(name, "");
     expect(framed()).toBe(html);
+    // This frame is there only with the game, and then the whole site's footer links to it.
+    vi.stubEnv("ROB_AGENT_CONFIG", JSON.stringify({ cluster: "devnet", server: "https://game.example", rpcUrl: "https://node.example", network: "n", program: "p", vault: "v", shop: "s", agentPublicKey: "k", leaked: { agent: "a", maker: "m", funder: "f", deployer: "d" } }));
     const plain = layout();
+    expect(plain).toContain('href="/rob"');
     expect(plain).not.toBe(withToken);
     expect(html).toBe(plain.slice(plain.indexOf('<a href="#content"'), plain.indexOf("</body>")));
   });

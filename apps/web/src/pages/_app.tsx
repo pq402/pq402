@@ -9,6 +9,10 @@ import "@/app/globals.css";
 import { ScrollRoot } from "@/components/ScrollRoot";
 import { FooterView } from "@/components/site/FooterView";
 import { SiteNav } from "@/components/site/SiteNav";
+import { footer, withGame } from "@/content/site-map";
+
+/** The game is in this footer too, so it doesn't change from page to page. */
+const columns = withGame(footer);
 
 /**
  * The frame of /rob. The rest of the site is in src/app. Next.js writes the 404 page of src/app into the source of every page there, with the
@@ -27,7 +31,7 @@ export default function RobFrame({ Component, pageProps }: AppProps & { Componen
         <main id="content" tabIndex={-1} style={{ outline: "none" }}>
           <Component {...pageProps} />
         </main>
-        <FooterView />
+        <FooterView columns={columns} />
       </div>
     </>
   );
