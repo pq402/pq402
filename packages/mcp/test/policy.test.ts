@@ -449,6 +449,8 @@ describe("the folder", () => {
       expect([mode, shown]).toMatchObject([mode, unavailable]);
       expect(shown.text).toContain("so nothing is paid");
       expect([mode, await code(pay(client))]).toEqual([mode, "policy_unavailable"]);
+      // Deleting the state wouldn't help, and would forget what was spent.
+      await expect(person("resume\n")).rejects.toThrow(/^The state of the spending rules can't be read or written$/);
       chmodSync(dir, 0o700);
       expect(await problem(client)).toBe("active");
     }

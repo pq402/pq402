@@ -27,7 +27,7 @@ export async function runCommand(name: "stop" | "resume", env: Record<string, st
   // Before the prompt, so that a stop that comes while it waits isn't undone.
   const seen = policy.stops();
   const { state } = await policy.status().catch((error: unknown) => {
-    if (!(error instanceof PolicyRefusal)) throw error;
+    if (!(error instanceof PolicyRefusal && error.damaged)) throw error;
     throw new Error(`${error.message}. If you delete state.json in ${dir}, the server starts again without what was spent in the last 24 hours`);
   });
   if (state === "active") return say(`Payments aren't stopped or frozen in ${dir}. If yours are, set PQ402_POLICY_DIR to the folder that your app uses.`);

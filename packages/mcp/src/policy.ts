@@ -52,6 +52,8 @@ function withSellers(text: string, change: (seller: string, id: unknown) => stri
 
 /** The spending rules didn't let a payment through. Nothing was sent. */
 export class PolicyRefusal extends Error {
+  /** Whether the saved state itself can't be used, and not just its folder or lock. */
+  damaged = false;
   constructor(readonly code: string, detail = "The state of the spending rules can't be read or written") {
     super(REASONS[code] ?? detail);
   }
@@ -290,7 +292,9 @@ export class ServerPolicy {
   async status(): Promise<PolicyStatus> {
     try {
       const readOnly: PolicyStore = { read: this.store().read, write: async () => undefined };
-      const status = await this.open(readOnly).status();
+      const status = await this.open(readOnly).status().catch((error: unknown) => {
+        throw Object.assign(this.failed(error), { damaged: true });
+      });
       if (this.isStopped()) return { ...status, state: "stopped" };
       if (status.state === "active") await this.assertUsable();
       return status;

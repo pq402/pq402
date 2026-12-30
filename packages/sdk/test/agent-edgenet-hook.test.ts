@@ -52,12 +52,16 @@ it.each([
   }
   const checkout = new CheckoutError("outcome_unknown", "No clear answer", { paid: "unknown" });
   expect(await failing({ thrown: checkout, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: checkout }, ...unpaid });
+  const several = new AggregateError([new Error("no"), new Error("The check failed", { cause: checkout })]);
+  expect(await failing({ thrown: several, ...where })).toMatchObject({ error: { code: "payment_outcome_unknown", paid: "unknown", cause: several }, ...unpaid });
 });
 
 it("says that nothing was paid if the app's code refuses for another reason", async () => {
   const loop = new Error("a cause that is its own");
   loop.cause = loop;
-  for (const thrown of [new Error("no"), loop, new Pq402AgentError("over_budget"), new BridgePaymentError("Cancelled", "no", {} as PreparedBridgePayment)]) {
+  const several: AggregateError = new AggregateError([loop, new Error("no")]);
+  several.errors.push(several);
+  for (const thrown of [new Error("no"), loop, several, new Pq402AgentError("over_budget"), new BridgePaymentError("Cancelled", "no", {} as PreparedBridgePayment)]) {
     expect(await failing({ thrown })).toMatchObject({ error: { code: "payment_not_made", paid: "no", cause: thrown }, ...unpaid });
     expect(await failing({ thrown, at: "fetch" })).toMatchObject({ error: { code: "request_failed", paid: "no", cause: thrown }, ...unpaid });
   }
