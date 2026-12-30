@@ -51,6 +51,8 @@ const SIGNATURE_FEE = 5_000n;
 /** How long one request may check a payment before another may take over. */
 const CLAIM_MS = 20_000;
 const POLL_MS = 200;
+/** How long `verify` waits for a request that is just checking the same payment. That takes a second or two, or 5 if other payments are open. */
+const VERIFY_WAIT_MS = 10_000;
 const ASKER_POLL_MS = 500;
 /** Once refused, always refused, for longer than its blockhash can last. The buyer was told to pay again, so it must never be sent. */
 const REFUSED_SECONDS = 3_600;
@@ -277,17 +279,26 @@ export class ExactFacilitator implements ExactSettler {
     try {
       const signed = this.read(request);
       payer = signed.payer;
-      const held = await this.look(signed.id);
-      if (!isSent(held)) {
-        const checked = await this.checkUnrecorded(signed, held, request);
-        await this.admitted();
-        try {
-          await this.checkNew(signed, checked, request.paymentRequirements);
-        } catch (error) {
-          // A seller that hears "invalid" may ask for a new payment, so no other request may send this one later.
-          throw await this.refuse(signed.id, held, error);
+      let held = await this.look(signed.id);
+      let isAdmitted = false;
+      for (const deadline = Date.now() + VERIFY_WAIT_MS; !isSent(held); held = await this.look(signed.id)) {
+        const isChecked = held !== null && !isStale(held.entry as Claim);
+        // Another request is checking it and can still refuse it, so nothing can be said of it yet, except that it doesn't pay these terms.
+        const checked = isChecked ? this.check(signed, request, true) : await this.checkUnrecorded(signed, held, request);
+        if (!isAdmitted) await this.admitted();
+        isAdmitted = true;
+        if (!isChecked) {
+          try {
+            await this.checkNew(signed, checked, request.paymentRequirements);
+            return { isValid: true, payer };
+          } catch (error) {
+            // A seller that hears "invalid" may ask for a new payment, so no other request may send this one later.
+            const refusal = await this.refuse(signed.id, held, error);
+            if (!(refusal instanceof Refused) || refusal.reason !== "settlement_pending") throw refusal;
+          }
         }
-        return { isValid: true, payer };
+        if (Date.now() > deadline) throw new Refused("settlement_pending", "Another request is checking this payment. Ask again");
+        await sleep(POLL_MS);
       }
       if (held.entry.state === "delivered" || !this.pays(signed, request)) throw new Refused("duplicate_settlement");
       if (held.entry.state === "void") {
@@ -297,8 +308,6 @@ export class ExactFacilitator implements ExactSettler {
       return { isValid: true, payer, extra: { settlement: "pending" } };
     } catch (error) {
       const { reason, message } = asRefusal(error, "unexpected_verify_error");
-      // Another request is on it, and only `settle` can wait for that.
-      if (reason === "settlement_pending" && payer) return { isValid: true, payer, extra: { settlement: "pending" } };
       return { isValid: false, invalidReason: reason, invalidMessage: message, ...(payer && { payer }) };
     }
   }

@@ -4,7 +4,7 @@ import {
 } from "@solana/kit";
 import { base58Encode, base64ToBytes, createPaywall, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, MemoryPaymentStore, encodeHeaderJson, decodeHeaderJson, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
 import { withPaywall } from "@pq402xyz/sdk/next";
-import { createExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactFacilitatorOptions } from "@pq402xyz/sdk/x402";
+import { createExactFacilitator, ExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactFacilitatorOptions } from "@pq402xyz/sdk/x402";
 import { findAssociatedTokenPda } from "@solana-program/token";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SharedStore } from "./support/shared-store.js";
@@ -711,19 +711,45 @@ describe("what the fees can cost in all", () => {
     expect(await one.settle(asked)).toMatchObject({ success: true });
   });
 
-  it("doesn't call a payment invalid while another server may send it", async () => {
-    const asked = request(await build(await usual()));
-    let verified: Awaited<ReturnType<ReturnType<typeof facilitator>["verify"]>> | undefined;
-    chain.onCall("simulateTransaction", async ({ run }) => {
-      if (verified) return run();
-      verified = { isValid: false };
-      chain.onCall("simulateTransaction", () => ({ context: { slot: 1 }, value: { err: "BlockhashNotFound", logs: [] } }));
-      verified = await facilitator().verify(asked);
-      chain.onCall("simulateTransaction", null);
-      return run();
+  describe("verify while another request checks the payment", () => {
+    /** What `run` gives if it starts while a settlement is in its simulation, which takes `ms`. */
+    const during = async (asked: FacilitatorRequest, ms: number, run: () => Promise<unknown>) => {
+      let begin!: () => void;
+      const begun = new Promise<void>((resolve) => (begin = resolve));
+      chain.onCall("simulateTransaction", async ({ run: simulate }) => { begin(); await new Promise((resolve) => setTimeout(resolve, ms)); return simulate(); });
+      const settled = facilitator().settle(asked);
+      await begun;
+      const answer = run();
+      await settled;
+      return answer;
+    };
+
+    it("waits, and says what became of it", async () => {
+      blindly();
+      const good = request(await build(await usual()));
+      expect(await during(good, 1_000, () => facilitator().verify(good))).toMatchObject({ isValid: true, extra: { settlement: "pending" } });
     });
-    expect(await facilitator().settle(asked)).toMatchObject({ success: true });
-    expect(verified).toMatchObject({ isValid: true, extra: { settlement: "pending" } });
+
+    it("never calls a payment from an empty account valid, or one that doesn't pay the terms", async () => {
+      await chain.createTokenAccount(buyer.address, USDC, 0n);
+      const asked = request(await build(await usual()));
+      const dear = { ...asked, paymentRequirements: terms({ amount: String(5n * PRICE) }) };
+      const [same, other] = (await during(asked, 1_000, () => Promise.all([facilitator().verify(asked), facilitator().verify(dear)]))) as [unknown, unknown];
+      expect(same).toMatchObject({ isValid: false, invalidReason: "invalid_exact_svm_transaction_simulation_failed" });
+      expect(other).toMatchObject({ isValid: false, invalidReason: "invalid_payment_requirements" });
+    });
+
+    it("waits 10 seconds at most, and then doesn't call it valid either", async () => {
+      const asked = request(await build(await usual()));
+      const at = Date.now();
+      let took = 0;
+      expect(await during(asked, 13_000, async () => {
+        const answer = await facilitator().verify(asked);
+        took = Date.now() - at;
+        return answer;
+      })).toMatchObject({ isValid: false, invalidReason: "settlement_pending" });
+      expect(took).toBeLessThan(12_500);
+    }, 30_000);
   });
 
   it("isn't held up by a claim from a server whose clock is ahead", async () => {
@@ -1344,6 +1370,26 @@ describe("the paywall", () => {
       const copy = ask("two");
       await new Promise((resolve) => setTimeout(resolve, 1_000));
       expect([(await ask("one")).success, (await copy).errorReason]).toEqual([true, "duplicate_settlement"]);
+    });
+
+    it("doesn't ask again for each copy if the first request got no result", async () => {
+      blindly();
+      const wire = await build(await usual());
+      const one = shop({ facilitator: facilitator({ confirmTimeoutMs: 300 }), pendingTimeoutMs: 4_000 });
+      const settle = vi.spyOn(ExactFacilitator.prototype, "settle");
+      const answers = await Promise.all(Array.from({ length: 10 }, () => one(paid(wire), ok)));
+      const asked = settle.mock.calls.length;
+      settle.mockRestore();
+      expect(new Set(answers.map(({ status }) => status))).toEqual(new Set([502]));
+      expect(asked).toBeLessThan(5);
+    });
+
+    it("isn't asked for beyond the time that a request may take, whatever one question takes", async () => {
+      blindly();
+      const wire = await build(await usual());
+      const at = Date.now();
+      expect((await shop({ facilitator: facilitator({ confirmTimeoutMs: 4_000 }), pendingTimeoutMs: 7_000 })(paid(wire), ok)).status).toBe(502);
+      expect(Date.now() - at).toBeLessThan(7_000);
     });
 
     it("can take the place of a first asker whose server stopped, and then keeps it", async () => {
