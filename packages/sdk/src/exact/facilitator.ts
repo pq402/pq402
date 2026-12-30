@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { sha256 } from "@noble/hashes/sha2.js";
+import { sha256, sha512 } from "@noble/hashes/sha2.js";
 import {
   base58Decode,
   base58Encode,
@@ -20,7 +20,7 @@ import {
   type VerifyResult,
 } from "../index.js";
 import { isAddress } from "../base58.js";
-import { readUint, utf8ToBytes } from "../bytes.js";
+import { concatBytes, readUint, utf8ToBytes } from "../bytes.js";
 import { isObject } from "../checks.js";
 import { isAllowedGuard, MAX_GUARDS, readsBalance } from "./guards.js";
 import {
@@ -865,7 +865,7 @@ export class ExactFacilitator implements ExactSettler {
     const parsed = parseExactTransaction(wire);
     const payer = parsed.accountKeys[1]!;
     if (parsed.signatures.length !== 2) throw new Refused(`${PREFIX}excessive_signers`, "The only signers can be the fee payer and the buyer");
-    // Strict, so that no signature passes here that Solana refuses.
+    // The simulation doesn't look at it, and a payment that Solana refuses would hold a part of the budget for nothing.
     if (!isValidSignature(parsed.signatures[1]!, parsed.message, base58Decode(payer))) throw new Refused(`${PREFIX}signature_invalid`);
     const transfer = parsed.instructions.find(isTransfer);
     return {
@@ -1072,9 +1072,19 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 const inRange = (value: number, most: number) => Number.isSafeInteger(value) && value > 0 && value <= most;
 
+/**
+ * As strict as Solana, which follows `verify_strict` of ed25519-dalek. `ed25519.verify` refuses a number that isn't reduced and a key
+ * of small order, but multiplies its equation by 8. So it accepts an `R` with a part of small order, and Solana doesn't.
+ */
 function isValidSignature(signature: Uint8Array, message: Uint8Array, publicKey: Uint8Array): boolean {
   try {
-    return ed25519.verify(signature, message, publicKey, { zip215: false });
+    if (!ed25519.verify(signature, message, publicKey, { zip215: false })) return false;
+    const { Point } = ed25519;
+    const r = signature.subarray(0, 32);
+    const R = Point.fromBytes(r);
+    const k = Point.Fn.create(readUint(sha512(concatBytes(r, publicKey, message)), 0, 64));
+    const expected = Point.BASE.multiplyUnsafe(readUint(signature, 32, 32)).subtract(Point.fromBytes(publicKey).multiplyUnsafe(k));
+    return !R.isSmallOrder() && expected.equals(R);
   } catch {
     return false;
   }

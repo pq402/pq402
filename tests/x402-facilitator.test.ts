@@ -1,11 +1,14 @@
 import {
   AccountRole, address, appendTransactionMessageInstructions, blockhash, compileTransaction, createKeyPairSignerFromBytes, createTransactionMessage,
-  getBase64EncodedWireTransaction, partiallySignTransaction, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
+  getBase64EncodedWireTransaction, getTransactionDecoder, partiallySignTransaction, pipe, setTransactionMessageFeePayer, setTransactionMessageLifetimeUsingBlockhash,
 } from "@solana/kit";
-import { base58Encode, base64ToBytes, createPaywall, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, MemoryPaymentStore, encodeHeaderJson, decodeHeaderJson, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
+import { base58Decode, base58Encode, base64ToBytes, createPaywall, HEADER_PAYMENT_RESPONSE, HEADER_PAYMENT_SIGNATURE, MemoryPaymentStore, encodeHeaderJson, decodeHeaderJson, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
 import { withPaywall } from "@pq402xyz/sdk/next";
 import { createExactFacilitator, ExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, standardExact, type ExactFacilitatorOptions } from "@pq402xyz/sdk/x402";
+import { createHash } from "node:crypto";
+import { ed25519 } from "@noble/curves/ed25519.js";
 import { findAssociatedTokenPda } from "@solana-program/token";
+import { FailedTransactionMetadata } from "litesvm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { SharedStore } from "./support/shared-store.js";
 import { ChainRpcError, DroppedAnswer, startSvmChain, TOKEN_2022_PROGRAM_ADDRESS, type SvmChain, type SvmWallet } from "./support/svm-chain.js";
@@ -334,6 +337,49 @@ describe("a payment that isn't the one asked for", () => {
     const pay = await transfer();
     await refused(request(await build([limit(), price(), { ...pay, data: Uint8Array.of(3, ...le(PRICE, 8)) }])), "invalid_exact_svm_payload_unknown_instruction");
     await refused(request(await build([limit(), price(), await transfer({ more: [[thief.address, READONLY]] })])), "invalid_exact_svm_payload_no_transfer_instruction");
+  });
+
+  it("accepts only the signatures that Solana accepts", async () => {
+    const { Point } = ed25519;
+    const { ORDER } = Point.Fn;
+    const number = (bytes: Uint8Array) => bytes.reduceRight((sum, byte) => (sum << 8n) | BigInt(byte), 0n);
+    const digest = (...parts: Uint8Array[]) => createHash("sha512").update(Buffer.concat(parts)).digest();
+    const secret = digest(buyer.secretKey.subarray(0, 32)).subarray(0, 32);
+    secret[0]! &= 248;
+    secret[31] = (secret[31]! & 127) | 64;
+    const key = base58Decode(buyer.address);
+    const sign = (R: typeof Point.BASE, r: bigint, message: Uint8Array) => {
+      const k = number(digest(R.toBytes(), key, message)) % ORDER;
+      return Buffer.concat([R.toBytes(), le((r + k * (number(secret) % ORDER)) % ORDER, 32)]);
+    };
+    const order8 = Array.from({ length: 50 }, (_, y) => { try { return Point.fromBytes(le(BigInt(y + 2), 32)); } catch { return Point.ZERO; } })
+      .map((point) => point.multiplyUnsafe(ORDER - 1n).add(point)).find((point) => !point.double().double().is0())!;
+    const own = await build(await usual());
+    // Whoever made this key knows no secret for it. Its part of the equation is always zero.
+    const small = base58Encode(Point.ZERO.toBytes());
+    const forged = await build([limit(), price(), await transfer({ owner: small }), memo("nonce")], { signers: [] });
+    const cases: Array<[string, string, (message: Uint8Array) => Uint8Array, boolean]> = [
+      ["normal", own, (message) => sign(Point.BASE.multiply(12_345n), 12_345n, message), true],
+      ["R with a part of order 8", own, (message) => sign(Point.BASE.multiply(12_345n).add(order8), 12_345n, message), false],
+      ["R of small order", own, (message) => sign(Point.ZERO, 0n, message), false],
+      ["s that isn't reduced", own, (message) => {
+        const signature = sign(Point.BASE.multiply(12_345n), 12_345n, message);
+        return Buffer.concat([signature.subarray(0, 32), le(number(signature.subarray(32)) + ORDER, 32)]);
+      }, false],
+      ["key of small order", forged, () => Buffer.concat([Point.BASE.toBytes(), le(1n, 32)]), false],
+    ];
+    const seen = [];
+    for (const [name, transaction, make] of cases) {
+      const wire = Buffer.from(transaction, "base64");
+      wire.set(make(wire.subarray(129)), 65);
+      const { invalidReason } = await facilitator().verify(request(wire.toString("base64")));
+      // The runtime's own answer, with the fee payer's signature.
+      const paid = await partiallySignTransaction([(await createKeyPairSignerFromBytes(sponsor.secretKey)).keyPair], getTransactionDecoder().decode(wire));
+      const result = chain.svm.sendTransaction(paid);
+      seen.push([name, invalidReason, result instanceof FailedTransactionMetadata ? result.toString() : "landed"]);
+    }
+    expect(seen).toEqual(cases.map(([name, , , isGood]) => [name, isGood ? undefined : "invalid_exact_svm_payload_signature_invalid", isGood ? "landed" : expect.stringContaining("SignatureFailure")]));
+    expect(await chain.tokenBalance(seller.address, USDC)).toBe(PRICE);
   });
 
   it("refuses a bad or missing signature, more signers and another fee payer", async () => {

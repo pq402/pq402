@@ -105,7 +105,7 @@ The facilitator signs as the fee payer, so its SOL is the main thing at risk:
 
 | Attack | Result | Where it's tested |
 |---|---|---|
-| Have the fee payer's signature move its own money | Refused. Only two signers are allowed, and no instruction may name the fee payer. The one exception is a Lighthouse guard that checks that it is a plain wallet, which only reads | `x402-facilitator.test.ts` |
+| Have the fee payer's signature move its own money | Refused. Only two signers are allowed, and no instruction may name the fee payer. The one exception is a Lighthouse guard that checks that it is a plain wallet, which only reads. That program has no upgrade authority on Mainnet, but [it wasn't checked](PROTOCOL.md#guards-that-wallets-add) that it was built from exactly the source that the rules were compared with | `x402-facilitator.test.ts` |
 | Hide an account in a lookup table, or add another program | Refused. Lookup tables, unknown programs and unknown instructions aren't accepted | `x402-facilitator.test.ts` |
 | Drain the fee payer with a high priority fee | Refused. By default, one payment can cost at most 20,000 lamports: 10,000 for two signatures and 10,000 for priority | `x402-facilitator.test.ts` |
 | Have it pay for transactions that fail | Limited. Each one is simulated before the fee payer's signature leaves the server, and the payments of one wallet from one token account go out together only if its balance covers all of them. A payment that passes the simulation can still be made to fail when it lands, for example by moving the money away in between. That costs a fee, which counts against `feeBudget`, and it costs the sender little or nothing | `x402-facilitator.test.ts` |
