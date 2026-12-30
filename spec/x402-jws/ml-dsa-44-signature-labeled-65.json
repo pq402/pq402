@@ -1,0 +1,50 @@
+{
+  "name": "ml-dsa-44-signature-labeled-65",
+  "description": "A genuine ML-DSA-44 signature (2420 bytes, from the same seed) under a header that says ML-DSA-65.",
+  "kind": "negative",
+  "artifact": "receipt",
+  "receipt": {
+    "format": "jws",
+    "signature": "eyJhbGciOiJNTC1EU0EtNjUiLCJraWQiOiJkaWQ6d2ViOmFwaS5leGFtcGxlLmNvbSNrZXktMSJ9.eyJpc3N1ZWRBdCI6MTcwMzEyMzQ1NiwibmV0d29yayI6ImVpcDE1NTo4NDUzIiwicGF5ZXIiOiIweDg1N2IwNjUxOUU5MWUzQTU0NTM4NzkxYkRiYjBFMjIzNzNlMzZiNjYiLCJyZXNvdXJjZVVybCI6Imh0dHBzOi8vYXBpLmV4YW1wbGUuY29tL3ByZW1pdW0tZGF0YSIsInZlcnNpb24iOjF9.rmMWmHeBeuiafowODfuQD_8cSf2psS4vYhHdrKjW4hGlZyfpxsMBSek0rTAUGhViyx61SM781mospb-ZfpiTSoa9X3IOGE6XfCqbFTwfHg7FCJ_pgyhhGTagrTkdwsev7yH_Z4HXr4_Yzokt2LxYxxQRBrdlbQKepTiV8mAQPV2AtbZTxrhtbNAGjmADwyx-cqG2oWW1EZ5s6pu--az9TmFhK9C7KOP8jueL_kiB0tu1LH2WtVYruGgnNZSey8LCUTvgirZqEkXLVndvIQMu-IacH868Z4rZATc3wPNh7aXuEhV33X46HjHhJQ6Jf5FAvd_6rYMAHr9ruJdOsPT4Kof0Xi7_iiVZJXhO1Re6TFWVg1IQ8BEGlLOKM1un5p3W_qj4gtT5m8rkuJJ5JodoIfih24aJwE__iNyEICRebykkrXjSXh-LioB3yebTmCeAZY0m7EJlMG-5MmIK6910QqXHu6v7vy8IOrXZiLxw5GjWKHam_9AUJID4vVIOpmds2QrAaDVTJTJrGlVGEE-CVyUatzAxQzUTQTBpJ_ydlWhC9J5KRHJHpT_QMBJbqiqjB2uufinlAHyAUEiyOSlrVoD-vJZUUzTvKxtsQEIKQabCg1MfNwdje3zN3qaGKrqb2LYCGYvxYDIzCFitWPeJ4DhHp7YKxT8RFcyBJFbwmZiqbME6YxyEUvRJ5LZqSNG73G06b3R-fYe0Mba2uP452coY0cRORTDZaRcN0ouJYwedw7noIemWL7xiN2UdynLII4PtBp61GjCSkmV5XZbeuF5Lb8oybEdJKN97jr6eSTmhyKkmXCNiz-dWppiaw_7TiAy7GygEYYHTY6iQvBkw4uJZU4z5-gbXcJIveAw4BtMXHay4zuVRDe9b5pi-IDdUuHYFmv5SYPh3xjzy3oyiiQIH493WJIQJLDEIVBNvAMIE-40Y9WQJu2uaCzsMdvw3O3lH2rHtu5H4zJMfXB1umOd_ka3fvS7-P8GNlqF7mdrMK8QBrKdBYjNDqte_frR-h_MalZqDhG_h7ZxNZlyn54yWU-akJw2tamFMfkuQ_tPFz--OtWp9f1z3LXUtKAbUi7ki5cwRstzgPW2EUHMDN4Mqxv_lISEUEMauQBbhT-znyBsLcO8WxM-51VavllScSycMCpzAIXY6ej5vwjRpbdWYQxIhbT709KO9udJW_n8sVcK3X7VI5GEVvqevEb0Oh-4MqYBquGfsuFa2gYw_R5FiEfdSyHAN5xhxWyOF0tA2Z6IBnRJGmaiJ896kfmAss4-FKGoHOLdo_0kyj1gs2wUteqeh7M4nwm7uvXytyzSD2ER_x7zV40UVyLhRZKcWX03Roa1MYBcoiIpf_UOU1MPS0MFpBa-IrLXx8lsoo-JKvOlkfMrv-d_S7XL8dNjQqjo_b0DIVouqwAKxL_zhEqect03LszlVfORIx8kPjKbQbgwqVnDUvbT8j1P8Fk-LF7aSYdObcMJrNbUx9sQTmHLqYhbLoCid466ay9obouGrkVjtQaimrDDjM6FCAn0Vzrtd4bV3Qso9J3JG2vl0mrzpULJLo0gdNfRjUp0SYwNsGaR5p5ClWqLBE1QCsa0B16JyGOqputcPezJm4Ota5V80Adx0sNJxETboH7P2KzkPdBgYYswytz_aOMSLHIWq-WRJ3NRKoRd-Q8lAJIt4nKccjSwtgpimvudYmnheeeWXqFS26xhH1rx03C8o1BraT2w8JgyAVfpzYtrzOZkTXgl_QM5FgrRwQ-Vo7fXoOIhalzmibi65Zm9ABWplYpLjylyav8YGyxHpbsw4a54YKv-d0f-9XAZ9V5veLokOxvNa56UhaflLqXN4Bdm81eUnGjcVt_JvYBnZoHeZWn2TDHqS0lV-Ym1EMrUun9MfObECkFI573xT5dPfY9UAdFzLwky0hky82WZ-bid3wwQM3dhvQ6Swpu2daf6m4rCdrTLCQL3_yDixnXs2txeiguhGjTxEgkfJN55ICkMjoLCrSyZ_SgasXpOj4DT51ouxzLXCJTqW6uIG19CYNsb94swY-rAgMvLq_Q_7X4MFtSbtb3emp8P36Hpcp0q7LbU2nrnHcKSV9IBUXvaM2pLXZUE0xEHHQvDPp0LBfYsH8T6qIwjkZNCHygGXpl4oth6TJ2QYykvWA5Ut6sBUEejTvSCpTTDi6pyCGS6qInl_N6PeMC6r4bBsdAaJgg_hcLiJjVCLjZ3nZ8Bo2xvT0g84loGJd-aGXQM6fkLXuWUYaCehQ03S3NmAo8gkzs7A4dK7dOfvxheROt5i85k2wH-dkBTA4OwFW32z7W4HExAPHtWdb0K1Ry5Dpw_du9YpwibUYuDLb-Q-cWomM3YaNjgagNignZ8hz9T0yNCYzXF3euaN5KVnOD5qdrGS7f58CIODeovQGVuxvj0PxcaS6NAdzwZM0nDD_blB8YBMgGBqwDEWGsDthuWhKGrr_b3WDLn3dFzAlE0N4XBmumUuqhg9Tchopi87ZxGpKf8DDToknpZ1cH3mdv8G6JMl_8oWoin0JCk-t-F8cIyb8TjmmoKDAxX6z8aRB2DpOxCUCloOe6FCF7fZI-GsHa0_jFgaPJX98ij-uKDwxfqYLKfn8aa-c7x03Hr8VVXSadDgeXn_PK8krqSKSql2N4bfbKuoyGDXDssOPxnnb0mrIKPp_KZaaxxlGpodvREnqU5LVDz3vE6MCNxy6uB-lzUWvsfhzU4OEOh7WMs4jQ3GPDP_bdHKZiTZXM7slxPF8DnG11YqikzKg7dgpvzZKqEOVxM5FwTy3LhaxkTiqGWF9jo72xLtKnupl-QGxnXfEMcr-gMviuV0gKMf-EenCUGu-r1kUtQGNvbIIft_WJuTjX07Ip1xMAuyVsjH81VAY0b6Kb4tu9dts6-h-keJLG6hYFA9AuzWo5T0dzTJ-AnJTF3-Gqc10osKnbWr-DiWekSR8o6kuqpKXLKdlsrifJVsXo6bCKNn5akbH8jI5RdJzWZGMlBFHfNG-DnqJK2-ldJZejM1HaqpYAvCmyzwgAUIdYIignCUoEa2fuBHiDGx_wNs2WaZ5dH5j9dDfJ_IKMJdDvXU1UxxoAF2PavuOXPmstPKnMaC5HYEDB0qOEFooKGmsbTdBRNLXGV3k5apyd3yTVxke4ulqbC1u8vrAg4iKDU3QU5RYGdxeYKNlqSqwd7u9_wAAAAAAAAAAAAAAAAAAAAAAAAAAA0ZJTw"
+  },
+  "resolvedKeys": {
+    "did:web:api.example.com#key-1": {
+      "kty": "AKP",
+      "alg": "ML-DSA-65",
+      "pub": "SGg9kZeOMes93biwRzSC0riKX2JZSf2PWKVh5pa9TCfQWzjbsu3wHmZO_YG-HqiTaIzmiqLVHFlY-LvG606J7mfSwDIJVNVyEsrHIp_x1urwOSi9UVEfjYjYR3NsfeJzDVl45UEHExYJeIZ3Eb9VOaC_xMNQwr5XK68O4uL7Fsz-oIAo2ZrEmuu3WTfdzhEc2rYv_zzqi6IjPR5W-8XFoecm3mP63SrwFrEZF3-j2XGi2Sdxc_zlW2d0WvC3wh1Zfb65Pmoy80HEmlqL6eglCI0fKqRRVdbIrhU2fk6wA7j994UQcZSXOfn_8JAj6vRRBNKoSkWQbu1GcaRNwo0nmHu1XfaenoVh9hqApyaZUDhl_tm37nKo4XoZxAgUT0spr-9wMcOm2FcWELQsn0ISRaiPGX4WgSsDEVm2W5aH5bPpNMUiWumKebpz0rOZ1zUQ7_rRnlO4RQ8LqPzhAS_ZjSYKdKqqE_riSaAGscNPW6C4gvJjeCIvs28ig8JD8P_rXxu0FKCnDVXj1ApWtsvIiuHwO3sogtmN7qKOFFyd7f2OrxzvLtlKiwUPiWT0bR6g0MKkPg3aYYKtv09u0XW2dCJXhZvyLzpBfs8fnYkxe15TnVh68WueExPgRRT_pkuos_8rgyH4gRyz-wIsj2ROcKS4Ci-_7mBKu3N5CR6o5sXHTfwCg2ZrQMB5OHACggShNr9dqVaOt5jTSQOL2wwR4DRF54R8tQacdc8orGAcd5nZWCEN28siblGv758d5HsHOHPW0_l0Vr7eCFCC50opiyzUj0swkxVfNmyPpgHGr4WN-jLAhJGyopiH-QM1lJpdbtqmeYgqOpXWv22XCiIfS509jL84SvgarJXisylOBHiayDcnpdwEVZ-Wr0HYoFNRb-7uvFJ0brarKBngkQhxDYNfAR-mMGWHKtM01c3_srIxBQfpL8mTrjF9qX9PMJza8PZ-2Z2QIVV2CDhJ-VOyRtf-2z_bZ2eYUKWtQE5kFH-3z09q7d0Fr7S4NJaNH-iAFJYNzl2UIjZSbhKkeNaeX75pcDELMIwGhFAYz8eyq0MKE6axrHuwLMy7PZEawvEQaGE_vgKb_c4Cz1zTiVDtcsg5RO37x1YVr4f4ZMBR88VUVsVBKGOkDAbR2rVivf8FcbjTw5F7vTAIgLul6Zgjm5X6kbfWQW1POYs6280wmD7TWStNnvfUI2_QD1DZiqU6I1rEFycg932WFyZymAz-j_elpwJ4PtwroxsiWQFaES_H9GipwvlGQDkALTDvZ4tMt5i8EWIWv3qafBi6A7e1j9B1FdMRUEnTYUvnoH50QwB1DfHSxYdTOJBZ6vw9eFzN0xwHZIvtwDpcO4rUbQZNWcE9VzdHKfxOKVNi4qUZEgRTBCi8FSKvoo_1_hZV4wTKW8jCetDgxqOd1N8olWwUs4zJNoLO_kArvV6C0pxGTkTrXTe0j8Vo3-DMbo4WuuoF5RNVkPGSlOc-g2ewIW27gVAwud5VkT8IA5xCNRxZ5VFd1a-OCJoV5iXo9t7mOThsRkl9eiYyiHdN5YGn3pYptBtEJBQfl4-4MxII797DxuDeObxXBj89zWxHA3PAiJHqKcvHzG1kg7iIkIOs6GqntRscLP5uKtGNl842-8VupC-ul-anrBFIZEeMNm3x67HnsRqQmFBP1Zdb3x9J3HAAK2PBc5qdJj-61Ac_ap9sK4r0tMMyoQOgz_pd7rLQYso8IV_TYAJr58UWT0pEJO90lIgE1m9GSHcyyCAseVR4ZHtOpx1ifAhgJMyjVKQfCHezjxmzd0rSCVyNpTsGniHHauLSAH4WcZ7UAIDTNPfaUun1pZkEOcrwg6lbgz8CrRCgjBptDyYMAHKFvUovR3A6Wu9GUofSU7GKwiUUMWIQ_1ZoFLEPh6KT1vGZ08OVmZDQwSaLT1DV-fzvu_I3vQwouAGC1mWXQfFPEL-7IbuhKrYgqiOW9WwGhrTqkBeZAiQhay_orXbEqRSO75qGo2Naaqd7wdz7b7pZp339qbdTDcDKhkjI2XNzjgG6uPCLSQXoSqRkG9YCQQzZdSAmXy8jHys14V6y-gTSvZTVp3q68eDhYQEKmQCH9bRuqYiyvAUS_aD6kj2t1sRcUwHQlINnMmW1qy4Q9LpSD2u61WSlw9Xie9sID30g4TKWoxgZVMOcZJyUPr4X31wfeq4Kj-EmxHdYWl1NZIoNAItq9ejNMb5pqSltTz_SXthvIh5Lk_ZfWSmWdTNiS5I1dQwwcHVQtYU20QmnExxaW75KVxVWfBJTSux2YHYe67n64okcd0WJuA5WatVX3e9zZxlrcifqmHDvCd3-x51rkxmmh5tSBddr96ulrPM6-1nRf8VOaDg9a-Wgjptm2lPc3gCLspS4WCvRMs3MSZWf28IeUnIYgMitA1LHnwOkO72ExM39xsUpAF4efNmjSacWijVWm6XeqBiWjVqRRmvW5k4gv2JBcZivxOgcKN137UAoIyOYtS-96GvIT0dbkBZxDOKqvBGga026yQHsFs82XKPy1TgTlIppOg-T55xGyl1abco9KMpQrRi9E_ylUFndmxhfefnEcZak6BshBLxGCgUeAvLoRE8"
+    }
+  },
+  "context": {
+    "now": 1703123466,
+    "maxAgeSeconds": 3600,
+    "clockSkewSeconds": 300,
+    "payment": {
+      "network": "eip155:8453",
+      "resourceUrl": "https://api.example.com/premium-data",
+      "payer": "0x857b06519E91e3A54538791bDbb0E22373e36b66",
+      "transaction": "0x1234567890abcdef1234567890abcdef1234567890abcdef1234567890abcdef"
+    }
+  },
+  "decoded": {
+    "header": "{\"alg\":\"ML-DSA-65\",\"kid\":\"did:web:api.example.com#key-1\"}",
+    "payload": "{\"issuedAt\":1703123456,\"network\":\"eip155:8453\",\"payer\":\"0x857b06519E91e3A54538791bDbb0E22373e36b66\",\"resourceUrl\":\"https://api.example.com/premium-data\",\"version\":1}"
+  },
+  "expected": {
+    "verdict": "reject",
+    "layer": "signature",
+    "reason": "invalid_signature",
+    "signatureValid": false,
+    "requirement": "must-reject",
+    "signatureKey": "kid"
+  },
+  "specification": [
+    {
+      "section": "x402 offer-receipt §3.3.1",
+      "quote": "with the 3309-byte signature base64url-encoded"
+    },
+    {
+      "section": "x402 offer-receipt §4.5, §5.5 (JWS)",
+      "quote": "Verify the JWS signature over the complete payload"
+    }
+  ]
+}
