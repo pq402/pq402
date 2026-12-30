@@ -11008,6 +11008,8 @@
           "settlement_failed",
           "duplicate_settlement",
           "settlement_pending",
+          "solana_unavailable",
+          "fee_budget_exhausted",
           "invalid_exact_svm_transaction_simulation_failed",
           "invalid_exact_svm_transaction_failed"
         ]

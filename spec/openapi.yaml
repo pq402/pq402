@@ -3875,7 +3875,7 @@ components:
 
     SettleReason:
       description: Each code is explained in PROTOCOL.md under "From settle".
-      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
+      enum: [transaction_replayed, payment_store_unavailable, settlement_failed, duplicate_settlement, settlement_pending, solana_unavailable, fee_budget_exhausted, invalid_exact_svm_transaction_simulation_failed, invalid_exact_svm_transaction_failed]
 
     RecoverReason:
       description: Each code is explained in PROTOCOL.md under "From receipt recovery".

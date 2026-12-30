@@ -133,6 +133,8 @@ describe("PROTOCOL.md", () => {
       [...source.matchAll(/(?:invalidReason:|errorReason:|reason:|fail\(|refuse\(|none\(|(?:NOT_FOUND|UNKNOWN|UNREADABLE|UNAVAILABLE) = \[)\s*"([a-z0-9_]+)"/g)].map((m) => m[1]!),
     );
     codes.delete("");
+    // Named constants in the facilitator for standard payments.
+    for (const m of source.matchAll(/"(invalid_exact_svm_transaction_\w+)"/g)) codes.add(m[1]!);
     // The other parts have a section each. Every quoted code in their files counts.
     const parts = ["encryption", "sessions", "webhooks", "agents", "receipts"].map((name) => `packages/sdk/src/${name}`);
     const files = [
