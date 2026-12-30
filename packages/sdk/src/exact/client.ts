@@ -84,9 +84,15 @@ export interface ExactResult {
   response: Response;
   /** Null if the server didn't ask for one. */
   payment: PreparedExactPayment | null;
-  /** The signature that the server gave, or an empty string. */
+  /**
+   * The ID that the server gave, if the fee payer signed this payment with it, or an empty string. If it is missing or can't be
+   * found, that proves nothing: the payment may have landed, also with another ID.
+   */
   transaction: string;
-  /** "yes" only if your own RPC server shows exactly this payment as confirmed. After "unknown", look it up before paying again. */
+  /**
+   * "yes" only if your own RPC server shows exactly this payment as confirmed. After "unknown", don't make a new payment. Look
+   * at the latest transactions of the wallet, or pass `payment` to `sendExactPayment` again.
+   */
   paid: "no" | "yes" | "unknown";
 }
 
@@ -183,21 +189,23 @@ export async function prepareExactPayment(url: string | URL, answer: Response, o
 
 /**
  * Sends a payment with the original request. From here on the server can have it settled, whatever it answers. It can be sent
- * again without paying twice, for example after `settlement_pending`. Throws an `ExactPaymentError` if no answer comes.
+ * again without paying twice, for example after `settlement_pending`. Throws an `ExactPaymentError` if no answer comes. If
+ * `signal` was aborted before the call, it throws the abort's reason instead, and this call sent nothing.
  */
 export async function sendExactPayment(
   payment: PreparedExactPayment,
-  init: { method?: string; headers?: HeadersInit; body?: BodyInit | null; signal?: AbortSignal | null },
+  init: RequestInit,
   options: Pick<ExactPaymentOptions, "rpc" | "fetch">,
 ): Promise<{ response: Response; transaction: string; paid: "yes" | "unknown" }> {
   const { fetch: fetchImpl = fetch } = options;
+  const { signal } = init;
+  signal?.throwIfAborted();
   const headers = new Headers(init.headers);
   headers.set(HEADER_PAYMENT_SIGNATURE, payment.header);
-  const { method, body, signal } = init;
-  const response = await send(fetchImpl, payment.url, { method, headers, body, signal }, PAYMENT_TIMEOUT_MS).catch((cause: unknown) => {
+  const response = await send(fetchImpl, payment.url, { ...init, headers }, PAYMENT_TIMEOUT_MS).catch((cause: unknown) => {
     throw new ExactPaymentError(payment, cause);
   });
-  const transaction = readTransaction(response);
+  const transaction = readTransaction(response, payment);
   const paid = transaction !== "" && (await isPaid(toRpc(options.rpc, options.fetch), transaction, payment.message, signal)) ? "yes" : "unknown";
   return { response, transaction, paid };
 }
@@ -210,21 +218,25 @@ export async function exactFetch(input: string | URL, init: RequestInit | undefi
   const { fetch: fetchImpl = fetch } = options;
   if (!isSecureUrl(new URL(input))) throw new Error("A payment needs https, unless it is to localhost");
   if (init?.body instanceof ReadableStream) throw new Error("The body can't be a stream, because it is sent twice");
-  const response = await send(fetchImpl, input, init, TERMS_TIMEOUT_MS);
+  const signals = [init?.signal, options.signal].filter((item) => !!item);
+  const signal = signals.length > 1 ? follow(signals) : signals[0];
+  const response = await send(fetchImpl, input, { ...init, signal }, TERMS_TIMEOUT_MS);
   if (response.status !== 402) return { response, payment: null, transaction: "", paid: "no" };
-  const payment = await prepareExactPayment(input, response, { ...options, signal: init?.signal ?? options.signal });
-  init?.signal?.throwIfAborted();
-  return { payment, ...(await sendExactPayment(payment, init ?? {}, options)) };
+  const payment = await prepareExactPayment(input, response, { ...options, signal });
+  return { payment, ...(await sendExactPayment(payment, { ...init, signal }, options)) };
 }
 
 const toRpc = (rpc: EdgenetRpc | string, fetchImpl?: typeof fetch) => (typeof rpc === "string" ? new EdgenetRpc({ url: rpc, fetch: fetchImpl }) : rpc);
 
 /** Asks without following redirects. The limit ends when the answer starts, so its body stays readable. */
-async function send(fetchImpl: typeof fetch, url: string | URL, init: RequestInit | undefined, limitMs: number): Promise<Response> {
+async function send(fetchImpl: typeof fetch, url: string | URL, init: RequestInit, limitMs: number): Promise<Response> {
+  const { signal } = init;
   const late = new AbortController();
   const timer = setTimeout(() => late.abort(new DOMException("The server didn't answer in time", "TimeoutError")), limitMs);
   try {
-    return await fetchImpl(url, { ...init, redirect: "manual", signal: init?.signal ? follow([init.signal, late.signal]) : late.signal });
+    // Older browsers have no `AbortSignal.any`. There, the caller's signal goes before the limit.
+    const both = signal && "any" in AbortSignal ? follow([signal, late.signal]) : signal;
+    return await fetchImpl(url, { ...init, redirect: "manual", signal: both ?? late.signal });
   } finally {
     clearTimeout(timer);
   }
@@ -237,29 +249,37 @@ async function unlessAborted<T>(signal: AbortSignal | null | undefined, step: ()
   let stop!: () => void;
   const aborted = new Promise<never>((_, reject) => signal.addEventListener("abort", (stop = () => reject(signal.reason))));
   try {
-    return await Promise.race([step(), aborted]);
+    // In a function of its own, because a step that throws at once would leave `aborted` without anyone to catch it.
+    return await Promise.race([(async () => step())(), aborted]);
   } finally {
     signal.removeEventListener("abort", stop);
   }
 }
 
-function readTransaction(response: Response): string {
+/** Only an ID with which the fee payer signed this payment. Any other would say on the chain that nothing was paid. */
+function readTransaction(response: Response, { message, terms }: PreparedExactPayment): string {
   try {
     const { transaction } = decodeHeaderJson<{ transaction?: unknown }>(response.headers.get(HEADER_PAYMENT_RESPONSE)!);
-    return typeof transaction === "string" && base58Decode(transaction).length === 64 ? transaction : "";
+    return typeof transaction === "string" && ed25519.verify(base58Decode(transaction), message, base58Decode(terms.extra!.feePayer as string)) ? transaction : "";
   } catch {
     return "";
   }
 }
 
 /** Whether the chain has exactly what was signed. A server can name any transaction. */
-function isPaid(rpc: EdgenetRpc, signature: string, message: Uint8Array, signal?: AbortSignal | null): Promise<boolean> {
-  const limit = follow([AbortSignal.timeout(LOOKUP_TIMEOUT_MS), ...(signal ? [signal] : [])]);
-  return unlessAborted(limit, () => lookUp(rpc, signature, message, limit)).catch(() => false);
+async function isPaid(rpc: EdgenetRpc, signature: string, message: Uint8Array, signal?: AbortSignal | null): Promise<boolean> {
+  try {
+    const limit = AbortSignal.timeout(LOOKUP_TIMEOUT_MS);
+    const isOver = () => limit.aborted || Boolean(signal?.aborted);
+    return await unlessAborted(signal, () => unlessAborted(limit, () => lookUp(rpc, signature, message, isOver)));
+  } catch {
+    // The payment was sent, so no error may take the place of the answer.
+    return false;
+  }
 }
 
-async function lookUp(rpc: EdgenetRpc, signature: string, message: Uint8Array, limit: AbortSignal): Promise<boolean> {
-  for (let attempt = 0; attempt < 6 && !limit.aborted; attempt += 1) {
+async function lookUp(rpc: EdgenetRpc, signature: string, message: Uint8Array, isOver: () => boolean): Promise<boolean> {
+  for (let attempt = 0; attempt < 6 && !isOver(); attempt += 1) {
     if (attempt > 0) await new Promise((resolve) => setTimeout(resolve, 500));
     try {
       const params = [signature, { encoding: "base64", commitment: "confirmed", maxSupportedTransactionVersion: 0 }];

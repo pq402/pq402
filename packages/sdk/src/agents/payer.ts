@@ -419,11 +419,8 @@ export function createPayer(options: Pq402FetchOptions): Payer {
   function announce(payment: AgentPayment, response?: Response): AgentPayment {
     const status = response?.status;
     const summary = { ...payment, ...(status && { httpStatus: status, delivered: status < 300 || (status < 400 ? undefined : false) }) };
-    try {
-      options.onPayment?.(summary);
-    } catch {
-      // The payment was sent, so its result has to reach the caller.
-    }
+    // The payment was sent, so its result has to reach the caller. Also catches the rejection of an async function.
+    new Promise<void>((resolve) => resolve(options.onPayment?.(summary))).catch(() => undefined);
     return summary;
   }
 

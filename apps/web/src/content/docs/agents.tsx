@@ -34,7 +34,7 @@ export default <>
     <Field name="ok" type="boolean">Whether the server answered with a 2xx status.</Field>
     <Field name="status" type="number | null">The HTTP status, or null if there was no answer.</Field>
     <Field name="error" type="object | null">A <code>code</code> and a <code>message</code> from the <a href="#errors">list below</a>. The message never quotes the server. From 0.11.0, <code>payment_outcome_unknown</code> is here too if the server answers a payment with an error and no valid receipt.</Field>
-    <Field name="body" type="string | null">Untrusted text from the server. Null if the response isn’t text, or asks for a second payment. <code>bodyTruncated</code> says whether it was cut, and <code>contentType</code> what the server called it.</Field>
+    <Field name="body" type="string | null">Untrusted text from the server. Null if the response isn’t text, or asks for a second payment. <code>bodyTruncated</code> says whether it was cut, and <code>contentType</code> is its media type, without parameters.</Field>
     <Field name="payment" type="object | null">The amount, recipient, payer and transaction ID. <code>paid</code> is <code>yes</code> or <code>unknown</code>, and <code>receiptVerified</code> says whether the receipt proves this payment.</Field>
     <Field name="budget" type="object[]">What is reserved and what is left, for each asset.</Field>
   </Fields>
