@@ -4,6 +4,8 @@
  *
  *   pnpm vectors           write the files
  *   pnpm vectors --check   fail if the files differ from what the code produces
+ *
+ * Does the same for spec/x402-jws, which has a script of its own.
  */
 import { createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { readFileSync, writeFileSync } from "node:fs";
@@ -50,7 +52,9 @@ import {
   type DeliveryReceiptFields,
   type FacilitatorRequest,
   type TxV2Signer,
+  type VerifyReceiptOptions,
 } from "@pq402xyz/sdk";
+import { run as writeX402Vectors } from "./x402-jws/generate.js";
 
 const fill = (n: number) => new Uint8Array(32).fill(n);
 const wallet = (n: number) => signerFromKeypair(deriveMlDsa44Keypair(fill(n)));
@@ -528,6 +532,9 @@ function badReceipt(name: string, from: string, reason: string, change: { fields
 const plain = validReceipts[0]!;
 const otherUrl = { resource: "https://shop.example/expensive-report" };
 const signedByOther = signDeliveryReceipt(receiptFields, otherReceiptKey, { deterministic: true });
+const RECEIPT_DOMAIN = utf8ToBytes("pq402-delivery-receipt-v1\0");
+const RECEIPT_CONTEXT = utf8ToBytes("pq402-archival-receipt");
+const signReceiptBytes = (bytes: Uint8Array) => signMlDsa65(bytes, receiptKey.secretKey, { context: RECEIPT_CONTEXT, deterministic: true });
 const flippedHash = plain.hash.slice(0, -1) + (parseInt(plain.hash.slice(-1), 16) ^ 1).toString(16);
 
 const invalidReceipts = [
@@ -543,6 +550,24 @@ const invalidReceipts = [
     signature: signMlDsa65(hexToBytes(plain.signedBytesHex), receiptKey.secretKey, { context: utf8ToBytes("pq402-mainnet-bridge"), deterministic: true }),
   }),
   badReceipt("signature-cut-short", plain.name, "invalid_receipt_signature", { signature: hexToBytes(plain.signatureHex).slice(0, -1) }),
+  badReceipt("signature-one-byte-too-long", plain.name, "invalid_receipt_signature", { signature: concatBytes(hexToBytes(plain.signatureHex), Uint8Array.of(0)) }),
+  badReceipt("signature-empty", plain.name, "invalid_receipt_signature", { signature: new Uint8Array() }),
+  badReceipt("signature-bit-flipped", plain.name, "invalid_receipt_signature", { signature: Uint8Array.of(hexToBytes(plain.signatureHex)[0]! ^ 1, ...hexToBytes(plain.signatureHex).slice(1)) }),
+  badReceipt("signed-with-ml-dsa-44", plain.name, "invalid_receipt_signature", {
+    signature: signMlDsa44(hexToBytes(plain.signedBytesHex), deriveMlDsa44Keypair(fill(3)).secretKey, { context: RECEIPT_CONTEXT, deterministic: true }),
+  }),
+  // The JWS receipts of x402 have an empty context. A signature made for one of them is no good here.
+  badReceipt("signed-without-a-context", plain.name, "invalid_receipt_signature", {
+    signature: signMlDsa65(hexToBytes(plain.signedBytesHex), receiptKey.secretKey, { deterministic: true }),
+  }),
+  // Right key and context, but the signer didn't sort the keys, or left out the domain.
+  badReceipt("signed-with-keys-out-of-order", plain.name, "invalid_receipt_signature", {
+    signature: signReceiptBytes(concatBytes(RECEIPT_DOMAIN, utf8ToBytes(JSON.stringify(receiptFields)))),
+  }),
+  badReceipt("signed-without-the-domain", plain.name, "invalid_receipt_signature", { signature: signReceiptBytes(utf8ToBytes(plain.canonicalJson)) }),
+  badReceipt("transaction-changed", plain.name, "invalid_receipt_signature", { fields: { transaction: validPayments[1]!.transactionId } }),
+  badReceipt("network-changed", plain.name, "invalid_receipt_signature", { fields: { network: NETWORK_MAINNET_BRIDGE } }),
+  badReceipt("asset-changed", plain.name, "invalid_receipt_signature", { fields: { asset: "USDC" } }),
   // Genuine in itself, but made by someone who isn't the facilitator.
   badReceipt("signed-by-another-key", plain.name, "facilitator_key_mismatch", {
     signature: base64ToBytes(signedByOther.signature),
@@ -551,6 +576,21 @@ const invalidReceipts = [
   }),
   badReceipt("wrong-pinned-key", plain.name, "facilitator_key_mismatch", { pinned: otherReceiptKey.publicKey }),
   badReceipt("wrong-hash", plain.name, "receipt_hash_mismatch", { hash: flippedHash }),
+];
+
+/** Genuine receipts, presented for something they aren't for. The signature can't show that: whoever takes the receipt has to say what it must be for. */
+const settledAt = Date.parse(receiptFields.settledAt);
+const requirement = (name: string, reason: string | null, options: VerifyReceiptOptions) => ({ name, from: plain.name, options, reason });
+const paidHere = { payTo: receiptFields.payTo, minAmount: PRICE };
+const requirements = [
+  requirement("everything-matches", null, { ...paidHere, network: receiptFields.network, asset: "SOL", resource: receiptFields.resource, maxAgeSeconds: 3600, at: settledAt + 3_600_000 }),
+  requirement("for-another-network", "network_mismatch", { ...paidHere, network: NETWORK_MAINNET_BRIDGE }),
+  requirement("for-another-asset", "asset_mismatch", { ...paidHere, asset: "USDC" }),
+  requirement("for-another-seller", "pay_to_mismatch", { ...paidHere, payTo: base58Encode(fill(10)) }),
+  requirement("for-another-url", "resource_mismatch", { ...paidHere, resource: otherUrl.resource }),
+  requirement("for-an-order", "order_mismatch", { ...paidHere, order: "ab".repeat(32) }),
+  requirement("one-millisecond-too-old", "receipt_too_old", { ...paidHere, maxAgeSeconds: 3600, at: settledAt + 3_600_001 }),
+  requirement("further-ahead-than-the-clock-skew", "receipt_in_future", { ...paidHere, maxAgeSeconds: 3600, at: settledAt - 60_001 }),
 ];
 
 // ---------------------------------------------------------------- checkout.json
@@ -724,10 +764,11 @@ const files: Record<string, unknown> = {
   "receipt.json": {
     format: 1,
     keySeedHex: bytesToHex(fill(3)),
-    domainHex: bytesToHex(utf8ToBytes("pq402-delivery-receipt-v1\0")),
-    contextHex: bytesToHex(utf8ToBytes("pq402-archival-receipt")),
+    domainHex: bytesToHex(RECEIPT_DOMAIN),
+    contextHex: bytesToHex(RECEIPT_CONTEXT),
     valid: validReceipts,
     invalid: invalidReceipts,
+    requirements,
   },
   "facilitator.json": {
     format: 1,
@@ -804,5 +845,7 @@ for (const [name, content] of Object.entries(files)) {
     console.error(`spec/vectors/${name} doesn't match the code. Run pnpm vectors.`);
   }
 }
-if (stale) process.exit(1);
-console.log(check ? "vectors match" : `wrote ${Object.keys(files).join(", ")}`);
+const problems = writeX402Vectors({ check, log: () => {} });
+for (const problem of problems) console.error(`spec/x402-jws: ${problem}`);
+if (stale || problems.length) process.exit(1);
+console.log(check ? "vectors match" : `wrote ${Object.keys(files).join(", ")} and spec/x402-jws`);

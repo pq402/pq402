@@ -233,6 +233,7 @@ struct ReceiptFile {
     context_hex: String,
     valid: Vec<ReceiptCase>,
     invalid: Vec<InvalidReceipt>,
+    requirements: Vec<Requirement>,
 }
 
 #[derive(Deserialize)]
@@ -260,6 +261,19 @@ struct InvalidReceipt {
     pinned_public_key_hex: Option<String>,
     hash: Option<String>,
     reason: String,
+}
+
+/// What someone who takes a receipt asks of it. The crate checks signatures and
+/// leaves this to its user, so here only the receipt itself is checked.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Requirement {
+    name: String,
+    from: String,
+    #[serde(rename = "options")]
+    _options: serde_json::Value,
+    #[serde(rename = "reason")]
+    _reason: Option<String>,
 }
 
 /// These fields are all strings, so sorted keys and serde_json's escaping give the
@@ -338,5 +352,19 @@ fn receipts() {
             "receipt_hash_mismatch" => assert!(signature_ok && !hash_ok, "{name}"),
             other => panic!("{name}: unknown reason {other}"),
         }
+    }
+
+    assert!(!file.requirements.is_empty());
+    for Requirement { name, from, .. } in &file.requirements {
+        let v = file.valid.iter().find(|v| v.name == *from).expect(name);
+        assert!(
+            verify_receipt(
+                &bytes(&v.signed_bytes_hex),
+                &unhex(&v.hash),
+                &bytes(&v.public_key_hex),
+                &bytes(&v.signature_hex)
+            ),
+            "{name}"
+        );
     }
 }
