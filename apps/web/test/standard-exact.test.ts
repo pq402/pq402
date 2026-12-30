@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { base58Encode, decodeHeaderJson, encodeHeaderJson, mainnetWalletFromSecretKey, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
+import { base58Encode, decodeHeaderJson, encodeHeaderJson, mainnetWalletFromSecretKey, MemoryPaymentStore, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
 import { EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, prepareExactPayment } from "@pq402xyz/sdk/x402";
 import { POST as settleRoute } from "@/app/api/v1/settle/route";
+import { GET as discoveryRoute } from "@/app/api/v1/discovery/resources/route";
 import { GET as supportedRoute } from "@/app/api/v1/supported/route";
 import { POST as verifyRoute } from "@/app/api/v1/verify/route";
 import { getFacilitator } from "@/lib/facilitator";
 import { resetPayMemory } from "@/lib/pay-store";
 import { resetRateLimiters, standardSettleTotalLimiter, standardTotalLimiter } from "@/lib/rate-limit";
-import { standardExactSettings } from "@/lib/standard-exact";
+import { standardExactSettings, standardExactSettler } from "@/lib/standard-exact";
 import { wellKnown } from "@/lib/well-known";
 import { DroppedAnswer, startSvmChain, type SvmChain } from "../../../tests/support/svm-chain";
 
@@ -240,6 +241,83 @@ describe("the routes", () => {
     start();
     expect((await offered())[0]).toContain(NETWORK_SOLANA_DEVNET);
   });
+
+  it("aren't held up by a slow RPC server, and are offered once it has answered", async () => {
+    let delay = 2_500;
+    chain.onCall("getBalance", async ({ run }) => { await new Promise((resolve) => setTimeout(resolve, delay)); return run(); });
+    const at = Date.now();
+    // Nothing is known yet, so it doesn't promise anything.
+    expect((await offered())[0]).toEqual(["solana-edgenet-pq"]);
+    expect(Date.now() - at).toBeLessThan(2_000);
+    expect(log).not.toHaveBeenCalled();
+    await new Promise((resolve) => setTimeout(resolve, 2_000));
+    expect((await offered())[0]).toContain(NETWORK_SOLANA_DEVNET);
+    // When it has to ask again, the last answer stays.
+    delay = 3_000;
+    vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + 16_000 });
+    expect((await offered())[0]).toContain(NETWORK_SOLANA_DEVNET);
+    vi.useRealTimers();
+  }, 20_000);
+
+  it("are in the list of resources only if /supported has them", async () => {
+    const kinds = async () => ((await (await discoveryRoute(new Request("https://pq402.com/api/v1/discovery/resources"))).json()) as { facilitator: { kinds: Array<{ network: string }> } }).facilitator.kinds.map(({ network }) => network);
+    expect(await kinds()).toContain(NETWORK_SOLANA_DEVNET);
+    start({ RPC_URL: "https://127.0.0.1:1/" });
+    expect(await kinds()).toEqual(["solana-edgenet-pq"]);
+  });
+
+  it("of a seller without a share left don't use up the minute of the others", async () => {
+    const other = mainnetWalletFromSecretKey(seed(64)).address;
+    await chain.createTokenAccount(other, usdc, 0n);
+    start({ PAY_TO: `${seller},${other}`, DAILY_SETTLEMENTS: "2" });
+    expect((await send(settleRoute, await pay())).body.success).toBe(true);
+    const more = await pay();
+    for (let i = 0; i < standardSettleTotalLimiter.limit + 5; i += 1) expect((await send(settleRoute, more)).status).toBe(429);
+    expect((await send(settleRoute, await pay({ ...terms, payTo: other }))).body.success).toBe(true);
+  }, 30_000);
+
+  it("give the share back if the minute is used up, or the store fails before the day is taken", async () => {
+    start({ PAY_TO: "*", DAILY_SETTLEMENTS: "10" });
+    vi.stubEnv("KV_REST_API_URL", "https://store.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "test");
+    const uses = new Map<string, number>();
+    let isDown = true;
+    const real = globalThis.fetch;
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input, init) => {
+      if (!String(input).startsWith("https://store.example")) return real(input, init);
+      const [command, key, value] = JSON.parse(String(init!.body)) as [string, string, string];
+      if (isDown && /standard-x402:\d+$/.test(key)) return new Response("", { status: 500 });
+      if (command === "INCRBY") uses.set(key, (uses.get(key) ?? 0) + Number(value));
+      return Response.json({ result: command === "INCRBY" ? uses.get(key) : "OK" });
+    });
+    const settler = standardExactSettler(standardExactSettings()!, new MemoryPaymentStore(), true);
+    const request = await pay();
+    expect(await settler.settle(request)).toMatchObject({ errorReason: "payment_store_unavailable", transaction: "" });
+    expect([...uses.values()]).toEqual([0]);
+    isDown = false;
+    while (standardSettleTotalLimiter.check("all").allowed);
+    expect(await settler.settle(request)).toMatchObject({ errorReason: "rate_limited" });
+    expect([...uses.values()]).toEqual([0, 0]);
+    standardSettleTotalLimiter.reset();
+    expect(await settler.settle(request)).toMatchObject({ success: true });
+    expect([...uses.values()]).toEqual([1, 1]);
+  });
+
+  it("from an empty wallet use one check, however often they come, and one address has a small part", async () => {
+    const request = await pay();
+    await chain.createTokenAccount(buyer.address, usdc, 0n);
+    const junk = await pay();
+    for (let i = 0; i < standardTotalLimiter.limit + 5; i += 1) expect((await send(i % 2 ? verifyRoute : settleRoute, junk)).status).toBe(400);
+    await chain.createTokenAccount(buyer.address, usdc, 5_000_000n);
+    expect((await send(settleRoute, request)).body.success).toBe(true);
+    // Another payment each time, all from one address.
+    const statuses = [];
+    for (let i = 0; i < 25; i += 1) statuses.push((await send(verifyRoute, await pay(), "203.0.113.9")).status);
+    expect(statuses).toEqual([...Array<number>(20).fill(200), ...Array<number>(5).fill(429)]);
+    // The part is one for both routes.
+    expect(await send(settleRoute, await pay(), "203.0.113.9")).toMatchObject({ status: 429, body: { errorReason: "rate_limited" } });
+    expect((await send(verifyRoute, await pay())).status).toBe(200);
+  }, 30_000);
 
   it("don't let junk use up the checks of everyone", async () => {
     const request = await pay();

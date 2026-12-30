@@ -1,3 +1,4 @@
+import { after } from "next/server";
 import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type ExactSettler, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions, type SettlementStore } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 import { PAY_KEEP } from "./pay-rules";
@@ -105,7 +106,31 @@ export function getFacilitator(): Facilitator {
   return globalState.__pq402Facilitator;
 }
 
-let wasReady = true;
+const READY_WAIT_MS = 1_000;
+/** Whether standard payments could be settled when that was last known. */
+const lastReady = new WeakMap<ExactSettler, boolean>();
+
+async function askReady(exact: ExactSettler): Promise<boolean> {
+  const isReady = await exact.isReady();
+  if (!isReady && lastReady.get(exact) !== false) console.error("[pq402] Standard x402 payments aren't offered for now: their RPC server gives no answer, or the fee payer has too little SOL");
+  lastReady.set(exact, isReady);
+  return isReady;
+}
+
+/** Waits a moment for the answer. If it takes longer, this returns the last one, and "no" before there was one. */
+async function isReadyNow(exact: ExactSettler): Promise<boolean> {
+  const asked = askReady(exact);
+  // Keeps a serverless instance alive until the answer is there for the next request. Outside a request, it comes anyway.
+  try { after(() => asked); } catch { /* Not in a request. */ }
+  let timer!: ReturnType<typeof setTimeout>;
+  const late = new Promise<boolean>((resolve) => (timer = setTimeout(() => resolve(lastReady.get(exact) ?? false), READY_WAIT_MS)));
+  try {
+    return await Promise.race([asked, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 /**
  * Without standard x402 payments while their RPC server doesn't answer or their fee payer is out of SOL. A seller elsewhere would
  * otherwise go on to offer them, and buyers would sign payments that can't settle.
@@ -114,11 +139,7 @@ export async function getSupportedNow(): Promise<ReturnType<Facilitator["getSupp
   const facilitator = getFacilitator();
   const supported = facilitator.getSupported();
   const { exact } = facilitator;
-  if (!exact) return supported;
-  const isReady = await exact.isReady();
-  if (!isReady && wasReady) console.error("[pq402] Standard x402 payments aren't offered for now: their RPC server gives no answer, or the fee payer has too little SOL");
-  wasReady = isReady;
-  if (isReady) return supported;
+  if (!exact || (await isReadyNow(exact))) return supported;
   return {
     ...supported,
     kinds: supported.kinds.filter(({ network }) => network !== exact.network),

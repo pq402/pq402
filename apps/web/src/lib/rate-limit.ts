@@ -110,6 +110,8 @@ export const agentChatRateLimiter = new SlidingWindowRateLimiter({ limit: 30, wi
 /** Checking a Mainnet payment uses the same RPC allowance, so it also has a limit for each server. */
 export const bridgeTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
 
+/** What one address can send of standard x402 payments, whatever they are worth. It takes six of them to use up the checks below. */
+export const standardRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
 /** Standard x402 payments: checks read our RPC server, and each settlement costs our fee payer SOL. Only valid payments count for the second. */
 export const standardTotalLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
 export const standardSettleTotalLimiter = new SlidingWindowRateLimiter({ limit: 30, windowMs: 60_000 });
@@ -154,6 +156,7 @@ export function resetRateLimiters(): void {
   checkTotalLimiter.reset();
   cardRateLimiter.reset();
   bridgeTotalLimiter.reset();
+  standardRateLimiter.reset();
   standardTotalLimiter.reset();
   standardSettleTotalLimiter.reset();
   faucetRateLimiter.reset();

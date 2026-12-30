@@ -110,14 +110,24 @@ export function standardExactSettler({ dailySettlements, perSeller, ...options }
     admit: () => standardTotalLimiter.check("all").allowed,
     // Taken in one step before a payment is sent, whatever becomes of it, and given back only if it wasn't.
     async reserve({ payTo }) {
-      if (!standardSettleTotalLimiter.check("all").allowed) return null;
-      const share = await takeUse(`standard-x402:${payTo}`, perSeller, DAY_SECONDS);
-      if (!share) return null;
-      // The shares of named sellers add up to the day.
-      if (options.payTo) return share;
-      const day = await takeUse("standard-x402", dailySettlements, DAY_SECONDS);
-      if (day) return () => Promise.allSettled([share(), day()]);
-      await share();
+      const taken: Array<() => Promise<void>> = [];
+      const giveBack = () => Promise.allSettled(taken.map((undo) => undo()));
+      const take = async (name: string, limit: number) => {
+        const use = await takeUse(name, limit, DAY_SECONDS);
+        if (use) taken.push(use);
+        return use !== null;
+      };
+      try {
+        const hasShare = (await take(`standard-x402:${payTo}`, perSeller))
+          // The shares of named sellers add up to the day.
+          && (options.payTo !== undefined || (await take("standard-x402", dailySettlements)));
+        // Last, so a seller without a share left can't use up the minute of the others.
+        if (hasShare && standardSettleTotalLimiter.check("all").allowed) return giveBack;
+      } catch (error) {
+        await giveBack();
+        throw error;
+      }
+      await giveBack();
       return null;
     },
   });

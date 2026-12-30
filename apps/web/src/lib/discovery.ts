@@ -20,8 +20,8 @@ export interface Discovery {
  * Every 402-gated resource that pq402.com serves, in the shape of x402 v2 section 8 (`GET /discovery/resources`).
  * Bridge Mode has no demo, because it would cost real money, so it appears only among the facilitator's kinds.
  */
-export function discoverResources(facilitator: Facilitator, query: URLSearchParams): Discovery {
-  const { origin, apiBase, kinds } = facilitator.getSupported();
+export function discoverResources(facilitator: Facilitator, query: URLSearchParams, supported = facilitator.getSupported()): Discovery {
+  const { origin, apiBase, kinds } = supported;
   const { feePayer, signatureScheme, transactionVersion } = kinds[0]!.extra as Record<string, unknown>;
   const entry = (resource: string, amount: string, description: string, docs: string, input?: PaidInput | null) => ({
     resource,
