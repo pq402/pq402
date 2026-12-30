@@ -1,13 +1,18 @@
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
+import { RobPrivacy } from '@/components/rob/Privacy';
+import { GAME, updatedFor } from '@/content/rob-privacy';
 import { EMAIL } from '@/content/site-map';
 import { pageMetadata } from '@/lib/metadata';
+import { readConfig } from '@/lib/rob-agent/config';
 
 export const metadata = pageMetadata('privacy');
 
 export default function Page() {
+  // The game and the sentences about it go live together.
+  const game = readConfig(), updated = updatedFor(game);
   return (
     <>
-      <PageIntro page="privacy" eyebrow="Legal">What pq402.com handles, where it goes and how long it stays. Last updated 28&nbsp;December&nbsp;2026.</PageIntro>
+      <PageIntro page="privacy" eyebrow="Legal">What pq402.com handles, where it goes and how long it stays. Last updated {updated ?? <>28&nbsp;December&nbsp;2026</>}.</PageIntro>
       <Sections>
         <Row title="The short version">
           <Prose>
@@ -30,8 +35,8 @@ export default function Page() {
         </Row>
         <Row title="Wallets and test transactions">
           <Prose>
-            <p>The <a href="/wallet">wallet generator</a> and the demo create keys in your browser. Secret keys and seeds are not sent to us. If you fund a wallet or send a transaction, its public address and the transaction are.</p>
-            <p>Test transactions settle on a public Solana test network, where anyone can read them. To stop a payment being used twice, we store its transaction ID in a Redis database for 24 hours. With it we keep what we need to return a lost receipt: a hash of the payment’s terms, the time, a random ID of this use, and the receipt’s signature and time. The hash covers the price, the recipient and the address of what was bought, but doesn’t show them. If the receipt had to be signed again, this lasts 24 hours from then.</p>
+            <p>The <a href="/wallet">wallet generator</a> and the demo create keys in your browser. Secret keys and seeds are not sent to us. If you fund a wallet or send a transaction, its public address and the transaction are.{game && <> The ordinary wallet in the <a href="/rob">game</a> is different: our server makes it, and has its key.</>}</p>
+            <p>{game ? <>Test payments settle on a public Solana test network, where anyone can read them. The <a href="#rob">game</a> uses another one, Solana Devnet, and has its own section below.</> : 'Test transactions settle on a public Solana test network, where anyone can read them.'} To stop a payment being used twice, we store its transaction ID in a Redis database for 24 hours. With it we keep what we need to return a lost receipt: a hash of the payment’s terms, the time, a random ID of this use, and the receipt’s signature and time. The hash covers the price, the recipient and the address of what was bought, but doesn’t show them. If the receipt had to be signed again, this lasts 24 hours from then.</p>
             <p>If a seller uses our API for a Bridge Mode payment on Mainnet, the seller sends us the buyer’s authorization and transaction signature. We look up that public transaction through Helius, and store its signature in Redis for seven days to stop it being used twice. For as long, we keep what we need to return a lost receipt: a hash of the payment’s terms, the time, the receipt’s signature in a hidden form, and the paying wallet, the amount and hashes of the transaction, which are public on Mainnet. If the receipt had to be signed again, they last seven days from then. We don’t keep the authorization, or the address of what was bought. To get a receipt again, someone has to send us the whole payment.</p>
             <p>The <a href="/directory">paid APIs</a> work the same way. If you ask one about a Mainnet address, the address is sent in the body of the request and looked up as described above.</p>
             <p>For <a href="/agent">agent spending limits</a>, our server receives the certificate, which holds the owner’s and agent’s public keys and the limits. We don’t store it. We keep its hash, how much of the cap is used and the IDs of its payments in Redis, until an hour after it expires.</p>
@@ -85,9 +90,10 @@ export default function Page() {
             <p>We keep the report in a Redis database for 6 hours, and the repository’s name with its latest score and the time for 30 days, for its badge. None of it says who asked. Anyone can see that score by asking for the badge.</p>
           </Prose>
         </Row>
+        {game && <RobPrivacy />}
         <Row title="Your IP address">
           <Prose>
-            <p>Our server holds IP addresses in memory for a short time to limit how many requests each visitor can make. To limit readiness scans, it also counts them in Redis for up to 10 minutes, under a scrambled value made from your address and a secret on our server. Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to the test network, which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
+            <p>{game ? 'Our main server' : 'Our server'} holds IP addresses in memory for a short time to limit how many requests each visitor can make. To limit readiness scans, it also counts them in Redis for up to 10 minutes, under a scrambled value made from your address and a secret on our server. {game ? <>The <a href="#rob">game</a> has a server of its own, with its own limits. Vercel hosts the site and {GAME.host} hosts the game’s server. Both may process IP addresses and request logs to run and protect them. Some tools connect your browser straight to a Solana test network,</> : 'Vercel hosts the site and may process IP addresses and request logs to run and protect it. Some tools connect your browser straight to the test network,'} which can also see your IP address. The optional Qavvi guard in the sandbox connects it to qavvi.xyz.</p>
           </Prose>
         </Row>
         <Row title="Other sites and contact">

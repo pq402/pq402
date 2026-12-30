@@ -50,6 +50,15 @@ importers:
       '@fontsource/geist-mono':
         specifier: 6.0.1
         version: 6.0.1
+      '@noble/curves':
+        specifier: 2.5.2
+        version: 2.5.2
+      '@noble/hashes':
+        specifier: 2.5.1
+        version: 2.5.1
+      '@noble/post-quantum':
+        specifier: 0.8.1
+        version: 0.8.1
       '@pq402xyz/sdk':
         specifier: workspace:*
         version: link:../../packages/sdk

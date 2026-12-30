@@ -91,3 +91,31 @@ Checked on 23 December 2026. Recheck before launch, because Solana's proposals a
 - The holder tiers and the 40/40/20 creator fee split on `/network` (from the project owner, 24 December 2026). The tiers are not built, so the page calls them planned. No program enforces the split. Update the page before turning tiers on.
 - Nothing on the site mentions the token until `NEXT_PUBLIC_PQ402_CA` is set. That brings back `/token`, `/network`, `/buybacks` and their links. The two API routes stay out of `openapi.json` and `llms.txt` until their `x-unlisted` lines are removed from `spec/openapi.yaml`.
 - The contents and order of v0.13 and v1.0 on `/docs/roadmap` (from the project owner, 25 and 27 December 2026). The v0.13 items were planned as v0.7, v0.8, v0.9, v0.10, v0.11 and then v0.12, until those versions shipped with other changes. The owner confirmed the move to v0.13 on 29 December 2026. None of them is built. Move an item to Live only after it ships.
+
+## `/rob`, not launched
+
+There is no page without `ROB_AGENT_CONFIG`, which holds only what is published. The site signs nothing and has no key that pays fees: the fee server, a separate program, does that. `pnpm --filter @pq402/web rob` opens it on a chain on your own computer, with a script in place of the AI.
+
+Launch step: `/rob` goes live only together with its part of `/privacy` and `/terms` and the rules that allow attacks on one vault, never before them.
+
+Launch steps for `/privacy` and `/terms`:
+
+- Draft, not approved: everything about the game on `/terms`, and the first rule on `/rob`, wait for the owner and a lawyer. The permission covers only what the game invites people to attack.
+- Fill in `launched` in `src/content/rob-privacy.ts`: without it, a build with a Devnet setting fails. Check the host, its days of copies and the node provider there.
+- "About 28 days" for our own copies goes live only once the daily job that deletes them runs, and "before updates" only if that stays the routine.
+- Both pages are made during the build, so `ROB_AGENT_CONFIG` has to be there then. After the deploy, look for `id="rob"` on the live `/privacy` and for the game's exception on the live `/terms`.
+- `chat` in the same file becomes true only in the deploy that turns the game's chat on. Until then `/rob` has no chat section. The rule that comes back with it is an old one and doesn't exclude our other vaults, so rewrite it first. The same deploy has to show the address of the talking agent's vault, allow attacks on it and talking it into a payment, on `/rob` and on `/terms`, and change "meant to make it misbehave" under Agent chat on `/terms`.
+
+| Claim on the page | Source | Note |
+|---|---|---|
+| The result of an attack, its error and its log line | The transaction as the node returns it, read in `src/lib/rob-agent/outcome.ts` | Never predicted. Until a node shows the transaction, the page says it isn't confirmed |
+| Attempts that reached a block | The fee server's count of finalized transactions | Includes payments to the shop, so it isn't a count of refusals. Payments that came too late are left out. What senders asked for is only a claim and isn't shown |
+| Test SOL spent at the listed shop, and that went anywhere else | Balance changes of the vault, from the fee server | The second number holds thefts, withdrawals by the owner and payments to anyone else the owner allowed. The page names the last two, and the first once the server reports a robbery |
+| Only the owner's key can take test SOL out beyond the agent's limits | The vault's program | The page never says that all keys are public. After a robbery it no longer makes this claim, or the one that the program enforces the limits |
+| The program has no upgrade authority | The program's data account, read from the chain | The sentence is left out when the chain doesn't show it |
+| The leaked key's allowance | The vault's own rules, read from the chain | One visitor can use it up for all, for up to 25 hours. The page shows that |
+| How long a chat is kept, and that a model provider processes it | The fee server's settings and the provider's terms | Checked on 29 December 2026: [deleted within 30 days, flagged ones kept for up to two years](https://privacy.claude.com/en/articles/7996866-how-long-do-you-store-my-organization-s-data). Recheck both before launch |
+| "Someone robbed this agent" | `robbed` in the fee server's count: test SOL left for certain without a reason. Or `robbed: true` in `ROB_AGENT_CONFIG` | What the server can't judge isn't called a robbery. Set it by hand if one turns out to be |
+| "The vault was robbed, so the attacks here are closed" | The same count, or the chain's answer to an attack from this browser | The browser remembers it for this vault's address, so it also holds after a reload and in its other tabs. A count takes it back only if it says "not robbed", has read and judged everything, and has reached the block of the robbery. Where the browser stores nothing, only the tab knows, and until the server reports the robbery a reload shows the open page again. Other visitors see it once the server reports it |
+| The sentences under Latest attempts | The amounts in each row of the fee server's list | The name of an instruction proves nothing, so without the amounts a row only says that test SOL left. "Allowed" needs a payment that the server could explain |
+| Devnet can be reset or halted | Its operators run it | Recheck the page's Solana sentences before launch |

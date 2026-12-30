@@ -10,8 +10,8 @@ const TEXT = 'Ask the seller for a new link. If you already paid, ask them befor
 
 /** A link that doesn't exist. In the dialog of another site it is only the message, without the site's menu and links. */
 export function MissingCheckout() {
-  const embed = useSearchParams().get('embed') === '1';
-  const { id } = useParams<{ id: string }>();
+  const embed = useSearchParams()!.get('embed') === '1';
+  const { id } = useParams<{ id: string }>()!;
   // Tells the dialog that the page has loaded, and lets Escape close it.
   useEffect(() => {
     const link = embed ? connectEmbed(id) : null;

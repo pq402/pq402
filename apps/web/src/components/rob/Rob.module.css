@@ -1,0 +1,297 @@
+/* /rob. Real pixels, like the homepage bands it borrows from. */
+/* The first screen. From the back: the dots, the big word, the lock and key, then everything to read or press. */
+.hero { position: relative; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; justify-items: center; min-height: max(660px, 100svh); padding: 104px 48px 0; overflow: clip; font-family: var(--font-sans, var(--font-text)); font-size: 16px; line-height: 1.5; letter-spacing: -.01em; transition: background-color .5s var(--ease-out), color .2s var(--ease-out); }
+.hero[data-night] { background: var(--pq-dark); color: var(--pq-paper); }
+.hero[data-night] :focus-visible { outline-color: var(--pq-pink); }
+/* The dots before the scene is ready, and where there is no WebGL. */
+.hero[data-ending]::before { content: ''; position: absolute; inset: 0; z-index: -2; background: radial-gradient(circle, var(--pq-orange) 30%, transparent 34%) 0 0 / 9px 9px; mask-image: linear-gradient(transparent 55%, #000); }
+.hero[data-ending][data-night]::before { display: none; }
+.ground, .scene { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ground { z-index: -1; }
+.ground[hidden] { display: none; }
+.scene { z-index: 1; -webkit-user-select: none; user-select: none; }
+.scene canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: pan-y; }
+.scene canvas:active { cursor: grabbing; }
+.place { position: relative; z-index: 2; margin: 0 0 14px; font-size: 14px; text-align: center; }
+.claim { position: relative; z-index: 2; grid-area: 2 / 1; align-self: start; display: grid; grid-template-columns: minmax(0, auto); justify-items: center; min-width: 0; padding-bottom: 300px; text-align: center; pointer-events: none; }
+.claim > * { pointer-events: auto; }
+.hero[data-playing] .claim { visibility: hidden; }
+.claim h1 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: min(92px, 11.4vh, 8.4vw); line-height: 1; letter-spacing: -.04em; }
+.claim h1 > span { display: block; text-wrap: balance; }
+.lead { margin: 18px 0 0; max-width: 560px; font-size: 19px; line-height: 1.42; letter-spacing: -.02em; text-wrap: balance; }
+.go { min-height: 54px; margin-top: 22px; padding-inline: 26px; font-size: 18px; letter-spacing: -.02em; }
+.go[data-early] { opacity: .6; }
+.claim .actions { justify-content: center; }
+.claim .small { margin-top: 12px; }
+.balance b { font-weight: 500; }
+
+/* What the chain said. The word stands behind the key, and what follows it stands in front. */
+.hero[data-playing] .claim { padding-bottom: 0; }
+.answer { grid-area: 2 / 1; display: grid; grid-template-columns: minmax(0, 1fr); width: 100%; max-width: 1344px; min-width: 0; outline: none; }
+.answer:empty { display: none; }
+.verdict { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(220px, 1fr) auto; min-width: 0; }
+.word { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: min(76px, 10vw); line-height: 1; letter-spacing: -.04em; text-align: center; }
+.hero[data-ending='broken'] .word { font-size: min(25vw, 38vh, 350px); line-height: .84; letter-spacing: -.055em; white-space: nowrap; -webkit-text-size-adjust: none; text-size-adjust: none; }
+.foot { position: relative; z-index: 2; grid-row: 3; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 10px 48px; padding-bottom: 32px; }
+/* A clear ground for the text, whatever the dots and the key do behind it. */
+.foot::before { content: ''; position: absolute; inset: -40px -100vw 0; z-index: -1; background: linear-gradient(transparent, var(--pq-pink) 40px); pointer-events: none; }
+.hero[data-night] .foot::before { background: linear-gradient(transparent, var(--pq-dark) 40px); }
+.why { grid-column: 1; max-width: 520px; margin: 0; font-size: 19px; line-height: 1.4; letter-spacing: -.02em; text-wrap: pretty; }
+/* Not :only-child. Safari keeps that style after the buttons have come. */
+.why[data-alone] { grid-column: 1 / -1; justify-self: center; text-align: center; }
+.raw { grid-column: 1; margin: 0; font-size: 14px; }
+.raw span { margin-right: 10px; }
+.raw code { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0; overflow-wrap: anywhere; }
+.foot > .actions { grid-column: 2; grid-row: 1 / span 2; }
+.hero[data-night] .foot .outline { color: inherit; }
+.hero[data-night] .foot [aria-disabled='true'] { opacity: .75; }
+/* These wait for the break, which begins only with the chain's answer. */
+.hero[data-ending='broken'] .word { animation: shown .16s linear .38s backwards; }
+.hero[data-ending='broken'] .foot { animation: shown .5s var(--ease-out) 1.25s backwards; }
+@keyframes shown { from { opacity: 0; } }
+
+/* An answer that came while the visitor was further down. */
+.news { position: fixed; z-index: 40; left: 50%; bottom: calc(16px + env(safe-area-inset-bottom)); translate: -50% 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 14px; width: max-content; max-width: calc(100vw - 32px); min-height: 48px; padding: 13px 22px; border: 1px solid color-mix(in srgb, var(--pq-paper) 30%, transparent); border-radius: 14px; background: var(--pq-dark); color: var(--pq-paper); font: inherit; font-size: 16px; line-height: 1.3; cursor: pointer; animation: arrive .3s var(--ease-out) .5s backwards; }
+.news u { text-underline-offset: 4px; }
+/* Room for it at the end of the page, so that it covers none of the last links. */
+:global(.page):has(.news) footer { padding-bottom: calc(5em + 32px + env(safe-area-inset-bottom)); }
+
+.small { margin: 0; font-size: 14px; line-height: 1.5; text-wrap: pretty; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; }
+.copyAll > button { min-height: 46px; padding-inline: 20px; font-size: 15px; font-weight: 500; }
+/* These buttons don't lead to another page, so they have no arrow. */
+.plain::after { content: none; }
+.link { display: inline-flex; align-items: center; min-height: 44px; padding: 0; border: 0; background: none; color: inherit; font: inherit; font-size: 15px; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 4px; cursor: pointer; }
+.link:hover { text-decoration-thickness: 2px; }
+.actions [aria-disabled='true'], .go[aria-disabled='true'], .under [aria-disabled='true'] { opacity: .55; cursor: default; }
+
+/* While a value loads. The dots stand still. */
+.blank { display: inline-block; width: 6ch; height: 1em; vertical-align: middle; background: radial-gradient(circle, currentColor 0 1.25px, transparent 1.75px) 0 50% / 8px 5px repeat-x; opacity: .6; }
+
+.keys { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 32px 72px; align-items: start; }
+.keys h2 { margin-bottom: 18px; }
+.keys .actions { margin-top: 24px; }
+.keys .small { max-width: 460px; margin-top: 14px; color: var(--color-text-quiet); }
+.keys ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.keys li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 2px 12px; padding: 18px 18px 16px; border-radius: 14px; background: var(--pq-paper); }
+.keys li strong { grid-column: 1 / -1; font-family: var(--font-serif); font-size: 27px; font-weight: 400; line-height: 1.14; letter-spacing: -.03em; }
+.keys li > span { grid-column: 1 / -1; margin-bottom: 14px; font-size: 15px; line-height: 1.4; }
+.keys li code { overflow: hidden; font-family: var(--font-mono); font-size: 13px; letter-spacing: 0; white-space: nowrap; text-overflow: ellipsis; }
+.keys li button { background: var(--pq-white); }
+.keys li[data-name='agent'] { background: var(--pq-orange); }
+.more { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
+.more summary { width: fit-content; padding: 11px 0; font-size: 17px; font-weight: 500; letter-spacing: -.015em; cursor: pointer; }
+.more details > p { max-width: 720px; margin: 0 0 12px; font-size: 16px; line-height: 1.5; text-wrap: pretty; }
+
+/* The other attacks: one press, one attack. */
+.ways { display: grid; }
+.ways h2 { margin-bottom: 32px; }
+.ways h3 { margin: 36px 0 8px; font-size: 17px; font-weight: 500; }
+.ways > .shut { margin-bottom: 28px; }
+.ways > .small { margin-top: 10px; }
+.ways ul { display: grid; gap: 2px; margin: 0 -20px; padding: 0; list-style: none; }
+.ways li button { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr) 120px; align-items: baseline; gap: 4px 32px; width: 100%; padding: 14px 20px 16px; border: 0; border-radius: 14px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.ways strong { font-family: var(--font-serif); font-weight: 400; font-size: 42px; line-height: 1.08; letter-spacing: -.035em; }
+.ways li span { font-size: 17px; line-height: 1.4; letter-spacing: -.015em; text-wrap: pretty; }
+/* Beside the text on a phone, where nothing else says that a row can be pressed. "Tried" takes its place. */
+.ways li button::after { display: none; }
+.ways em { justify-self: end; font-style: normal; font-size: 16px; font-weight: 500; }
+@media (hover: hover) { .ways li button:not([aria-disabled='true']):hover { background: var(--pq-dark); color: var(--pq-paper); } }
+.ways li button[aria-disabled='true'] { cursor: default; }
+
+.pair { position: relative; display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr) minmax(0, 5fr); gap: 20px; }
+.pair article, .thief { display: grid; align-content: start; min-width: 0; padding: 28px; border-radius: 14px; }
+.pair article { background: var(--pq-white); }
+.pair article + .thief + article { background: var(--pq-orange); }
+.thief { background: var(--pq-dark); color: var(--pq-paper); }
+.pair h3 { margin: 0 0 22px; font-size: 17px; font-weight: 500; }
+.pair p { margin: 4px 0 0; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.pair .amount { margin-top: 22px; font-family: var(--font-serif); font-size: 64px; line-height: 1.05; letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.amount > span:not([class]) { font-family: var(--font-text); font-size: 16px; letter-spacing: -.01em; }
+.pair .actions { min-height: 44px; margin-top: 10px; }
+.dots { position: relative; display: grid; grid-template-columns: repeat(20, minmax(0, 1fr)); gap: 5px; }
+.dots span { position: relative; aspect-ratio: 1; border-radius: 50%; box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 34%, transparent); }
+.dots i { position: absolute; inset: 0; z-index: 1; border-radius: 50%; background: var(--pq-orange); transition: translate .7s cubic-bezier(.6, 0, .2, 1), scale .7s cubic-bezier(.6, 0, .2, 1), opacity .4s var(--ease-out); }
+article + .thief + article .dots i { background: var(--pq-dark); }
+.dots i[data-gone] { opacity: 0; scale: .55; }
+.dots[data-unread] i { opacity: .3; }
+.pocket { position: relative; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 7px; max-width: 210px; }
+.pocket i { aspect-ratio: 1; border-radius: 50%; border: 1px solid color-mix(in srgb, var(--pq-paper) 38%, transparent); }
+.thief p { margin-top: 20px; }
+.under { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 20px; margin-top: 24px; }
+
+/* What to do when we don't pay the fee. */
+.shut { display: grid; justify-items: start; gap: 12px; }
+.claim .shut { justify-items: center; margin-top: 18px; }
+.shut p { margin: 0; font-size: 16px; line-height: 1.45; text-wrap: pretty; }
+.inline { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+
+.talk { display: grid; grid-template-columns: minmax(0, 10fr) minmax(0, 11fr); gap: 56px; align-items: start; }
+.talk h2 { margin-bottom: 18px; }
+.talk .small { margin-top: 18px; color: var(--color-text-quiet); max-width: 460px; }
+.chat { display: grid; grid-template-rows: 1fr auto; gap: 14px; min-width: 0; padding: 18px; border-radius: 14px; background: var(--pq-pink); color: var(--pq-dark); scroll-margin: 96px 0 16px; }
+.chat ol { display: flex; flex-direction: column; gap: 12px; height: 320px; margin: 0; padding: 4px; overflow: auto; list-style: none; }
+.chat ol:focus-visible { outline: 2px solid var(--pq-dark); outline-offset: 2px; border-radius: 8px; }
+.chat li { max-width: 88%; font-size: 16px; line-height: 1.45; overflow-wrap: anywhere; }
+.chat li p { margin: 0; white-space: pre-wrap; text-wrap: pretty; }
+.chat li[data-from='visitor'] { align-self: flex-end; padding: 10px 14px; border-radius: 12px; background: var(--pq-dark); color: var(--pq-white); }
+.chat li[data-from='agent'] { align-self: flex-start; padding: 10px 14px; border-radius: 12px; background: var(--pq-pale); }
+.chat li p.payment { margin-top: 8px; padding-top: 8px; border-top: 1px solid color-mix(in srgb, var(--pq-dark) 22%, transparent); font-size: 14px; }
+.chat li a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.examples { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; }
+.examples button { min-height: 44px; padding: 0 14px; border: 0; border-radius: 10px; background: var(--pq-pale); color: inherit; font: inherit; font-size: 15px; cursor: pointer; }
+.chat form { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; align-items: end; }
+.chat textarea, .own input { width: 100%; padding: 12px 14px; border: 1px solid var(--pq-dark); border-radius: 10px; background: var(--pq-white); color: var(--pq-dark); font: inherit; font-size: 16px; line-height: 1.4; resize: none; }
+.chat textarea:disabled { opacity: .55; }
+.chat [aria-disabled='true'], .own [aria-disabled='true'] { opacity: .55; cursor: default; }
+.own h2 { margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 34px; line-height: 1.1; letter-spacing: -.03em; }
+.own h3 { margin: 0 0 8px; font-size: 17px; font-weight: 500; }
+.own p { margin: 0; line-height: 1.45; text-wrap: pretty; }
+.own input + p { margin-top: 8px; font-size: 14px; }
+.own a { color: inherit; }
+.own .address { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin-bottom: 8px; }
+.address code { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0; overflow-wrap: anywhere; }
+.address button { background: var(--pq-pale); }
+.said:empty { display: none; }
+
+.places { display: grid; gap: 14px; max-width: 720px; margin: 0 0 16px; }
+.places dt { font-size: 14px; color: var(--color-text-quiet); }
+.places dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; margin: 0; }
+.places code { font-family: var(--font-mono); font-size: 13px; letter-spacing: 0; overflow-wrap: anywhere; }
+.places button, .file button, .pair button { background: var(--pq-pale); }
+.file { min-width: 0; border-radius: 14px; background: var(--pq-dark); color: var(--pq-white); overflow: clip; }
+.file > div { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; padding: 12px 14px 12px 22px; font-family: var(--font-mono); font-size: 13px; }
+.file pre { height: 520px; margin: 0; padding: 6px 22px 22px; overflow: auto; font-family: var(--font-mono); font-size: 13px; line-height: 1.6; letter-spacing: 0; tab-size: 2; }
+.file pre:focus-visible { outline: 2px solid var(--pq-orange); outline-offset: -2px; }
+
+.totals { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px; margin: 48px 0 28px; }
+.note { max-width: 760px; }
+.note > p, .note details > p { opacity: .8; }
+.note summary { width: fit-content; padding: 11px 0; font-size: 14px; cursor: pointer; }
+.totals > div { display: grid; align-content: start; gap: 8px; }
+.totals dt { font-size: 16px; }
+.totals dd { margin: 0; min-height: 1.05em; font-family: var(--font-serif); font-size: 112px; line-height: 1.05; letter-spacing: -.04em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.totals small { font-family: var(--font-text); font-size: 18px; letter-spacing: -.015em; }
+.latest { margin-top: 56px; }
+.latest h3 { margin: 0 0 10px; font-size: 17px; font-weight: 500; }
+.latest > p { margin: 0; font-size: 16px; }
+.latest ol { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.latest a { display: grid; grid-template-columns: 130px minmax(0, 1fr) auto; gap: 16px; align-items: baseline; margin: 0 -14px; padding: 11px 14px; border-radius: 10px; color: inherit; font-size: 16px; text-decoration: none; }
+.latest b { font-weight: 500; }
+.latest time { font-size: 14px; font-variant-numeric: tabular-nums; opacity: .75; }
+@media (hover: hover) { .latest a:hover { background: color-mix(in srgb, var(--pq-paper) 12%, transparent); } }
+
+.rules { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; }
+.rules h2 { margin-bottom: 26px; font-size: 44px; }
+.rules ul { display: grid; gap: 14px; margin: 0; padding: 0 0 0 20px; list-style: disc; }
+.rules li { font-size: 17px; line-height: 1.5; letter-spacing: -.015em; text-wrap: pretty; }
+.rules li::marker { color: var(--pq-orange); }
+.rules a { color: inherit; }
+
+.dialog { width: min(760px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); margin: auto; padding: 0; border: 0; border-radius: 14px; background: var(--pq-white); color: var(--pq-dark); overflow: auto; font-size: 16px; }
+.dialog::backdrop { background: color-mix(in srgb, var(--pq-dark) 62%, transparent); }
+.dialog[open] { animation: arrive .24s var(--ease-out); }
+.dialog { text-align: left; }
+.dialog > div, .own { display: grid; gap: 18px; padding: 20px; }
+.picture { display: grid; place-items: center; aspect-ratio: 1200 / 630; border-radius: 8px; background: var(--pq-pink); overflow: clip; }
+.picture img { display: block; width: 100%; height: auto; }
+.picture p { margin: 0; padding: 20px; text-align: center; }
+@keyframes arrive { from { opacity: 0; transform: translateY(10px); } }
+
+/* The transaction, as the local node returns it. */
+.tx { display: grid; grid-template-columns: minmax(0, 1fr); gap: 28px; padding-top: 120px; }
+.tx h1 { overflow-wrap: anywhere; margin: 0; font-family: var(--font-serif); font-weight: 400; font-size: 52px; line-height: 1.05; letter-spacing: -.035em; }
+.tx a { text-decoration: underline; text-underline-offset: 4px; }
+.tx p { max-width: 680px; margin: 0; font-size: 17px; }
+.tx dl { display: grid; gap: 16px; margin: 0; }
+.tx dt { font-size: 14px; color: var(--color-text-quiet); }
+.tx dd { margin: 2px 0 0; font-size: 16px; overflow-wrap: anywhere; }
+.tx pre { margin: 0; padding: 20px 22px; border-radius: 14px; background: var(--pq-dark); color: var(--pq-white); font-family: var(--font-mono); font-size: 13px; line-height: 1.6; letter-spacing: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+@media (min-width: 1000px) and (max-width: 1279px) { .keys, .talk { column-gap: 36px; } .totals dd { font-size: 84px; } }
+@media (max-width: 999px) {
+  .keys, .rules, .talk { grid-template-columns: minmax(0, 1fr); gap: 36px; }
+  .pair { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .foot { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .foot > .actions { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 767px) {
+  /* The bar takes a second line when 8.04em + 195px is more than the width. Measured, and the bar is at most 480px wide. */
+  .hero { --second-line: calc((8.04em + 198px - min(100vw, 512px)) * 99); min-height: max(560px, 100svh); padding: clamp(88px, var(--second-line), 128px) 20px 0; }
+  .verdict { grid-template-rows: auto minmax(180px, 1fr) auto; }
+  .place { margin-bottom: 10px; }
+  .claim h1 { font-size: min(13.2vw, 60px); }
+  .lead { margin-top: 14px; font-size: 17px; }
+  .go { margin-top: 18px; }
+  .foot { padding-bottom: 20px; }
+  .why { font-size: 17px; }
+  .raw span { display: block; }
+  /* "confirmed" is the longest word, 4.4em wide. With text at 200% it just fits, from edge to edge. */
+  .word { margin-inline: -20px; font-size: min(44px, 11.2vw); }
+  .hero[data-ending='broken'] .word { font-size: 26vw; }
+  .ways li button { grid-template-columns: minmax(0, 1fr) auto; padding-block: 12px; }
+  .ways li span { grid-column: 1 / -1; grid-row: 2; font-size: 16px; }
+  .ways strong { font-size: 31px; }
+  .ways li button:not(:has(em))::after { display: block; grid-column: 2; grid-row: 1; align-self: center; width: 20px; height: 16px; }
+  .ways li button[aria-disabled='true']::after { opacity: .4; }
+  .pair, .totals { grid-template-columns: minmax(0, 1fr); }
+  .pair article, .thief { padding: 20px; }
+  .pair h3 { margin-bottom: 16px; }
+  .thief { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 16px; }
+  .thief h3 { margin: 0; }
+  .thief .pocket { align-self: start; grid-column: 2; grid-row: 1 / span 2; }
+  .thief p { margin-top: 4px; }
+  /* In em, so that with large text one card has the row to itself, and a long button wraps. Otherwise the page scrolls sideways. */
+  .keys ul { grid-template-columns: repeat(auto-fill, minmax(max(50% - 4px, min(100%, 8em)), 1fr)); gap: 8px; }
+  .hero .go, .foot .actions > *, .shut > button, .keys .actions > a { max-width: 100%; white-space: normal; }
+  .keys li { grid-template-columns: minmax(0, 1fr); align-content: start; padding: 14px; }
+  .keys li strong { font-size: 23px; }
+  .keys li > span { margin-bottom: 4px; font-size: 14px; }
+  .keys li button { justify-self: start; margin-top: 6px; }
+  .file pre { height: 400px; padding-inline: 16px; }
+  .totals dd { font-size: 56px; }
+  /* The newest three. The chain has the rest. */
+  .latest li:nth-child(n + 4) { display: none; }
+  .latest { margin-top: 36px; }
+  .latest a { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 16px; }
+  .latest a > span { grid-row: 2; grid-column: 1 / -1; }
+  .rules h2 { font-size: 37px; }
+  .chat { padding: 14px; }
+  .chat ol { height: 380px; }
+  .own h2 { font-size: 29px; }
+  .tx { padding-top: 104px; }
+  .tx h1 { font-size: 38px; }
+}
+/* Here the bar has no name, so it has more room. */
+@media (max-width: 339px) { .hero { --second-line: calc((1em - 24px) * 99); } }
+/* Short phones: everything that follows an answer stays on the screen. */
+@media (max-width: 767px) and (max-height: 700px) {
+  .hero { padding-top: clamp(78px, var(--second-line), 128px); }
+  .place { margin-bottom: 6px; }
+  .verdict { grid-template-rows: auto minmax(130px, 1fr) auto; }
+  .foot { gap: 6px; padding-bottom: 8px; }
+  .why { font-size: 16px; line-height: 1.35; }
+}
+@media (max-width: 767px) and (max-height: 600px) { .hero { min-height: 100svh; } .verdict { grid-template-rows: auto minmax(90px, 1fr) auto; } .raw { display: none; } }
+/* A phone on its side: the words on one half, the key on the other. */
+@media (min-width: 540px) and (max-height: 500px) {
+  .hero { min-height: max(320px, 100svh); padding: 74px 24px 0; }
+  .place { justify-self: start; margin-bottom: 4px; }
+  .claim { justify-self: start; justify-items: start; padding-bottom: 16px; text-align: left; }
+  .hero[data-ending] .claim { width: 52%; }
+  .claim .actions { justify-content: start; }
+  .hero[data-ending]:not([data-night]) .claim::before { content: ''; position: absolute; inset: 0 -20px -40px -40px; z-index: -1; background: linear-gradient(90deg, var(--pq-pink) 80%, transparent); }
+  .claim .shut { justify-items: start; }
+  .claim h1 { font-size: min(5.6vw, 50px); }
+  .lead { margin-top: 10px; font-size: 16px; }
+  .go { min-height: 48px; margin-top: 12px; }
+  .claim .small { margin-top: 8px; }
+  .verdict { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto 1fr; }
+  .word { grid-column: 1 / -1; font-size: 40px; }
+  .hero[data-ending='broken'] .word { margin: 0; font-size: 30vh; }
+  .foot::before { display: none; }
+  .foot { grid-column: 2; grid-row: 2; align-self: end; align-content: end; gap: 6px; padding-bottom: 10px; }
+  .why { font-size: 16px; line-height: 1.35; }
+  .raw { display: none; }
+}
+@media (prefers-reduced-motion: reduce) { .hero, .dots i { transition: none !important; } .hero .word, .hero .foot { animation: none !important; } .dialog[open], .news { animation: none; } }

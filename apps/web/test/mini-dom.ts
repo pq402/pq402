@@ -13,6 +13,7 @@ export class MiniElement extends MiniNode {
   childNodes: MiniNode[] = [];
   attributes = new Map<string, string>();
   style = { setProperty: () => {} };
+  dataset: Record<string, string> = {};
   namespaceURI = "http://www.w3.org/1999/xhtml";
   constructor(readonly tagName: string, owner: object) { super(1, tagName.toUpperCase(), null, owner); }
   get firstChild() { return this.childNodes[0] ?? null; }
@@ -32,7 +33,12 @@ export class MiniElement extends MiniNode {
   removeEventListener() {}
   focus() {}
   scrollIntoView() {}
+  querySelector() { return null; }
   querySelectorAll() { return []; }
+  getBoundingClientRect() { return { top: 0, bottom: 0, left: 0, right: 0, width: 0, height: 0 }; }
+  get children(): MiniElement[] { return this.childNodes.filter((node) => node instanceof MiniElement); }
+  get firstElementChild(): MiniElement | null { return this.children[0] ?? null; }
+  get parentElement() { return this.parentNode; }
   /** What a reader sees, so nothing that is hidden. */
   override get text(): string { return this.attributes.has("hidden") ? "" : this.childNodes.map((node) => node.text).join(" "); }
   override get textContent() { return this.text; }
@@ -53,7 +59,7 @@ export interface Page {
 /** `view` becomes `window`. It has to be there before react-dom is loaded, so that is loaded here. */
 export async function openPage(content: ReactNode, view: Record<string, unknown>, stub: (name: string, value: unknown) => void): Promise<Page> {
   const listeners = new Map<string, Set<(event: object) => void>>();
-  const document: Record<string, unknown> = { nodeType: 9, nodeName: "#document", hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {}, getElementById: () => null };
+  const document: Record<string, unknown> = { nodeType: 9, nodeName: "#document", hidden: false, activeElement: null, addEventListener() {}, removeEventListener() {}, getElementById: () => null, querySelector: () => null };
   const create = (tag: string) => new MiniElement(tag, document);
   Object.assign(document, { createElement: create, createElementNS: (_: string, tag: string) => create(tag), createTextNode: (text: string) => new MiniNode(3, "#text", text, document), defaultView: view, documentElement: create("html"), body: create("body") });
   Object.assign(view, {

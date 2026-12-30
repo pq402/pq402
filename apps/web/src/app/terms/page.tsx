@@ -1,15 +1,18 @@
 import { PageIntro, Prose, Row, Sections } from '@/components/Page';
 import { Unbroken } from '@/components/ui';
 import { tokenShown } from '@/config/token';
+import { updatedFor } from '@/content/rob-privacy';
 import { EMAIL, GITHUB } from '@/content/site-map';
 import { pageMetadata } from '@/lib/metadata';
+import { readConfig } from '@/lib/rob-agent/config';
 
 export const metadata = pageMetadata('terms');
 
 export default function Page() {
+  const game = readConfig(), updated = updatedFor(game);
   return (
     <>
-      <PageIntro page="terms" eyebrow="Legal">The terms for using pq402.com and its hosted API. Last updated 28&nbsp;December&nbsp;2026.</PageIntro>
+      <PageIntro page="terms" eyebrow="Legal">The terms for using pq402.com and its hosted API. Last updated {updated ?? <>28&nbsp;December&nbsp;2026</>}.</PageIntro>
       <Sections>
         <Row title="Beta software">
           <Prose>
@@ -49,7 +52,7 @@ export default function Page() {
         </Row>
         <Row title="Your keys and your checks">
           <Prose>
-            <p>You are responsible for any keys you generate and for backing them up. We don’t hold them and can’t recover them.</p>
+            <p>You are responsible for any keys you generate and for backing them up. We don’t hold them and can’t recover them.{game && <> Our server makes the ordinary wallet in the <a href="/rob">game</a> and has its key. Never send real funds to any wallet or address on that page.</>}</p>
             <p>An <a href="/check">exposure report</a> describes public blockchain data at one moment. It isn’t a security audit, and it doesn’t tell you whether a wallet has been compromised.</p>
           </Prose>
         </Row>
@@ -66,6 +69,10 @@ export default function Page() {
         <Row title="Fair use and contact">
           <Prose>
             <p>Don’t use the service to break the law, attack or overload it or anyone else, or get around its request limits. We may block traffic that does.</p>
+            {/* DRAFT: all the text here about the game waits for the owner and a lawyer. See /rob in CLAIMS.md. */}
+            {game && <p>There is one exception to the rule against attacks, the <a href="/rob">game</a>. You may attack the vault whose address is on that page, and the program that guards it. You may do this only with transactions on Solana Devnet, and you may use the four keys we published there. We have other vaults on the same program. One is a reserve that refills the wallet we pay network fees from. They aren’t part of the game, so you may not attack them, even if you find a way that would work. If the page says that attacks are closed, this permission has ended.</p>}
+            {game && <p>Everything else stays off limits too: vaults of other people, our other wallets, our website, the game’s server, our computers and accounts, our providers, Devnet itself, and other visitors and their wallets. Don’t trick or threaten anyone to get a key, and don’t flood anything with requests or transactions. Our request limits apply to the game too. Paying the network fee yourself, as the page offers, doesn’t break them.</p>}
+            {game && <p>The game uses test SOL, which has no value. There is no prize. We can pause or end it at any time.</p>}
             <p>If these terms change, we’ll update the date at the top. Questions: <a href={`mailto:${EMAIL}`}>{EMAIL}</a>.</p>
           </Prose>
         </Row>
