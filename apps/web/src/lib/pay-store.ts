@@ -197,24 +197,29 @@ export async function trimIndex(key: string, keep: number, ttl: number): Promise
   if (set && set.size > keep) for (const [member] of [...set].sort((a, b) => a[1] - b[1]).slice(0, set.size - keep)) set.delete(member);
 }
 
-/** Takes one use of a fixed window in one step. Null if `limit` are taken. The function gives it back, to the window that it came from. */
-export async function takeUse(name: string, limit: number, windowSeconds: number): Promise<(() => Promise<void>) | null> {
-  const key = payKeys.rate(`${name}:${Math.floor(Date.now() / 1000 / windowSeconds)}`);
-  const add = async (uses: number) => {
-    if (usesRedis()) {
-      await redis(['SET', key, '0', 'EX', String(windowSeconds), 'NX']);
-      const used = await redis(['INCRBY', key, String(uses)]);
-      if (!Number.isInteger(used)) strange();
-      return used as number;
-    }
-    const used = Number(held(key) ?? '0') + uses;
-    memory.values.set(key, { value: String(used), until: Date.now() + windowSeconds * 1000 });
-    return used;
-  };
-  const giveBack = async () => { await add(-1); };
-  if ((await add(1)) <= limit) return giveBack;
-  await giveBack();
-  return null;
+async function addUse(name: string, windowSeconds: number, at: number, uses: 1 | -1): Promise<number> {
+  const key = payKeys.rate(`${name}:${Math.floor(at / 1000 / windowSeconds)}`);
+  if (usesRedis()) {
+    await redis(['SET', key, '0', 'EX', String(windowSeconds), 'NX']);
+    const used = await redis(['INCRBY', key, String(uses)]);
+    if (!Number.isInteger(used)) strange();
+    return used as number;
+  }
+  const used = Number(held(key) ?? '0') + uses;
+  memory.values.set(key, { value: String(used), until: Date.now() + windowSeconds * 1000 });
+  return used;
+}
+
+/** Takes one use of the fixed window that `at` is in, in one step. False if `limit` are taken. */
+export async function takeUse(name: string, limit: number, windowSeconds: number, at: number): Promise<boolean> {
+  if ((await addUse(name, windowSeconds, at, 1)) <= limit) return true;
+  await giveUseBack(name, windowSeconds, at);
+  return false;
+}
+
+/** Gives back what `takeUse` took, with the same `at`, so it goes to the window that it came from. */
+export async function giveUseBack(name: string, windowSeconds: number, at: number): Promise<void> {
+  await addUse(name, windowSeconds, at, -1);
 }
 
 /** Counts one use in a fixed window. False once `limit` is exceeded. With 0 it counts nothing, and says if one more would be allowed. */

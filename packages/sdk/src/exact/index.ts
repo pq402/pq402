@@ -3,7 +3,7 @@
  * transactions: no ML-DSA authorization, and no PQ402 receipt.
  */
 export { EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, type ExactNetwork } from "./transaction.js";
-export { createExactFacilitator, ExactFacilitator, type ExactFacilitatorOptions } from "./facilitator.js";
+export { createExactFacilitator, ExactFacilitator, type ExactFacilitatorOptions, type ExactReservation } from "./facilitator.js";
 export { standardExact, type StandardExactOptions } from "./seller.js";
 export {
   exactFetch,

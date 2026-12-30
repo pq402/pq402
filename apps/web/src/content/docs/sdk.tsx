@@ -697,7 +697,9 @@ export default <>
     <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed once it is sent. The whole call can take longer, because the checks before, sending, and slow answers of the RPC server or the store come on top. To limit those, pass a <code>fetch</code> with a timeout.</Field>
     <Field name="fetch" type="typeof fetch">Used to call the RPC server.</Field>
     <Field name="admit" type="() => boolean | Promise<boolean>">Called before a payment with a good signature and good terms makes the facilitator ask the RPC server. If it returns false or throws, the answer is <code>rate_limited</code>.</Field>
-    <Field name="reserve" type="(payment) => Promise<(() => Promise<unknown>) | null>">Called for each new payment just before it is recorded and sent, with <code>id</code>, <code>payer</code>, <code>payTo</code> and <code>fee</code>. Return null to refuse it with <code>rate_limited</code>, or a function that takes the reservation back, which is called only if nothing was sent.</Field>
+    <Field name="reserve" type="(payment: ExactReservation) => Promise<boolean>">Called for each new payment just before it is recorded and sent, with <code>id</code>, <code>payer</code>, <code>payTo</code>, <code>fee</code> and <code>at</code>, the time in milliseconds. If it returns false, the answer is <code>rate_limited</code>.</Field>
+    <Field name="release" type="(payment: ExactReservation) => Promise<unknown>">Takes back what <code>reserve</code> allowed, once: if nothing was sent, or when a request finds that the payment expired without landing. That request can reach another server.</Field>
+    <Field name="refuseClockGuards" type="boolean, default false">Refuses Lighthouse guards that read the clock or another sysvar. With one, a buyer can make a payment that passes the simulation and fails when it lands, which costs only you. x402 allows these guards. Turn it on if strangers can use your facilitator.</Field>
   </Fields>
   <p><strong>Returns</strong> an <code>ExactFacilitator</code> with <code>verify</code>, <code>settle</code>, <code>supported</code>, <code>isReady</code> and the address <code>feePayer</code>. Pass it to <code>standardExact</code> as <code>facilitator</code>, or to <code>createFacilitator</code> as <code>exact</code>.</p>
 
@@ -967,6 +969,7 @@ export default <>
     ['EdgenetSignRequest', 'What the beforeEdgenetSign option gets'],
     ['EncryptedResponse', 'The envelope of an encrypted answer'],
     ['ExactFacilitatorOptions', 'The options of createExactFacilitator (/x402)'],
+    ['ExactReservation', 'What reserve and release of a facilitator for standard payments get (/x402)'],
     ['ExactNetwork', 'The networks of standard payments (/x402)'],
     ['ExactPaymentOptions', 'The options of exactFetch and prepareExactPayment (/x402)'],
     ['ExactResult', 'What exactFetch returns (/x402)'],

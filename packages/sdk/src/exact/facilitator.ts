@@ -59,6 +59,8 @@ const OPEN_WAIT_MS = 5_000;
 const MAX_LOOKED_UP = 10;
 /** Longer than a blockhash lasts. An open payment can't land after this. */
 const OPEN_SECONDS = 180;
+/** Lighthouse's `AssertSysvarClock`, which reads the clock without being given an account. */
+const ASSERT_CLOCK = 15;
 const FAILED = "invalid_exact_svm_transaction_failed";
 const SIMULATION_FAILED = "invalid_exact_svm_transaction_simulation_failed";
 const READY_CACHE_MS = 15_000;
@@ -100,12 +102,22 @@ export interface ExactFacilitatorOptions {
   fetch?: typeof fetch;
   /** Called before a payment makes this ask the RPC server, once its signature and terms are good. If it returns false, the answer is `rate_limited`. */
   admit?: () => boolean | Promise<boolean>;
+  /** Called for each new payment just before it is recorded and sent. If it returns false, the answer is `rate_limited`. */
+  reserve?: (payment: ExactReservation) => Promise<boolean>;
   /**
-   * Called for each new payment just before it is recorded and sent. Return null to refuse it with `rate_limited`, or a function
-   * that takes the reservation back, which is called only if nothing was sent.
+   * Takes back what `reserve` allowed, once: if nothing was sent, or when a request finds that the payment expired without landing.
+   * Another server may get that request, so it has to work from `payment` alone.
    */
-  reserve?: (payment: { id: string; payer: string; payTo: string; fee: bigint }) => Promise<(() => Promise<unknown>) | null>;
+  release?: (payment: ExactReservation) => Promise<unknown>;
+  /**
+   * Refuses Lighthouse guards that read the clock or another sysvar. With one, a buyer can make a payment that passes the simulation
+   * and fails when it lands, which costs only you. The spec allows them, so this is off by default. Turn it on if strangers use this.
+   */
+  refuseClockGuards?: boolean;
 }
+
+/** `at` is when it was reserved, in milliseconds, and `fee` the most that the payment can cost. */
+export interface ExactReservation { id: string; payer: string; payTo: string; fee: bigint; at: number }
 
 /** What the payment's bytes show, whatever the seller or this facilitator want. */
 interface Signed {
@@ -139,6 +151,8 @@ interface Sent {
   until: number;
   /** What it holds of the fee budget, and in which window. */
   hold?: { key: string; lamports: string };
+  /** What `release` needs besides the payment itself. */
+  reserved?: { payTo: string; fee: string; at: number };
   /** The hash of the `attempt` that was told. */
   attempt?: string;
 }
@@ -183,6 +197,8 @@ export class ExactFacilitator implements ExactSettler {
   private readonly failed = new Map<string, { until: number; refusal: Refused }>();
   private readonly admit: ExactFacilitatorOptions["admit"];
   private readonly reserve: ExactFacilitatorOptions["reserve"];
+  private readonly release: ExactFacilitatorOptions["release"];
+  private readonly refuseClockGuards: boolean;
   private genesis: Promise<void> | null = null;
   private ready: { at: number; result: Promise<boolean> } | null = null;
   private readonly mints = new Map<string, Promise<string>>();
@@ -226,6 +242,8 @@ export class ExactFacilitator implements ExactSettler {
     this.confirmTimeoutMs = options.confirmTimeoutMs ?? 30_000;
     this.admit = options.admit;
     this.reserve = options.reserve;
+    this.release = options.release;
+    this.refuseClockGuards = options.refuseClockGuards === true;
     this.rpc = new EdgenetRpc({ url: options.rpcUrl, fetch: options.fetch });
     this.store = store ?? new MemoryPaymentStore();
   }
@@ -252,7 +270,7 @@ export class ExactFacilitator implements ExactSettler {
       payer = signed.payer;
       const held = await this.look(signed.id);
       if (!isSent(held)) {
-        const checked = this.check(signed, request, false);
+        const checked = await this.checkUnrecorded(signed, request);
         const failure = held ? undefined : this.recentFailure(signed.id);
         if (failure) throw failure;
         await this.admitted();
@@ -296,7 +314,7 @@ export class ExactFacilitator implements ExactSettler {
         return await this.finish(signed, held, request, fail, false);
       }
       // While another request has it, only the wait below can say whether it was sent. The settings may have changed since.
-      if (!held) this.check(signed, request, false);
+      if (!held) await this.checkUnrecorded(signed, request);
       if (!this.recentFailure(signed.id)) await this.admitted();
       held = await this.claim(signed.id);
       if (!held) {
@@ -307,7 +325,7 @@ export class ExactFacilitator implements ExactSettler {
       claim = held;
     } catch (error) {
       const { reason, message } = asRefusal(error, "unexpected_settle_error");
-      return fail(reason, message);
+      return fail(reason, message, signed && reason === "duplicate_settlement" ? this.sign(signed) : "");
     }
 
     const { id } = signed;
@@ -326,9 +344,10 @@ export class ExactFacilitator implements ExactSettler {
       next = { state: "pending", by, signature: this.sign(signed), slot: now.absoluteSlot, until: now.blockHeight + BLOCKHASH_BLOCKS };
       if (this.reserve) {
         const { payTo } = request.paymentRequirements;
-        const reserved = await this.reserve({ id, payer: signed.payer, payTo, fee: checked.fee });
-        if (!reserved) throw new Refused("rate_limited", "This facilitator takes no more payments for this seller for now. Nothing was sent");
-        undo.push(reserved);
+        const reserved = { payTo, fee: String(checked.fee), at: Date.now() };
+        if (!(await this.reserve(reservation(signed, reserved)))) throw new Refused("rate_limited", "This facilitator takes no more payments for this seller for now. Nothing was sent");
+        undo.push(async () => this.release?.(reservation(signed, reserved)));
+        next.reserved = reserved;
       }
       if (this.feeBudget) {
         const hold = await this.holdFees(checked.fee, this.feeBudget);
@@ -390,13 +409,13 @@ export class ExactFacilitator implements ExactSettler {
     await this.close(signed, entry.by);
     // The record stays as it is, so whoever asks for the right terms can still have the success.
     if (outcome === "confirmed" && !pays) return used();
-    const { hold, ...rest } = entry;
+    const { hold, reserved, ...rest } = entry;
     // A payment that failed on the chain has cost its fee. One that never landed hasn't.
     const next: Sent = { ...rest, ...(hold && !expired && { hold }), state: outcome === "confirmed" ? "delivered" : "void", ...(outcome === "confirmed" && attempt && { attempt }) };
     try {
       if (await this.store.replaceRecord(id, text, JSON.stringify(next), RECORD_TTL_SECONDS)) {
         // Only one caller gets here for each payment.
-        if (hold && expired) await this.releaseFees(hold).catch(() => undefined);
+        if (expired) await this.takeBack([async () => hold && this.releaseFees(hold), async () => reserved && this.release?.(reservation(signed, reserved))]);
         return outcome === "confirmed" ? success() : failed();
       }
       const other = await this.look(id);
@@ -455,6 +474,35 @@ export class ExactFacilitator implements ExactSettler {
     return recent && Date.now() < recent.until ? recent.refusal : undefined;
   }
 
+  /**
+   * Like `check`, for a payment without a record. If a setting refuses it now, an older one may have let it through before the
+   * record was lost, so this looks for it on the chain. It can't find one that was sent with another fee payer's key.
+   */
+  private async checkUnrecorded(signed: Signed, request: FacilitatorRequest): Promise<Checked> {
+    try {
+      return this.check(signed, request, false);
+    } catch (error) {
+      const { paymentPayload } = request;
+      // What doesn't pay the terms that it accepted itself was never sent from here.
+      if (signed.parsed.accountKeys[0] !== this.feePayer || !this.pays(signed, { ...request, paymentRequirements: paymentPayload.accepted })) throw error;
+      const key = `unsent:${signed.id}`;
+      if (this.recentFailure(key)) throw error;
+      await this.admitted();
+      const { status } = await this.seen(this.sign(signed)).catch(() => {
+        throw new Refused("solana_unavailable");
+      });
+      if (status && !status.err) throw new Refused("duplicate_settlement");
+      this.remember(key, error as Refused);
+      throw error;
+    }
+  }
+
+  private remember(key: string, refusal: Refused): void {
+    this.failed.delete(key);
+    this.failed.set(key, { until: Date.now() + FAILED_MS, refusal });
+    if (this.failed.size > MAX_FAILED) this.failed.delete(this.failed.keys().next().value!);
+  }
+
   /** Whether the chain would take a payment that has no record. */
   private async checkNew(signed: Signed, checked: Checked, terms: PaymentRequirements): Promise<void> {
     try {
@@ -467,9 +515,7 @@ export class ExactFacilitator implements ExactSettler {
       });
       if (status?.err) throw new Refused(FAILED);
       if (status || error.message.includes("AlreadyProcessed")) throw new Refused("duplicate_settlement");
-      this.failed.delete(signed.id);
-      this.failed.set(signed.id, { until: Date.now() + FAILED_MS, refusal: error });
-      if (this.failed.size > MAX_FAILED) this.failed.delete(this.failed.keys().next().value!);
+      this.remember(signed.id, error);
       throw error;
     }
   }
@@ -735,6 +781,9 @@ export class ExactFacilitator implements ExactSettler {
       if (program === feePayer || accounts.includes(feePayer)) throw no(`${PREFIX}transaction_fee_payer_transferring_funds`);
       // The two variants below these write to accounts instead of checking them.
       if (program === LIGHTHOUSE && !(data[0]! >= 2 && data[0]! <= 17)) throw no(`${PREFIX}invalid_lighthouse_instruction`);
+      if (program === LIGHTHOUSE && !recorded && this.refuseClockGuards && (data[0] === ASSERT_CLOCK || accounts.some((account) => account.startsWith("Sysvar")))) {
+        throw no(`${PREFIX}invalid_lighthouse_instruction`, "This facilitator doesn't take guards that read the clock");
+      }
     }
     const [limit, price, transfer, ...memos] = parsed.instructions.filter(({ program }) => program !== LIGHTHOUSE);
     const known = (item: ExactInstruction) => item.program === COMPUTE_BUDGET || item.program === MEMO || isTransfer(item);
@@ -833,6 +882,8 @@ function keepsPart(mint: Uint8Array): boolean {
   }
   return false;
 }
+
+const reservation = ({ id, payer }: Signed, { payTo, fee, at }: NonNullable<Sent["reserved"]>): ExactReservation => ({ id, payer, payTo, fee: BigInt(fee), at });
 
 const isTransfer = (item: ExactInstruction) => TOKEN_PROGRAMS.includes(item.program) && item.data[0] === TRANSFER_CHECKED;
 

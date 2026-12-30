@@ -234,6 +234,8 @@ function paymentRequiredResponse(required: PaymentRequired, transaction?: string
   return Response.json(required, {
     status: 402,
     headers: {
+      // The terms can differ each time, and an answer to a payment is only for its buyer.
+      "cache-control": "no-store",
       [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(required),
       ...(transaction && { [HEADER_PQ402_TRANSACTION]: transaction }),
     },

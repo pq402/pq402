@@ -11,6 +11,7 @@ These payments are ordinary Ed25519 transactions. They have no ML-DSA authorizat
 ### Check before you update
 
 - **`GET /supported` and `getSupported()` have a new shape,** which the official x402 packages can read. Three fields changed. `signers` has a list of addresses for each network, where it had one address, so code that reads it has to change. `x402Version` is new in each entry of `kinds`. `extensions` is a new list, which is empty.
+- **On pq402.com, this holds also while standard payments are off.** `GET /api/v1/supported` has the new shape, and so have the `kinds` in `GET /api/v1/discovery/resources`, where `x402Version` is new. `POST /verify` and `POST /settle` answer 413 `body_too_large` to a body over 131,072 bytes. Before, they read bodies of any size.
 - **TypeScript:** `SupportedKind` has a new required field, `x402Version`.
 - **TypeScript:** `AgentErrorCode` has the new code `review_failed`. Code that lists every code needs it.
 - **A failed `mainnet.review` in the agent tools is `review_failed`.** Before, it was `payment_not_made`. Nothing is signed in either case. That covers a review that throws or is cancelled. A review result that doesn't fit the payment is still `payment_not_made`. If the review itself pays for something and throws or wraps that payment's error, and the payment may have gone through, you still get that error, such as `payment_outcome_unknown`. If the call is aborted first, it is `review_failed`, and only the inner payment's own `onPayment` reports what became of it.
@@ -31,6 +32,7 @@ These payments are ordinary Ed25519 transactions. They have no ML-DSA authorizat
 
 ### Fixed
 
+- **The 402 of a paywall has `Cache-Control: no-store`,** so no cache can repeat old terms or give one buyer's answer to another.
 - **MCP server: a seller can't write into the server's own statements.** The reason for a refusal, or the asset or scheme in the terms, stood in the middle of the server's text. A seller could end the quotes there and add, for example, that nothing was paid and that the model should pay again. Such text is now only in a block of its own, as an escaped string that is marked as untrusted. An error that the server doesn't know is treated in the same way. In `pq402_verify_receipt`, values that aren't in their usual form are shown there too.
 - **MCP server: `receipt` has only what was signed.** A seller could add members to the receipt, or text after the base64 of its signature or key, and it came back as part of the "full signed receipt". Everything inside `fields` is covered by the facilitator's signature, so a seller can't add anything there, unless it is the facilitator itself. Without `PQ402_API`, that is possible for a simulated payment.
 - **MCP server: a payment that calls itself simulated is checked.** A program on your computer could ask for a `local-sim` payment, settle it on Edgenet, and the result still said that no real payment was made. The facilitator must now say that it is a simulator, or nothing is signed. Edgenet's SOL has no value.

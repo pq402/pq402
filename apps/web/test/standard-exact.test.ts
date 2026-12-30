@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { base58Encode, decodeHeaderJson, encodeHeaderJson, mainnetWalletFromSecretKey, MemoryPaymentStore, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
+import { base58Decode, base58Encode, decodeHeaderJson, encodeHeaderJson, mainnetWalletFromSecretKey, MemoryPaymentStore, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
 import { EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, prepareExactPayment } from "@pq402xyz/sdk/x402";
 import { POST as settleRoute } from "@/app/api/v1/settle/route";
 import { GET as discoveryRoute } from "@/app/api/v1/discovery/resources/route";
@@ -17,7 +17,8 @@ const seed = (n: number) => new Uint8Array(32).fill(n);
 const feePayer = mainnetWalletFromSecretKey(seed(61)).address;
 const seller = mainnetWalletFromSecretKey(seed(62)).address;
 const buyer = mainnetWalletFromSecretKey(seed(63));
-const SECRET = base58Encode(seed(61));
+const keyOf = (n: number) => base58Encode(Uint8Array.from([...seed(n), ...base58Decode(mainnetWalletFromSecretKey(seed(n)).address)]));
+const SECRET = keyOf(61);
 const RPC = "https://rpc.example/?api-key=hidden-rpc-key";
 const NAME = "PQ402_STANDARD_X402_";
 const good = { NETWORK: NETWORK_SOLANA_DEVNET as string, FEE_PAYER_KEY: SECRET, RPC_URL: RPC, PAY_TO: seller };
@@ -89,6 +90,9 @@ describe("the settings", () => {
     ["the key in the place of the network", { ...good, NETWORK: SECRET }],
     ["no key", { ...good, FEE_PAYER_KEY: "" }],
     ["a key that is cut short", { ...good, FEE_PAYER_KEY: SECRET.slice(0, -4) }],
+    ["a wallet's address as the key", { ...good, FEE_PAYER_KEY: seller }],
+    ["half a key", { ...good, FEE_PAYER_KEY: base58Encode(seed(61)) }],
+    ["a base58 key whose halves don't match", { ...good, FEE_PAYER_KEY: base58Encode(Uint8Array.from([...seed(61), ...seed(5)])) }],
     ["a key that isn't base58", { ...good, FEE_PAYER_KEY: `${SECRET}0OIl` }],
     ["a key whose halves don't match", { ...good, FEE_PAYER_KEY: JSON.stringify([...seed(61), ...seed(5)]) }],
     ["a list that isn't bytes", { ...good, FEE_PAYER_KEY: "[1, 2, 999]" }],
@@ -236,8 +240,10 @@ describe("the routes", () => {
     expect(log).toHaveBeenCalledOnce();
     expect(String(log.mock.calls[0])).not.toContain("127.0.0.1");
     // Another fee payer, without SOL.
-    start({ FEE_PAYER_KEY: base58Encode(seed(70)) });
+    start({ FEE_PAYER_KEY: keyOf(70) });
+    log.mockClear();
     expect((await offered())[0]).toEqual(["solana-edgenet-pq"]);
+    expect(String(log.mock.calls)).toContain(mainnetWalletFromSecretKey(seed(70)).address);
     start();
     expect((await offered())[0]).toContain(NETWORK_SOLANA_DEVNET);
   });
@@ -275,6 +281,27 @@ describe("the routes", () => {
     for (let i = 0; i < standardSettleTotalLimiter.limit + 5; i += 1) expect((await send(settleRoute, more)).status).toBe(429);
     expect((await send(settleRoute, await pay({ ...terms, payTo: other }))).body.success).toBe(true);
   }, 30_000);
+
+  it("give the share back, once, when a payment turns out to have expired", async () => {
+    start({ PAY_TO: "*", DAILY_SETTLEMENTS: "10" });
+    const settler = () => standardExactSettler({ ...standardExactSettings()!, confirmTimeoutMs: 300 }, store, true);
+    const store = new MemoryPaymentStore();
+    chain.onCall("sendTransaction", () => "accepted");
+    const [lost, other] = [await pay(), await pay()];
+    expect(await settler().settle(lost)).toMatchObject({ errorReason: "settlement_pending" });
+    // One payment a day for each seller.
+    expect(await settler().settle(other)).toMatchObject({ errorReason: "rate_limited" });
+    chain.expireBlockhash();
+    chain.expireBlockhash();
+    await Promise.all([1, 2, 3].map(() => settler().settle(lost)));
+    chain.onCall("sendTransaction", null);
+    expect(await settler().settle(await pay())).toMatchObject({ success: true });
+    expect(await settler().settle(await pay())).toMatchObject({ errorReason: "rate_limited" });
+  });
+
+  it("refuse guards that read the clock", () => {
+    expect(standardExactSettler(standardExactSettings()!, new MemoryPaymentStore(), true)).toMatchObject({ refuseClockGuards: true });
+  });
 
   it("give the share back if the minute is used up, or the store fails before the day is taken", async () => {
     start({ PAY_TO: "*", DAILY_SETTLEMENTS: "10" });

@@ -155,7 +155,7 @@ export function standardExact(options: StandardExactOptions): ExactSeller {
       }
       if (!required.accepts[0]) return answer(503, { error, message: "This payment was refused, and no other can be made for now." });
       const again = { ...required, error };
-      return withResult(Response.json(again, { status: 402, headers: { [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(again) } }), settle);
+      return withResult(Response.json(again, { status: 402, headers: { "cache-control": "no-store", [HEADER_PAYMENT_REQUIRED]: encodeHeaderJson(again) } }), settle);
     },
   };
 

@@ -1,6 +1,6 @@
 import { base58Decode, isSecureUrl, type ExactSettler, type SettlementStore } from "@pq402xyz/sdk";
 import { createExactFacilitator, EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, type ExactFacilitatorOptions, type ExactNetwork } from "@pq402xyz/sdk/x402";
-import { takeUse } from "./pay-store";
+import { giveUseBack, takeUse } from "./pay-store";
 import { standardSettleTotalLimiter, standardTotalLimiter } from "./rate-limit";
 
 const PREFIX = "PQ402_STANDARD_X402_";
@@ -82,15 +82,18 @@ function isWallet(value: string): boolean {
   }
 }
 
-/** As wallets export it, in base58, or as the list of 64 numbers that `solana-keygen` writes. */
+/**
+ * As wallets export it, in base58, or as the list of 64 numbers that `solana-keygen` writes. Both have the public key as the second
+ * half, which the facilitator compares. Without it, any wallet's address would be taken as a key.
+ */
 function readKey(text: string): Uint8Array {
   try {
     const key = text.startsWith("[") ? readList(JSON.parse(text)) : base58Decode(text);
-    if (key.length === 32 || key.length === 64) return key;
+    if (key.length === 64) return key;
   } catch {
     // Reported below, without the parser's message, which may quote the key.
   }
-  throw new Error(`${PREFIX}FEE_PAYER_KEY must be an Ed25519 secret key in base58, or the list of numbers from solana-keygen`);
+  throw new Error(`${PREFIX}FEE_PAYER_KEY must be an Ed25519 secret key of 64 bytes in base58, or the list of numbers from solana-keygen`);
 }
 
 function readList(list: unknown): Uint8Array {
@@ -102,33 +105,40 @@ function readList(list: unknown): Uint8Array {
 export function standardExactSettler({ dailySettlements, perSeller, ...options }: StandardExactSettings, store: SettlementStore, shared: boolean): ExactSettler {
   // Mainnet can't tell whether a payment was used here, so every instance has to know.
   if (options.network === NETWORK_SOLANA_MAINNET && !shared) throw new Error("On Mainnet it needs the shared payment store");
+  /** What each payment uses a part of. The shares of named sellers add up to the day. */
+  const shares = (payTo: string): Array<[name: string, limit: number]> => [
+    [`standard-x402:${payTo}`, perSeller],
+    ...(options.payTo === undefined ? [["standard-x402", dailySettlements] as [string, number]] : []),
+  ];
   return createExactFacilitator({
     ...options,
     store,
     fetch: (input, init) => fetch(input, { ...init, signal: AbortSignal.timeout(RPC_TIMEOUT_MS) }),
     // Only payments whose signature and terms are good get here, so junk can't use up what everyone shares.
     admit: () => standardTotalLimiter.check("all").allowed,
-    // Taken in one step before a payment is sent, whatever becomes of it, and given back only if it wasn't.
-    async reserve({ payTo }) {
-      const taken: Array<() => Promise<void>> = [];
-      const giveBack = () => Promise.allSettled(taken.map((undo) => undo()));
-      const take = async (name: string, limit: number) => {
-        const use = await takeUse(name, limit, DAY_SECONDS);
-        if (use) taken.push(use);
-        return use !== null;
-      };
+    // It is for sellers who aren't ours, so anyone can send payments that fail on purpose.
+    refuseClockGuards: true,
+    // Taken before a payment is sent, whatever becomes of it, and given back only if it never landed.
+    async reserve({ payTo, at }) {
+      const taken: string[] = [];
       try {
-        const hasShare = (await take(`standard-x402:${payTo}`, perSeller))
-          // The shares of named sellers add up to the day.
-          && (options.payTo !== undefined || (await take("standard-x402", dailySettlements)));
+        let hasShare = true;
+        for (const [name, limit] of shares(payTo)) {
+          hasShare = await takeUse(name, limit, DAY_SECONDS, at);
+          if (!hasShare) break;
+          taken.push(name);
+        }
         // Last, so a seller without a share left can't use up the minute of the others.
-        if (hasShare && standardSettleTotalLimiter.check("all").allowed) return giveBack;
+        if (hasShare && standardSettleTotalLimiter.check("all").allowed) return true;
       } catch (error) {
-        await giveBack();
+        await giveBack(taken, at);
         throw error;
       }
-      await giveBack();
-      return null;
+      await giveBack(taken, at);
+      return false;
     },
+    release: ({ payTo, at }) => giveBack(shares(payTo).map(([name]) => name), at),
   });
 }
+
+const giveBack = (names: string[], at: number) => Promise.allSettled(names.map((name) => giveUseBack(name, DAY_SECONDS, at)));
