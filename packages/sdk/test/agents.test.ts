@@ -411,6 +411,22 @@ describe("real money", () => {
     expect(chain.calls).not.toContain("sendTransaction");
   });
 
+  it("pays PQ402's own offers in an answer of x402 version 1 too", async () => {
+    const asVersion1 = (target: typeof fetch): typeof fetch => async (url, init) => {
+      const response = await target(url, init);
+      return response.status === 402 ? Response.json({ ...((await response.json()) as object), x402Version: 1 }, { status: 402 }) : response;
+    };
+    expect(await make({}, { fetch: asVersion1(shop) }).execute(input)).toMatchObject({ ok: true, payment: { network: NETWORK_MAINNET_BRIDGE, paid: "yes", receiptVerified: true } });
+    expect(chain.calls).toContain("sendTransaction");
+    const facilitator = createFacilitator({
+      keys: { mldsa44: { ...agentFromKeypair(keypair), keypair }, mldsa65: deriveMlDsa65Keypair(fill(2)), ephemeral: false }, rpc: new FakeRpc(), store: new MemoryPaymentStore(), autoAirdrop: false,
+    });
+    const paywall = createPaywall({ payTo: seller, priceLamports: 1_000, facilitator });
+    const edgenet = asVersion1(async (url, init) => (String(url) === `${API}/status` ? Response.json(await facilitator.getStatus()) : paywall(new Request(url, init), () => new Response("report"))));
+    const test = make(null, { api: API, fetch: edgenet, signer: agentFromKeypair(deriveMlDsa44Keypair(fill(3))) });
+    expect(await test.execute(input)).toMatchObject({ ok: true, payment: { network: "solana-edgenet-pq", paid: "yes", receiptVerified: true } });
+  });
+
   it("skips an offer with a payment flow that it doesn't know", async () => {
     const offering = (change: (accepts: Array<{ network: string; extra: object }>) => object[]) =>
       (async (url, init) => {

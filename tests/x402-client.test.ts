@@ -474,8 +474,12 @@ describe("createPq402Fetch with standard sellers", () => {
       expect(sent).toBe(1);
     }
     const old = { scheme: "exact", network: "solana", maxAmountRequired: "10000", asset: USDC, payTo: seller.address, extra: { feePayer: sponsor.address } };
-    const payer = agent({}, { fetch: async () => Response.json({ x402Version: 1, accepts: [old] }, { status: 402 }) });
-    await expect(payer(`${ORIGIN}/a`)).rejects.toMatchObject({ code: "unsupported_terms", paid: "no", cause: new Error("x402 version 1 isn't supported, only version 2") });
+    const beforeExactSign = vi.fn();
+    for (const accepts of [[old], [offer()]]) {
+      const payer = agent({}, { beforeExactSign, fetch: async () => Response.json({ x402Version: 1, accepts }, { status: 402 }) });
+      await expect(payer(`${ORIGIN}/a`)).rejects.toMatchObject({ code: "unsupported_terms", paid: "no", cause: new Error("Standard x402 version 1 isn't supported, only version 2") });
+    }
+    expect(beforeExactSign).not.toHaveBeenCalled();
   });
 
   it("doesn't call it a payment of PQ402's Bridge Mode", async () => {

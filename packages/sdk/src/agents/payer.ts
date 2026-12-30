@@ -312,6 +312,7 @@ function checkoutNeeds({ accepts, error }: PaymentRequired, canReview: boolean):
 
 const MAX_REDIRECTS = 3;
 const METHODS = ["GET", "HEAD", "POST"];
+const OWN_NETWORKS: string[] = [NETWORK_EDGENET_PQ, NETWORK_LOCAL_SIM, NETWORK_MAINNET_BRIDGE];
 
 interface AgentRequest {
   url: string;
@@ -594,8 +595,10 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       if (asked.answer.status !== 402) return { response: asked.answer, payment: null };
       if (request.body && !mainnet?.standardExact) throw new Pq402AgentError("body_not_supported");
       const [required, networks, standard] = await readTerms(hold(asked.answer, asked.answer.clone())).then((terms) => {
-        if ((terms.x402Version as number) === 1) throw new Error("x402 version 1 isn't supported, only version 2");
-        const isStandard = (item: PaymentRequirements) => isExactOffer(item, NETWORK_SOLANA_MAINNET, USDC_MINT);
+        // PQ402's own offers are the same in both versions, but a standard one of version 1 is paid in another way.
+        const isOld = (terms.x402Version as number) === 1;
+        if (isOld && !terms.accepts.some((item) => OWN_NETWORKS.includes(item?.network))) throw new Error("Standard x402 version 1 isn't supported, only version 2");
+        const isStandard = (item: PaymentRequirements) => !isOld && isExactOffer(item, NETWORK_SOLANA_MAINNET, USDC_MINT);
         // A standard offer was checked by the rules of its own scheme.
         const offers = usableOffers(terms.accepts.map((item) => (isStandard(item) ? { ...item, extra: {} } : item)));
         return [terms, offers.map((item) => item.network), terms.accepts.some(isStandard)] as const;

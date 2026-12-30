@@ -105,7 +105,7 @@ export default <>
     <li><strong>A reload loses track of a payment.</strong> <code>createPq402Fetch</code> and <code>createPq402Tool</code> give you no moment to save a standard payment before it is sent. If you need that, use <a href="/docs/sdk#prepare-exact-payment"><code>prepareExactPayment</code></a>.</li>
     <li><strong>To see each transaction before it is signed</strong>, use <code>beforeExactSign</code>. <code>review</code>, <code>beforeSign</code> and <code>onSigned</code> don’t see these payments, so they can’t be combined with this option.</li>
     <li><strong>Aborting the call’s <code>signal</code></strong> before the payment is sent ends the wait for <code>beforeExactSign</code>, the wallet and the RPC server, with <code>payment_not_made</code>, and frees the money. A signature that comes later is never sent. After the payment is sent, the money stays reserved.</li>
-    <li><strong>Only x402 version 2.</strong> Offers of version 1 are <code>unsupported_terms</code>.</li>
+    <li><strong>Only x402 version 2.</strong> A standard offer of version 1 is <code>unsupported_terms</code>. PQ402’s own offers are paid in both versions.</li>
   </ul>
   <p>To make one payment without the agent tools, use <code>exactFetch</code>:</p>
   <Block title="buy.ts" code={sample.buyExact} />
