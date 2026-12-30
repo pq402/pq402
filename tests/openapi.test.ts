@@ -80,6 +80,7 @@ interface DocResponse {
 interface Operation {
   responses: Record<string, DocResponse>;
   "x-rate-limit"?: { requests: number; windowSeconds: number };
+  "x-payment-info"?: { price: { mode: string; currency?: string; amount?: string; min?: string; max?: string }; protocols: Array<Record<string, { network?: string }>> };
 }
 interface Document {
   paths: Record<string, Record<string, Operation>>;
@@ -190,6 +191,24 @@ afterAll(() => {
 
 const operations = (item: Record<string, Operation>) => Object.entries(item).filter(([method]) => METHODS.includes(method.toUpperCase()));
 const produced = new Set<string>();
+const sol = (amount: string) => Number(amount) * 1e9;
+/** What `x-payment-info` tells directories is what the real 402 asks for. */
+function expectPriced(method: string, path: string, accepts: PaymentRequired["accepts"]) {
+  const label = `x-payment-info of ${method} ${path}`;
+  const info = doc.paths[path]![method.toLowerCase()]!["x-payment-info"];
+  expect(info, label).toBeDefined();
+  const { price, protocols } = info!;
+  // Only a network that standard x402 clients know, such as `solana:…`, may be announced as `x402`.
+  expect(protocols.some((protocol) => "x402" in protocol), label).toBe(accepts.some(({ network }) => network.includes(":")));
+  for (const { network, amount, asset } of accepts) {
+    const named = protocols.find((protocol) => protocol.pq402)?.pq402?.network;
+    if (named) expect(network, label).toBe(named);
+    if (!price.currency || asset === "USDC") continue;
+    expect(price.currency, label).toBe(network === "solana-edgenet-pq" ? "XTS" : "SOL");
+    if (price.mode === "fixed") expect(Number(amount), label).toBeCloseTo(sol(price.amount!), 3);
+    else expect(Number(amount) >= sol(price.min!) && Number(amount) <= sol(price.max!), label).toBe(true);
+  }
+}
 /** Calls the real handler and checks its status, headers and body against the document. */
 async function call(method: string, path: string, init: { body?: unknown; headers?: Record<string, string>; params?: Record<string, string>; query?: string } = {}) {
   const body = init.body === undefined || typeof init.body === "string" ? init.body : JSON.stringify(init.body);
@@ -223,6 +242,7 @@ async function call(method: string, path: string, init: { body?: unknown; header
     expect(Object.keys(content), label).toEqual([type.split(";")[0]]);
     const value = type.startsWith("image/") ? raw : (JSON.parse(raw) as unknown);
     expectValid(`${documented.pointer}/content/${type.split(";")[0]!.replaceAll("/", "~1")}/schema`, value, label);
+    if (response.status === 402 && "accepts" in (value as Json)) expectPriced(method, path, (value as unknown as PaymentRequired).accepts);
     produced.add(label);
     return { status: response.status, headers: response.headers, body: value as Json };
   }

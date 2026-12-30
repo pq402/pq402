@@ -41,6 +41,10 @@ These payments are ordinary Ed25519 transactions. They have no ML-DSA authorizat
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
 - **A number that doesn't fit its field is an error.** `serializeMessageV2` cut such numbers short: program index 257 became 1, and account index 256 became 0, the fee payer. Numbers that are too large, negative or not whole now throw, and so do counts and lengths. The same goes for `encodeMlDsaTypedSignature`, `typedSignerAddressAtBump` and `buildBridgeTransaction`, where an `amount` or a `computeUnitPrice` outside 64 bits became another one. Valid input gives the same bytes as before. `createPq402Client` and `bridgeFetch` already refused such an amount, but `bridgeFetch` didn't check its option `computeUnitPrice`.
 
+### Changed
+
+- **The served [`openapi.json`](https://pq402.com/openapi.json)** now has whole paths, such as `/api/v1/settle`, and the request bodies and prices inside each operation, so that x402 directories can read it. The API's URLs and the operation IDs stay the same. If you generate a client from the file, it sees another base URL, `https://pq402.com`, other path keys, and the security scheme `apiKey` instead of `MerchantToken`.
+
 ## [0.11.1] - 2026-12-29
 
 A fix for code that reads TransactionV2 bytes with the SDK or the Rust crate. Payments aren't affected.
