@@ -7,7 +7,7 @@ export const MAINNET_NOTE = 'Mainnet transfers settle with Ed25519 today; ML-DSA
 
 export const hero = {
   ...base,
-  intro: 'Send and receive payments for humans and AI agents with checkout links and API paywalls. Every payment comes with a signed post-quantum receipt.',
+  intro: 'Send and receive payments for humans and AI agents with checkout links and API paywalls. Every PQ402 payment comes with a signed post-quantum receipt.',
   note: MAINNET_NOTE,
   /** The first is also the button on a phone. */
   links: [

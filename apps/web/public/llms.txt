@@ -1,6 +1,6 @@
 # PQ402
 
-> Post-quantum payments for AI agents on Solana. Agents pay for APIs over HTTP 402 (x402) with spending limits, and every payment comes with an ML-DSA-65 signed receipt. Open source: a TypeScript SDK and command, an MCP server, a Rust verifier and a hosted facilitator. Accepts SOL and USDC on Solana Mainnet.
+> Post-quantum payments for AI agents on Solana. Agents pay for APIs over HTTP 402 (x402) with spending limits, and every PQ402 payment comes with an ML-DSA-65 signed receipt. Open source: a TypeScript SDK and command, an MCP server, a Rust verifier and a hosted facilitator. Accepts SOL and USDC on Solana Mainnet.
 
 Read this before writing code:
 
@@ -13,7 +13,7 @@ Read this before writing code:
 
 ## Packages
 
-- `@pq402xyz/sdk` on npm: sign, pay, charge, verify and self-host. Node.js 20.19 or later, and browsers. ESM and CommonJS.
+- `@pq402xyz/sdk` on npm: sign, pay, charge, verify and self-host. Node.js 20.19 or later. The main entry, `/agents` and `/x402` also run in browsers, going by their features from Chrome or Edge 103, Firefox 100 or Safari 16, and `payCheckout` from 120, 115 or 17. Only Chromium was tested. The seller and your RPC server have to allow your page with [CORS](https://pq402.com/docs/paywalls#cors). ESM and CommonJS.
 - `@pq402xyz/mcp` on npm: MCP server for Claude, Cursor and other AI apps. It can't pay on Mainnet.
 - `pq402-wire` on crates.io: parses and verifies transactions and receipts in Rust 1.88 or later. It doesn't sign or pay.
 
@@ -129,11 +129,11 @@ Check the installed version first. Code to copy: [paywalls](https://pq402.com/do
 
 ## Standard x402
 
-Needs a release after 0.11.1, and is off by default. From `@pq402xyz/sdk/x402`, for the `exact` scheme of x402 on Solana, in USDC. These are ordinary Ed25519 payments: no ML-DSA authorization, no PQ402 receipt, and never quantum-safe.
+Needs a release after 0.11.1, and is off by default. From `@pq402xyz/sdk/x402`, for the `exact` scheme of x402 on Solana, in USDC. These are ordinary Ed25519 payments: no ML-DSA authorization, no PQ402 receipt, and nothing about them is post-quantum. Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.
 
-- **Sell to clients of standard x402:** pass `exact: standardExact({ network, amount, payTo, facilitatorUrl })` to `nextPaywall`, `withPq402Paywall`, `withPaywall` or `paywall`. The facilitator can be any that settles `exact` on Solana. `withPQ402` and `pq402Middleware` don't take it. `payTo` needs a USDC account already.
-- **Buy from standard x402 sellers:** set `mainnet.standardExact: true` in `createPq402Fetch` or `createPq402Tool`, or call `exactFetch` with a `maxAmount`. If `paid` is `"unknown"`, don't make a new payment. A missing or unknown transaction ID proves nothing: look at the wallet's latest transactions on the chain, or send the same `payment` again with `sendExactPayment`. That includes an `ExactPaymentError`, which has it as `payment`.
-- **Settle:** `createExactFacilitator`. Its key pays the network fees, so keep little SOL on it. Mainnet needs `store`, `assets` with the smallest payment for each token, and `feeBudget`. `payTo` lists the sellers to settle for, but doesn't limit the fees.
+- **Sell to clients of standard x402:** pass `exact: standardExact({ network, amount, payTo, facilitatorUrl })` to `nextPaywall`, `withPq402Paywall`, `withPaywall` or `paywall`. The facilitator can be any that settles `exact` on Solana. pq402.com does so only if its `/supported` lists the network, and this is off by default. `withPQ402` and `pq402Middleware` don't take it. `payTo` needs a USDC account already.
+- **Buy from standard x402 sellers:** set `mainnet.standardExact: true` in `createPq402Fetch` or `createPq402Tool`, or call `exactFetch` with a `maxAmount`. If `paid` is `"unknown"`, don't make a new payment. A missing or unknown transaction ID proves nothing: look at the wallet's latest transactions on the chain, or send the same `payment` again with `sendExactPayment`. That includes an `ExactPaymentError`, which has it as `payment`. After about three minutes the blockhash has expired: if the payment isn't among the wallet's transactions then, a new one is safe.
+- **Settle:** `createExactFacilitator`. Its key pays the network fees, so keep little SOL on it, but at least 0.001. Mainnet needs `store`, `assets` with the smallest payment for each token, and `feeBudget`. `payTo` lists the sellers to settle for, but doesn't limit the fees.
 
 Code to copy: [paywalls](https://pq402.com/docs/paywalls.md), [agents](https://pq402.com/docs/agents.md), [reference](https://pq402.com/docs/sdk.md).
 

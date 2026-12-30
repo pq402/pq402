@@ -11,7 +11,7 @@ import site from './site.module.css';
 const cards = [
   { art: padlock, ground: site.orange, title: ['Authorizations signed', 'with ML-DSA-65'] },
   { art: vault, ground: site.pink, title: ['We never see', 'your private keys'] },
-  { art: stamp, ground: site.paper, title: ['Every payment carries', 'a signed receipt'] },
+  { art: stamp, ground: site.paper, title: ['Every PQ402 payment', 'has a signed receipt'] },
 ];
 const items = [
   { art: key, title: 'Client-side signing', text: 'Keys stay in the agent or browser.' },

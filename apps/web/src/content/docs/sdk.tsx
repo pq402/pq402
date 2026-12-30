@@ -630,7 +630,7 @@ export default <>
     <Field name="settle(request)" type="Promise<SettleResult>">Verifies, claims and settles a payment, and signs the receipt. If <code>success</code> is <code>false</code>, <code>errorReason</code> says why.</Field>
     <Field name="recoverReceipt(request)" type="Promise<RecoverResult>">Returns the receipt of a settled payment again, for the same request that <code>settle</code> got. It settles nothing, so never deliver again for it. To limit how often the store and the chain are asked, pass <code>{'{ admit }'}</code>, a function that returns <code>false</code> to answer <code>rate_limited</code>. It is called after the signatures and terms are checked. If <code>recovered</code> is <code>false</code>, <code>errorReason</code> says why.</Field>
     <Field name="getStatus()" type="Promise<FacilitatorStatus>">What <code>GET /status</code> answers.</Field>
-    <Field name="getSupported()">What <code>GET /supported</code> answers.</Field>
+    <Field name="getSupported()">What <code>GET /supported</code> answers. It doesn’t ask whether <code>exact</code> can settle now, so leave out that network while <code>exact.isReady()</code> gives false.</Field>
     <Field name="faucet(address, lamports?)">Sends free test SOL: 1 SOL by default.</Field>
     <Field name="keys, rpc, payTo, autoAirdrop, network, mainnetRpc, exact">The options in use, read-only.</Field>
   </Fields>
@@ -646,20 +646,20 @@ export default <>
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
 
   <H2 id="standard-x402">Standard x402</H2>
-  <p>From <code>@pq402xyz/sdk/x402</code>, for the <code>exact</code> scheme of x402 on Solana. These are ordinary Ed25519 payments, with no ML-DSA authorization and no PQ402 receipt. It needs a release after 0.11.1. The guides are <a href="/docs/paywalls#standard-x402">for sellers</a> and <a href="/docs/agents#standard-x402">for agents</a>.</p>
+  <p>From <code>@pq402xyz/sdk/x402</code>, for the <code>exact</code> scheme of x402 on Solana. These are ordinary Ed25519 payments, with no ML-DSA authorization and no PQ402 receipt. It needs a release after 0.11.1, and <a href="/docs/paywalls#standard-x402">it hasn’t been tested with real money</a>. The guides are <a href="/docs/paywalls#standard-x402">for sellers</a> and <a href="/docs/agents#standard-x402">for agents</a>.</p>
 
   <H3 id="standard-exact">standardExact</H3>
   <p>Makes the standard offer for the <code>exact</code> option of a paywall.</p>
   {sig('function standardExact(options: StandardExactOptions): ExactSeller')}
   <Fields title="Options">
-    <Field name="network" type="ExactNetwork" required><code>NETWORK_SOLANA_MAINNET</code>, or <code>NETWORK_SOLANA_DEVNET</code> next to a test network.</Field>
+    <Field name="network" type="ExactNetwork" required><code>NETWORK_SOLANA_MAINNET</code>, or <code>NETWORK_SOLANA_DEVNET</code>, next to a test network or alone with <code>networks: []</code>.</Field>
     <Field name="amount" type="bigint | number | string" required>The price in the token’s smallest unit. 1 USDC is 1,000,000.</Field>
     <Field name="payTo" type="string" required>The ordinary wallet to pay. It needs an account for the token already.</Field>
     <Field name="asset" type="string, default USDC">The token’s mint.</Field>
     <Field name="facilitatorUrl" type="string">Any x402 facilitator that settles <code>exact</code> on this network. Set this or <code>facilitator</code>.</Field>
     <Field name="facilitator" type="ExactSettler">One in this process.</Field>
     <Field name="maxTimeoutSeconds" type="number, default 60">In the terms.</Field>
-    <Field name="pendingTimeoutMs" type="number, default 115,000">How long a request may take in all while it keeps asking a PQ402 facilitator about a payment that isn’t confirmed yet. By then it has usually landed or expired, and PQ402’s buyers wait for 120 seconds. A server that gets slower meanwhile can make it take longer. Set less if your host ends requests earlier.</Field>
+    <Field name="pendingTimeoutMs" type="number, default 115,000">How long a request may take in all while it keeps asking a PQ402 facilitator about a payment that isn’t confirmed yet, or a facilitator that fails for a while. By then the payment has usually landed or expired, and PQ402’s buyers wait for 120 seconds. It asks again only if a question as long as the last one still fits. A low value doesn’t shorten the first question, which can take the facilitator’s <code>confirmTimeoutMs</code> and 15 seconds more, 45 seconds by default. If your host ends requests earlier, lower both.</Field>
     <Field name="fetch" type="typeof fetch">Used to call the facilitator.</Field>
   </Fields>
 
@@ -673,15 +673,16 @@ export default <>
     <Field name="maxAmount" type="bigint" required>The most to pay, in the token’s smallest unit.</Field>
     <Field name="asset" type="string, default USDC">The mint of the only token to pay with.</Field>
     <Field name="beforeSign" type="(request: ExactSignRequest) => Promise<void> | void">Called with the exact transaction before it is signed. If it throws, nothing is signed or sent.</Field>
-    <Field name="signal" type="AbortSignal">Ends the waiting. <code>exactFetch</code> also obeys the one of <code>init</code>.</Field>
+    <Field name="signal" type="AbortSignal">Ends the waiting. <code>exactFetch</code> also obeys the one of <code>init</code>. In any case, it waits at most 30 seconds for the terms and 120 seconds for the answer to the payment.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
-  <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>transaction</code> and <code>paid</code>, which is <code>yes</code> only if your RPC server shows exactly this payment as confirmed. <code>transaction</code> is the ID that the seller gave, if the fee payer signed this payment with it, and otherwise empty. That proves nothing: after <code>unknown</code>, look at the latest transactions of your wallet or send the same payment again, and don’t make a new one. The seller’s answer waits up to 10 seconds for that. If there are several offers, it takes the first one within <code>maxAmount</code>.</p>
+  <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>transaction</code> and <code>paid</code>, which is <code>yes</code> only if your RPC server shows exactly this payment as confirmed. <code>transaction</code> is the ID that the seller gave, if the fee payer signed this payment with it, and otherwise empty. That proves nothing: after <code>unknown</code>, look at the latest transactions of your wallet or send the same payment again, and don’t make a new one. The seller’s answer waits up to 10 seconds for your RPC server. If there are several offers, it takes the first one within <code>maxAmount</code>.</p>
+  <p><code>paid</code> can be <code>unknown</code> even if the seller answers 402, because a seller’s refusal isn’t proof. Wait about three minutes, until the blockhash has expired. Then look at the latest transactions of your wallet. If the payment isn’t there, you can make a new one.</p>
   <p><strong>Throws</strong> a <code>PaymentLimitError</code> if the price is above <code>maxAmount</code>, and an <a href="#exact-payment-error"><code>ExactPaymentError</code></a> if the payment was sent and no answer came. After any other error, nothing was sent. Aborting either signal before that also ends the wait for the wallet, and a signature that comes later is never sent.</p>
 
   <H3 id="prepare-exact-payment">prepareExactPayment and sendExactPayment</H3>
   <p>The two steps of <code>exactFetch</code>. The first signs a payment for a 402 answer and sends nothing. The second sends it with the original request. The same payment can be sent again without paying twice, for example after <code>settlement_pending</code>. If <code>init.signal</code> was aborted before the call, <code>sendExactPayment</code> throws the reason and sends nothing.</p>
-  <p>To survive a reload or a crash, call <code>prepareExactPayment</code>, save the payment with <code>JSON.stringify</code>, and only then call <code>sendExactPayment</code>. Afterwards, send the saved payment again and don’t make a new one. Whoever has it can have it settled until its blockhash expires, in a minute or two.</p>
+  <p>To survive a reload or a crash, call <code>prepareExactPayment</code> first. Save the payment with <code>JSON.stringify</code>, together with the request’s method, headers and body, and only then call <code>sendExactPayment</code>. Afterwards, don’t make a new payment. Send the saved payment again with the same ones. If the seller has served it already, you get the proof that you paid, but not the content again. <code>createPq402Fetch</code> and <code>createPq402Tool</code> give you no moment to save a standard payment before it is sent, so a reload loses track of it. Use <code>prepareExactPayment</code> if you need that. Whoever has the saved payment can have it settled until its blockhash expires, in a minute or two.</p>
   <p>In a browser, a seller on another origin has to <a href="/docs/paywalls#cors">allow your page with CORS</a>.</p>
   {sig('function prepareExactPayment(\n  url: string | URL,\n  answer: Response,\n  options: ExactPaymentOptions,\n): Promise<PreparedExactPayment>\n\nfunction sendExactPayment(\n  payment: PreparedExactPayment,\n  init: RequestInit,\n  options: Pick<ExactPaymentOptions, "rpc" | "fetch">,\n): Promise<{ response: Response; transaction: string; paid: "yes" | "unknown" }>')}
 
@@ -694,21 +695,30 @@ export default <>
   <Block title="facilitator.ts" code={sample.exactFacilitator} />
   <Fields title="Options">
     <Field name="network" type="ExactNetwork" required>The network to settle on.</Field>
-    <Field name="feePayer" type="Uint8Array" required>The Ed25519 secret key that pays the fees: 32 or 64 bytes. Keep little SOL on it.</Field>
+    <Field name="feePayer" type="Uint8Array" required>The Ed25519 secret key that pays the fees: 32 or 64 bytes. Keep little SOL on it, but at least 0.001 SOL (1,000,000 lamports). Below that, <code>isReady</code> says false, and <code>standardExact</code> makes no offer if the facilitator runs in the same process.</Field>
     <Field name="rpcUrl" type="string" required>Your own RPC server for this network.</Field>
     <Field name="store" type="SettlementStore">Records each payment before it is sent. Required on Mainnet, where every instance has to share it, and where <code>MemoryPaymentStore</code> is refused.</Field>
     <Field name="feeBudget" type="{ lamports: bigint; perSeconds?: number }">The most to spend on network fees in each window, a day by default, over all instances that share the store. Required on Mainnet.</Field>
     <Field name="payTo" type="string[]">The only wallets whose sales you pay the fees for. Without it, anyone can have you pay for theirs. It doesn’t limit the fees: that is what <code>feeBudget</code> is for.</Field>
     <Field name="assets" type="Record<string, bigint>">The token mints to accept, each with the smallest payment. Required on Mainnet. On devnet, the default is any amount of USDC.</Field>
-    <Field name="maxComputeUnits" type="number, default 200,000">The most compute units of one payment.</Field>
-    <Field name="maxComputeUnitPrice" type="number, default 50,000">The highest priority fee, in millionths of a lamport for each compute unit.</Field>
-    <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed once it is sent. The whole call can take longer, because the checks before, sending, and slow answers of the RPC server or the store come on top. To limit those, pass a <code>fetch</code> with a timeout.</Field>
+    <Field name="maxComputeUnits" type="number, default 200,000">The most compute units of one payment. It can be at most 400,000.</Field>
+    <Field name="maxComputeUnitPrice" type="number, default 50,000">The highest priority fee, in millionths of a lamport for each compute unit. It can be at most 5,000,000.</Field>
+    <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed once it is sent. <code>settle</code> stops waiting 15 seconds after that at the latest, also for other requests. What it is just asking the RPC server or the store then comes on top. To limit that, pass a <code>fetch</code> with a timeout. Set the same value on all servers that share a store.</Field>
     <Field name="fetch" type="typeof fetch">Used to call the RPC server.</Field>
     <Field name="admit" type="() => boolean | Promise<boolean>">Called before a payment with a good signature and good terms makes the facilitator ask the RPC server. If it returns false or throws, the answer is <code>rate_limited</code>.</Field>
-    <Field name="reserve" type="(payment: ExactReservation) => Promise<boolean>">Called for each new payment just before it is recorded and sent, with <code>id</code>, <code>payer</code>, <code>payTo</code>, <code>fee</code> and <code>at</code>, the time in milliseconds. If it returns false, the answer is <code>rate_limited</code>.</Field>
-    <Field name="release" type="(payment: ExactReservation) => Promise<unknown>">Takes back what <code>reserve</code> allowed, once: if nothing was sent, or when a request finds that the payment expired without landing. That request can reach another server.</Field>
+    <Field name="reserve" type="(payment: ExactReservation) => Promise<boolean | string>">Called for each new payment just before it is recorded and sent, with <code>id</code>, <code>payer</code>, <code>payTo</code>, <code>fee</code> and <code>at</code>, the time in milliseconds. If it returns false, the answer is <code>rate_limited</code>. A text that it returns is recorded with the payment.</Field>
+    <Field name="release" type="(payment: ExactReservation) => Promise<unknown>">Takes back what <code>reserve</code> allowed, once: if nothing was sent, or when a request finds that the payment expired without landing. That request can reach another server, maybe with other settings. If <code>reserve</code> returned a text, it is in <code>note</code>.</Field>
   </Fields>
-  <p><strong>Returns</strong> an <code>ExactFacilitator</code> with <code>verify</code>, <code>settle</code>, <code>supported</code>, <code>isReady</code> and the address <code>feePayer</code>. Pass it to <code>standardExact</code> as <code>facilitator</code>, or to <code>createFacilitator</code> as <code>exact</code>.</p>
+  <p><strong>Returns</strong> an <code>ExactFacilitator</code> with <code>verify</code>, <code>settle</code>, <code>supported</code>, <code>isReady</code> and the address <code>feePayer</code>. Pass it to <code>standardExact</code> as <code>facilitator</code> if it runs in the same process, or to <code>createFacilitator</code> as <code>exact</code>.</p>
+
+  <H3 id="exact-facilitator-server">Run it as its own service</H3>
+  <p>A paywall in another process asks for <code>/supported</code> and <code>/settle</code> over HTTP. x402’s own packages also use <code>/verify</code>. <code>supported</code> doesn’t check whether the facilitator can settle now, so the server asks <code>isReady</code> first.</p>
+  <Block title="server.ts" code={sample.exactFacilitatorServer} />
+  <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. Hono 5 needs Node.js 22.12 or later. On Node.js 20, use <code>{code.honoInstallNode20}</code>.</p>
+  <p>In the paywall, send the token along:</p>
+  <Block title="exact.ts" code={sample.exactFacilitatorClient} />
+  <p>Then pass <code>exact</code> to your paywall.</p>
+  <Note kind="warning" title="Don’t leave these routes open"><p>Each payment that settles costs your fee payer SOL, and each check asks your RPC server. Give the token only to your own paywalls, and make it long and random, such as with <code>openssl rand -hex 32</code>. Keep the body limit, so that nobody can fill your server’s memory, and use HTTPS. With a wrong token, the paywall leaves the standard offer out.</p></Note>
 
   <H3 id="exact-offer">isExactOffer and constants</H3>
   <p><code>isExactOffer(offer, network, asset)</code> says whether this client can pay an entry of <code>accepts</code>. <code>NETWORK_SOLANA_MAINNET</code> and <code>NETWORK_SOLANA_DEVNET</code> are the CAIP-2 names of the networks, and <code>EXACT_USDC</code> has the USDC mint of each.</p>

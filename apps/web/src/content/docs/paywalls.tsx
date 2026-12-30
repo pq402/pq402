@@ -88,20 +88,23 @@ export default <>
   <H2 id="standard-x402">Take standard x402 payments</H2>
   <p>With the <code>exact</code> option, standard x402 clients with an ordinary Solana wallet can pay your route in USDC, also ones that don’t know PQ402. It is off by default, and it needs a release after 0.11.1.</p>
   <Block title="app/api/report/route.ts" code={more.paywallExact} />
-  <Note kind="warning" title="Ordinary Ed25519 payments"><p>A standard payment has no ML-DSA authorization and no PQ402 receipt. Your handler gets <code>settle</code> with the payer and the transaction, and <code>payment.receipt</code> is null. <code>withPQ402</code> and <code>pq402Middleware</code> don’t take this option, because they promise a receipt.</p></Note>
+  <Note kind="warning" title="Not tested with real money"><p>Standard x402 payments have been tested only on an offline Solana chain. No payment with real money or on devnet has been made with this code yet, and it has had no independent audit. Start with small amounts.</p></Note>
+  <Note kind="warning" title="Ordinary Ed25519 payments"><p>A standard payment has no ML-DSA authorization and no PQ402 receipt. Nothing about it is post-quantum. Your handler gets <code>settle</code> with the payer and the transaction, and <code>payment.receipt</code> is null. <code>withPQ402</code> and <code>pq402Middleware</code> don’t take this option, because they promise a receipt.</p></Note>
   <ul>
-    <li><strong>The facilitator is your choice.</strong> Use any x402 facilitator that settles <code>exact</code> on Solana, or <a href="/docs/sdk#create-exact-facilitator">run your own</a>. You trust it to say truthfully that a payment settled. The money goes straight to your wallet.</li>
+    <li><strong>The facilitator is your choice.</strong> Use any x402 facilitator that settles <code>exact</code> on Solana, or <a href="/docs/sdk#create-exact-facilitator">run your own</a>. pq402.com settles standard payments only if its <a href="https://pq402.com/api/v1/supported">/supported</a> lists <code>solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp</code>, and this is off by default. You trust the facilitator to say truthfully that a payment settled. The money goes straight to your wallet.</li>
+    <li><strong>If your facilitator doesn’t list the network</strong>, the paywall leaves the standard offer out and logs nothing. A route with only that offer then answers 503 <code>facilitator_unreachable</code>.</li>
     <li><strong>Your wallet needs a USDC account already.</strong> A payment doesn’t create one.</li>
-    <li><strong>Mainnet goes with Mainnet.</strong> A standard Mainnet offer needs <code>solana-mainnet-bridge</code> next to it, and a devnet offer needs a test network.</li>
+    <li><strong>Real and test money stay apart.</strong> Next to PQ402’s own offers, a standard Mainnet offer needs <code>solana-mainnet-bridge</code>, and a devnet offer needs a test network. With <code>networks: []</code>, either works alone.</li>
+    <li><strong>To try it without real money</strong>, use <code>NETWORK_SOLANA_DEVNET</code> with <code>networks: []</code>, a facilitator for devnet, and <a href="/docs/sdk#exact-fetch"><code>exactFetch</code></a>. <code>createPq402Fetch</code> and <code>createPq402Tool</code> pay standard sellers only on Mainnet.</li>
     <li><strong>Some payments aren’t supported:</strong> smart wallets, splits, address lookup tables and transactions of version 1. The amount has to be exactly the price.</li>
-    <li><strong>Browser wallets can add checks of their own.</strong> The ones that Phantom and Solflare were seen to add are accepted if you use <code>createExactFacilitator</code>, but no real payment from either has been tested yet. See <a href="https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#guards-that-wallets-add">which ones</a>.</li>
-    <li><strong>If the facilitator is down</strong>, the standard offer is left out, and PQ402’s own offers stay.</li>
+    <li><strong>Browser wallets can add checks of their own.</strong> The ones that Phantom and Solflare were seen to add are accepted if you use <code>createExactFacilitator</code>. See <a href="https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#guards-that-wallets-add">which ones</a>.</li>
+    <li><strong>If the facilitator is down</strong>, the standard offer is left out, and PQ402’s own offers stay. The reverse isn’t true: if PQ402’s facilitator can’t be reached or Mainnet can’t be checked, a route with <code>solana-mainnet-bridge</code> answers 503 <code>mainnet_unavailable</code> and makes no offer, not even the standard one. For sales that don’t depend on it, use a route with <code>networks: []</code>.</li>
     <li><strong>If you change the price, the wallet or the facilitator</strong>, a buyer who signed a payment for the old terms can get a 502. The paywall asks for a new payment only once it knows that the old one wasn’t sent. A buyer who sent nothing yet can load the page again without the payment and gets the new price.</li>
-    <li><strong>If a buyer makes many payments at once</strong> and the balance doesn’t cover them all, some get a 503 with <code>other_payments_open</code>. Those were never sent, and the buyer can send the same ones again.</li>
+    <li><strong>If a buyer makes many payments at once</strong> and the balance doesn’t cover them all, some get a 503 with <code>other_payments_open</code>. Those were never sent, and the buyer can send the same ones again. The same goes for a payment whose wallet added a check of the balance, until no other payment from that account is open.</li>
     <li><strong>With several server processes</strong>, a facilitator’s lost answer can leave a buyer who paid with a 409. It names the transaction, so you can check it and help.</li>
   </ul>
   <H3 id="standard-only">Only the standard offer</H3>
-  <p>Directories and tools that allow only CAIP-2 network names refuse a whole 402 that also lists a PQ402 network. For them, give a route the standard offer alone:</p>
+  <p>Directories and tools that allow only network names like <code>solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp</code>, which follow the CAIP-2 standard, refuse a whole 402 that also lists a PQ402 network. For them, give a route the standard offer alone:</p>
   <Block title="app/api/report/route.ts" code={more.paywallExactOnly} />
 
   <H2 id="post">Payments arrive by POST</H2>
@@ -119,7 +122,7 @@ export default <>
   <ul>
     <li><strong>If <code>PAYMENT-SIGNATURE</code> isn’t allowed</strong>, the browser never sends a standard payment, and the buyer’s code can’t tell that from a lost answer.</li>
     <li><strong>If <code>PAYMENT-RESPONSE</code> isn’t exposed</strong>, a standard payment that went through has the outcome <code>unknown</code>.</li>
-    <li><strong><code>nextPaywall</code> and <code>withPq402Paywall</code> answer a preflight with 402</strong>, which a browser takes as a refusal. Answer <code>OPTIONS</code> before you call them.</li>
+    <li><strong><code>nextPaywall</code>, <code>withPq402Paywall</code> and <code>expressPaywall</code> answer a preflight with 402</strong>, which a browser takes as a refusal. Answer <code>OPTIONS</code> before you call them.</li>
   </ul>
   <Block title="server.ts" code={more.paywallCors} />
   <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. Hono 5 needs Node.js 22.12 or later. On Node.js 20, use <code>{code.honoInstallNode20}</code>.</p>
@@ -173,7 +176,7 @@ export default <>
     ['403', <><code key="e">qavvi_review_required</code>, <code>transaction_digest_required</code>, <code>qavvi_verdict_mismatch</code></>, <>With <code>requireQavvi</code>: the review is missing or doesn’t fit the payment.</>],
     ['413', <code key="e">payment_too_large</code>, 'Express: the body is over 100 KB. The paywall read no payment.'],
     ['414', <code key="e">url_too_long</code>, 'The URL is longer than 2,048 characters. The paywall read no payment.'],
-    ['500', <code key="e">handler_failed</code>, 'Next.js, and every paywall for a standard x402 payment: your handler threw after the payment settled. The answer has the receipt, or for a standard payment the transaction.'],
+    ['500', <code key="e">handler_failed</code>, 'Your handler threw after the payment settled. /next answers with this, and so do nextPaywall, withPq402Paywall and createPaywall for a standard x402 payment. Hono and Express send their own error page. With /next, Hono and Express, X-PQ402-RECEIPT has the receipt of a PQ402 payment. A standard payment has none, and its transaction is in PAYMENT-RESPONSE.'],
     ['500', <code key="e">payment_body_unreadable</code>, 'Hono and Express: something read the body first. The paywall read no payment.'],
     ['502', <code key="e">facilitator_unreachable</code>, 'The facilitator gave no clear answer, or none in time. A payment may have settled, so the buyer should look it up before paying again. If it was being settled, or was on Mainnet, X-PQ402-TRANSACTION has its ID.'],
     ['502', <code key="e">facilitator_key_mismatch</code>, 'The facilitator names another receipt key than the one you expect. This request took no payment.'],

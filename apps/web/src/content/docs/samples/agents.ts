@@ -62,6 +62,7 @@ export async function buy(url: string, secretKey: Uint8Array) {
   });
   // It may have been paid. Look at the wallet's latest transactions before you pay again.
   if (paid === "unknown") console.warn(\`Unknown outcome: \${transaction || "no transaction named"}\`);
+  if (!response.ok) throw new Error(\`The seller answered \${response.status}, paid: \${paid}, transaction: \${transaction || "not named"}\`);
   return response;
 }`;
 

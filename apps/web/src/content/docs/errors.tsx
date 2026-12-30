@@ -43,14 +43,14 @@ export default <>
   <p>A 402 whose <code>error</code> is <code>PAYMENT-SIGNATURE header is required</code> isn’t a failure. It is the price, and nobody has paid yet.</p>
   <H3 id="rate-limited">Status 429</H3>
   <p>Too many requests get 429 with <code>rate_limited</code>. The <code>Retry-After</code> header and <code>retryAfterSeconds</code> in the body say how many seconds to wait. <code>/verify</code> and <code>/settle</code> also put the code in <code>invalidReason</code> or <code>errorReason</code>.</p>
-  <p>A rate limit doesn’t use a payment up. Wait, then send the same payment again. If a paywall runs into the facilitator’s limit, its buyer gets a 402 with <code>rate_limited</code>, and the same advice applies. See <a href="/docs/api#rate-limits">Rate limits</a>.</p>
+  <p>A rate limit doesn’t use a payment up. Wait, then send the same payment again. If a paywall runs into the facilitator’s limit, its buyer gets a 402 with <code>rate_limited</code>, and the same advice applies. For a <a href="#standard-x402">standard x402 payment</a>, that answer is a 502. See <a href="/docs/api#rate-limits">Rate limits</a>.</p>
 
   <H2 id="pay-again">Before you pay again</H2>
   <p>Signing a new payment is only safe if the last one can’t land. Sending the same signed payment again is always safe: it is one transaction, and it can land only once.</p>
   <Table label="Whether it is safe to pay again" head={['What you got', 'What to do']} rows={[
     [<><code>charged: false</code>, or <code>paid</code> is <code>no</code></>, <>This request cost nothing. Fix the cause, then you can start again. Don’t pay again if the code is <code>order_already_paid</code>, <code>payment_already_used</code> or <code>payment_processing</code>, or if an earlier request got no answer. For a Mainnet checkout, PQ402 looks your transfer up before it answers <code>false</code>.</>],
     [<><code>charged: &quot;unknown&quot;</code></>, <>{stop} Money may have moved. Send the identical request again, except after <code>deposit_already_used</code>. If it is refused again, look up the transaction. If Mainnet has it, correct the request with that same transaction, or contact the seller.</>],
-    [<><code>paid</code> is <code>unknown</code> or <code>yes</code></>, <>{stop} Send the same payment with <code>sendPayment</code>, or look up its transaction.</>],
+    [<><code>paid</code> is <code>unknown</code> or <code>yes</code></>, <>{stop} Send the same payment with <code>sendPayment</code>, or for standard x402 with <code>sendExactPayment</code>, or look up its transaction.</>],
     [codes('transaction_not_finalized mainnet_unavailable payment_store_unavailable rate_limited'), <>{stop} The payment is still good. Send the same one again shortly.</>],
     [codes('settlement_failed facilitator_unreachable'), <>{stop} Money may have moved. Look up the transaction ID first.</>],
     [<><code>transaction_replayed</code> after an answer was lost</>, <>{stop} Your first request probably paid. Get its receipt with <a href="/docs/sdk#recover-receipt"><code>recoverReceipt</code></a>, or look up the transaction ID.</>],
@@ -159,14 +159,15 @@ export default <>
   <p>Only for <a href="/docs/paywalls#standard-x402">standard x402 payments</a>, which need a release after 0.11.1. Other codes that start with <code>invalid_exact_svm_</code>, <code>split_</code> or <code>unsupported_</code> say which rule the transaction broke. They have the names that x402 gives them.</p>
   {list('Errors about standard x402 payments', [
     ['settlement_pending', 'The payment was sent and isn’t confirmed yet, or another request is checking it right now', <>{stop} Send the same payment again shortly.</>],
+    ['payment_store_unavailable', 'The facilitator’s store failed', <>{stop} Send the same payment again shortly.</>],
     ['rate_limited', 'Too many payments for now, in all or for this seller', <>{stop} Send the same payment again shortly.</>],
-    ['other_payments_open', 'Other payments from the same token account are on their way, and its balance doesn’t cover this one too. It was never sent', <>{stop} Send the same payment again shortly.</>],
+    ['other_payments_open', 'Other payments from the same token account are on their way, and its balance doesn’t cover this one too, or a wallet added a check of the balance. It was never sent', <>{stop} Send the same payment again shortly.</>],
     ['unexpected_settle_error', 'The facilitator had an error that has no code of its own', <>{stop} Send the same payment again shortly.</>],
     ['duplicate_settlement', 'This payment was already settled, or it was sent for other terms', <>{stop} Look up the transaction.</>],
     ['pay_to_not_allowed', 'The facilitator doesn’t pay network fees for this seller', 'As the seller, use another facilitator or have your wallet added.'],
     ['solana_unavailable', 'The facilitator’s RPC server gave no usable answer, so nothing was sent this time', 'Send the same payment again later.'],
     ['amount_below_minimum', 'The facilitator doesn’t pay network fees for so small a payment', 'As the seller, use another facilitator or raise the price.'],
-    ['fee_budget_exhausted', 'The facilitator’s budget for network fees is used up for now, so nothing was sent', <>{stop} Send the same payment again shortly. As the seller, raise the budget or use another facilitator.</>],
+    ['fee_budget_exhausted', 'The facilitator’s budget for network fees is used up for now, so nothing was sent', <>{stop} Don’t sign a new payment until this one has expired, after about three minutes, and expect the same answer until the facilitator has budget again. As the seller, raise the budget or use another facilitator.</>],
     ['invalid_exact_svm_transaction_failed', 'The transaction failed on the chain, or expired before it got there, so nothing was paid', 'Sign a new payment.'],
     ['invalid_exact_svm_recipient_ata_missing', 'The seller’s wallet has no account for the token', 'As the seller, create it first.'],
     ['invalid_exact_svm_transaction_simulation_failed', 'The transaction would fail, so it wasn’t sent. Often the buyer has too little money, or the blockhash is too old', 'Check the balance and sign a new payment.'],
@@ -424,7 +425,7 @@ export default <>
   <H3 id="paywall-answers">All drop-in paywalls</H3>
   {answers('Answers of all drop-in paywalls', [
     ['502', 'facilitator_unreachable', 'No clear answer from the facilitator, or none in time', <>Buyers: {stop} The payment may have settled, so look it up. If it was being settled, or was on Mainnet, <code>X-PQ402-TRANSACTION</code> has its ID.</>],
-    ['500', 'handler_failed', 'Next.js, and every paywall for a standard x402 payment: your handler threw after the payment settled. The answer has the receipt, or for a standard payment the transaction', <>Buyers: {stop} Keep the receipt. Sellers: check your logs.</>],
+    ['500', 'handler_failed', 'Your handler threw after the payment settled. /next answers with this, and so do nextPaywall, withPq402Paywall and createPaywall for a standard x402 payment. Hono and Express send their own error page. With /next, Hono and Express, X-PQ402-RECEIPT has the receipt of a PQ402 payment. A standard payment has none, and its transaction is in PAYMENT-RESPONSE', <>Buyers: {stop} Keep the receipt or the transaction ID. Sellers: check your logs.</>],
     ['500', 'payment_body_unreadable', 'Hono and Express: something read the body before the paywall, which read no payment', 'Buyers: if you have already sent a Mainnet transfer, don’t pay again. Contact the seller. Sellers: put the paywall before whatever reads the body.'],
     ['413', 'payment_too_large', 'Express: the body is over 102,400 bytes. The paywall read no payment', 'Send only the payment. If you have already sent a Mainnet transfer, don’t pay again. Contact the seller.'],
     ['414', 'url_too_long', 'The URL is longer than 2,048 characters. Every paywall sends this, before it shows a price or reads a payment', 'Send a shorter URL. If you have already sent a Mainnet transfer for this one, don’t pay again. Contact the seller.'],
@@ -482,7 +483,7 @@ export default <>
     ['redirect_refused', 'The server redirects somewhere that isn’t allowed', 'Request the final address.'],
     ['unsupported_terms', 'The server asks for a kind of payment that isn’t supported, or its offer for the test network can’t be used', 'Use another service.'],
     ['checkout_needs_more', 'The checkout needs buyer details, a delivery key, a credit session or a review', <>Pay it on its page, or with <a href="/docs/sdk#pay-checkout"><code>payCheckout</code></a>.</>],
-    ['mainnet_not_enabled', 'The server asks for real money', <>Set <code>mainnet</code> with limits if you want that.</>],
+    ['mainnet_not_enabled', 'The server asks for real money, or takes only standard x402', <>Set <code>mainnet</code> with limits if you want that, and <code>standardExact</code> for standard x402.</>],
     ['over_call_limit', <>The price is above <code>maxPerCall</code></>, 'Raise the limit only if the price is right.'],
     ['over_budget', 'The price is more than what is left of the budget', 'Give the agent a new budget. If another payment is still being reviewed, try again when it is done, because it holds its amount until then.'],
     ['over_day_limit', <>The price is more than what is left of the <a href="/docs/agents#spending-policy">spending policy’s</a> limit for 24 hours, or the policy has no limit for this network and asset</>, 'Wait until earlier payments are 24 hours old, or set the missing limit.'],
