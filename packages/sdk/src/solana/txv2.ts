@@ -8,6 +8,7 @@ import {
   u16Le,
   u32Le,
   u64Le,
+  u8,
 } from "../bytes.js";
 import {
   COMPUTE_UNIT_LIMIT,
@@ -90,7 +91,7 @@ export function encodeMlDsaTypedSignature(
     throw new Error(`ML-DSA-44 signature must be ${ML_DSA44_SIGNATURE_LEN} bytes`);
   }
   const sig = signature.length === ML_DSA44_SIGNATURE_LEN ? signature : new Uint8Array(ML_DSA44_SIGNATURE_LEN);
-  return concatBytes(Uint8Array.of(SCHEME_ML_DSA_44, bump & 0xff), publicKey, sig);
+  return concatBytes(u8(SCHEME_ML_DSA_44), u8(bump), publicKey, sig);
 }
 
 export function serializeMessageV2(input: {
@@ -112,12 +113,12 @@ export function serializeMessageV2(input: {
   if (input.instructions.length > 64) throw new Error("Too many instructions");
 
   const parts: Uint8Array[] = [
-    Uint8Array.of(
+    ...[
       TX_VERSION_V2,
       input.numRequiredSignatures,
       input.numReadonlySignedAccounts,
       input.numReadonlyUnsignedAccounts,
-    ),
+    ].map(u8),
     u32Le(CONFIG_MASK_CU_AND_DATA),
     input.lifetimeSpecifier,
     Uint8Array.of(input.instructions.length, input.addresses.length),
@@ -131,12 +132,10 @@ export function serializeMessageV2(input: {
 
   for (const ix of input.instructions) {
     if (ix.data.length > 0xffff) throw new Error("Instruction data exceeds u16");
-    parts.push(Uint8Array.of(ix.programIndex, ix.accountIndexes.length));
-    parts.push(u16Le(ix.data.length));
+    parts.push(u8(ix.programIndex), u8(ix.accountIndexes.length), u16Le(ix.data.length));
   }
   for (const ix of input.instructions) {
-    parts.push(Uint8Array.from(ix.accountIndexes));
-    parts.push(ix.data);
+    parts.push(...Array.from(ix.accountIndexes, u8), ix.data);
   }
   return concatBytes(...parts);
 }
