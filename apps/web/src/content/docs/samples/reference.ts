@@ -144,6 +144,20 @@ const handler = nextPaywall(() => Response.json({ report: "paid content" }), {
 export const GET = handler;
 export const POST = handler;`;
 
+export const exactFacilitator = `import { RedisRestPaymentStore } from "@pq402xyz/sdk";
+import { createExactFacilitator, NETWORK_SOLANA_MAINNET } from "@pq402xyz/sdk/x402";
+
+export const facilitator = createExactFacilitator({
+  network: NETWORK_SOLANA_MAINNET,
+  feePayer: Buffer.from(process.env.FEE_PAYER_SECRET!, "base64"), // keep little SOL on it
+  rpcUrl: process.env.MAINNET_RPC_URL!,
+  payTo: ["YOUR_MAINNET_WALLET"], // the sellers you pay fees for
+  store: new RedisRestPaymentStore({
+    url: process.env.REDIS_REST_URL!,
+    token: process.env.REDIS_REST_TOKEN!,
+  }),
+});`;
+
 export const readTransaction = `import {
   base58Encode, base64ToBytes, computeTransactionId, findSystemTransfer, parseTransactionV2, verifyTypedSignature,
 } from "@pq402xyz/sdk";

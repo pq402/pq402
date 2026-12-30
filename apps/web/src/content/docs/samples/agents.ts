@@ -26,6 +26,40 @@ try {
   console.log(error.code, error.paid, error.payment?.transaction);
 }`;
 
+export const agentExact = `import { MainnetRpc, type MainnetWallet, type MlDsaKeypair } from "@pq402xyz/sdk";
+import { createPq402Fetch } from "@pq402xyz/sdk/agents";
+
+export const agentFetch = (wallet: MainnetWallet, authorizationKey: MlDsaKeypair) =>
+  createPq402Fetch({
+    allowedOrigins: ["https://api.example.com"],
+    maxPerCall: 0n, // no test SOL
+    budget: 0n,
+    mainnet: {
+      wallet, // real money
+      authorizationKey, // signs only payments to PQ402 sellers
+      rpc: new MainnetRpc({ url: process.env.MAINNET_RPC_URL! }),
+      maxPerCall: { usdc: 20_000n }, // 0.02 USDC
+      budget: { usdc: 1_000_000n }, // 1 USDC
+      standardExact: true,
+    },
+    onPayment: ({ paid, amount, transaction }) => console.log(paid, amount, transaction),
+  });`;
+
+export const buyExact = `import { mainnetWalletFromSecretKey } from "@pq402xyz/sdk";
+import { exactFetch, NETWORK_SOLANA_MAINNET } from "@pq402xyz/sdk/x402";
+
+export async function buy(url: string, secretKey: Uint8Array) {
+  const { response, paid, transaction } = await exactFetch(url, undefined, {
+    wallet: mainnetWalletFromSecretKey(secretKey), // real money
+    network: NETWORK_SOLANA_MAINNET,
+    rpc: process.env.MAINNET_RPC_URL!,
+    maxAmount: 20_000n, // 0.02 USDC
+  });
+  // "unknown" means that it may have been paid. Look it up before you pay again.
+  if (paid === "unknown") throw new Error(\`Unknown outcome: \${transaction || "no transaction named"}\`);
+  return response;
+}`;
+
 export const agentAnthropic = `import { createPq402Tool } from "@pq402xyz/sdk/agents";
 
 export const tool = createPq402Tool({

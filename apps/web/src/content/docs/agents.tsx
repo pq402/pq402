@@ -72,6 +72,19 @@ export default <>
   <p>Requests for real money are refused with <code>mainnet_not_enabled</code> unless you set <code>mainnet</code>. It takes the options of <a href="/docs/bridge">Mainnet Bridge Mode</a>, plus a <code>maxPerCall</code> and a <code>budget</code>, each with <code>lamports</code>, <code>usdc</code> or both. An asset without both limits is refused. Network fees come on top.</p>
   <p>Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt. Bridge Mode is in beta and hasn’t been independently audited. Payments are final, so start with small limits.</p>
 
+  <H3 id="standard-x402">Pay standard x402 sellers</H3>
+  <p>With <code>mainnet.standardExact</code>, the agent also pays sellers that offer only x402’s <code>exact</code> scheme, in USDC on Solana Mainnet. It is off by default, and it needs a release after 0.11.1.</p>
+  <Block title="agent.ts" code={sample.agentExact} />
+  <ul>
+    <li><strong>The same limits apply:</strong> <code>maxPerCall</code>, <code>budget</code> and the spending policy for Mainnet. If a seller also makes a PQ402 offer, the agent takes that one.</li>
+    <li><strong>These are ordinary Ed25519 payments.</strong> They have no ML-DSA authorization, and <code>receipt</code> is null.</li>
+    <li><strong>Your own RPC server decides.</strong> <code>paid</code> is <code>yes</code> only if it shows exactly the signed transaction as confirmed. Otherwise it is <code>unknown</code>, and the amount stays reserved.</li>
+    <li><strong>The wallet has to sign the transaction unchanged.</strong> Wallets that add instructions are refused before anything is sent.</li>
+    <li><strong>To see each transaction before it is signed</strong>, use <code>beforeExactSign</code>. <code>review</code>, <code>beforeSign</code> and <code>onSigned</code> don’t see these payments, so they can’t be combined with this option.</li>
+  </ul>
+  <p>To make one payment without the agent tools, use <code>exactFetch</code>:</p>
+  <Block title="buy.ts" code={sample.buyExact} />
+
   <H2 id="spending-policy">Set a spending policy</H2>
   <p>A policy limits what the agent pays in any 24 hours, in total and to each seller. It can have an end date, you can stop it at any time, and it can freeze after repeated blocked payments. It comes on top of <code>maxPerCall</code> and <code>budget</code>. The budget is a total until a restart, not per day: once it is used up, every payment is refused and counts towards a freeze, and <code>resume</code> doesn’t help. The policy is part of the SDK from 0.11.0.</p>
   <p>To see one work, <a href="/limits">set the rules in your browser</a> and watch a test payment get blocked. The page gives you the code for your rules.</p>

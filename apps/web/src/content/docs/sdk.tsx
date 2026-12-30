@@ -23,6 +23,7 @@ export default <>
     ['@pq402xyz/sdk/hono', 'pq402Middleware, paywall and requireReceipt as Hono middleware'],
     ['@pq402xyz/sdk/express', 'pq402Middleware, paywall and requireReceipt as Express middleware'],
     ['@pq402xyz/sdk/agents', 'A model tool and a fetch, both with an allowlist and a budget'],
+    ['@pq402xyz/sdk/x402', 'Standard x402 payments on Solana, for buyers and sellers that don’t use PQ402. Needs a release after 0.11.1'],
     ['@pq402xyz/sdk/react', 'A checkout button and dialog. Needs React 18 or later'],
     ['@pq402xyz/sdk/qavvi', 'An optional integration with @qavvi/capsules, which you install yourself. It needs Node.js 22.13 or later'],
   ])}
@@ -248,7 +249,8 @@ export default <>
     <Field name="payTo" type="string">Where the money goes. Required with <code>facilitatorUrl</code>, unless the environment variable <code>PQ402_PAY_TO</code> is set. Bridge Mode needs an ordinary Mainnet wallet here. The default is the <code>payTo</code> of your own facilitator.</Field>
     <Field name="facilitatorUrl" type="string">The API base of a facilitator, such as <code>PQ402_API_BASE</code>.</Field>
     <Field name="facilitator" type="Facilitator">Your own, in this process. Without this and <code>facilitatorUrl</code>, one is made with <a href="#create-facilitator"><code>createFacilitator()</code></a>.</Field>
-    <Field name="networks" type={'string[], default ["solana-edgenet-pq"]'}>One network. They can’t be combined, or test money would open what others pay real money for. With <code>facilitator</code>, the default is that facilitator’s network.</Field>
+    <Field name="networks" type={'string[], default ["solana-edgenet-pq"]'}>One network. They can’t be combined, or test money would open what others pay real money for. With <code>facilitator</code>, the default is that facilitator’s network. An empty list with <code>exact</code> leaves only the standard offer.</Field>
+    <Field name="exact" type="ExactSeller">Also takes standard x402 payments. Comes from <a href="#standard-exact"><code>standardExact</code></a>. Off by default.</Field>
     <Field name="origin" type="string">Your server’s public origin, if a proxy changes the address.</Field>
     <Field name="basePath" type="string">What Next.js or a proxy takes off the start of the path, such as <code>/shop</code>. Needs SDK 0.10.2 or later. See <a href="/docs/paywalls#base-path">Next.js with a basePath</a>.</Field>
     <Field name="description" type={'string, default "PQ402 protected resource"'}>In the terms.</Field>
@@ -370,7 +372,8 @@ export default <>
     <Field name="api" type="string, default PQ402_API_BASE">The API base of the facilitator to trust.</Field>
     <Field name="onPayment" type="(payment: AgentPayment) => void">Called when a payment was sent, whatever became of it. Keep the receipt.</Field>
     <Field name="beforeEdgenetSign" type="(request: EdgenetSignRequest) => Promise<void> | void">Called before a transaction on the test network is signed. If it throws, nothing is signed or sent.</Field>
-    <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top.</Field>
+    <Field name="mainnet" type="Pq402MainnetOptions">Allows payments with real money, which are refused without it. It has its own <code>maxPerCall</code> and <code>budget</code>, each with <code>lamports</code> and <code>usdc</code>, and the options of <a href="#bridge-fetch"><code>bridgeFetch</code></a>. An asset without both limits is refused. Network fees come on top. With <code>standardExact: true</code>, it also <a href="/docs/agents#standard-x402">pays standard x402 sellers</a> in USDC.</Field>
+    <Field name="beforeExactSign" type="(request: ExactSignRequest) => Promise<void> | void">Called before the transaction of a standard x402 payment is signed. If it throws, nothing is signed or sent.</Field>
     <Field name="policy" type="SpendingPolicy">Rules from <a href="#create-spending-policy"><code>createSpendingPolicy</code></a>, on top of the limits above. From 0.11.0.</Field>
     <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
   </Fields>
@@ -613,6 +616,7 @@ export default <>
     <Field name="rpcUrl" type="string">The default is <code>PQ402_EDGENET_RPC_URL</code>, and then the test network’s public server.</Field>
     <Field name="network" type={'"solana-edgenet-pq" | "local-sim", default "solana-edgenet-pq"'}>What <code>rpc</code> is connected to. Only a simulator is <code>local-sim</code>.</Field>
     <Field name="mainnetRpc" type="MainnetRpc">Accepts Bridge Mode payments, checked through this server. Needs <code>store</code>.</Field>
+    <Field name="exact" type="ExactSettler">Settles standard x402 payments too. Comes from <a href="#create-exact-facilitator"><code>createExactFacilitator</code></a>. Off by default.</Field>
     <Field name="autoAirdrop" type="boolean, default true">Asks the test network for test SOL when the fee payer runs low. The environment variable <code>PQ402_AUTO_AIRDROP</code> set to <code>false</code> or <code>0</code> turns it off.</Field>
     <Field name="apiBase" type="string, default PQ402_API_BASE">Where this facilitator’s API is served, as its status reports it.</Field>
     <Field name="now" type="() => Date">The clock.</Field>
@@ -628,7 +632,7 @@ export default <>
     <Field name="getStatus()" type="Promise<FacilitatorStatus>">What <code>GET /status</code> answers.</Field>
     <Field name="getSupported()">What <code>GET /supported</code> answers.</Field>
     <Field name="faucet(address, lamports?)">Sends free test SOL: 1 SOL by default.</Field>
-    <Field name="keys, rpc, payTo, autoAirdrop, network, mainnetRpc">The options in use, read-only.</Field>
+    <Field name="keys, rpc, payTo, autoAirdrop, network, mainnetRpc, exact">The options in use, read-only.</Field>
   </Fields>
 
   <H3 id="load-facilitator-keys">loadFacilitatorKeys</H3>
@@ -640,6 +644,62 @@ export default <>
   <p>Record which payments have been used. <code>MemoryPaymentStore</code> works for one process. <code>RedisRestPaymentStore</code> uses an Upstash-compatible Redis REST API, and its errors stop a settlement. So does a command that gets no answer within 10 seconds. Both also keep what <code>recoverReceipt</code> needs, for as long as the payment counts as used: a hash of the terms and the receipt’s signature, not the URL or the order. The <code>holder</code> ties a record to the claim it belongs to, and shows whose claim it is if the store’s answer is lost, so if you override <code>claim</code>, pass it on. Set Redis to <code>noeviction</code>: a claim that is evicted lets a payment be used again. A store of your own can leave recovery out. Then <code>recoverReceipt</code> answers <code>recovery_unavailable</code>.</p>
   {sig('interface PaymentStore {\n  claim(id: string, ttlSeconds: number): Promise<boolean>;\n  release(id: string): Promise<void>;\n}\n\ninterface SettlementStore extends PaymentStore {\n  claim(id: string, ttlSeconds: number, holder?: string): Promise<boolean>;\n  claimHolder(id: string): Promise<string | null>;\n  readRecord(id: string): Promise<string | null>;\n  replaceRecord(id: string, from: string | null, to: string | null, ttlSeconds: number): Promise<boolean>;\n}\n\nclass MemoryPaymentStore implements SettlementStore {\n  constructor(options?: { now?: () => number; maxRecords?: number });\n}\n\nclass RedisRestPaymentStore implements SettlementStore {\n  constructor(options: { url: string; token: string; prefix?: string; fetch?: typeof fetch });\n}')}
   <p><code>prefix</code> is <code>pq402:payment:</code> by default. If you write a store, <code>claim</code> must be atomic: when several callers race for the same ID, exactly one gets <code>true</code>.</p>
+
+  <H2 id="standard-x402">Standard x402</H2>
+  <p>From <code>@pq402xyz/sdk/x402</code>, for the <code>exact</code> scheme of x402 on Solana. These are ordinary Ed25519 payments, with no ML-DSA authorization and no PQ402 receipt. It needs a release after 0.11.1. The guides are <a href="/docs/paywalls#standard-x402">for sellers</a> and <a href="/docs/agents#standard-x402">for agents</a>.</p>
+
+  <H3 id="standard-exact">standardExact</H3>
+  <p>Makes the standard offer for the <code>exact</code> option of a paywall.</p>
+  {sig('function standardExact(options: StandardExactOptions): ExactSeller')}
+  <Fields title="Options">
+    <Field name="network" type="ExactNetwork" required><code>NETWORK_SOLANA_MAINNET</code>, or <code>NETWORK_SOLANA_DEVNET</code> next to a test network.</Field>
+    <Field name="amount" type="bigint | number | string" required>The price in the token’s smallest unit. 1 USDC is 1,000,000.</Field>
+    <Field name="payTo" type="string" required>The ordinary wallet to pay. It needs an account for the token already.</Field>
+    <Field name="asset" type="string, default USDC">The token’s mint.</Field>
+    <Field name="facilitatorUrl" type="string">Any x402 facilitator that settles <code>exact</code> on this network. Set this or <code>facilitator</code>.</Field>
+    <Field name="facilitator" type="ExactSettler">One in this process.</Field>
+    <Field name="maxTimeoutSeconds" type="number, default 60">In the terms.</Field>
+    <Field name="fetch" type="typeof fetch">Used to call the facilitator.</Field>
+  </Fields>
+
+  <H3 id="exact-fetch">exactFetch</H3>
+  <p>A <code>fetch</code> that pays the 402 answer of a standard x402 server once. It follows no redirects.</p>
+  {sig('function exactFetch(\n  input: string | URL,\n  init: RequestInit | undefined,\n  options: ExactPaymentOptions,\n): Promise<ExactResult>')}
+  <Fields title="Options">
+    <Field name="wallet" type="ExactWallet" required>The wallet that pays. <code>mainnetWalletFromSecretKey</code> makes one, for devnet too. It has to sign the transaction unchanged.</Field>
+    <Field name="network" type="ExactNetwork" required>The network to pay on.</Field>
+    <Field name="rpc" type="EdgenetRpc | string" required>Your own RPC server for that network, or its URL.</Field>
+    <Field name="maxAmount" type="bigint" required>The most to pay, in the token’s smallest unit.</Field>
+    <Field name="asset" type="string, default USDC">The mint of the only token to pay with.</Field>
+    <Field name="beforeSign" type="(request: ExactSignRequest) => Promise<void> | void">Called with the exact transaction before it is signed. If it throws, nothing is signed or sent.</Field>
+    <Field name="fetch" type="typeof fetch">Replaces the global <code>fetch</code>.</Field>
+  </Fields>
+  <p><strong>Returns</strong> <code>response</code>, <code>payment</code>, <code>transaction</code> and <code>paid</code>, which is <code>yes</code> only if your RPC server shows exactly this payment as confirmed. After <code>unknown</code>, look it up before you pay again. <strong>Throws</strong> a <code>PaymentLimitError</code> if the price is above <code>maxAmount</code>.</p>
+
+  <H3 id="prepare-exact-payment">prepareExactPayment and sendExactPayment</H3>
+  <p>The two steps of <code>exactFetch</code>. The first signs a payment for a 402 answer and sends nothing. The second sends it with the original request. The same payment can be sent again without paying twice, for example after <code>settlement_pending</code>.</p>
+  {sig('function prepareExactPayment(\n  url: string | URL,\n  answer: Response,\n  options: ExactPaymentOptions,\n): Promise<PreparedExactPayment>\n\nfunction sendExactPayment(\n  payment: PreparedExactPayment,\n  init: { method?: string; headers?: HeadersInit; body?: BodyInit | null; signal?: AbortSignal | null },\n  options: Pick<ExactPaymentOptions, "rpc" | "fetch">,\n): Promise<{ response: Response; transaction: string; paid: "yes" | "unknown" }>')}
+
+  <H3 id="create-exact-facilitator">createExactFacilitator</H3>
+  <p>Settles standard payments straight to the seller. Its key pays the network fees, so read <a href="https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments">the risks</a> first.</p>
+  {sig('function createExactFacilitator(options: ExactFacilitatorOptions): ExactFacilitator')}
+  <Block title="facilitator.ts" code={sample.exactFacilitator} />
+  <Fields title="Options">
+    <Field name="network" type="ExactNetwork" required>The network to settle on.</Field>
+    <Field name="feePayer" type="Uint8Array" required>The Ed25519 secret key that pays the fees: 32 or 64 bytes. Keep little SOL on it.</Field>
+    <Field name="rpcUrl" type="string" required>Your own RPC server for this network.</Field>
+    <Field name="store" type="PaymentStore">Records used payments. Required on Mainnet, where every instance has to share it.</Field>
+    <Field name="payTo" type="string[]">The only wallets whose sales you pay the fees for. Without it, anyone can have you pay for theirs.</Field>
+    <Field name="assets" type="string[], default USDC">The token mints to accept.</Field>
+    <Field name="maxComputeUnits" type="number, default 200,000">The most compute units of one payment.</Field>
+    <Field name="maxComputeUnitPrice" type="number, default 50,000">The highest priority fee, in millionths of a lamport for each compute unit.</Field>
+    <Field name="confirmTimeoutMs" type="number, default 30,000">How long to wait for a payment to be confirmed.</Field>
+    <Field name="fetch" type="typeof fetch">Used to call the RPC server.</Field>
+  </Fields>
+  <p><strong>Returns</strong> an <code>ExactFacilitator</code> with <code>verify</code>, <code>settle</code>, <code>supported</code>, <code>isReady</code> and the address <code>feePayer</code>. Pass it to <code>standardExact</code> as <code>facilitator</code>, or to <code>createFacilitator</code> as <code>exact</code>.</p>
+
+  <H3 id="exact-offer">isExactOffer and constants</H3>
+  <p><code>isExactOffer(offer, network, asset)</code> says whether this client can pay an entry of <code>accepts</code>. <code>NETWORK_SOLANA_MAINNET</code> and <code>NETWORK_SOLANA_DEVNET</code> are the CAIP-2 names of the networks, and <code>EXACT_USDC</code> has the USDC mint of each.</p>
 
   <H2 id="wallets">Wallets and wire format</H2>
   <p>A test network wallet is an ML-DSA-44 key pair that is made from a 32-byte seed. Save the seed, and you can always make the wallet again.</p>
@@ -903,6 +963,14 @@ export default <>
     ['DeliveryReceiptFields', 'What a receipt says about the payment'],
     ['EdgenetSignRequest', 'What the beforeEdgenetSign option gets'],
     ['EncryptedResponse', 'The envelope of an encrypted answer'],
+    ['ExactFacilitatorOptions', 'The options of createExactFacilitator (/x402)'],
+    ['ExactNetwork', 'The networks of standard payments (/x402)'],
+    ['ExactPaymentOptions', 'The options of exactFetch and prepareExactPayment (/x402)'],
+    ['ExactResult', 'What exactFetch returns (/x402)'],
+    ['ExactSeller', 'What standardExact returns, for the exact option of a paywall'],
+    ['ExactSettler', 'What a facilitator needs to settle standard payments'],
+    ['ExactSignRequest', 'What beforeSign and beforeExactSign get for a standard payment (/x402)'],
+    ['ExactWallet', 'A wallet that signs standard payments (/x402)'],
     ['ExpectedBridgeInstructions', 'What checkBridgeInstructions compares a transaction with'],
     ['ExpectedSession', 'The session that the session checks compare with'],
     ['ExpressRequest', 'The parts of Express’s request that the paywall uses (/express)'],
@@ -961,6 +1029,7 @@ export default <>
     ['Pq402ToolOptions', 'The options of createPq402Tool (/agents)'],
     ['Pq402ToolResult', 'What a tool call returns to the model (/agents)'],
     ['PreparedBridgePayment', 'A signed Bridge payment that hasn’t been sent'],
+    ['PreparedExactPayment', 'A signed standard payment that isn’t sent yet (/x402)'],
     ['PreparedPayment', 'A signed payment that hasn’t been sent'],
     ['PreparePaymentOptions', 'The options of preparePayment'],
     ['PromoCodeInput', 'A promo code, with a percentage or an amount off'],
@@ -1025,6 +1094,8 @@ export default <>
     ['SpendingRules', 'The daily limits of a policy on one network (/agents)'],
     ['SplitPayment', 'A recipient of a split, with its amount'],
     ['SplitShare', 'A recipient of a split and its basis points'],
+    ['StandardExactOptions', 'The options of standardExact (/x402)'],
+    ['SupportedKind', 'One entry of kinds in getSupported'],
     ['TxV2Signer', 'An ML-DSA-44 key pair with its Solana address'],
     ['UnlockKey', 'The buyer’s secret for one purchase'],
     ['UnlockProblem', 'Why a purchase can’t be opened'],

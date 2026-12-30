@@ -4,6 +4,23 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 
 ## [Unreleased]
 
+Sellers can take standard x402 payments in USDC on Solana next to PQ402's own, and agents can pay standard x402 sellers. Both are off until you turn them on.
+
+These payments are ordinary Ed25519 transactions. They have no ML-DSA authorization and no receipt.
+
+### Check before you update
+
+- **`GET /supported` and `getSupported()` have a new shape,** which the official x402 packages can read. Each entry of `signers` is now a list of addresses instead of one address. Every kind has an `x402Version`, and there is an `extensions` list, which is empty. Code that reads `signers` has to change.
+- **TypeScript:** `SupportedKind` has a new required field, `x402Version`.
+
+### Added
+
+- **`@pq402xyz/sdk/x402`, for the `exact` scheme of x402 on Solana.** `standardExact` makes an offer for the new `exact` option of a paywall. Any client of the scheme can then pay, also one that doesn't know PQ402. PQ402's own offers stay as they are. `withPQ402` and `pq402Middleware` don't take the option, because they promise a receipt. With `networks: []`, a route makes only the standard offer, which some directories need. [How it works](docs/PROTOCOL.md#standard-x402-payments)
+- **`createExactFacilitator`** settles these payments straight to the seller, alone or as the `exact` option of `createFacilitator`. Whoever runs it pays the network fees. It accepts only version 0 transactions with a fixed layout, caps the compute price, simulates each payment before it sends it and settles each payment once. Read [the risks](docs/THREAT-MODEL.md#standard-x402-payments) before you run it on Mainnet.
+- **`exactFetch`** pays standard x402 sellers, up to a limit that you have to set. `prepareExactPayment` and `sendExactPayment` do the same in two steps.
+- **`mainnet.standardExact` in `createPq402Fetch` and `createPq402Tool`** lets an agent pay standard x402 sellers in USDC. The limits, the budget and the spending policy for Mainnet apply. `beforeExactSign` sees each such transaction before it is signed.
+- `mainnetWalletFromSecretKey` also signs transactions with several signers, in its own place.
+
 ## [0.11.1] - 2026-12-29
 
 A fix for code that reads TransactionV2 bytes with the SDK or the Rust crate. Payments aren't affected.

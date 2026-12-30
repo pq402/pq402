@@ -843,6 +843,15 @@ A paywall answers 402 with the reason in `error`. The hosted API answers 400.
 
 `errorMessage` has the reason as text for people, and can change. A paywall's 402 has only the code, and the transaction ID in `X-PQ402-TRANSACTION`, so a buyer can't tell these cases apart and shouldn't pay again before looking the transaction up. Common causes are too little test SOL in the paying wallet, and a recipient that has never held SOL and would get less than Edgenet's rent minimum, 890,880 lamports.
 
+For a [standard x402 payment](#standard-x402-payments), `settle` can also answer:
+
+| Code | Meaning |
+|---|---|
+| `duplicate_settlement` | This payment was already settled, or is being settled now |
+| `settlement_pending` | The payment was sent and isn't confirmed yet. Send the same payment again to get the result, and don't make a new one. If the store keeps no settlement records, look up `transaction` instead |
+| `invalid_exact_svm_transaction_simulation_failed` | The transaction would fail, so it wasn't sent. The usual reasons are too little money or an old blockhash |
+| `invalid_exact_svm_transaction_failed` | The transaction failed on the chain, so no money moved |
+
 ### From receipt recovery
 
 `/settle/recover` answers with these in `errorReason`, or with a code from [verify](#from-verify). Only `transaction_failed` says that a payment didn't go through.
@@ -1099,14 +1108,74 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 
 ## Compatibility with x402
 
-PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. It differs in four ways:
+PQ402 uses x402 version 2 names and shapes: `PaymentRequired`, `accepts`, the `exact` scheme and the three `PAYMENT-*` headers. Its own payments differ in four ways:
 
 - The networks are PQ402's own.
 - Payments travel in the body.
 - The receipt is an addition.
 - The price is [a minimum](#whether-a-payment-may-exceed-the-price) for a payment to one recipient.
 
-A standard x402 Solana client can't pay a PQ402 server, because TransactionV2 isn't supported there and Bridge Mode needs an authorization. `@x402/svm` 2.35.0 accepts versions 0 and 1.
+A client of standard x402 can't make these payments, because it knows neither TransactionV2 nor the authorization of Bridge Mode. `@x402/svm` 2.35.0 accepts versions 0 and 1. A seller can take its payments too, as follows.
+
+### Standard x402 payments
+
+A paywall can also take payments of x402's own [`exact` scheme on Solana](https://github.com/x402-foundation/x402/blob/main/specs/schemes/exact/scheme_exact_svm.md), which any client of that scheme can make. It is off unless the seller sets it. PQ402's own payments don't change.
+
+**A standard payment is an ordinary Ed25519 transfer. It has no ML-DSA authorization and gets no PQ402 receipt.** `withPQ402` and `pq402Middleware` promise a receipt, so they don't offer it.
+
+The seller adds an offer from `@pq402xyz/sdk/x402`:
+
+```ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  networks: ["solana-mainnet-bridge"], priceUsdc: 10_000, payTo, facilitatorUrl: PQ402_API_BASE,
+  exact: standardExact({ network: NETWORK_SOLANA_MAINNET, amount: 10_000, payTo, facilitatorUrl: x402FacilitatorUrl }),
+});
+
+export { handler as GET, handler as POST };
+```
+
+It comes last in `accepts`:
+
+```json
+{
+  "scheme": "exact",
+  "network": "solana:5eykt4UsFv8P8NJdTREpY1vzqKqZKvdp",
+  "amount": "10000",
+  "asset": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+  "payTo": "<the seller's wallet>",
+  "maxTimeoutSeconds": 60,
+  "extra": { "feePayer": "<from the facilitator's /supported>", "transactionVersions": [0], "paymentFlow": "upfront" }
+}
+```
+
+- **The network's name tells the two apart.** Standard offers use CAIP-2 names, and PQ402's networks have names of their own.
+- **Real and test money stay apart.** A Mainnet offer goes only with `solana-mainnet-bridge`, and a devnet offer only with a test network.
+- **The payment travels in the `PAYMENT-SIGNATURE` header**, so the request keeps its method and body. It settles before the handler runs, and the result is in `PAYMENT-RESPONSE`, also after a refusal.
+- **The facilitator is the seller's choice.** Any that settles the scheme works. Without an answer from it, the standard offer is left out and the others stay.
+- **The standard offer alone:** with `networks: []` and `exact`, a route makes no other offer. Tools that check every network against CAIP-2 refuse a whole 402 that also lists a PQ402 network, so directories may need such a route.
+
+`createExactFacilitator` settles these payments, alone or as the `exact` option of `createFacilitator`. It is off by default, also in the site's own facilitator, whose settings are in [`.env.example`](../.env.example). Whoever runs it pays the network fees, and never holds the money. It checks:
+
+1. The scheme, network, amount, asset and recipient are the same in the payment and in the seller's terms. The asset is on its list, which is USDC by default, and so is the seller, if it has a list.
+2. The transaction is version 0, at most 1,232 bytes, without address lookup tables, and has two signers: the fee payer first, then the buyer, whose signature is valid.
+3. No instruction names the fee payer.
+4. The instructions are a compute limit, a compute price, one `TransferChecked` and optional memos, in this order. The limit and the price are at most 200,000 units and 50,000 millionths of a lamport by default. Lighthouse checks may stand between them. Anything else is refused.
+5. The transfer goes from the buyer to the seller's token account, for exactly the price.
+6. No memo starts with `pq402:`. Bridge Mode reads such a memo as its own, so one transfer could otherwise count twice. The paywall checks this too, whatever facilitator it uses.
+7. The seller's token account exists, and a simulation of the transaction succeeds.
+
+Only then does it claim the message's hash in the store, add the fee payer's signature and send the transaction. A payment that is sent but not confirmed in time gives `settlement_pending` with the transaction's signature. The same request can then be sent again, and gets the result once.
+
+Not supported: transactions of version 1, smart wallets, splits, and creating the seller's token account.
+
+**Paying standard sellers.** `exactFetch` pays an offer of the scheme, up to a `maxAmount`. `createPq402Fetch` does it only with `mainnet.standardExact: true`, in USDC, within the same limits and policy as its other Mainnet payments, and only if the seller makes no PQ402 offer. Both build the transaction themselves and refuse one that the wallet changed, so wallets that add instructions don't work. A payment counts as made only if the buyer's own RPC server shows exactly the signed message as confirmed.
+
+### Codes of standard payments
+
+The codes are those of x402's reference code, which start with `invalid_exact_svm_`, `split_` or `unsupported_`. PQ402 adds two. `pay_to_not_allowed` means that the facilitator doesn't pay the fees for this seller. `solana_unavailable` means that its RPC server gave no usable answer, and that nothing was sent.
 
 ### Whether a payment may exceed the price
 
@@ -1120,5 +1189,7 @@ Yes, if it has one recipient. The facilitator and the paywalls take the price as
 | [Several recipients](#payments-to-several-recipients), on both networks | Refused with `split_mismatch` | The price |
 | A deposit for a [session](#sessions) | Refused with `deposit_mismatch`, because it has to be exactly the cap | |
 | [Checkout Links](#pq402-pay) and [paid APIs on Mainnet](#paid-apis-on-mainnet) | Refused before anything is sent. A Mainnet transfer that the buyer has already sent counts if its authorization names exactly the price and the request leaves out `signedTransaction`. A QR payment has to be exactly the price | What the transfer sent |
+
+A [standard x402 payment](#standard-x402-payments) has to be exactly the price.
 
 The SDK's clients always pay exactly the price.

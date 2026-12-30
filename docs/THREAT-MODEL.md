@@ -68,7 +68,7 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 | Pay with free Devnet SOL | Refused. The RPC server has to have Mainnet's genesis hash | `bridge-mainnet.test.ts` |
 | Take Redis or the RPC server down | Nothing is accepted, and paywalls stop asking for money | `bridge-mainnet.test.ts` |
 | Ask a client for too much, or in an asset it didn't expect | Refused before anything is signed. SOL and USDC have separate limits, with no default | `bridge-mainnet.test.ts` |
-| Get an ordinary client or the MCP server to spend real money | Refused. Only `bridgeFetch` and `prepareBridgePayment` do | `bridge-mainnet.test.ts` |
+| Get an ordinary client or the MCP server to spend real money | Refused. Real money needs a wallet and a limit for it: in `bridgeFetch`, `prepareBridgePayment`, the `mainnet` option of the agent tools, or `exactFetch` | `bridge-mainnet.test.ts` |
 | Have the wallet change the payment while signing | Not sent | `bridge-mainnet.test.ts` |
 | Change any byte of a transaction whose digest was authorized: an instruction, the fee, the blockhash or the order of accounts | `transaction_digest_mismatch`. The client and a server that sends the transfer refuse before money moves, and the finalized bytes are compared too | `bridge-digest.test.ts`, `pay-api.test.ts` |
 | Fail the optional Qavvi review, or answer it for another payment | Nothing is signed | `qavvi.test.ts` |
@@ -89,6 +89,36 @@ An ordinary Ed25519 transfer pays. An ML-DSA-65 authorization says beforehand wh
 - **The optional Qavvi review covers the terms, not the signed transaction.** Its worker sees a stand-in with the same payer, recipient, amount and blockhash. From 0.8.0 its challenge commits to the digest of the exact transaction, so it can't be used for another one, and PQ402 compares the bytes. Nobody but PQ402's own code and the wallet looks at what else is in them. Using it means trusting `@qavvi/capsules` and running it in the same process as your wallet key. PQ402 hasn't audited it, and never loads it unless you use the guard. A review digest in a receipt shows which review the buyer named, not that PQ402 checked it. The same goes for `qavviVerdict`: the facilitator checks that it fits the payment, and never sees the review itself.
 - **The transaction's digest is optional.** Without `bindTransaction` or a review, a wallet may add instructions, and only the transfer and the memo are checked. With it, a transaction that a buyer sends by some other program is compared only after it landed: a different one buys nothing, and its money doesn't come back.
 - **The hosted API has a shared limit on Mainnet checks.** Someone could use it up and delay other payments. The proofs stay good.
+
+## Standard x402 payments
+
+A seller can also take payments of x402's own `exact` scheme on Solana, and an agent can pay with it. Both are off by default. [How it works](PROTOCOL.md#standard-x402-payments)
+
+**These payments are ordinary Ed25519 transactions.** They have no ML-DSA authorization and no receipt, so nothing about them is post-quantum. What shows that one was paid is the transaction on the chain.
+
+The facilitator signs as the fee payer, so its SOL is the main thing at risk:
+
+| Attack | Result | Where it's tested |
+|---|---|---|
+| Have the fee payer's signature move its own money | Refused. No instruction may name the fee payer, and only two signers are allowed | `x402-facilitator.test.ts` |
+| Hide an account in a lookup table, or add another program | Refused. Lookup tables, unknown programs and unknown instructions aren't accepted | `x402-facilitator.test.ts` |
+| Drain the fee payer with a high priority fee | Refused. By default, one payment can cost at most 20,000 lamports: 10,000 for two signatures and 10,000 for priority | `x402-facilitator.test.ts` |
+| Have it pay for transactions that fail | Each one is simulated before the fee payer's signature leaves the server. One that changes its outcome after that can still cost a fee | `x402-facilitator.test.ts` |
+| Settle one payment twice, at once or later | `duplicate_settlement`. The message's hash is claimed in the store, in one step, before the transaction is sent | `x402-facilitator.test.ts` |
+| Pay too little, pay someone else, or send another token | Refused, from the instruction itself | `x402-facilitator.test.ts` |
+| Pay with devnet tokens on Mainnet | Refused. The RPC server has to have the network's genesis hash | `x402-facilitator.test.ts` |
+| Use one Mainnet transfer as a standard payment and again in Bridge Mode | Refused by the facilitator and by the paywall. Memos that start with `pq402:` belong to Bridge Mode | `x402-facilitator.test.ts` |
+| Have a buyer's client believe a payment that didn't happen | It counts one as made only if the buyer's own RPC server shows exactly the signed message as confirmed. Otherwise the outcome is unknown | `x402-client.test.ts` |
+| Ask an agent for more than its limits, or for a token other than USDC | Refused before anything is signed. The limits and the policy are those for USDC on Mainnet | `x402-client.test.ts` |
+
+**What you still trust, and what can go wrong:**
+
+- **Valid payments cost the operator money.** Someone can sell to themselves in tiny amounts and have you pay each fee. Set `payTo` to the sellers you know, limit requests, and keep little SOL on the fee payer. Its key is in the server's memory and should be used for nothing else.
+- **Every facilitator process has to share one store.** Mainnet needs one to be set. With separate stores, or one that forgets, the same payment could be reported as settled twice.
+- **A pending payment may still land.** `settlement_pending` means that it was sent. The buyer can send the same payment again and gets the result once. If the store keeps no settlement records, a repeat gets `duplicate_settlement`, and the transaction has to be looked up.
+- **A seller trusts the facilitator it picked.** The paywall checks the terms and the memo, but takes the facilitator's word that a payment settled. It also learns each payment and the URL that was paid for.
+- **Whoever has the signed payment can have it settled** until its blockhash expires, in a minute or two. It can only pay the seller named in it. So the client treats every payment that it sent as possibly spent, whatever the seller answers.
+- **`confirmed` isn't `finalized`.** The facilitator and the client stop at `confirmed`, as x402's reference code does.
 
 ## Encrypted responses
 
@@ -244,7 +274,7 @@ What it doesn't do:
 1. **A slow confirmation can cost the payer.** If a payment lands after the facilitator stops waiting, the payer has paid and gets `settlement_failed` with the transaction ID instead of the resource. From 0.10.0, the payer can [get the receipt](PROTOCOL.md#when-a-receipt-is-lost) once the payment has landed, but not the resource. The seller has to resolve that by hand. The same goes for a Mainnet transfer whose claim was made late, or while the store could neither answer nor be read.
 2. **So can a failing handler.** The paywall settles before it runs the seller's code. If that code throws, the payment stands. Only `@pq402xyz/sdk/next` then answers with the receipt.
 3. **The client's spending limit is per request.** A server can charge repeatedly. The [agent tools](../packages/sdk/README.md#give-an-agent-a-payment-tool) add a total, but it is kept in memory and a restart resets it. From 0.11.0, a [spending policy](#spending-policies) adds limits for 24 hours that a store can keep. Keep only what an agent may spend in its wallet.
-4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. On a network with real money, this would need its own defense.
+4. **The facilitator pays every fee.** Anyone can make it spend 10,000 lamports with each valid payment. Rate limits slow this down. On Edgenet the SOL is free. For standard x402 payments on Mainnet it is real money, and the operator needs [its own limits](#standard-x402-payments).
 5. **Rate limits are counted on each server**, so the real limit can be higher than the published one.
 6. **`confirmed` isn't `finalized`.** This applies to Edgenet. In principle a confirmed transaction could still be dropped.
 7. **Signing isn't constant-time.** The cryptography is [`@noble/post-quantum`](https://github.com/paulmillr/noble-post-quantum), written in JavaScript. Its author states that it makes no constant-time claim, and that it has been self-audited but not independently audited. Don't sign where an attacker can time you closely, such as on shared hardware.

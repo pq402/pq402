@@ -475,6 +475,36 @@ export const payReviewed = (url: string, options: BridgePaymentOptions) =>
 
 To check Mainnet payments with your own facilitator, give it an RPC server you trust and a store that survives a restart: `createFacilitator({ mainnetRpc: new MainnetRpc({ url }), store })`.
 
+## Standard x402 payments
+
+Needs a release after 0.11.1. With `exact`, a paywall also takes payments from any client of x402's `exact` scheme on Solana, in USDC. It is off by default.
+
+```ts
+import { nextPaywall, PQ402_API_BASE } from "@pq402xyz/sdk";
+import { NETWORK_SOLANA_MAINNET, standardExact } from "@pq402xyz/sdk/x402";
+
+const payTo = "YOUR_MAINNET_WALLET"; // it needs a USDC account already
+
+const handler = nextPaywall(async () => Response.json({ report: "paid content" }), {
+  networks: ["solana-mainnet-bridge"], // real money
+  priceUsdc: 10_000, // 0.01 USDC
+  payTo,
+  facilitatorUrl: PQ402_API_BASE,
+  exact: standardExact({
+    network: NETWORK_SOLANA_MAINNET,
+    amount: 10_000,
+    payTo,
+    facilitatorUrl: "https://facilitator.example", // your x402 facilitator
+  }),
+});
+
+export { handler as GET, handler as POST };
+```
+
+These are ordinary Ed25519 payments. They have no ML-DSA authorization and no receipt, so `withPQ402` and `pq402Middleware` don't offer them.
+
+To pay standard x402 sellers, set `mainnet.standardExact: true` in `createPq402Fetch`, or use `exactFetch` with a `maxAmount`. `createExactFacilitator` settles standard payments, and its key pays the network fees. [How it works and what isn't supported](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md#standard-x402-payments) · [Risks](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md#standard-x402-payments)
+
 ## Run your own facilitator
 
 `createFacilitator()` returns `verify`, `settle`, `recoverReceipt`, `getSupported` and `getStatus`. If you run more than one server, give them a shared `store`, such as `RedisRestPaymentStore`. Otherwise, the same payment could be used on two servers at once. The Redis database must never evict keys (`noeviction`): an evicted claim lets a payment be used again. Set `apiBase` to your own address, which `/status` and `/supported` report. For the whole site with payment links, set [`PQ402_PUBLIC_URL`](https://github.com/pq402/pq402#run-the-site-and-facilitator).

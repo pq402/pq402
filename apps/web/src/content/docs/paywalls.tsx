@@ -66,11 +66,12 @@ export default <>
     <Field name="payTo" type="string">Where the money goes. Required with <code>facilitatorUrl</code>, unless the environment variable <code>PQ402_PAY_TO</code> is set. On Mainnet it has to be an ordinary wallet.</Field>
     <Field name="facilitatorUrl" type="string">The facilitator’s API. Pass <code>PQ402_API_BASE</code> for the hosted one.</Field>
     <Field name="facilitator" type="Facilitator">A facilitator in your own process, from <code>createFacilitator</code>. If you set neither this nor <code>facilitatorUrl</code>, the paywall creates one, so always set one of them.</Field>
-    <Field name="networks" type="array">One network, the test network by default. A route can’t combine networks, or test money would buy what others pay real money for.</Field>
+    <Field name="networks" type="array">One network, the test network by default. A route can’t combine networks, or test money would buy what others pay real money for. An empty list with <code>exact</code> leaves only the standard offer.</Field>
     <Field name="origin" type="string">Your server’s public origin: only a scheme and a host.</Field>
     <Field name="basePath" type="string">As in the options above.</Field>
     <Field name="description, mimeType" type="string">As in the options above.</Field>
     <Field name="maxTimeoutSeconds" type="number">The time limit in the terms. The default is 60, and 300 on Mainnet.</Field>
+    <Field name="exact" type="ExactSeller">Also takes <a href="#standard-x402">standard x402 payments</a>. Off by default.</Field>
     <Field name="rpc" type="EdgenetRpc">The RPC server on the test network that the terms take their blockhash from.</Field>
     <Field name="fetch" type="function">Replaces <code>fetch</code> for calls to the facilitator.</Field>
   </Fields>
@@ -83,6 +84,21 @@ export default <>
   <p>To run it on Node.js, install it with <code>{more.standardInstall}</code> and start it with <code>npx tsx server.ts</code>.</p>
   <p>These two don’t answer <code>OPTIONS</code> themselves. Handle preflight requests before you call them. If your handler throws, the error reaches your server without the receipt, so catch it and answer with a <code>Response</code>.</p>
   <p><code>expressPaywall</code>, also in the main entry, sends what your handler returns: a <code>Response</code>, or a value as JSON. The handler can also answer through <code>res</code> before it returns. It needs <code>express.json()</code> before it. For new Express code, use <code>paywall</code> or <code>pq402Middleware</code>.</p>
+
+  <H2 id="standard-x402">Take standard x402 payments</H2>
+  <p>With the <code>exact</code> option, any client of x402’s <code>exact</code> scheme on Solana can pay your route in USDC, also one that doesn’t know PQ402. It is off by default, and it needs a release after 0.11.1.</p>
+  <Block title="app/api/report/route.ts" code={more.paywallExact} />
+  <Note kind="warning" title="Ordinary Ed25519 payments"><p>A standard payment has no ML-DSA authorization and no PQ402 receipt. Your handler gets <code>settle</code> with the payer and the transaction, and <code>payment.receipt</code> is null. <code>withPQ402</code> and <code>pq402Middleware</code> don’t take this option, because they promise a receipt.</p></Note>
+  <ul>
+    <li><strong>The facilitator is your choice.</strong> Use any x402 facilitator that settles <code>exact</code> on Solana, or <a href="/docs/sdk#create-exact-facilitator">run your own</a>. You trust it to say truthfully that a payment settled. The money goes straight to your wallet.</li>
+    <li><strong>Your wallet needs a USDC account already.</strong> A payment doesn’t create one.</li>
+    <li><strong>Mainnet goes with Mainnet.</strong> A standard Mainnet offer needs <code>solana-mainnet-bridge</code> next to it, and a devnet offer needs a test network.</li>
+    <li><strong>Some payments aren’t supported:</strong> smart wallets, splits and transactions of version 1. The amount has to be exactly the price.</li>
+    <li><strong>If the facilitator is down</strong>, the standard offer is left out, and PQ402’s own offers stay.</li>
+  </ul>
+  <H3 id="standard-only">Only the standard offer</H3>
+  <p>Directories and tools that allow only CAIP-2 network names refuse a whole 402 that also lists a PQ402 network. For them, give a route the standard offer alone:</p>
+  <Block title="app/api/report/route.ts" code={more.paywallExactOnly} />
 
   <H2 id="post">Payments arrive by POST</H2>
   <p>A signed payment is about 20 KB as a base64 header, more than Node.js accepts by default. The buyer’s client asks with GET, gets the 402 and then sends the payment as the JSON body of a POST to the same URL.</p>

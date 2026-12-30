@@ -154,6 +154,16 @@ export default <>
     ['transaction_digest_mismatch', <>It isn’t, byte for byte, the transaction named in <code>transactionDigest</code></>, <>{stop} Look it up and contact the seller. Use a wallet that signs transactions unchanged.</>],
     ['transaction_too_old', 'It landed more than 24 hours ago', <>{stop} It can’t be claimed any more, so contact the seller.</>],
   ])}
+  <H3 id="standard-x402">Standard x402 payments</H3>
+  <p>Only for <a href="/docs/paywalls#standard-x402">standard x402 payments</a>. Other codes that start with <code>invalid_exact_svm_</code>, <code>split_</code> or <code>unsupported_</code> say which rule the transaction broke. They have the names that x402 gives them.</p>
+  {list('Errors about standard x402 payments', [
+    ['settlement_pending', 'The payment was sent and isn’t confirmed yet', <>{stop} Send the same payment again shortly.</>],
+    ['duplicate_settlement', 'This payment was already settled, or is being settled now', <>{stop} Look up the transaction.</>],
+    ['pay_to_not_allowed', 'The facilitator doesn’t pay network fees for this seller', 'As the seller, use another facilitator or have your wallet added.'],
+    ['solana_unavailable', 'The facilitator’s RPC server gave no usable answer, so nothing was sent', 'Send the same payment again later.'],
+    ['invalid_exact_svm_recipient_ata_missing', 'The seller’s wallet has no account for the token', 'As the seller, create it first.'],
+    ['invalid_exact_svm_transaction_simulation_failed', 'The transaction would fail, so it wasn’t sent. Often the buyer has too little money, or the blockhash is too old', 'Check the balance and sign a new payment.'],
+  ])}
   <H3 id="verify-functions">Receipt checks in the SDK</H3>
   <p><code>verifyDeliveryReceipt</code> returns the first four. The last comes from <code>checkSignedBridgeTransaction</code>, which otherwise uses codes from the sections above.</p>
   {list('Reasons from verifyDeliveryReceipt and checkSignedBridgeTransaction', [
