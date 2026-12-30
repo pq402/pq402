@@ -1,7 +1,8 @@
-import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
+import { createFacilitator, MainnetRpc, MemoryPaymentStore, RedisRestPaymentStore, type ExactSettler, type Facilitator, type FacilitatorOptions, type PaymentStore, type ReviewSponsorOptions } from "@pq402xyz/sdk";
 import { recordSettlement } from "./feed";
 import { PAY_KEEP } from "./pay-rules";
 import { publicOrigin } from "./public-origin";
+import { standardExactSettings, standardExactSettler } from "./standard-exact";
 
 const globalState = globalThis as typeof globalThis & { __pq402Facilitator?: Facilitator; __pq402Payments?: PaymentStore };
 
@@ -71,6 +72,17 @@ function facilitatorWith(options: FacilitatorOptions): Facilitator {
   }
 }
 
+/** Standard x402 payments, whose network fees this server pays. A mistake in the settings turns only them off. */
+function standardExact(store: PaymentStore, shared: boolean): ExactSettler | undefined {
+  try {
+    const settings = standardExactSettings();
+    return settings && standardExactSettler(settings, store, shared);
+  } catch (error) {
+    console.error(`[pq402] Standard x402 payments are off: ${(error as Error).message}`);
+    return undefined;
+  }
+}
+
 export function getFacilitator(): Facilitator {
   if (!globalState.__pq402Facilitator) {
     const store = sharedPaymentStore();
@@ -79,7 +91,7 @@ export function getFacilitator(): Facilitator {
     const mainnetRpc = store && mainnetUrl ? new MainnetRpc({ url: mainnetUrl, timeoutMs: 5_000 }) : undefined;
     const origin = publicOrigin();
     const payments = (globalState.__pq402Payments = store ?? new MemoryPaymentStore());
-    const facilitator = facilitatorWith({ store: payments, mainnetRpc, ...(origin !== null && { apiBase: `${origin}/api/v1` }) });
+    const facilitator = facilitatorWith({ store: payments, mainnetRpc, exact: standardExact(payments, store !== undefined), ...(origin !== null && { apiBase: `${origin}/api/v1` }) });
     // Every route settles through this one method, so the public feed misses nothing and holds only real settlements.
     const settle = facilitator.settle.bind(facilitator);
     facilitator.settle = async (request) => {

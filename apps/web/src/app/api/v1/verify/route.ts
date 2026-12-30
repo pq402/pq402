@@ -1,6 +1,6 @@
 import { getFacilitator } from "@/lib/facilitator";
 import { json, optionsResponse } from "@/lib/cors";
-import { bridgeTotalLimiter, clientIp, rateLimitExceeded, verifyRateLimiter, type RateLimitResult } from "@/lib/rate-limit";
+import { bridgeTotalLimiter, clientIp, rateLimitExceeded, verifyRateLimiter, standardTotalLimiter, type RateLimitResult } from "@/lib/rate-limit";
 import { NETWORK_MAINNET_BRIDGE, type FacilitatorRequest } from "@pq402xyz/sdk";
 
 export const runtime = "nodejs";
@@ -33,6 +33,11 @@ export async function POST(request: Request) {
     const shared = bridgeTotalLimiter.check("all");
     if (!shared.allowed) return tooMany(shared, request);
   }
-  const result = await getFacilitator().verify(body);
+  const facilitator = getFacilitator();
+  if (facilitator.exact && body.paymentRequirements?.network === facilitator.exact.network) {
+    const shared = standardTotalLimiter.check("all");
+    if (!shared.allowed) return tooMany(shared, request);
+  }
+  const result = await facilitator.verify(body);
   return json(result, result.isValid ? 200 : 400, undefined, request);
 }

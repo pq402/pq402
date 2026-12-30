@@ -256,6 +256,12 @@ describe("the document", () => {
     expect(JSON.stringify(publicSpec(text))).not.toMatch(/treasury|buyback|reserve\b/i);
   });
 
+  it("has every request body in place, because x402scan's reader refuses a document with a reference there", () => {
+    const bodies = Object.values(publicSpec(text).paths as Document["paths"]).flatMap((item) => operations(item).map(([, operation]) => (operation as unknown as { requestBody?: Json }).requestBody)).filter((body) => body !== undefined);
+    expect(bodies.length).toBeGreaterThan(3);
+    for (const body of bodies) expect(body).toHaveProperty("content");
+  });
+
   it("lists every route and method, and no others", () => {
     const real = Object.entries(routes).flatMap(([path, module]) => METHODS.filter((method) => method in module).map((method) => `${method} ${path}`));
     const documented = Object.entries(doc.paths).flatMap(([path, item]) => operations(item).map(([method]) => `${method.toUpperCase()} ${path}`));
@@ -265,14 +271,17 @@ describe("the document", () => {
 
   it("has examples that match their schemas", () => {
     let count = 0;
+    // A YAML alias, such as a request body that three paths share, is one text and one object.
+    const seen = new Set<unknown>();
     (function walk(node: unknown, pointer: string): void {
       if (!node || typeof node !== "object") return;
       const { schema, examples } = node as Partial<Media>;
       if (schema && examples) {
         for (const [name, { value }] of Object.entries(examples)) {
           expectValid(`${pointer}/schema`, value, `${pointer} ${name}`);
-          count += 1;
+          if (!seen.has(examples)) count += 1;
         }
+        seen.add(examples);
         return;
       }
       for (const [key, value] of Object.entries(node)) walk(value, `${pointer}/${key.replaceAll("~", "~0").replaceAll("/", "~1")}`);
@@ -1288,7 +1297,7 @@ describe("the examples are what the handlers answer", () => {
   };
 
   it("/verify and /settle", async () => {
-    const request = example("/components/requestBodies/Payment/content/application~1json", "exact-price");
+    const request = example("/paths/~1verify/post/requestBody/content/application~1json", "exact-price");
     expect(request).toEqual(vector("exact-price"));
     expect((await call("POST", "/verify", { body: request })).body).toEqual(example(media("/verify", "post", 200), "exact-price"));
     const low = await call("POST", "/verify", { body: vector("one-lamport-below-the-price") });

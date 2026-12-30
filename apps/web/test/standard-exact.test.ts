@@ -1,0 +1,249 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { base58Encode, decodeHeaderJson, encodeHeaderJson, mainnetWalletFromSecretKey, type FacilitatorRequest, type PaymentRequirements } from "@pq402xyz/sdk";
+import { EXACT_USDC, NETWORK_SOLANA_DEVNET, NETWORK_SOLANA_MAINNET, prepareExactPayment } from "@pq402xyz/sdk/x402";
+import { POST as settleRoute } from "@/app/api/v1/settle/route";
+import { GET as supportedRoute } from "@/app/api/v1/supported/route";
+import { POST as verifyRoute } from "@/app/api/v1/verify/route";
+import { getFacilitator } from "@/lib/facilitator";
+import { resetPayMemory } from "@/lib/pay-store";
+import { resetRateLimiters, standardSettleTotalLimiter, standardTotalLimiter } from "@/lib/rate-limit";
+import { standardExactSettings } from "@/lib/standard-exact";
+import { wellKnown } from "@/lib/well-known";
+import { DroppedAnswer, startSvmChain, type SvmChain } from "../../../tests/support/svm-chain";
+
+const DEVNET_GENESIS = "EtWTRABZaYq6iMfeYKouRu166VU2xqa1wcaWoxPkrZBG";
+const seed = (n: number) => new Uint8Array(32).fill(n);
+const feePayer = mainnetWalletFromSecretKey(seed(61)).address;
+const seller = mainnetWalletFromSecretKey(seed(62)).address;
+const buyer = mainnetWalletFromSecretKey(seed(63));
+const SECRET = base58Encode(seed(61));
+const RPC = "https://rpc.example/?api-key=hidden-rpc-key";
+const NAME = "PQ402_STANDARD_X402_";
+const good = { NETWORK: NETWORK_SOLANA_DEVNET as string, FEE_PAYER_KEY: SECRET, RPC_URL: RPC, PAY_TO: seller };
+type Settings = Record<string, string>;
+const named = (settings: Settings) => Object.fromEntries(Object.entries(settings).map(([name, value]) => [NAME + name, value]));
+
+/** Whatever the computer that runs this has set, the routes see only these. */
+function setUp(settings: Settings) {
+  const none = ["NETWORK", "FEE_PAYER_KEY", "RPC_URL", "PAY_TO", "MAX_COMPUTE_UNITS", "MAX_COMPUTE_UNIT_PRICE", "DAILY_SETTLEMENTS"].map((name) => [NAME + name, ""]);
+  const others = ["KV_REST_API_URL", "KV_REST_API_TOKEN", "UPSTASH_REDIS_REST_URL", "UPSTASH_REDIS_REST_TOKEN", "PQ402_MAINNET_RPC_URL", "PQ402_QAVVI_SPONSOR_MINT", "PQ402_QAVVI_SPONSOR_MIN_BALANCE", "VERCEL"].map((name) => [name, ""]);
+  const keys = { PQ402_MLDSA44_SEED: Buffer.from(seed(1)).toString("base64"), PQ402_MLDSA65_SEED: Buffer.from(seed(3)).toString("base64"), PQ402_AUTO_AIRDROP: "false" };
+  for (const [name, value] of Object.entries({ ...Object.fromEntries([...none, ...others]), ...keys, ...named(settings) })) vi.stubEnv(name, value as string);
+  const state = globalThis as { __pq402Facilitator?: unknown; __pq402Payments?: unknown };
+  delete state.__pq402Facilitator;
+  delete state.__pq402Payments;
+  resetRateLimiters();
+  resetPayMemory();
+}
+
+const networks = async () => {
+  const body = (await (await supportedRoute(new Request("https://pq402.com/api/v1/supported"))).json()) as { kinds: Array<{ network: string }> };
+  return body.kinds.map(({ network }) => network);
+};
+
+let log: ReturnType<typeof vi.spyOn>;
+beforeEach(() => {
+  log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+});
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
+
+describe("the settings", () => {
+  it("are off by default, without a word in the log", async () => {
+    setUp({});
+    expect(standardExactSettings({})).toBeUndefined();
+    expect(await networks()).toEqual(["solana-edgenet-pq"]);
+    expect(getFacilitator().exact).toBeNull();
+    expect(wellKnown(getFacilitator()).networks.map(({ network }) => network)).toEqual(["solana-edgenet-pq"]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("turn it on, with wallets named or with anyone spelled out", async () => {
+    setUp(good);
+    expect(await networks()).toEqual(["solana-edgenet-pq", NETWORK_SOLANA_DEVNET]);
+    expect(getFacilitator().exact!.feePayer).toBe(feePayer);
+    const body = JSON.stringify(getFacilitator().getSupported());
+    for (const hidden of [SECRET, "hidden-rpc-key", "rpc.example"]) expect(body).not.toContain(hidden);
+    expect(wellKnown(getFacilitator()).networks.at(-1)).toEqual({ network: NETWORK_SOLANA_DEVNET, schemes: ["exact"], assets: ["USDC"], realMoney: false, transferSignature: "Ed25519" });
+    expect(standardExactSettings(named(good))).toMatchObject({ payTo: [seller], dailySettlements: 1_000 });
+    expect(standardExactSettings(named({ ...good, PAY_TO: "*" }))!.payTo).toBeUndefined();
+    expect(standardExactSettings(named({ ...good, PAY_TO: `${seller}, ${buyer.address}`, MAX_COMPUTE_UNITS: "90000" }))).toMatchObject({ payTo: [seller, buyer.address], maxComputeUnits: 90_000 });
+  });
+
+  it("take the key as solana-keygen writes it", () => {
+    const pair = [...seed(61), ...new Uint8Array(32).fill(5)];
+    expect(standardExactSettings(named({ ...good, FEE_PAYER_KEY: JSON.stringify(pair) }))!.feePayer).toEqual(Uint8Array.from(pair));
+  });
+
+  const mistakes: Array<[string, Settings]> = [
+    ["no network", { ...good, NETWORK: "" }],
+    ["another network", { ...good, NETWORK: "solana-mainnet-bridge" }],
+    ["the key in the place of the network", { ...good, NETWORK: SECRET }],
+    ["no key", { ...good, FEE_PAYER_KEY: "" }],
+    ["a key that is cut short", { ...good, FEE_PAYER_KEY: SECRET.slice(0, -4) }],
+    ["a key that isn't base58", { ...good, FEE_PAYER_KEY: `${SECRET}0OIl` }],
+    ["a key whose halves don't match", { ...good, FEE_PAYER_KEY: JSON.stringify([...seed(61), ...seed(5)]) }],
+    ["a list that isn't bytes", { ...good, FEE_PAYER_KEY: "[1, 2, 999]" }],
+    ["no RPC server", { ...good, RPC_URL: "" }],
+    ["an RPC server without https", { ...good, RPC_URL: RPC.replace("https", "http") }],
+    ["an RPC address that isn't one", { ...good, RPC_URL: "hidden-rpc-key" }],
+    ["no sellers, which must not mean anyone", { ...good, PAY_TO: "" }],
+    ["only commas for sellers", { ...good, PAY_TO: " , ," }],
+    ["a seller that isn't a wallet", { ...good, PAY_TO: `${seller},nonsense` }],
+    ["a star among sellers", { ...good, PAY_TO: `${seller},*` }],
+    ["the fee payer as a seller", { ...good, PAY_TO: feePayer }],
+    ["a limit of zero", { ...good, DAILY_SETTLEMENTS: "0" }],
+    ["more compute units than the spec allows", { ...good, MAX_COMPUTE_UNITS: "400001" }],
+    ["a higher priority fee than the spec allows", { ...good, MAX_COMPUTE_UNIT_PRICE: "5000001" }],
+    ["a fee that isn't a whole number", { ...good, MAX_COMPUTE_UNIT_PRICE: "1.5" }],
+    ["Mainnet without the shared store", { ...good, NETWORK: NETWORK_SOLANA_MAINNET }],
+  ];
+  it.each(mistakes)("with %s, only this is off, and the log gives nothing away", async (_name, settings) => {
+    setUp(settings);
+    expect(await networks()).toEqual(["solana-edgenet-pq"]);
+    expect(log).toHaveBeenCalledTimes(1);
+    const line = String(log.mock.calls[0]);
+    expect(line).toContain("Standard x402 payments are off");
+    for (const hidden of [SECRET, SECRET.slice(0, 12), "hidden-rpc-key", "rpc.example", "61,61"]) expect(line).not.toContain(hidden);
+  });
+
+  it("work on Mainnet with the shared store, apart from Bridge Mode", async () => {
+    setUp({ ...good, NETWORK: NETWORK_SOLANA_MAINNET });
+    vi.stubEnv("KV_REST_API_URL", "https://store.example");
+    vi.stubEnv("KV_REST_API_TOKEN", "test");
+    expect(await networks()).toEqual(["solana-edgenet-pq", NETWORK_SOLANA_MAINNET]);
+    expect(log).not.toHaveBeenCalled();
+  });
+
+  it("and those of the review sponsor don't turn each other off", async () => {
+    setUp(good);
+    vi.stubEnv("PQ402_QAVVI_SPONSOR_MINT", "nonsense");
+    vi.stubEnv("PQ402_QAVVI_SPONSOR_MIN_BALANCE", "1");
+    expect(await networks()).toContain(NETWORK_SOLANA_DEVNET);
+    expect(String(log.mock.calls)).toContain("review sponsor hook is off");
+  });
+});
+
+/** The real route handlers, over LiteSVM behind an RPC server on this computer. The transactions run and move tokens. */
+describe("the routes", () => {
+  const usdc = EXACT_USDC[NETWORK_SOLANA_DEVNET];
+  let chain: SvmChain;
+  const terms: PaymentRequirements = { scheme: "exact", network: NETWORK_SOLANA_DEVNET, amount: "10000", asset: usdc, payTo: seller, maxTimeoutSeconds: 60, extra: { feePayer, transactionVersions: [0] } };
+  const start = (settings: Settings = {}) => setUp({ ...good, RPC_URL: chain.url, ...settings });
+
+  beforeEach(async () => {
+    chain = await startSvmChain({ genesisHash: DEVNET_GENESIS });
+    chain.airdrop(feePayer, 1_000_000_000n);
+    chain.createMint({ address: usdc, decimals: 6 });
+    await chain.createTokenAccount(buyer.address, usdc, 5_000_000n);
+    await chain.createTokenAccount(seller, usdc, 0n);
+    start();
+  });
+  afterEach(() => chain.close());
+
+  /** The body that the x402 packages' `HTTPFacilitatorClient` sends. */
+  async function pay(requirements = terms): Promise<FacilitatorRequest> {
+    const resource = { url: "https://shop.example/report", description: "Report", mimeType: "application/json" };
+    const answer = Response.json({}, { status: 402, headers: { "PAYMENT-REQUIRED": encodeHeaderJson({ x402Version: 2, resource, accepts: [requirements] }) } });
+    const { header } = await prepareExactPayment(resource.url, answer, { wallet: buyer, network: NETWORK_SOLANA_DEVNET, rpc: chain.url, maxAmount: 1_000_000n });
+    return { x402Version: 2, paymentPayload: decodeHeaderJson(header), paymentRequirements: requirements };
+  }
+  let visitors = 0;
+  async function send(route: typeof settleRoute, body: unknown, ip = `198.51.100.${(visitors += 1) % 250}`) {
+    const headers = { "content-type": "application/json", "x-forwarded-for": ip };
+    const response = await route(new Request("https://pq402.com/api/v1/settle", { method: "POST", headers, body: JSON.stringify(body) }));
+    return { status: response.status, headers: response.headers, body: (await response.json()) as Record<string, unknown> };
+  }
+
+  it("verify and settle a standard payment once, straight to the seller", async () => {
+    const request = await pay();
+    expect(await send(verifyRoute, request)).toMatchObject({ status: 200, body: { isValid: true, payer: buyer.address } });
+    const before = chain.balance(feePayer);
+    const settled = await send(settleRoute, request);
+    expect(settled).toMatchObject({ status: 200, body: { success: true, payer: buyer.address, network: NETWORK_SOLANA_DEVNET, amount: "10000" } });
+    expect(settled.body).not.toHaveProperty("receipt");
+    expect(await chain.tokenBalance(seller, usdc)).toBe(10_000n);
+    expect(await chain.tokenBalance(buyer.address, usdc)).toBe(4_990_000n);
+    const fee = before - chain.balance(feePayer);
+    expect(fee).toBeGreaterThan(0n);
+    expect(fee).toBeLessThanOrEqual(20_000n);
+
+    // The status and the body with `success` are what that client turns into an error with a reason.
+    expect(await send(settleRoute, request)).toMatchObject({ status: 400, body: { success: false, errorReason: "duplicate_settlement" } });
+    expect(await send(verifyRoute, request)).toMatchObject({ status: 400, body: { isValid: false, invalidReason: "duplicate_settlement" } });
+    expect(await chain.tokenBalance(seller, usdc)).toBe(10_000n);
+  });
+
+  it("settle the same request only once when many arrive together", async () => {
+    const request = await pay();
+    const answers = await Promise.all(Array.from({ length: 8 }, () => send(settleRoute, request)));
+    expect(answers.filter(({ body }) => body.success)).toHaveLength(1);
+    expect(await chain.tokenBalance(seller, usdc)).toBe(10_000n);
+  });
+
+  it("refuse a seller who isn't on the list, and take anyone only if that is spelled out", async () => {
+    const other = mainnetWalletFromSecretKey(seed(64)).address;
+    await chain.createTokenAccount(other, usdc, 0n);
+    const request = await pay({ ...terms, payTo: other });
+    expect(await send(settleRoute, request)).toMatchObject({ status: 400, body: { errorReason: "pay_to_not_allowed" } });
+    start({ PAY_TO: "*" });
+    expect((await send(settleRoute, request)).body.success).toBe(true);
+  });
+
+  it("leave the network unsupported when it is off", async () => {
+    const request = await pay();
+    setUp({});
+    expect(await send(verifyRoute, request)).toMatchObject({ status: 400, body: { isValid: false } });
+    expect(await send(settleRoute, request)).toMatchObject({ status: 400, body: { success: false, transaction: "" } });
+    expect(await chain.tokenBalance(seller, usdc)).toBe(0n);
+  });
+
+  it("never name the RPC server when it fails", async () => {
+    const request = await pay();
+    chain.onCall("simulateTransaction", () => { throw new DroppedAnswer(); });
+    const { status, body } = await send(settleRoute, request);
+    expect([status, body.errorReason]).toEqual([400, "solana_unavailable"]);
+    expect(JSON.stringify(body)).not.toContain("127.0.0.1");
+  });
+
+  it("limit all callers together, and count only payments that would settle", async () => {
+    // Junk doesn't use up the settlements.
+    const request = await pay();
+    const junk = structuredClone(request);
+    junk.paymentRequirements.amount = junk.paymentPayload.accepted.amount = "20000";
+    expect((await send(settleRoute, junk)).body.errorReason).toBe("invalid_exact_svm_payload_amount_mismatch");
+    for (let i = 1; i < standardSettleTotalLimiter.limit; i += 1) standardSettleTotalLimiter.check("all");
+    expect((await send(settleRoute, request)).body.success).toBe(true);
+    const limited = await send(settleRoute, await pay());
+    expect(limited).toMatchObject({ status: 429, body: { success: false, errorReason: "rate_limited" } });
+    expect(limited.headers.get("retry-after")).toBe("60");
+    expect(await chain.tokenBalance(seller, usdc)).toBe(10_000n);
+  });
+
+  it("limit the checks, which read the RPC server", async () => {
+    const request = await pay();
+    for (let i = 1; i < standardTotalLimiter.limit; i += 1) standardTotalLimiter.check("all");
+    expect((await send(verifyRoute, request)).status).toBe(200);
+    const calls = chain.calls.length;
+    expect(await send(verifyRoute, request)).toMatchObject({ status: 429, body: { isValid: false, invalidReason: "rate_limited" } });
+    expect(await send(settleRoute, request)).toMatchObject({ status: 429, body: { success: false } });
+    expect(chain.calls).toHaveLength(calls);
+  });
+
+  it("still limit each caller", async () => {
+    let last = 0;
+    for (let i = 0; i < 31; i += 1) last = (await send(settleRoute, { paymentRequirements: terms }, "203.0.113.5")).status;
+    expect(last).toBe(429);
+    expect((await send(settleRoute, await pay(), "203.0.113.6")).body.success).toBe(true);
+  });
+
+  it("stop at the limit for the day", async () => {
+    start({ DAILY_SETTLEMENTS: "2" });
+    const results = [];
+    for (let i = 0; i < 3; i += 1) results.push((await send(settleRoute, await pay())).status);
+    expect(results).toEqual([200, 200, 429]);
+    expect(await chain.tokenBalance(seller, usdc)).toBe(20_000n);
+  });
+});
