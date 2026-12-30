@@ -15,10 +15,11 @@ cd my-app && npm install
 | [nextjs-402-route](nextjs-402-route) | Charge for a Next.js route handler |
 | [agent-client](agent-client) | An agent that pays, and checks the receipt. Also has a Mainnet Bridge Mode script |
 | [qavvi-capsule-bridge](qavvi-capsule-bridge) | A Mainnet payment that is signed only after `@qavvi/capsules`, a separate package, has reviewed its terms. Also as a payment tool for an agent, with a check that spends nothing |
+| [qavvi-edgenet-agent](qavvi-edgenet-agent) | An agent that buys from a paid route on Solana Edgenet, with the same review before its ML-DSA-44 wallet signs. Free test SOL only |
 
 [payment-channel-sizes](payment-channel-sizes) is different: a Rust program that measures ML-DSA-44 payment channel transactions. It runs only inside this repository, with `cargo run --package payment-channel-sizes`.
 
-The others need `@pq402xyz/sdk` 0.7.0 or later. To run them against the SDK in this repository instead:
+The others need `@pq402xyz/sdk` 0.7.0 or later, and qavvi-edgenet-agent needs 0.11.0. To run them against the SDK in this repository instead:
 
 ```bash
 pnpm install
@@ -26,4 +27,4 @@ pnpm --filter @pq402xyz/sdk build
 pnpm --filter @pq402/example-agent-client start
 ```
 
-The three paywalls and the agent run in the local simulator, which needs no network, or on Solana Edgenet, a temporary test network whose SOL has no value. Solana can end or reset Edgenet at any time, so start with the simulator. The exceptions are `npm run bridge` in agent-client and qavvi-capsule-bridge, except its `npm run agent:check`, which spend real money on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
+The three paywalls and the agent run in the local simulator, which needs no network, or on Solana Edgenet, a temporary test network whose SOL has no value. Solana can end or reset Edgenet at any time, so start with the simulator. qavvi-edgenet-agent runs only on Edgenet. The exceptions are `npm run bridge` in agent-client and qavvi-capsule-bridge, except its `npm run agent:check`, which spend real money on Mainnet: Mainnet transfers settle with Ed25519 today; ML-DSA-65 signs the payment authorization and archival receipt.
