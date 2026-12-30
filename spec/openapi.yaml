@@ -28,6 +28,7 @@ info:
     **Prices.** `x-payment-info` says what an operation charges. Payments use PQ402's own networks and signatures, so its
     protocol is `pq402`, and a client that knows only standard x402 payments can't pay. `SOL` is real money on Mainnet.
     `XTS`, the ISO 4217 code for tests, stands for test SOL, which has no value. A price without a currency is set by the seller.
+    The two APIs on Mainnet can also offer USDC. The 402 answer has every price.
 
     **Paths.** In these texts, `/settle` is short for `/api/v1/settle`, and so on.
 

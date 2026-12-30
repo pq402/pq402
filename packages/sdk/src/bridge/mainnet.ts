@@ -1,5 +1,5 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
-import { base58Decode, base58Encode, isAddress } from "../base58.js";
+import { base58Decode, base58Encode, decodeFixedBase58, isAddress } from "../base58.js";
 import { base64ToBytes, bytesToHex, bytesToUtf8, concatBytes, readUint, u32Le, u64Le, utf8ToBytes } from "../bytes.js";
 import { isDigest } from "../checks.js";
 import { ASSET_SOL, ASSET_USDC, BRIDGE_TRANSACTION_DOMAIN, MAINNET_GENESIS_HASH, SYSTEM_PROGRAM_B58, USDC_DECIMALS, USDC_MINT } from "../constants.js";
@@ -162,7 +162,7 @@ export function isMainnetSignature(value: unknown): value is string {
 
 /** The account that holds a wallet's USDC. */
 export function usdcAccount(owner: string): string {
-  const seeds = [owner, TOKEN_PROGRAM, USDC_MINT].map(base58Decode);
+  const seeds = [owner, TOKEN_PROGRAM, USDC_MINT].map(addressBytes);
   for (let bump = 255; bump >= 0; bump -= 1) {
     try {
       return base58Encode(createProgramAddress([...seeds, Uint8Array.of(bump)], base58Decode(ASSOCIATED_TOKEN_PROGRAM)));
@@ -172,6 +172,9 @@ export function usdcAccount(owner: string): string {
   }
   throw new Error("No USDC account address for this wallet");
 }
+
+/** Every address has a fixed place in the transaction. One of another length would move the rest, and could pay someone else. */
+const addressBytes = (address: string) => decodeFixedBase58(address, 32, "Address");
 
 /** What the payment's transaction must say, tying it to one authorization. It reveals nothing but a hash. */
 export function bridgeMemo(authorizationHash: string): string {
@@ -240,8 +243,8 @@ export function buildBridgeTransaction(input: {
     Uint8Array.of(1),
     new Uint8Array(64),
     Uint8Array.of(1, 0, readonly.length, keys.length),
-    ...keys.map(base58Decode),
-    base58Decode(input.recentBlockhash),
+    ...keys.map(addressBytes),
+    decodeFixedBase58(input.recentBlockhash, 32, "Blockhash"),
     Uint8Array.of(instructions.length),
     ...instructions,
   );

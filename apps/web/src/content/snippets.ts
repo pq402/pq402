@@ -314,6 +314,9 @@ export const POST = handler;`;
 
 export const honoInstall = `npm install @pq402xyz/sdk hono @hono/node-server`;
 
+/** Hono 5 and version 2 of its server need Node.js 22.12. The SDK also runs on Node.js 20. */
+export const honoInstallNode20 = `npm install @pq402xyz/sdk hono@4 @hono/node-server@1`;
+
 export const expressInstall = `npm install @pq402xyz/sdk express`;
 
 export const tabHono = `import { serve } from "@hono/node-server";
