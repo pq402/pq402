@@ -1,7 +1,7 @@
 import { bytesToHex, concatBytes, hexToBytes, utf8ToBytes } from "../bytes.js";
 import { canonicalBytes, canonicalJson } from "../bridge/canonical.js";
 import { NETWORK_EDGENET_PQ, NETWORK_MAINNET_BRIDGE } from "../constants.js";
-import { isDigest, isObject } from "../checks.js";
+import { isDigest, matches, type Rule } from "../checks.js";
 import { sha256Hash } from "../crypto/hash.js";
 import type { PaymentRequirements } from "../x402/types.js";
 import { isPaymentAmount, isSplitOf, paymentRecipients } from "./splits.js";
@@ -14,7 +14,6 @@ const MAX_LINE_ITEMS = 20;
 /** The format of an order digest, a review digest and a commitment: 64 lowercase hex characters. */
 export { isDigest };
 
-type Rule = (value: unknown) => boolean;
 const text: Rule = (value) => typeof value === "string";
 const digestOrNull: Rule = (value) => value === null || isDigest(value);
 /** Zero is allowed. */
@@ -46,12 +45,6 @@ const ORDER: Record<Exclude<keyof CheckoutOrder, FulfillmentField>, Rule> = {
 };
 /** Both or neither, so orders without instant access are the same bytes as before. */
 const WITH_FULFILLMENT: Record<keyof CheckoutOrder, Rule> = { ...ORDER, fulfillmentKey: isDigest, fulfillmentCommitment: isDigest };
-
-function matches(value: unknown, rules: Record<string, Rule>): boolean {
-  if (!isObject(value)) return false;
-  const names = Object.keys(rules);
-  return Object.keys(value).length === names.length && names.every((name) => Object.hasOwn(value, name) && rules[name]!(value[name]));
-}
 
 /** Takes untrusted JSON. True only if every field is there, no other one is, and the sums and the split are right. */
 export function isCheckoutOrder(value: unknown): value is CheckoutOrder {

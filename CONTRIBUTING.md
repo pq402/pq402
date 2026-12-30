@@ -107,7 +107,7 @@ For maintainers. npm and crates.io trust [`release.yml`](.github/workflows/relea
 
    `pnpm test` finds most of what was forgotten.
 2. When CI passes on `main`, run the Release workflow on `main`. By hand on a branch, it does everything except publish. Its “crate” option, on `main` only, publishes the Rust crate on its own. If that version is already on crates.io, it only checks that sign-in works.
-3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes both packages to npm with provenance and the crate to crates.io, and creates the GitHub release. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
+3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes both packages to npm with provenance and the crate to crates.io, and creates the GitHub release with the packages and their signed provenance. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
 4. Deploy pq402.com only when npm shows the new version, because `/proof` tells visitors to install exactly that one.
 
 By contributing, you agree that your work is released under the [MIT license](LICENSE).

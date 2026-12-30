@@ -1,4 +1,4 @@
-import { bytesToBase64, randomBytes } from "../bytes.js";
+import { bytesToBase64Url, randomBytes } from "../bytes.js";
 
 const PREFIX = "pqm_";
 
@@ -7,7 +7,7 @@ const PREFIX = "pqm_";
  * payments and pause links, but can't move money or change where it goes.
  */
 export function generateMerchantToken(): string {
-  return PREFIX + bytesToBase64(randomBytes(32)).replaceAll("+", "-").replaceAll("/", "_").replace("=", "");
+  return PREFIX + bytesToBase64Url(randomBytes(32));
 }
 
 /** Checks the format only. */

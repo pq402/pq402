@@ -9,6 +9,9 @@ const POLL_MS = 25;
 /** A draft this old is from a killed process, even if it doesn't say whose it is. No lock is waited for that long. */
 const OLD_MS = 3_600_000;
 
+/** Much longer than a payment is prepared or reviewed. */
+const STUCK_MS = 600_000;
+
 export interface Lock {
   /** False if somebody deleted or replaced the file. Reads it without waiting, for the last check before a payment. */
   held(): boolean;
@@ -120,6 +123,13 @@ async function clearAbandoned(dir: string, file: string): Promise<void> {
     await me.discard();
     mine.delete(me.id);
   }
+}
+
+/** Whether an old lock is there that `takeLock` won't clear by itself. Changes nothing. */
+export async function isStuck(dir: string): Promise<boolean> {
+  const file = join(dir, "lock");
+  const info = await lstat(file).catch(() => null);
+  return info !== null && Date.now() - info.mtimeMs > STUCK_MS && abandonedId(await read(file)) === null;
 }
 
 /** Removes what killed processes left. Only for the holder of the lock: no file with another ID matters to it. */

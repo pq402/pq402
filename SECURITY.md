@@ -52,3 +52,9 @@ Use your own wallets and Edgenet test SOL, or run everything locally. Don't look
 | 0.9.x and earlier | No. Please upgrade |
 
 Fixes go into new releases, so use the latest 0.11.x or 0.10.x. A range such as `^0.10.2` doesn't update to 0.11.x by itself, so change it in your `package.json`. The site and API at pq402.com always run the current code.
+
+To check that a package from a [GitHub release](https://github.com/pq402/pq402/releases) was built by this repository's release workflow, download it with its `.intoto.jsonl` file (releases from 0.10.0 on have one), and use the [GitHub CLI](https://cli.github.com):
+
+```bash
+gh attestation verify pq402xyz-sdk-0.11.1.tgz --bundle pq402xyz-sdk-0.11.1.tgz.intoto.jsonl --digest-alg sha512 --repo pq402/pq402
+```

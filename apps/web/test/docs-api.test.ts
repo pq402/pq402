@@ -68,7 +68,7 @@ describe("the API reference", () => {
   });
 
   it("covers the whole file, apart from preflights", () => {
-    const inFile = Object.entries(spec.paths).flatMap(([path, item]) => Object.keys(item).filter((m) => m !== "parameters" && m !== "options").map((m) => `${m.toUpperCase()} ${path}`));
+    const inFile = Object.entries(spec.paths).flatMap(([path, item]) => Object.keys(item).filter((m) => m !== "parameters" && m !== "options").map((m) => `${m.toUpperCase()} ${path.replace(/^\/api\/v1/, "")}`));
     expect(operations.map((o) => `${o.method} ${o.path}`)).toEqual(inFile);
     expect(Object.keys(examples).sort()).toEqual([...inFile].sort());
   });
@@ -83,7 +83,7 @@ describe("the API reference", () => {
   for (const { method, path, op } of operations) {
     it(`${method} ${path} has examples that fit its schemas`, () => {
       const { calls, refused } = examples[`${method} ${path}`]!;
-      const item = (spec.paths as unknown as Record<string, { parameters?: Node[] }>)[path]!;
+      const item = (spec.paths as unknown as Record<string, { parameters?: Node[] }>)[`/api/v1${path}`]!;
       const parameters = [...(item.parameters ?? []), ...((op.parameters ?? []) as unknown as Node[])].map(deref);
       const answer = (status: number, value: unknown) => {
         const response = op.responses[String(status)];

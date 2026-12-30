@@ -1,7 +1,7 @@
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { sha256 } from "@noble/hashes/sha2.js";
 import { base58Encode } from "../base58.js";
-import { concatBytes, utf8ToBytes } from "../bytes.js";
+import { concatBytes, u8, utf8ToBytes } from "../bytes.js";
 import {
   ML_DSA44_PUBLIC_KEY_LEN,
   PDA_MARKER,
@@ -38,7 +38,7 @@ export function typedSignerAddressAtBump(publicKey: Uint8Array, bump: number, sc
   }
   if (bump < 0 || bump > 255) throw new Error("Bump must be in [0, 255]");
   return createProgramAddress(
-    [utf8ToBytes(TYPED_SIGNER_SEED), Uint8Array.of(scheme), sha256(publicKey), Uint8Array.of(bump)],
+    [utf8ToBytes(TYPED_SIGNER_SEED), u8(scheme), sha256(publicKey), u8(bump)],
     SYSTEM_PROGRAM,
   );
 }

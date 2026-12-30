@@ -218,6 +218,8 @@ export { handler as GET, handler as POST };`;
 
 /** The server that runs a Request and Response handler on Node.js. */
 export const standardInstall = `npm install @pq402xyz/sdk @hono/node-server`;
+/** Version 2 of the server needs Node.js 22.12. Version 1 needs Hono 4 next to it. */
+export const standardInstallNode20 = `npm install @pq402xyz/sdk hono@4 @hono/node-server@1`;
 
 export const paywallBasePath = `import { withPQ402 } from "@pq402xyz/sdk/next";
 

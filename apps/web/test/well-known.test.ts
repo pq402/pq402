@@ -45,5 +45,5 @@ it("publishes the version, the networks and the key that signs webhooks, and not
 
 it("names only endpoints that the API has", () => {
   const spec = JSON.parse(readFileSync(resolve(root, "apps/web/public/openapi.json"), "utf8")) as { paths: object };
-  for (const path of Object.values(ENDPOINTS)) expect(Object.keys(spec.paths), path).toContain(path);
+  for (const path of Object.values(ENDPOINTS)) expect(Object.keys(spec.paths), path).toContain(`/api/v1${path}`);
 });
