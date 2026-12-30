@@ -97,8 +97,17 @@ The files in `spec/vectors` are the contract between the TypeScript SDK and the 
 
 For maintainers. npm and crates.io trust [`release.yml`](.github/workflows/release.yml) to publish, so there is no token to store or leak.
 
-1. Set the same version in `packages/sdk/package.json`, `packages/mcp/package.json` and `crates/pq402-wire/Cargo.toml`, run `cargo update --workspace`, and give it a section in [CHANGELOG.md](CHANGELOG.md). For a new minor version, also change the SDK range in `packages/mcp` and `examples`.
+1. Set the same version in `packages/sdk/package.json`, `packages/mcp/package.json` and `crates/pq402-wire/Cargo.toml`, run `cargo update --workspace`, and give it a section in [CHANGELOG.md](CHANGELOG.md). Then:
+   - In `packages/mcp/package.json`, set the SDK range to the new version. For a new minor version, also add it to the range in each of the `examples`. Run `pnpm install --lockfile-only` to update `pnpm-lock.yaml`.
+   - Under `apps/web/src/content`, change the version in `docs/cli.tsx` (twice), `docs/sdk.tsx`, `docs/samples/agents.ts`, `home.ts` (twice) and `proof.ts`. Also change it in `skills/pq402/SKILL.md`.
+   - Texts that say "after" the last version should say "from" the new one.
+   - If the roadmap in `home.ts` plans something else for this version, move that to a later one, there and in `schemes.ts`, `apps/web/CLAIMS.md` and `apps/web/test/home.test.ts`.
+   - Build the SDK, then run `node scripts/readiness-baseline.mjs`. It needs Node.js 24 and the network, and scans ten public repositories again.
+   - Until the day is known, write `Unreleased` as the date in the changelog. A tag fails while it says that.
+
+   `pnpm test` finds most of what was forgotten.
 2. When CI passes on `main`, run the Release workflow on `main`. By hand on a branch, it does everything except publish. Its “crate” option, on `main` only, publishes the Rust crate on its own. If that version is already on crates.io, it only checks that sign-in works.
 3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes both packages to npm with provenance and the crate to crates.io, and creates the GitHub release. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
+4. Deploy pq402.com only when npm shows the new version, because `/proof` tells visitors to install exactly that one.
 
 By contributing, you agree that your work is released under the [MIT license](LICENSE).
