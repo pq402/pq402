@@ -5,7 +5,7 @@ import { version } from "../../../packages/sdk/package.json";
 const root = new URL("../../../", import.meta.url);
 const read = (path: string) => readFileSync(new URL(path, root), "utf8");
 const list = (folder: string, end: string) => (readdirSync(new URL(folder, root), { recursive: true }) as string[])
-  .filter((path) => path.endsWith(end) && !path.includes("node_modules")).map((path) => folder + path);
+  .filter((path) => path.endsWith(end) && !/(^|[/\\])(node_modules|\.next|dist)[/\\]/.test(path)).map((path) => folder + path);
 
 /** The other places are checked by home.test.ts, proof.test.ts, readiness.test.ts and scripts/release-notes.mjs. */
 it.each([
