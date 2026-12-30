@@ -412,7 +412,8 @@ export function createPayer(options: Pq402FetchOptions): Payer {
       hold.confirm();
     } catch (cause) {
       await hold.release(cause);
-      if (policy && cause instanceof Pq402AgentError) throw cause;
+      // Without a policy, only `beforeEdgenetSign` throws this error. It may have paid for something itself, and that must not look like "nothing was paid".
+      if (cause instanceof Pq402AgentError && (policy || cause.paid !== "no")) throw cause;
       throw new Pq402AgentError(cause instanceof PaymentLimitError ? "over_call_limit" : "payment_not_made", { cause });
     }
     // From here on the seller has a payment it could still settle, so the money stays reserved whatever it says.

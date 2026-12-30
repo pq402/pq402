@@ -29,6 +29,8 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 - **Agent tools:** with `mainnet.review`, the total budget is always checked before the review. Before, that was so only with a spending policy: without one, a payment above the budget was still sent for review, and refused only afterwards. The payment now holds its part of the budget while it is reviewed.
 - **Agent tools:** aborting the call's `signal` during `mainnet.review` ends the call with `review_failed` and frees the money. Before, the call waited until the review ended.
 - **A number that doesn't fit its field is an error.** `serializeMessageV2` cut such numbers short: program index 257 became 1, and account index 256 became 0, the fee payer. Numbers that are too large, negative or not whole now throw, and so do counts and lengths. The same goes for `encodeMlDsaTypedSignature`, `typedSignerAddressAtBump` and `buildBridgeTransaction`, where an `amount` or a `computeUnitPrice` outside 64 bits became another one. Valid input gives the same bytes as before. `createPq402Client` and `bridgeFetch` already refused such an amount, but `bridgeFetch` didn't check its option `computeUnitPrice`.
+- **`buildBridgeTransaction` refuses addresses and blockhashes that aren't 32 bytes long.** A `payTo` with 31 bytes and a blockhash with 33 made up for each other, and gave a transaction that pays someone else. `bridgeFetch` already checked both.
+- **Agent tools:** without a spending policy, a payment that your `beforeEdgenetSign` made itself could be hidden behind `payment_not_made`. If it throws that payment's `Pq402AgentError` and the payment may have gone through, you now get that error, as with a policy.
 
 ### Changed
 

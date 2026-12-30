@@ -16,7 +16,7 @@ export default <>
   <p>The wallet’s seed is saved in <code>pq402-key.json</code>. Keep that file private and out of version control. The address of an ordinary Solana wallet works on the test network too. On Mainnet you need an ordinary one, because a wallet from <code>keygen</code> can’t spend there.</p>
   <Tabs label="Three-line paywalls" sync="framework">
     <Tab name="Next.js" title="app/api/report/route.ts" code={dropInNext}><p>The payment and its verified receipt are in <code>context.payment</code>, the handler’s second argument.</p></Tab>
-    <Tab name="Hono" title="server.ts" code={`import { serve } from "@hono/node-server";\n${inApp(honoApp, dropInHono, 'serve({ fetch: app.fetch, port: 3000 });')}`}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. The payment and its verified receipt are in <code>{'c.get("payment")'}</code>. Create the app with <code>{'new Hono<{ Variables: PQ402Variables }>()'}</code> to give it a type.</p></Tab>
+    <Tab name="Hono" title="server.ts" code={`import { serve } from "@hono/node-server";\n${inApp(honoApp, dropInHono, 'serve({ fetch: app.fetch, port: 3000 });')}`}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. On Node.js 20, install <code>{code.honoServerNode20}</code> instead of <code>@hono/node-server</code>. The payment and its verified receipt are in <code>{'c.get("payment")'}</code>. Create the app with <code>{'new Hono<{ Variables: PQ402Variables }>()'}</code> to give it a type.</p></Tab>
     <Tab name="Express" title="server.ts" code={inApp(expressApp, dropInExpress, 'app.listen(3000);')}><p>Install it with <code>{code.expressInstall}</code> and start it with <code>npx tsx server.ts</code>. The payment and its verified receipt are in <code>res.locals.payment</code>. It works with or without <code>express.json()</code>.</p></Tab>
   </Tabs>
   <p>These lines run on the test network with test SOL, which has no value. They need SDK 0.9.0 or later. Start your server and pay for the route from your terminal. The CLI makes a temporary wallet with test SOL. The test network is temporary, so if it isn’t running, <a href="/docs/local#paywall">test the route in the local simulator</a>.</p>
@@ -56,7 +56,7 @@ export default <>
   <p>The longer versions take prices in the smallest unit. On Mainnet, one route can offer a SOL and a USDC price together. They pass on the facilitator’s receipt without checking it first.</p>
   <Tabs label="Paywalls with every option" sync="framework">
     <Tab name="Next.js" title="app/api/report/route.ts" code={code.tabNext}><p>Export both methods. GET returns the price, and POST carries the payment. If your handler throws, the buyer gets a 500 that still has the receipt.</p></Tab>
-    <Tab name="Hono" title="server.ts" code={code.tabHono}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. If your handler throws, Hono’s error response still has the receipt.</p></Tab>
+    <Tab name="Hono" title="server.ts" code={code.tabHono}><p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. On Node.js 20, install <code>{code.honoServerNode20}</code> instead of <code>@hono/node-server</code>. If your handler throws, Hono’s error response still has the receipt.</p></Tab>
     <Tab name="Express" title="server.ts" code={code.tabExpress}><p>Install it with <code>{code.expressInstall}</code> and start it with <code>npx tsx server.ts</code>. Works with or without <code>express.json()</code>. If your handler fails, Express’s error response still has the receipt.</p></Tab>
   </Tabs>
   <p>In Express, put the paywall on the route itself, as here. <code>app.use(&quot;/report&quot;, …)</code> also matches paths below it, so buyers would pay for <code>/report/typo</code> and then get a 404.</p>
@@ -97,7 +97,7 @@ export default <>
   <H2 id="cors">Browsers and CORS</H2>
   <p>Put CORS middleware before the paywall. Otherwise preflight requests and 402 answers go out without its headers, and browsers hide the price. Allow <code>PAYMENT-SIGNATURE</code>, and expose the headers that the buyer’s code reads.</p>
   <Block title="server.ts" code={more.paywallCors} />
-  <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>.</p>
+  <p>Install it with <code>{code.honoInstall}</code> and start it with <code>npx tsx server.ts</code>. On Node.js 20, install <code>{code.honoServerNode20}</code> instead of <code>@hono/node-server</code>.</p>
 
   <H2 id="origin">Behind a proxy</H2>
   <p>The terms and the receipt name the URL that was paid for. By default it comes from the request. Behind a proxy, your server may see <code>http://localhost:3000/report</code> while buyers call <code>https://shop.example/report</code>. Set <code>origin</code> to the public one:</p>

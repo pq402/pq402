@@ -64,6 +64,23 @@ function withInstruction(wire: Uint8Array, program: number, data: Uint8Array): U
 const addMemo = (wire: Uint8Array, text: string) => withInstruction(wire, 2, utf8ToBytes(text));
 const addHeapFrame = (wire: Uint8Array) => withInstruction(wire, 1, Uint8Array.of(1, 0, 128, 0, 0));
 
+describe("addresses of another length", () => {
+  const long = (n: number) => base58Encode(new Uint8Array(n).fill(7));
+
+  it("never builds a payment to someone else from an address and a blockhash that make up for each other", () => {
+    // Together they are as long as a correct pair, so the result could be parsed, with another recipient.
+    expect(() => build({ payTo: long(31), recentBlockhash: long(33) })).toThrow("Address must decode to 32 bytes");
+    expect(() => build({ recentBlockhash: long(33) })).toThrow("Blockhash must decode to 32 bytes");
+  });
+
+  it.each(["SOL", "USDC"])("refuses each address of a payment in %s", (asset) => {
+    for (const wrong of [long(31), long(33), ""]) {
+      for (const over of [{ payer: wrong }, { payTo: wrong }, { reference: wrong }]) expect(() => build({ asset, ...over })).toThrow("must decode to 32 bytes");
+    }
+    expect(build({ asset, reference: long(32) }).length).toBeGreaterThan(0);
+  });
+});
+
 describe("the digest of a transaction", () => {
   const wire = build();
   const digests = digestBridgeTransaction(wire);
