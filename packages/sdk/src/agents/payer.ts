@@ -124,7 +124,7 @@ const MESSAGES = {
   method_not_allowed: "This method is not allowed. Nothing was requested.",
   redirect_refused: "The server redirects to an address that isn't allowed. Nothing was paid.",
   request_failed: "The server didn't answer. Nothing was paid.",
-  body_not_supported: "A paid request carries the payment as its body, so it can't have another. Nothing was paid.",
+  body_not_supported: "A paid request can't have a body of its own. Nothing was paid.",
   unsupported_terms: "The server asks for a kind of payment that isn't supported, or its offer for the test network can't be used. Nothing was paid.",
   checkout_needs_more: "This checkout needs more than a payment: buyer details, a delivery key, a credit session or a review. Nothing was paid. A person can pay it on its page, or code with payCheckout.",
   mainnet_not_enabled: "The server asks for real money, which isn't enabled. Nothing was paid.",

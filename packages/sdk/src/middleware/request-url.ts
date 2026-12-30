@@ -10,7 +10,7 @@ export function withBasePath(basePath: string, target: string): string {
 /** Throws unless it is what Next.js takes: empty, or a path without a slash at its end. */
 export function checkBasePath(value = ""): string {
   if (value && (value.endsWith("/") || new URL(value, "http://localhost").pathname !== value)) {
-    throw new Error('basePath must be a path such as "/shop", without a slash at the end');
+    throw new Error('basePath must be a path such as "/shop"');
   }
   return value;
 }

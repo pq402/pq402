@@ -9,7 +9,7 @@ export const SIGNATURE = /^v1=([A-Za-z0-9+/]{4412})$/;
 export function rawBytes(body: string | Uint8Array): Uint8Array {
   if (typeof body === "string") return utf8ToBytes(body);
   if (body instanceof Uint8Array) return body;
-  throw new TypeError("The webhook body must be the exact text or bytes, not a parsed object");
+  throw new TypeError("The webhook body must be the exact text or bytes");
 }
 
 export function trustedKey(key: Uint8Array | string): Uint8Array {

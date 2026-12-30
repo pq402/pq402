@@ -215,7 +215,7 @@ describe("a payment that binds its transaction", () => {
       return next;
     }],
   ])("sends nothing if the wallet %s", async (_name, change) => {
-    await expect(bridgeFetch(URL_A, undefined, options({ wallet: wallet(change) }))).rejects.toThrow("The wallet changed the authorized transaction, so it wasn't sent");
+    await expect(bridgeFetch(URL_A, undefined, options({ wallet: wallet(change) }))).rejects.toThrow("The wallet changed the transaction, so it wasn't sent");
     expect(chain.calls).not.toContain("sendTransaction");
   });
 
@@ -237,7 +237,7 @@ describe("a payment that binds its transaction", () => {
     for (const bindTransaction of [undefined, false]) {
       expect(authorizationOf(await prepare({ bindTransaction, review })).fields.transactionDigest).toMatch(/^[0-9a-f]{64}$/);
     }
-    await expect(prepare({ bindTransaction: undefined, review, wallet: wallet(addHeapFrame) })).rejects.toThrow("changed the authorized transaction");
+    await expect(prepare({ bindTransaction: undefined, review, wallet: wallet(addHeapFrame) })).rejects.toThrow("changed the transaction");
   });
 
   it("reports a receipt with other digests, or without them", async () => {

@@ -136,9 +136,9 @@ type BridgeCheck = (VerifyResult & { isValid: false }) | (VerifyResult & { isVal
 type NoReceipt = (errorReason: string, errorMessage?: string, transaction?: string) => RecoverResult;
 
 /** The same answer for a payment that was never settled here and for one with other terms, so that it gives nothing away. */
-const NOT_FOUND = ["receipt_not_found", "No settlement here matches this payment and these terms. That doesn't show that it wasn't paid: look the transaction up before paying again"] as const;
-const UNKNOWN = ["settlement_unknown", "The payment may have gone through, and the network can't confirm it now. Ask again later, and don't pay again before looking the transaction up"] as const;
-const UNREADABLE = ["receipt_unreadable", "The payment was settled here, but this facilitator's receipt key can't open its receipt, perhaps because the key has changed. Don't pay again"] as const;
+const NOT_FOUND = ["receipt_not_found", "No settlement here matches this payment and these terms. It may still have been paid: look the transaction up before paying again"] as const;
+const UNKNOWN = ["settlement_unknown", "The payment may have gone through. Ask again later, and don't pay again before looking the transaction up"] as const;
+const UNREADABLE = ["receipt_unreadable", "The payment was settled here, but the facilitator's receipt key can't open its receipt. Don't pay again"] as const;
 const UNAVAILABLE = ["recovery_unavailable", "This facilitator's payment store doesn't keep what this needs"] as const;
 
 const startedAtMs = Date.now();
@@ -171,7 +171,7 @@ export class Facilitator {
       throw new Error(`A ${NETWORK_LOCAL_SIM} facilitator can't accept real money`);
     }
     if (options.reviewSponsor) {
-      if (!options.mainnetRpc) throw new Error("reviewSponsor needs mainnetRpc, which reads the balances");
+      if (!options.mainnetRpc) throw new Error("reviewSponsor needs mainnetRpc");
       assertReviewSponsor(options.reviewSponsor);
     }
     this.keys = options.keys ?? loadFacilitatorKeys();

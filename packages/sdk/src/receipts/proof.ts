@@ -54,7 +54,7 @@ export function createReceiptProof({ receipt, key, authorization, url: address, 
       authorization !== undefined &&
       authorization.fields.payerPublicKey === bytesToBase64(key.publicKey) &&
       canonicalHashHex(BRIDGE_AUTH_DOMAIN, authorization.fields) === fields.authorizationHash;
-    if (!matches) throw new Error("A Mainnet Bridge receipt needs the authorization that it names, and the key that signed it");
+    if (!matches) throw new Error("A Mainnet Bridge receipt needs its authorization, and the key that signed it");
   } else if (key.publicKey.length !== ML_DSA44_PUBLIC_KEY_LEN || base58Encode(findTypedSignerAddress(key.publicKey).address) !== fields.payer) {
     throw new Error("This key isn't the payer of the receipt");
   }

@@ -219,7 +219,7 @@ export function buildBridgeTransaction(input: {
   ];
   const keys = [...writable, ...readonly];
   if (input.reference !== undefined && keys.indexOf(input.reference) !== keys.length - 1) {
-    throw new Error("The reference must be an address with no other part in the payment");
+    throw new Error("The reference must be an address of its own");
   }
   const memo = utf8ToBytes(bridgeMemo(input.authorizationHash));
   if (memo.length > 127) throw new Error("The authorization hash is too long");

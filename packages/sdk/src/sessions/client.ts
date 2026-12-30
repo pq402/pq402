@@ -234,7 +234,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
         throw error;
       }
       if (attempt >= REPEATS) {
-        throw new SessionError("outcome_unknown", `The server didn't confirm the ${path}. Try it again: the same request is sent, so it can't be charged twice`, answer?.status ?? null);
+        throw new SessionError("outcome_unknown", `The server didn't confirm the ${path}. Try again: it can't be charged twice`, answer?.status ?? null);
       }
       await sleep(options.retryDelayMs ?? 1500);
     }
@@ -290,7 +290,7 @@ export function createSessionClient(options: SessionClientOptions): SessionClien
   }
 
   async function open({ cap, lifetimeMs = DEFAULT_LIFETIME_MS }: { cap: bigint | number | string; lifetimeMs?: number }): Promise<SessionOpenResult> {
-    if (state) throw new SessionError("already_open", "This client already has a session. Make a new client for another one");
+    if (state) throw new SessionError("already_open", "This client already has a session");
     const amount = String(cap);
     if (!LAMPORTS.test(amount)) throw new Error("cap must be a positive whole number of lamports");
     // A deposit whose outcome is unknown is finished, never replaced.

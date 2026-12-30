@@ -140,8 +140,8 @@ describe("requireReceipt", () => {
     // An Edgenet wallet's proof doesn't pass for a Bridge receipt, or the other way round.
     expect(await ask({ ...prove(), [HEADER_PQ402_RECEIPT]: copied })).toBe("403 not_the_payer");
     expect(await gateOf()({ ...proveBridge(), [HEADER_PQ402_RECEIPT]: prove()[HEADER_PQ402_RECEIPT]! })).toBe("403 not_the_payer");
-    expect(() => proveBridge({ authorization: undefined })).toThrow("needs the authorization");
-    expect(() => proveBridge({ authorization: own })).toThrow("needs the authorization");
+    expect(() => proveBridge({ authorization: undefined })).toThrow("needs its authorization");
+    expect(() => proveBridge({ authorization: own })).toThrow("needs its authorization");
   });
 
   it("says so when a receipt names no key that could prove who paid", async () => {

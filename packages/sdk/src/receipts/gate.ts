@@ -156,7 +156,7 @@ export function createReceiptGate(options: RequireReceiptOptions): (request: Gat
   }
   if ("nonceStore" in options && options.nonceStore === undefined) throw new Error("requireReceipt: nonceStore is undefined. Leave it out for one process, or give it a shared store");
   if (/^0*$/.test(String(options.minAmount).trim())) throw new Error("requireReceipt: minAmount must be above zero");
-  if ("resource" in options && resource === undefined) throw new Error("requireReceipt: resource is undefined. Leave it out, or give it a value");
+  if ("resource" in options && resource === undefined) throw new Error("requireReceipt: resource is undefined");
   const { origin, protocol } = new URL(address);
   if (!/^https?:$/.test(protocol)) throw new Error("requireReceipt: origin must be an http or https origin");
   if (!(proofMaxAgeSeconds >= 5 && proofMaxAgeSeconds <= 300)) throw new Error("requireReceipt: proofMaxAgeSeconds must be from 5 to 300");

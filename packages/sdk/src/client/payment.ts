@@ -175,7 +175,7 @@ export async function createPaymentPayload(input: {
   const { requirements } = input;
   if (requirements.network === NETWORK_MAINNET_BRIDGE) {
     // Real money, from a wallet these keys don't include.
-    throw new Error("The server asks for a real Mainnet payment. Use bridgeFetch to make one");
+    throw new Error("The server asks for real money. Use bridgeFetch");
   }
 
   const { network } = requirements;

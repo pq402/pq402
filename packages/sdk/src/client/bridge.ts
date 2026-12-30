@@ -204,7 +204,7 @@ export async function prepareBridgePayment(
   if (recipients.includes(wallet.address)) throw new Error("The seller's address is the paying wallet");
   const byServer = isServerSubmit(terms);
   if (terms.extra?.submit === SUBMIT_REVIEWED && !options.review) {
-    throw new Error("The seller requires a review by @qavvi/capsules, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
+    throw new Error("The seller requires a review, so nothing was signed. Pass review: createQavviBridgeReview() from @pq402xyz/sdk/qavvi");
   }
 
   const { api, status, receiptKey } = await readFacilitator(options.api ?? PQ402_API_BASE, options.fetch ?? fetch);
@@ -216,7 +216,7 @@ export async function prepareBridgePayment(
   }
   // The facilitator compares the time of the block with `expiresAt`, which comes from this clock. Without its time, this is NaN and never too much.
   if (Date.parse(status.startedAt!) + status.uptimeSeconds! * 1000 - Date.now() > MAX_CLOCK_LAG_MS) {
-    throw new Error("This device's clock and the facilitator's differ. This one is over 5 minutes behind, so nothing was signed. Check it and try again");
+    throw new Error("This device's clock is over 5 minutes behind the facilitator's, so nothing was signed");
   }
   const { blockhash, lastValidBlockHeight } = byServer ? termsBlockhash(terms) : await latestBlockhash(options.rpc);
 
@@ -269,7 +269,7 @@ export async function prepareBridgePayment(
     if (evidenceChallenge(review?.evidence) !== challenge) throw new Error("The review is for another payment, so nothing was signed");
     fields.qavviCapsuleReview = qavviReviewDigest(review.evidence);
     if (review.verdict === undefined && terms.extra?.submit === SUBMIT_REVIEWED) {
-      throw new Error("The seller asks for the review's verdict, and this review has none, so nothing was signed");
+      throw new Error("The seller asks for a verdict, and this review has none, so nothing was signed");
     }
     if (review.verdict !== undefined) {
       fields.qavviVerdict = { ...review.verdict };
@@ -310,7 +310,7 @@ export async function prepareBridgePayment(
       checked.reason === "invalid_transfer_signature"
         ? "The wallet didn't sign the transaction"
         : checked.reason === "transaction_digest_mismatch"
-          ? "The wallet changed the authorized transaction, so it wasn't sent. Use one that signs it unchanged"
+          ? "The wallet changed the transaction, so it wasn't sent"
           : "The wallet changed the payment, so it wasn't sent",
     );
   }
@@ -359,7 +359,7 @@ function termsBlockhash({ extra }: PaymentRequirements): { blockhash: string; la
 }
 
 async function latestBlockhash(rpc: MainnetRpc | undefined): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
-  if (!rpc) throw new Error("This seller doesn't send the transfer itself, so the payment needs `rpc`, your own Mainnet RPC server");
+  if (!rpc) throw new Error("This payment needs `rpc`, your own Mainnet RPC server");
   await rpc.assertMainnet();
   return rpc.getLatestBlockhash();
 }
@@ -433,7 +433,7 @@ async function broadcast(payment: PreparedBridgePayment, rpc: MainnetRpc, first?
  */
 export async function bridgeFetch(url: string | URL, init: RequestInit | undefined, options: BridgePaymentOptions): Promise<BridgeResult> {
   const fetchImpl = options.fetch ?? fetch;
-  if (init?.body) throw new Error("A paid request carries the payment as its body, so it can't have another");
+  if (init?.body) throw new Error("A paid request can't have a body of its own");
   const first = await fetchImpl(url, init);
   if (first.status !== 402) return { response: first, payment: null, receipt: null, receiptProblem: null };
   const signal = init?.signal ?? undefined;

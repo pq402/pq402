@@ -73,7 +73,7 @@ export function loadFacilitatorKeys(): FacilitatorKeys {
       true,
     );
     console.warn(
-      "[pq402] The facilitator uses temporary keys. Set PQ402_MLDSA44_SEED and PQ402_MLDSA65_SEED to keep them",
+      "[pq402] Temporary keys. Set PQ402_MLDSA44_SEED and PQ402_MLDSA65_SEED to keep them",
     );
   }
   return globalState.__pq402EphemeralKeys;
