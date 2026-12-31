@@ -418,7 +418,7 @@ importers:
         version: 2.35.0
       '@x402/hono':
         specifier: 2.35.0
-        version: 2.35.0(hono@4.13.28)(typescript@5.9.3)
+        version: 2.35.0(hono@5.0.6)(typescript@5.9.3)
       '@x402/svm':
         specifier: 2.35.0
         version: 2.35.0(@solana/kit@8.7.0(typescript@5.9.3))(@solana/sysvars@8.7.0(typescript@5.9.3))(typescript@5.9.3)
@@ -432,8 +432,8 @@ importers:
         specifier: 5.12.10
         version: 5.12.10
       hono:
-        specifier: 4.13.28
-        version: 4.13.28
+        specifier: 5.0.6
+        version: 5.0.6
       litesvm:
         specifier: 1.6.5
         version: 1.6.5(typescript@5.9.3)
@@ -5655,11 +5655,11 @@ snapshots:
     dependencies:
       '@x402/core': 2.35.0
 
-  '@x402/hono@2.35.0(hono@4.13.28)(typescript@5.9.3)':
+  '@x402/hono@2.35.0(hono@5.0.6)(typescript@5.9.3)':
     dependencies:
       '@x402/core': 2.35.0
       '@x402/extensions': 2.35.0(typescript@5.9.3)
-      hono: 4.13.28
+      hono: 5.0.6
     transitivePeerDependencies:
       - bufferutil
       - ethers
