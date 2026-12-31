@@ -4,7 +4,7 @@
   {
    "repo": "coinbase/x402",
    "commitSha": "1583e9f71a873138b21563ddcef61e1adb58ee34",
-   "scannedAt": "2026-12-30T06:48:54.252Z",
+   "scannedAt": "2026-12-31T08:56:05.613Z",
    "engine": "0.12.0",
    "score": 22,
    "summary": {
@@ -515,7 +515,7 @@
      "title": "Transaction size capped at 4,096 bytes",
      "severity": "low",
      "when": "activation",
-     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "why": "SIMD-0742, a draft, would raise the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
      "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
     },
@@ -532,7 +532,7 @@
   {
    "repo": "anza-xyz/kit",
    "commitSha": "68a76502621c7a18106eef1395e23440fef681d2",
-   "scannedAt": "2026-12-30T06:48:52.581Z",
+   "scannedAt": "2026-12-31T08:56:04.875Z",
    "engine": "0.12.0",
    "score": 56,
    "summary": {
@@ -739,7 +739,7 @@
      "title": "Transaction size capped at 4,096 bytes",
      "severity": "low",
      "when": "activation",
-     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "why": "SIMD-0742, a draft, would raise the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
      "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
     },
@@ -756,7 +756,7 @@
   {
    "repo": "solana-foundation/solana-web3.js",
    "commitSha": "a29849da1f4eddadff78258d6055b39dc237bc51",
-   "scannedAt": "2026-12-30T06:48:51.139Z",
+   "scannedAt": "2026-12-31T08:56:02.461Z",
    "engine": "0.12.0",
    "score": 10,
    "summary": {
@@ -1068,7 +1068,7 @@
      "severity": "medium",
      "when": "now",
      "why": "1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.",
-     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
+     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742, a draft, would raise it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md"
     },
     "version-byte": {
@@ -1116,7 +1116,7 @@
   {
    "repo": "otter-sec/anchor",
    "commitSha": "bcc23b3d53cddae86db1a5aebe1d4ff758199cfc",
-   "scannedAt": "2026-12-30T06:48:55.294Z",
+   "scannedAt": "2026-12-31T08:56:06.234Z",
    "engine": "0.12.0",
    "score": 78,
    "summary": {
@@ -1276,7 +1276,7 @@
      "severity": "medium",
      "when": "now",
      "why": "1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.",
-     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
+     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742, a draft, would raise it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md"
     },
     "ed25519-signing": {
@@ -1292,7 +1292,7 @@
   {
    "repo": "helius-labs/helius-sdk",
    "commitSha": "de88984f7445bc8c198564f7e62897f8a7fa2b12",
-   "scannedAt": "2026-12-30T06:48:51.012Z",
+   "scannedAt": "2026-12-31T08:56:02.059Z",
    "engine": "0.12.0",
    "score": 84,
    "summary": {
@@ -1483,7 +1483,7 @@
      "title": "Transaction size capped at 4,096 bytes",
      "severity": "low",
      "when": "activation",
-     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "why": "SIMD-0742, a draft, would raise the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
      "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
     },
@@ -1500,7 +1500,7 @@
   {
    "repo": "jup-ag/jupiter-quote-api-node",
    "commitSha": "6dbd33abfaa1f495f28ad122b3c06edf4ce28360",
-   "scannedAt": "2026-12-30T06:48:50.840Z",
+   "scannedAt": "2026-12-31T08:56:02.300Z",
    "engine": "0.12.0",
    "score": 80,
    "summary": {
@@ -1572,7 +1572,7 @@
   {
    "repo": "solana-foundation/kora",
    "commitSha": "ac3b17f807d4165be11c2f3fb1d142e9b3d14f2b",
-   "scannedAt": "2026-12-30T06:48:52.241Z",
+   "scannedAt": "2026-12-31T08:56:02.482Z",
    "engine": "0.12.0",
    "score": 50,
    "summary": {
@@ -1795,7 +1795,7 @@
      "title": "Transaction size capped at 4,096 bytes",
      "severity": "low",
      "when": "activation",
-     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "why": "SIMD-0742, a draft, would raise the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
      "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
     },
@@ -1812,7 +1812,7 @@
   {
    "repo": "metaplex-foundation/umi",
    "commitSha": "f442dabbe69d5e43cdb0e61e9703268b6ec227fe",
-   "scannedAt": "2026-12-30T06:48:50.948Z",
+   "scannedAt": "2026-12-31T08:56:02.126Z",
    "engine": "0.12.0",
    "score": 56,
    "summary": {
@@ -1907,7 +1907,7 @@
      "title": "Transaction size capped at 4,096 bytes",
      "severity": "low",
      "when": "activation",
-     "why": "SIMD-0742, a draft, raises the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
+     "why": "SIMD-0742, a draft, would raise the limit from 4,096 to 8,192 bytes, and SIMD-0759 gives version 2 the same limit as version 1. Two ML-DSA-44 signatures take 7,468 bytes.",
      "fix": "Keep 4,096 for Mainnet today, but read the limit from one setting for each cluster, and size buffers for 8,192.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md"
     }
@@ -1916,7 +1916,7 @@
   {
    "repo": "anza-xyz/wallet-adapter",
    "commitSha": "3663416165b9a1af734c451e588b40cacd7091c1",
-   "scannedAt": "2026-12-30T06:48:51.228Z",
+   "scannedAt": "2026-12-31T08:56:02.065Z",
    "engine": "0.12.0",
    "score": 78,
    "summary": {
@@ -2051,13 +2051,13 @@
   },
   {
    "repo": "pq402/pq402",
-   "commitSha": "bb3be673bbc2356038e3442279cc53f882702f5d",
-   "scannedAt": "2026-12-30T06:48:51.709Z",
+   "commitSha": "2153a328496d7a17133ddae4588af32ffc86ba8c",
+   "scannedAt": "2026-12-31T08:56:02.830Z",
    "engine": "0.12.0",
    "score": 36,
    "summary": {
     "complete": true,
-    "filesScanned": 852,
+    "filesScanned": 918,
     "high": 0,
     "medium": 10,
     "low": 0,
@@ -2075,7 +2075,7 @@
      "file": "packages/sdk/src/exact/client.ts",
      "line": 282,
      "found": "maxSupportedTransactionVersion: 0",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/exact/client.ts#L282"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/exact/client.ts#L282"
     },
     {
      "rule": "rpc-version-1",
@@ -2083,7 +2083,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 110,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/bridge/mainnet.ts#L110"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/bridge/mainnet.ts#L110"
     },
     {
      "rule": "rpc-version-1",
@@ -2091,7 +2091,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 118,
      "found": "maxSupportedTransactionVersion: 1",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/bridge/mainnet.ts#L118"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/bridge/mainnet.ts#L118"
     },
     {
      "rule": "legacy-size-limit",
@@ -2099,7 +2099,7 @@
      "file": "packages/sdk/src/exact/transaction.ts",
      "line": 23,
      "found": "1232",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/exact/transaction.ts#L23"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/exact/transaction.ts#L23"
     },
     {
      "rule": "first-signature-id",
@@ -2107,7 +2107,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 436,
      "found": "signatures[0] of a transaction",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/bridge/mainnet.ts#L436"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/bridge/mainnet.ts#L436"
     },
     {
      "rule": "curve-check",
@@ -2115,7 +2115,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 149,
      "found": "isOnCurve()",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/bridge/mainnet.ts#L149"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/bridge/mainnet.ts#L149"
     },
     {
      "rule": "ed25519-verify",
@@ -2123,7 +2123,7 @@
      "file": "packages/sdk/src/bridge/mainnet.ts",
      "line": 512,
      "found": "verify()",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/bridge/mainnet.ts#L512"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/bridge/mainnet.ts#L512"
     },
     {
      "rule": "ed25519-verify",
@@ -2131,7 +2131,7 @@
      "file": "packages/sdk/src/exact/client.ts",
      "line": 181,
      "found": "verify()",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/exact/client.ts#L181"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/exact/client.ts#L181"
     },
     {
      "rule": "ed25519-verify",
@@ -2139,7 +2139,7 @@
      "file": "packages/sdk/src/exact/client.ts",
      "line": 260,
      "found": "verify()",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/exact/client.ts#L260"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/exact/client.ts#L260"
     },
     {
      "rule": "ed25519-verify",
@@ -2147,7 +2147,7 @@
      "file": "packages/sdk/src/exact/facilitator.ts",
      "line": 1084,
      "found": "verify()",
-     "url": "https://github.com/pq402/pq402/blob/bb3be673bbc2356038e3442279cc53f882702f5d/packages/sdk/src/exact/facilitator.ts#L1084"
+     "url": "https://github.com/pq402/pq402/blob/2153a328496d7a17133ddae4588af32ffc86ba8c/packages/sdk/src/exact/facilitator.ts#L1084"
     }
    ],
    "rules": {
@@ -2172,7 +2172,7 @@
      "severity": "medium",
      "when": "now",
      "why": "1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.",
-     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
+     "fix": "Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742, a draft, would raise it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.",
      "link": "https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md"
     },
     "first-signature-id": {

@@ -331,7 +331,8 @@ export const tokenAccountOf = (mint: PublicKey, owner: PublicKey, key?: MlDsa44K
 
 - If the user confirmed the address in some other way, that can take the place of the key.
 - For a Token-2022 mint, pass its program ID as the fourth argument, as you do today.
-- `findAssociatedTokenPda` in `@solana-program/token` (read in 0.16.1) has no curve check. It works for these wallets, and also for a wrong address, so check the owner yourself.
+- `findAssociatedTokenPda` in `@solana-program/token` (read in 0.16.1 and 0.19.0) has no curve check. It works for these wallets, and also for a wrong address, so check the owner yourself.
+- `assertValidTokenTransferDestination` in `@solana-program/token` 0.19.0 checks a recipient before a transfer. It allows one off the curve by default, and refuses it only with `allowOffCurve: false`, so leave that out for ML-DSA-44 wallets.
 
 Source: [the helper's code](https://github.com/solana-program/token-2022/blob/main/clients/js-legacy/src/state/mint.ts), [SIMD-0759, Typed signer addresses](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md#typed-signer-addresses).
 

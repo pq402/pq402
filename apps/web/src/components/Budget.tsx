@@ -90,7 +90,7 @@ export function BudgetBar() {
         <div data-kind="total"><dt>Total</dt><dd>{n(b.total)}<small>of {n(b.limit)} bytes allowed</small></dd></div>
       </dl>
       <p className={css.point}>{signers === 2
-        ? 'Two post-quantum signers can’t fit under v1’s 4,096 bytes. That is why PQ402 needs TransactionV2, with room for 8,192.'
+        ? 'Two post-quantum signers can’t fit under v1’s 4,096 bytes. That is why PQ402 needs the larger limit of 8,192, which the test network already has.'
         : 'One signer would fit in 4,096 bytes. Add a facilitator that also signs with ML-DSA-44, and it no longer does.'}</p>
       <p className={css.note}><Unbroken>{copy.note}</Unbroken></p>
     </div>

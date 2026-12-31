@@ -30,7 +30,7 @@ A confirmed Edgenet transaction at slot `106761` decoded as:
 - One typed signature: scheme `0x01`, bump `255`, 1312-byte public key, 2420-byte signature
 - Derived System Program PDA matched fee payer `A61tYkwbRSLFH3q9J54zSJ8CTCRMLttbwAJGcmjEhfP4`
 - BLAKE3(`"solana-tx-message-v1" || message`) = `941da7845a160243b8036109a0ce925b4ead1c72cda742a789a0fee32b60373c`
-- Packet length `4732` bytes, which is above the inactive 4096-byte v1 limit, so Edgenet currently accepts packets larger than 4096 bytes
+- Packet length `4732` bytes, which is above Mainnet's 4096-byte limit for v1, so Edgenet currently accepts packets larger than 4096 bytes
 
 Address derivation (SIMD-0759), confirmed against that live signer:
 

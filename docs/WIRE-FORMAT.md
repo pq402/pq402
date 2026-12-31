@@ -5,7 +5,7 @@ The exact bytes of a PQ402 payment. It is a Solana TransactionV2 with two ML-DSA
 The format comes from two Solana proposals. PQ402 follows them and adds only the restrictions described under [Verification](#verification).
 
 - [SIMD-0385](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md) defines the message layout.
-- [SIMD-0759](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md) defines version `0x82`, typed signatures and typed signer addresses. It was merged on 17 December 2026 and is [accepted for implementation](https://solana.com/upgrades/post-quantum-transaction-signing) in Solana 3.0. It isn't active on Mainnet, so the format can still change.
+- [SIMD-0759](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md) defines version `0x82`, typed signatures and typed signer addresses. It was merged on 17 December 2026. Solana says that makes it [accepted for implementation](https://solana.com/upgrades/post-quantum-transaction-signing) in Solana 3.0, while the proposal's own status is still "Idea". It isn't active on Mainnet, so the format can still change. [TRANSACTION-V2.md](TRANSACTION-V2.md) lists what it changes in other code.
 
 Code: [`txv2.ts`](../packages/sdk/src/solana/txv2.ts), [`address.ts`](../packages/sdk/src/solana/address.ts), [`txid.ts`](../packages/sdk/src/solana/txid.ts). All integers are little-endian.
 
@@ -21,7 +21,7 @@ Code: [`txv2.ts`](../packages/sdk/src/solana/txv2.ts), [`address.ts`](../package
 
 The two signatures take 2 × 3,734 = 7,468 bytes. The 32-byte difference is one more account address.
 
-The 8,192-byte cap is what Edgenet accepts, as proposed in [SIMD-0742](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md). Under the 4,096-byte limit in SIMD-0759, only one ML-DSA-44 signature fits. PQ402's two-signer payment therefore needs the larger limit on any network it runs on.
+The 8,192-byte cap is what Edgenet accepts, as proposed in [SIMD-0742](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md), a draft. Under the 4,096-byte limit of SIMD-0385, which also holds for version 2, only one ML-DSA-44 signature fits. PQ402's two-signer payment therefore needs the larger limit on any network it runs on.
 
 ## Message
 

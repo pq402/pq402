@@ -7,6 +7,11 @@ Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a vers
 ### Added
 
 - **An example with spending limits for `x402-solana`,** a separate client: [x402-solana-limits](examples/x402-solana-limits). One file to copy applies a policy from `createSpendingPolicy` through that client's `beforePayment` hook, with an allowlist and limits for one payment, one seller and any 24 hours. The hook never learns whether a payment went through, so every approved amount stays counted for 24 hours. The limits run in the buyer's own process. These are ordinary Ed25519 payments, and nothing about them is post-quantum. The packages themselves don't change.
+- **A guide to version 2 transactions:** [TRANSACTION-V2.md](docs/TRANSACTION-V2.md) shows what they change in wallets, indexers and apps, with code before and after for each case.
+
+### Changed
+
+- **`pq402 scan` says that the 8,192-byte limit is a draft.** The advice of `legacy-size-limit` and `v1-size-limit` now says that SIMD-0742 would raise the limit. The findings and scores don't change.
 
 ## [0.12.0] - 2026-12-30
 

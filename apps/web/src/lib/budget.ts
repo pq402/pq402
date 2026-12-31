@@ -14,7 +14,7 @@ export type Scheme = keyof typeof schemes;
 export const envelopes = {
   legacy: { label: 'Legacy', bytes: 1232 },
   v1: { label: 'v1', bytes: 4096 },
-  v2: { label: 'TransactionV2', bytes: 8192 },
+  v2: { label: 'Test network', bytes: 8192 },
 } as const;
 export type Envelope = keyof typeof envelopes;
 

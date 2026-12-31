@@ -1239,7 +1239,7 @@ export const examples: Record<string, Example> = {
             'legacy-size-limit': {
               title: 'Transaction size capped at 1,232 bytes', severity: 'medium', when: 'now',
               why: '1,232 bytes is the limit of legacy and version 0 transactions only. Version 1 allows 4,096 on Mainnet today. One ML-DSA-44 signature with its key takes 3,734 bytes, so no transaction that has one fits. Legacy and version 0 transactions keep working.',
-              fix: 'Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742 raises it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.',
+              fix: 'Choose the limit by version: 1,232 for legacy and version 0, 4,096 for versions 1 and 2, and make that second number easy to change, because SIMD-0742, a draft, would raise it to 8,192. Versions 1 and 2 have no address lookup tables, and ignore compute budget instructions.',
               link: 'https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md',
             },
             'x402-svm': {

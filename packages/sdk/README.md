@@ -520,6 +520,7 @@ From 0.10.0, `recoverReceipt(request)` returns the receipt of a settled payment 
 - [Documentation](https://pq402.com/docs): guides, and the [SDK reference](https://pq402.com/docs/sdk)
 - [Examples](https://github.com/pq402/pq402/tree/main/examples): Express, Hono, Next.js and an autonomous agent
 - [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md) and [wire format](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md)
+- [What version 2 transactions change in client code](https://github.com/pq402/pq402/blob/main/docs/TRANSACTION-V2.md)
 - [Threat model](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md) and [security policy](https://github.com/pq402/pq402/blob/main/SECURITY.md)
 - [Changelog](https://github.com/pq402/pq402/blob/main/CHANGELOG.md)
 - [pq402.com](https://pq402.com)

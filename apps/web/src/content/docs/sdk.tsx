@@ -863,7 +863,7 @@ export default <>
     ['isSecureUrl', 'Whether a URL is HTTPS, or plain HTTP to this computer'],
     ['KEM_ENVELOPE_VERSION', 'The version of an encrypted answer: "pq402-kem1"'],
     ['MAX_ENCRYPTED_BODY_BYTES', 'The largest body to encrypt: 16 MiB'],
-    ['MAX_TX_V2_BYTES', 'The largest TransactionV2: 8,192 bytes'],
+    ['MAX_TX_V2_BYTES', 'The largest TransactionV2 on the test network: 8,192 bytes'],
     ['ML_DSA44_PUBLIC_KEY_LEN', '1,312 bytes'],
     ['ML_DSA44_SECRET_KEY_LEN', '2,560 bytes'],
     ['ML_DSA44_SIGNATURE_LEN', '2,420 bytes'],
