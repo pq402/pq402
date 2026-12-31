@@ -17,11 +17,11 @@ it.each([
   ["skills/pq402/SKILL.md", `\`@pq402xyz/mcp\` ${version}.`],
 ])("%s has the current version: %s", (path, text) => expect(read(path)).toContain(text));
 
-it("the examples accept the current version of the SDK", () => {
+it("the examples accept the current version of our packages", () => {
   const [major, minor] = version.split(".");
   const manifests = list("examples/", "/package.json");
   expect(manifests.length).toBeGreaterThan(4);
-  for (const path of manifests) expect(read(path), path).toContain(`|| ^${major}.${minor}.0"`);
+  for (const path of manifests) expect(read(path), path).toMatch(new RegExp(`"@pq402xyz/(?:sdk|adapters)": "(?:[^"]* )?\\^${major}\\.${minor}\\.0"`));
 });
 
 it('no text says "after 0.x.y" about an older version, because a release has it by then', () => {

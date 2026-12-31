@@ -22,6 +22,7 @@ updates:
     ignore:
       # Released from this repository.
       - dependency-name: "@pq402xyz/sdk"
+      - dependency-name: "@pq402xyz/adapters"
       # Stays on the oldest Node.js version used for development.
       - dependency-name: "@types/node"
         update-types: ["version-update:semver-major"]

@@ -15,6 +15,7 @@ Read this before writing code:
 
 - `@pq402xyz/sdk` on npm: sign, pay, charge, verify and self-host. Node.js 20.19 or later. The main entry, `/agents` and `/x402` also run in browsers, going by their features from Chrome or Edge 103, Firefox 100 or Safari 16, and `payCheckout` from 120, 115 or 17. Only Chromium was tested. The seller and your RPC server have to allow your page with [CORS](https://pq402.com/docs/paywalls#cors). ESM and CommonJS.
 - `@pq402xyz/mcp` on npm: MCP server for Claude, Cursor and other AI apps. It can't pay on Mainnet.
+- `@pq402xyz/adapters` on npm, from the release after 0.12.0: the payment tool for the Vercel AI SDK, LangChain.js and the Anthropic SDK's tool runner. Mainnet is off by default.
 - `pq402-wire` on crates.io: parses and verifies transactions and receipts in Rust 1.88 or later. It doesn't sign or pay.
 
 ## Try it without writing code

@@ -1,0 +1,30 @@
+{
+  "name": "@pq402/example-agent-frameworks",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Agents of the Vercel AI SDK, LangChain.js and the Anthropic SDK that buy something with PQ402.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "ai-sdk": "tsx src/ai-sdk.ts",
+    "langchain": "tsx src/langchain.ts",
+    "anthropic": "tsx src/anthropic.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@langchain/core": "1.5.7",
+    "@pq402xyz/adapters": "^0.12.0",
+    "ai": "7.1.21",
+    "langchain": "1.6.14",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "22.20.8",
+    "tsx": "4.23.16",
+    "typescript": "5.9.3"
+  }
+}

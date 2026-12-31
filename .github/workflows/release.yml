@@ -1,6 +1,6 @@
 name: Release
 
-# A version tag publishes both packages to npm and GitHub, and the Rust crate to crates.io. Running it by
+# A version tag publishes the packages to npm and GitHub, and the Rust crate to crates.io. Running it by
 # hand on a branch does everything up to publishing, so a release can be rehearsed. Ticking "crate" on main
 # also publishes the crate. npm and crates.io trust this file by name: renaming it breaks publishing.
 on:
@@ -52,10 +52,12 @@ jobs:
         run: pnpm --filter @pq402xyz/sdk build
       - name: Build the MCP server
         run: pnpm --filter @pq402xyz/mcp build
+      - name: Build the framework adapters
+        run: pnpm --filter @pq402xyz/adapters build
       - name: Pack
         run: |
           mkdir release
-          for name in sdk mcp; do
+          for name in sdk mcp adapters; do
             (cd "packages/$name" && npm pack --ignore-scripts --pack-destination ../../release)
           done
           cd release
@@ -84,7 +86,7 @@ jobs:
         with:
           node-version: "24"
           package-manager-cache: false
-      # The MCP server depends on the SDK, so the SDK goes first. A repeated run skips what is
+      # The other packages depend on the SDK, so the SDK goes first. A repeated run skips what is
       # already on npm, but only if it is the same file. npm can take minutes to show a new version, so
       # each one has to be there before the next step.
       - name: Publish with provenance
@@ -92,7 +94,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           sha256sum --check SHA256SUMS.txt
-          for name in sdk mcp; do
+          for name in sdk mcp adapters; do
             file="./pq402xyz-$name-${TAG#v}.tgz"
             integrity="sha512-$(openssl dgst -sha512 -binary "$file" | base64 --wrap=0)"
             url="https://registry.npmjs.org/@pq402xyz/$name/${TAG#v}"
@@ -194,7 +196,7 @@ jobs:
       # adds it to the release, so that a download from GitHub can be checked too. First, so that no release is public without it.
       - name: Check the signed provenance
         run: |
-          for name in sdk mcp; do
+          for name in sdk mcp adapters; do
             file="pq402xyz-$name-${TAG#v}.tgz"
             url="https://registry.npmjs.org/-/npm/v1/attestations/@pq402xyz%2f$name@${TAG#v}"
             deadline=$((SECONDS + 180))
