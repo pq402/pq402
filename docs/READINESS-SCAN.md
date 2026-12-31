@@ -20,9 +20,11 @@ Checked on 26 December 2026.
 | Version 1, [SIMD-0385](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0385-transaction-v1.md) | 4,096 bytes | Ed25519 | Live |
 | Version 2, [SIMD-0759](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md) | The same as version 1 | Ed25519 or ML-DSA-44 | Not active |
 
-The 8,192-byte limit isn't in SIMD-0759. It comes from [SIMD-0742](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md), a draft that raises it for version 1, and so for version 2. Edgenet already uses it.
+The 8,192-byte limit isn't in SIMD-0759. It comes from [SIMD-0742](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md), a draft that would raise it for version 1, and so for version 2. Edgenet already uses it.
 
-No current release that we read can build or parse version 2: `@solana/kit` 8.7.0, `@solana/web3.js` 3.2.1, `@x402/svm` 2.35.0 and the Rust crate `solana-message` 6.0.0. Some findings therefore need a library update first.
+No current stable release that we read can build or parse version 2: `@solana/kit` 8.7.0, `@solana/web3.js` 3.2.1, `@x402/svm` 2.35.0 and the Rust crate `solana-message` 6.0.0. Kit and web3.js have test builds that can, under the npm tag `experimental`. Some findings therefore need a library update first.
+
+[TRANSACTION-V2.md](TRANSACTION-V2.md) explains each change, with code before and after.
 
 ## Rules
 

@@ -355,6 +355,7 @@ Every docs page listed here is also a web page at the same address without `.md`
 - [OpenAPI 3.1](https://pq402.com/openapi.json): every route, field and error
 - [Protocol](https://github.com/pq402/pq402/blob/main/docs/PROTOCOL.md): messages, receipts and every error code
 - [Wire format](https://github.com/pq402/pq402/blob/main/docs/WIRE-FORMAT.md): every byte of a payment
+- [Version 2 transactions](https://github.com/pq402/pq402/blob/main/docs/TRANSACTION-V2.md): what they change in wallets, indexers and apps, with code before and after
 - [Readiness scan](https://github.com/pq402/pq402/blob/main/docs/READINESS-SCAN.md): `npx @pq402xyz/sdk scan` finds code that TransactionV2 will break, offline. From 0.8.0
 - [Threat model](https://github.com/pq402/pq402/blob/main/docs/THREAT-MODEL.md): what is protected, what isn't, and who to trust
 

@@ -101,7 +101,7 @@ Why both signatures can't be inline with an ML-DSA-44 fee payer
 | Voucher keys by reference | They already are. The keys are in accounts, and each takes a 32-byte address and an index |
 | The fee payer's key by reference | [SIMD-0759](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0759-typed-transaction-signers.md) puts it in the signature, and rejected keys in accounts so that a signature can be checked without account state |
 
-The 8,192-byte limit is from [SIMD-0742](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md). [SIMD-0791](https://github.com/solana-foundation/solana-improvement-documents/pull/791), a draft, would raise it to 12,288.
+The 8,192-byte limit is from [SIMD-0742](https://github.com/solana-foundation/solana-improvement-documents/blob/main/proposals/0742-increase-txv1-size-limit.md), a draft that Edgenet already uses. Mainnet's limit is 4,096. [SIMD-0791](https://github.com/solana-foundation/solana-improvement-documents/pull/791), an open pull request, would raise it to 12,288.
 
 ## How it is checked
 

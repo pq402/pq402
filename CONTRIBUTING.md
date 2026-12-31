@@ -30,7 +30,7 @@ For the Rust crate, install [rustup](https://rustup.rs) and the version in `crat
 | `examples` | Standalone programs that use the SDK |
 | `benchmarks` | ML-DSA-44 timings and the transaction byte budget |
 | `scripts` | The README's benchmark tables, the package checks and the size check |
-| `docs` | Protocol, wire format and threat model |
+| `docs` | Protocol, wire format, threat model and the guide to version 2 transactions |
 
 ## Before you open a pull request
 

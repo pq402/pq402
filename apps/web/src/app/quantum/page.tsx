@@ -20,9 +20,9 @@ const TIMELINE = 'https://solana.com/news/solana-accelerates-post-quantum-roadma
 
 const roadmap: Milestone[] = [
   { state: 'done', when: 'August 2024', title: 'NIST standardizes ML-DSA', body: 'Published as FIPS 204' },
-  { state: 'done', when: '17 December 2026', title: 'TransactionV2 accepted', body: 'SIMD-0759, merged for implementation in Solana 3.0' },
+  { state: 'done', when: '17 December 2026', title: 'TransactionV2 proposal merged', body: 'SIMD-0759, planned for Solana 3.0' },
   { state: 'done', when: 'December 2026', title: 'First ML-DSA-44 signing on a public test network', body: 'PQ402 settled native post-quantum payments there' },
-  { state: 'expected', when: 'January 2027', title: '8,192-byte transactions on Mainnet', body: 'SIMD-0742. Already used on the test network' },
+  { state: 'expected', when: 'January 2027', title: '8,192-byte transactions on Mainnet', body: 'SIMD-0742, a draft. Already used on the test network' },
   { state: 'expected', when: 'February 2027', title: 'ML-DSA-44 signing on Mainnet', body: 'Solana 3.0. The feature gate is still to be assigned' },
 ];
 
@@ -82,8 +82,8 @@ export default function Page() {
         <Row id="roadmap" title="Solana 3.0 roadmap" intro="Solana’s published target dates, as of 25 December 2026.">
           <Timeline items={roadmap} />
           <Prose>
-            <p><a href={SIMD}>SIMD-0759</a> was merged on 17 December 2026 and is accepted for implementation in Solana 3.0, with support planned in Agave v5.0 and Firedancer v27.01. It isn’t in a release yet, and its Mainnet feature gate is still to be assigned. Solana’s <a href={UPGRADE}>page on post-quantum signing</a> has the current status.</p>
-            <p>A PQ402 payment has two ML-DSA-44 signers, so it also needs the <a href={SIZE}>8,192-byte limit</a> of SIMD-0742. Solana’s <a href={TIMELINE}>latest timeline</a> puts that in January 2027 and post-quantum signatures in February. Both dates depend on Solana’s core developers activating the features.</p>
+            <p><a href={SIMD}>SIMD-0759</a> was merged on 17 December 2026. Solana calls it accepted for implementation in Solana 3.0, while the proposal’s own status is still “Idea”. Support is planned in Agave v5.0 and Firedancer v27.01. It isn’t in a release yet, and its Mainnet feature gate is still to be assigned. Solana’s <a href={UPGRADE}>page on post-quantum signing</a> has the current status.</p>
+            <p>A PQ402 payment has two ML-DSA-44 signers, so it also needs the <a href={SIZE}>8,192-byte limit</a> of SIMD-0742, which is still a draft. Solana’s <a href={TIMELINE}>latest timeline</a> puts that in January 2027 and post-quantum signatures in February. Both dates depend on Solana’s core developers activating the features.</p>
             <p>Existing wallets keep their Ed25519 keys after the upgrade. To use post-quantum signatures, owners will move their funds to a new address once Mainnet supports one.</p>
           </Prose>
         </Row>

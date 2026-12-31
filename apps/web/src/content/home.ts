@@ -142,7 +142,7 @@ export const roadmap = {
       'A drop-in cutover for apps that use PQ402',
     ] },
   ],
-  note: 'From post-quantum authorization to native on-chain signing. v0.12.0 is live. v0.13 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is accepted for implementation in Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
+  note: 'From post-quantum authorization to native on-chain signing. v0.12.0 is live. v0.13 and v1.0 are planned and not available yet. SIMD-0759 was merged on 17 December 2026 and is planned for Solana 3.0. Solana targets February 2027; Mainnet activation is not scheduled yet.',
   more: [link('Solana’s status page', 'https://solana.com/upgrades/post-quantum-transaction-signing'), link('the full timeline', '/quantum#roadmap')],
 };
 
