@@ -13,6 +13,7 @@ PQ402 is unaudited. Native payments run only on Solana Edgenet, a temporary test
 | [`checkout.json`](vectors/checkout.json) | Splits, orders, customer commitments, and the transactions, authorizations and receipts that carry them | SHA-256, ML-DSA-44, ML-DSA-65, BLAKE3 | SDK |
 | [`bridge-transaction.json`](vectors/bridge-transaction.json) | The digest that ties a Bridge Mode authorization to one exact transaction | SHA-256, BLAKE3, ML-DSA-65 | SDK |
 | [`x402-jws`](x402-jws/README.md) | Offers and receipts of x402 as JWS, one file for each case. Not PQ402's format | ML-DSA-65 | Tests, RustCrypto's `ml-dsa` |
+| [`x402-http-signatures`](x402-http-signatures/README.md) | Signed HTTP messages of x402, 18 cases in one file. Not PQ402's format | ML-DSA-65 | Its own script, with `@noble/post-quantum` and `node:crypto` |
 | [`openapi.yaml`](openapi.yaml) | Every route under `https://pq402.com/api/v1` | | Site |
 
 An implementation that only reads and checks bytes can use the first three. `facilitator.json` also needs a price, a recipient, the facilitator's keys and a record of used payments.
