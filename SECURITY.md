@@ -22,6 +22,7 @@ We'll confirm that we have your report, tell you whether we can reproduce it, an
 
 - `@pq402xyz/sdk`: signing, parsing, verification, replay protection, paywalls, the client and the `pq402` command.
 - `@pq402xyz/mcp`: its spending limit, how it stores wallets, and what it lets a model or a seller do.
+- `@pq402xyz/adapters`: its limits, its hold after an unknown payment, and what it lets a model or a seller do.
 - `pq402-wire`, the Rust crate.
 - `https://pq402.com` and `https://pq402.com/api/v1`.
 - The examples and workflows in this repository.
@@ -45,7 +46,7 @@ Use your own wallets and Edgenet test SOL, or run everything locally. Don't look
 
 ## Supported versions
 
-| Version of `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire` | Gets security fixes |
+| Version of `@pq402xyz/sdk`, `@pq402xyz/mcp`, `@pq402xyz/adapters` and `pq402-wire` | Gets security fixes |
 |---|---|
 | 0.12.x | Yes |
 | 0.11.x | Yes |

@@ -8,12 +8,12 @@
     "node": "^22.18.0 || >=24.0.0"
   },
   "scripts": {
-    "build": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/mcp build && pnpm --filter @pq402/web build",
-    "typecheck": "pnpm --filter @pq402xyz/sdk build && pnpm -r typecheck && tsc -p scripts",
+    "build": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/mcp build && pnpm --filter @pq402xyz/adapters build && pnpm --filter @pq402/web build",
+    "typecheck": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/adapters build && pnpm -r typecheck && tsc -p scripts",
     "lint": "eslint . --max-warnings 0",
-    "test": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/sdk test && pnpm --filter @pq402xyz/mcp build && pnpm --filter @pq402xyz/mcp test && pnpm --filter @pq402/web test && pnpm --filter @pq402/tests test",
+    "test": "pnpm --filter @pq402xyz/sdk build && pnpm --filter @pq402xyz/sdk test && pnpm --filter @pq402xyz/mcp build && pnpm --filter @pq402xyz/mcp test && pnpm --filter @pq402xyz/adapters build && pnpm --filter @pq402xyz/adapters test && pnpm --filter @pq402/web test && pnpm --filter @pq402/tests test",
     "test:live": "pnpm --filter @pq402xyz/sdk test:live",
-    "test:dist": "node scripts/smoke-dist.mjs && node scripts/smoke-mcp.mjs",
+    "test:dist": "node scripts/smoke-dist.mjs && node scripts/smoke-mcp.mjs && node scripts/smoke-adapters.mjs",
     "smoke:mainnet": "pnpm --silent --filter @pq402xyz/sdk build && node scripts/mainnet-bridge-smoke.mjs",
     "bench": "pnpm --filter @pq402xyz/sdk build && tsx scripts/bench.ts",
     "vectors": "pnpm --filter @pq402xyz/sdk build && tsx spec/generate.ts",

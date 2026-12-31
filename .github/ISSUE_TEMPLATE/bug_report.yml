@@ -16,6 +16,7 @@ body:
         - SDK (@pq402xyz/sdk)
         - CLI (pq402)
         - MCP server (@pq402xyz/mcp)
+        - Framework adapters (@pq402xyz/adapters)
         - Rust crate (pq402-wire)
         - Hosted API or website (pq402.com)
         - Specification, docs or examples

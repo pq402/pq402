@@ -1,11 +1,13 @@
 # Changelog
 
-Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp` and `pq402-wire`, which share a version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [semantic versioning](https://semver.org). Below 1.0, a minor version can break existing code.
+Changes to `@pq402xyz/sdk`, `@pq402xyz/mcp`, `@pq402xyz/adapters` and `pq402-wire`, which share a version. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project follows [semantic versioning](https://semver.org). Below 1.0, a minor version can break existing code.
 
 ## [Unreleased]
 
 ### Added
 
+- **[`@pq402xyz/adapters`](packages/adapters), a payment tool for the Vercel AI SDK, LangChain.js and the Anthropic SDK's tool runner.** It is a new package, built on `createPq402Tool`. The model picks a URL and a method, and your code sets the sellers and the limits. A tool call that a framework runs again gets the first answer. After a payment with an unknown outcome, that origin is on hold until your code calls `resume`. The budget, the holds and the answers are kept in memory. It pays sellers that accept PQ402, with test SOL by default. Mainnet needs a yes from your `approve` function for each payment, and `standardExact` is refused. It is beta, without an independent security audit. The tests use scripted models and simulated money.
+- The example [`agent-frameworks`](examples/agent-frameworks) runs one small agent for each framework, offline and without an API key.
 - **An example with spending limits for `x402-solana`,** a separate client: [x402-solana-limits](examples/x402-solana-limits). One file to copy applies a policy from `createSpendingPolicy` through that client's `beforePayment` hook, with an allowlist and limits for one payment, one seller and any 24 hours. The hook never learns whether a payment went through, so every approved amount stays counted for 24 hours. The limits run in the buyer's own process. These are ordinary Ed25519 payments, and nothing about them is post-quantum. The packages themselves don't change.
 
 ## [0.12.0] - 2026-12-30

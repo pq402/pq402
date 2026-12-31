@@ -20,6 +20,7 @@ For the Rust crate, install [rustup](https://rustup.rs) and the version in `crat
 |---|---|
 | `packages/sdk` | `@pq402xyz/sdk`: cryptography, transactions, client, paywalls, facilitator and the `pq402` command, including the local simulator |
 | `packages/mcp` | `@pq402xyz/mcp`: the MCP server for AI apps. It uses the SDK for everything it signs or checks |
+| `packages/adapters` | `@pq402xyz/adapters`: the payment tool for the Vercel AI SDK, LangChain.js and the Anthropic SDK, built on the SDK |
 | `crates/pq402-wire` | Rust parser and verifier for transactions and receipts |
 | `crates/pq402-wire-tests` | Its tests, kept out of the published crate |
 | `skills/pq402` | The agent skill, also served at `pq402.com/skill.md` |
@@ -98,8 +99,8 @@ The files in `spec/vectors` are the contract between the TypeScript SDK and the 
 
 For maintainers. npm and crates.io trust [`release.yml`](.github/workflows/release.yml) to publish, so there is no token to store or leak.
 
-1. Set the same version in `packages/sdk/package.json`, `packages/mcp/package.json` and `crates/pq402-wire/Cargo.toml`, run `cargo update --workspace`, and give it a section in [CHANGELOG.md](CHANGELOG.md). Then:
-   - In `packages/mcp/package.json`, set the SDK range to the new version. For a new minor version, also add it to the range in each of the `examples`. Run `pnpm install --lockfile-only` to update `pnpm-lock.yaml`.
+1. Set the same version in `packages/sdk/package.json`, `packages/mcp/package.json`, `packages/adapters/package.json` and `crates/pq402-wire/Cargo.toml`, run `cargo update --workspace`, and give it a section in [CHANGELOG.md](CHANGELOG.md). Then:
+   - In `packages/mcp/package.json` and `packages/adapters/package.json`, set the SDK range to the new version. For a new minor version, also add it to the range in each of the `examples`, which is the one of `@pq402xyz/adapters` in `agent-frameworks`. Run `pnpm install --lockfile-only` to update `pnpm-lock.yaml`.
    - Under `apps/web/src/content`, change the version in `docs/cli.tsx` (twice), `docs/sdk.tsx`, `docs/samples/agents.ts`, `home.ts` (twice) and `proof.ts`. Also change it in `skills/pq402/SKILL.md`.
    - Texts that say "after" the last version should say "from" the new one, also in both copies of `llms.txt`.
    - For a new minor version, change the supported versions in [SECURITY.md](SECURITY.md).
@@ -109,7 +110,9 @@ For maintainers. npm and crates.io trust [`release.yml`](.github/workflows/relea
 
    `pnpm test` finds most of what was forgotten.
 2. When CI passes on `main`, run the Release workflow on `main`. By hand on a branch, it does everything except publish. Its “crate” option, on `main` only, publishes the Rust crate on its own. If that version is already on crates.io, it only checks that sign-in works.
-3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes both packages to npm with provenance and the crate to crates.io, and creates the GitHub release with the packages and their signed provenance. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
+3. Push the tag, such as `v0.3.1`. The workflow runs every check again, publishes the packages to npm with provenance and the crate to crates.io, and creates the GitHub release with the packages and their signed provenance. If it stops halfway, run the failed jobs again: it skips a version that is already on npm with the same contents.
 4. Deploy pq402.com only when npm shows the new version, because `/proof` tells visitors to install exactly that one.
+
+A new package needs one step by hand before its first release, because npm trusts a workflow only for a package that exists. A maintainer runs `npm stage publish --provenance=false` in its folder, which creates it on npm with the placeholder version `0.0.0-stage`, and rejects the staged version. Then add `release.yml` of `pq402/pq402` as its trusted publisher, with `npm publish` allowed. npm drops a trusted publisher that hasn't published within two days, so do this just before the tag.
 
 By contributing, you agree that your work is released under the [MIT license](LICENSE).

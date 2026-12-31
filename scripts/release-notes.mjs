@@ -1,23 +1,25 @@
-// Prints the changelog section for the version that both packages and the Rust crate share. In a release it also
+// Prints the changelog section for the version that the packages and the Rust crate share. In a release it also
 // checks the tag. It fails if the version has no section, or if the packages don't fit together.
 import { readFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
 const { version } = JSON.parse(read("packages/sdk/package.json"));
-const mcp = JSON.parse(read("packages/mcp/package.json"));
+const others = ["mcp", "adapters"].map((name) => JSON.parse(read(`packages/${name}/package.json`)));
 
-if (mcp.version !== version) {
-  console.error(`packages/mcp/package.json says ${mcp.version}, but packages/sdk/package.json says ${version}.`);
-  process.exit(1);
+for (const { name, version: own, dependencies } of others) {
+  if (own !== version) {
+    console.error(`${name} says ${own} in its package.json, but packages/sdk/package.json says ${version}.`);
+    process.exit(1);
+  }
+  const range = dependencies["@pq402xyz/sdk"];
+  if (!accepts(range, version)) {
+    console.error(`${name} asks for @pq402xyz/sdk ${range}, which doesn't accept ${version}.`);
+    process.exit(1);
+  }
 }
 const crate = /^version = "(.+)"$/m.exec(read("crates/pq402-wire/Cargo.toml"))?.[1];
 if (crate !== version) {
   console.error(`crates/pq402-wire/Cargo.toml says ${crate}, but packages/sdk/package.json says ${version}.`);
-  process.exit(1);
-}
-const range = mcp.dependencies["@pq402xyz/sdk"];
-if (!accepts(range, version)) {
-  console.error(`@pq402xyz/mcp asks for @pq402xyz/sdk ${range}, which doesn't accept ${version}.`);
   process.exit(1);
 }
 

@@ -1,0 +1,89 @@
+{
+  "name": "@pq402xyz/adapters",
+  "version": "0.12.0",
+  "description": "Payment tools for the Vercel AI SDK, LangChain.js and the Anthropic SDK. An agent pays HTTP 402 requests with PQ402, within limits that the model can't change.",
+  "homepage": "https://pq402.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/pq402/pq402.git",
+    "directory": "packages/adapters"
+  },
+  "bugs": {
+    "url": "https://github.com/pq402/pq402/issues"
+  },
+  "author": "PQ402",
+  "license": "MIT",
+  "keywords": [
+    "x402",
+    "http-402",
+    "ai-sdk",
+    "langchain",
+    "anthropic",
+    "ai-agents",
+    "solana"
+  ],
+  "type": "module",
+  "engines": {
+    "node": ">=20.19.0"
+  },
+  "sideEffects": false,
+  "exports": {
+    "./ai-sdk": {
+      "types": "./dist/ai-sdk.d.ts",
+      "default": "./dist/ai-sdk.js"
+    },
+    "./langchain": {
+      "types": "./dist/langchain.d.ts",
+      "default": "./dist/langchain.js"
+    },
+    "./anthropic": {
+      "types": "./dist/anthropic.d.ts",
+      "default": "./dist/anthropic.js"
+    }
+  },
+  "files": [
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "tsup && tsc -p tsconfig.json --noEmit && vitest run"
+  },
+  "dependencies": {
+    "@pq402xyz/sdk": "^0.12.0"
+  },
+  "peerDependencies": {
+    "@anthropic-ai/sdk": "^1.0.0",
+    "@langchain/core": "^1.1.29",
+    "ai": "^7.0.4"
+  },
+  "peerDependenciesMeta": {
+    "@anthropic-ai/sdk": {
+      "optional": true
+    },
+    "@langchain/core": {
+      "optional": true
+    },
+    "ai": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "@anthropic-ai/sdk": "1.25.0",
+    "@langchain/core": "1.5.7",
+    "@types/node": "22.20.8",
+    "ai": "7.1.21",
+    "langchain": "1.6.14",
+    "tsup": "9.0.0",
+    "typescript": "5.9.3",
+    "vitest": "5.1.2",
+    "zod": "4.6.7"
+  },
+  "publishConfig": {
+    "access": "public",
+    "provenance": true
+  }
+}

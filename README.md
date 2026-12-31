@@ -370,6 +370,7 @@ pnpm test
 |---|---|
 | [`packages/sdk`](packages/sdk) | `@pq402xyz/sdk`: the library, for Node.js and the browser, and the `pq402` command |
 | [`packages/mcp`](packages/mcp) | `@pq402xyz/mcp`: the MCP server for AI apps |
+| [`packages/adapters`](packages/adapters) | `@pq402xyz/adapters`: the payment tool for the Vercel AI SDK, LangChain.js and the Anthropic SDK |
 | [`skills/pq402`](skills/pq402) | The agent skill, also served at [pq402.com/skill.md](https://pq402.com/skill.md) |
 | [`crates/pq402-wire`](crates/pq402-wire) | Rust parser and verifier for transactions and receipts |
 | [`spec`](spec) | Test vectors and the OpenAPI spec |

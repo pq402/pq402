@@ -72,6 +72,10 @@ jobs:
         run: pnpm --filter @pq402xyz/mcp build
       - name: MCP server tests
         run: pnpm --filter @pq402xyz/mcp test
+      - name: Build the framework adapters
+        run: pnpm --filter @pq402xyz/adapters build
+      - name: Framework adapter tests
+        run: pnpm --filter @pq402xyz/adapters test
       - name: Site and API tests
         run: pnpm --filter @pq402/web test
       # Conformance, fuzz, OpenAPI, docs and examples. All of them, so that a new file can't be left out.
@@ -81,6 +85,7 @@ jobs:
         run: |
           node scripts/smoke-dist.mjs
           node scripts/smoke-mcp.mjs
+          node scripts/smoke-adapters.mjs
       - name: Build the site
         run: pnpm --filter @pq402/web build
       - name: Build the Next.js example
@@ -95,6 +100,7 @@ jobs:
         run: |
           node scripts/smoke-dist.mjs
           node scripts/smoke-mcp.mjs
+          node scripts/smoke-adapters.mjs
 
   coverage:
     name: Coverage and bundle size

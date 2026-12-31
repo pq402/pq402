@@ -113,3 +113,10 @@ it("their READMEs start with the simulator, at the address the code uses", () =>
     expect(readme, name).toMatch(/can end or reset (that network|it) at any time/);
   }
 });
+
+it.each([["ai-sdk"], ["langchain"], ["anthropic"]])("agent-frameworks buys from the simulator with %s", async (framework) => {
+  const url = api.replace(/\/api\/v1$/, "/protected");
+  const output = await tsx("agent-frameworks", `src/${framework}.ts`, [url], { NODE_OPTIONS: OFFLINE }, /[\s\S]*reserved: '\d+'/);
+  expect(output).toMatch(/paid: yes, \d+ lamports, transaction \w+, receipt: yes/);
+  expect(output).toContain("This text is scripted");
+});
