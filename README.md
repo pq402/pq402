@@ -25,6 +25,10 @@
 
 You don't need $PQPAY to use PQ402.
 
+<p align="center">
+  <img src="docs/assets/pq402-quickstart.gif" width="760" alt="Paying an HTTP 402 request with simulated SOL from the command line: a temporary wallet is funded, the payment settles, and the receipt verifies as valid.">
+</p>
+
 ## Quickstart
 
 Pay for a request with simulated SOL. You need Node.js 20.19 or later, and no account or wallet. Start the simulator, then pay from another terminal:
