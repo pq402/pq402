@@ -241,8 +241,9 @@ if (process.argv.includes("--check")) {
 const stored = JSON.parse(readFileSync(FILE, "utf8")).vectors as Vector[];
 for (const v of stored) {
   const got = decide(v);
-  const { requirement, ...want } = v.expected;
-  if (JSON.stringify(got) !== JSON.stringify({ verdict: want.verdict, reason: want.reason, validLabels: want.validLabels })) {
+  const { verdict, reason, validLabels } = v.expected;
+  const want = { verdict, reason, validLabels };
+  if (JSON.stringify(got) !== JSON.stringify(want)) {
     throw new Error(`${v.name}: expected ${JSON.stringify(want)}, got ${JSON.stringify(got)}`);
   }
 }
