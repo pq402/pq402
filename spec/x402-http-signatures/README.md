@@ -22,4 +22,4 @@ This needs Node.js 24. It makes `vectors.json` again, compares it byte for byte,
 
 `signerKeys` holds every key the signer publishes. `verifier.reliesOn` lists the components that the verifier uses. `expected.validLabels` lists the signatures that are valid on their own. `expected.requirement` is `not-stated` where the text leaves the verdict open.
 
-MIT. Prepared with AI assistance (Claude).
+MIT.
