@@ -105,7 +105,7 @@ describe("footer at launch", () => {
     expect(shown).toContain(`<a href="${pump}" aria-label="$PQPAY on pump.fun">`);
     expect(shown.split(`href="${pump}"`)).toHaveLength(3);
     const column = shown.match(/<h2>\$PQPAY<\/h2><ul>(.*?)<\/ul>/)![1]!;
-    expect([...column.matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map(([, href, label]) => [label, href])).toEqual([["Contract Address", "/token"], ["Holder Tiers", "/network#tiers"], ["Creator Fees", "/network#fees"], ["Treasury", "/network#treasury"], ["Buybacks", "/buybacks"], ["Reserve Wallet", "/buybacks#reserve"]]);
+    expect([...column.matchAll(/href="([^"]+)"[^>]*>([^<]+)</g)].map(([, href, label]) => [label, href])).toEqual([["Contract Address", "/token"], ["Holder Tiers", "/network#tiers"], ["Creator Fees", "/network#fees"], ["Treasury", "/network#treasury"]]);
     expect(shown.match(/<h2>Network<\/h2><ul>(.*?)<\/ul>/)![1]).toBe(html.match(/<h2>Network<\/h2><ul>(.*?)<\/ul>/)![1]);
     for (const page of ["token", "network", "buybacks"]) expect(source(`/${page}`)).toBeDefined();
     for (const id of ["tiers", "fees", "treasury"]) expect(read("src/app/network/page.tsx")).toContain(`id="${id}"`);

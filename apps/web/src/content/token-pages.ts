@@ -24,7 +24,7 @@ export const launchMenu = (): NavGroup[] => addToNetwork(groups, (links) => [
 
 /** The footer's columns, with one more for the token only when `token` is true. */
 export const footerColumns = (token: boolean): NavGroup[] => (token ? [...footer, { ...footer[0]!, title: '$PQPAY', links: [
-  link('Contract Address', '/token'), link('Holder Tiers', '/network#tiers'), link('Creator Fees', '/network#fees'), link('Treasury', '/network#treasury'), link('Buybacks', '/buybacks'), link('Reserve Wallet', '/buybacks#reserve'),
+  link('Contract Address', '/token'), link('Holder Tiers', '/network#tiers'), link('Creator Fees', '/network#fees'), link('Treasury', '/network#treasury'),
 ] }] : footer);
 
 /** What the pill in the bar says. Passed to it from the layout, so the browser gets these words only after launch. */
