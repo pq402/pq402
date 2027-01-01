@@ -21,7 +21,7 @@
     "@fontsource/geist-mono": "6.0.1",
     "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
-    "@noble/post-quantum": "0.8.1",
+    "@noble/post-quantum": "0.8.2",
     "@pq402xyz/sdk": "workspace:*",
     "@qavvi/capsules": "0.37.0",
     "embla-carousel-react": "8.6.0",
