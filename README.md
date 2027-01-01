@@ -97,8 +97,15 @@ It also has single-use checkouts for an order, splits between up to three wallet
 
 ## Try it in the browser
 
+<p align="center">
+  <a href="https://signer.pq402.com"><img src="docs/assets/pq402-signer.png" width="520" alt="The PQ402 signer: a handheld whose screen generates an ML-DSA-44 keypair, builds a Solana TransactionV2, signs it twice and verifies both signatures, entirely in a browser tab on the Edgenet test network."></a>
+</p>
+
+<p align="center"><a href="https://signer.pq402.com"><b>Try the live signer</b></a>: press A and ML-DSA-44 generates a keypair and signs a Solana TransactionV2 in your browser, then verifies both signatures. The key never leaves the tab.</p>
+
 | Page | What it does |
 |---|---|
+| [Signer](https://signer.pq402.com) | Generate an ML-DSA-44 keypair and sign a Solana TransactionV2 in your browser, then verify both signatures. Test network, nothing is broadcast |
 | [Checkout Links](https://pq402.com/pay) | Create a checkout link, pay it with test SOL, and see its receipt. The [dashboard](https://pq402.com/pay/dashboard) lists payments and webhook deliveries |
 | [Run an Agent](https://pq402.com/agent) | Give an agent a task and a limit, and it buys live Solana data. Pay in SOL on Mainnet, approving each payment in your own wallet, or try it free with test SOL. ML-DSA-65 signs the authorization and the receipt; Mainnet transfers settle with Ed25519. Mainnet is offered only while its wallet and RPC are available. [How it works](https://pq402.com/docs/agent-chat) |
 | [Agent Sessions](https://pq402.com/agent) | Sign a spending limit for an AI agent with ML-DSA-65, then watch one payment settle and an overspend get blocked. Or open a prepaid session and pay for each call with a signed voucher. PQ402's facilitator enforces both limits; they aren't on-chain. Uses test SOL |
