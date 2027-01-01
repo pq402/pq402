@@ -108,9 +108,9 @@ describe("at launch", () => {
     for (const f of seen) { expect(f).not.toMatch(/token-pages|config\/token|TokenPill|PumpPill/); expect(code(f), f).not.toMatch(about); }
   });
   it("the phone menu lists the token's pages first under Network, and leaves the other groups alone", () => {
-    const added = launchMenu().find((g) => g.title === "Network")!.links.slice(0, 5).map((l) => l.href);
-    expect(added).toEqual(["/token", "/network", "/network#treasury", "/network#fees", "/buybacks"]);
-    expect(launchMenu().map((g) => g.links.length)).toEqual(groups.map((g) => g.links.length + (g.title === "Network" ? 5 : 0)));
+    const added = launchMenu().find((g) => g.title === "Network")!.links.slice(0, 4).map((l) => l.href);
+    expect(added).toEqual(["/token", "/network", "/network#treasury", "/network#fees"]);
+    expect(launchMenu().map((g) => g.links.length)).toEqual(groups.map((g) => g.links.length + (g.title === "Network" ? 4 : 0)));
     for (const href of added) expect(menu(layout())).toContain(`href="${href}"`);
   });
   it("/token shows the address, its links and both wallets", () => {

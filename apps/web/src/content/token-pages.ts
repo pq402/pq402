@@ -19,7 +19,7 @@ const addToNetwork = (list: NavGroup[], add: (links: NavLink[]) => NavLink[]) =>
 
 /** The phone menu at launch. The Network group starts with the token’s pages. */
 export const launchMenu = (): NavGroup[] => addToNetwork(groups, (links) => [
-  link('$PQPAY', '/token'), link('$PQPAY utility', '/network'), link('Treasury', '/network#treasury'), link('Creator fee allocation', '/network#fees'), link('Buybacks & burns', '/buybacks'), ...links,
+  link('$PQPAY', '/token'), link('$PQPAY utility', '/network'), link('Treasury', '/network#treasury'), link('Creator fee allocation', '/network#fees'), ...links,
 ]);
 
 /** The footer's columns, with one more for the token only when `token` is true. */
