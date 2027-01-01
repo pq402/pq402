@@ -233,6 +233,13 @@ function mainnetTool(path: string, title: string, description: string, price: st
 const mainnetAudit = mainnetTool(`quantum-audit?address=${mainnetWallet}`, 'Wallet audit', `Wallet audit of ${mainnetWallet}`, '200000', auditResult);
 const mainnetSnapshot = mainnetTool('solana-snapshot', 'Solana snapshot', 'Solana snapshot', '100000', snapshotResult);
 
+/** What the free MCP server answered on 31 December 2026. */
+const checkedWallet = {
+  address: 'vines1vzrYbzLMRdu58ou5XTby4qAqVRLmqo36NKPTg', verdict: 'exposed',
+  chain: { lamports: 40699364, kind: 'wallet', history: { transactions: 1000, capped: true, signed: true, read: 5, oldestAt: '2021-02-24T21:13:06.000Z', newestAt: '2026-12-19T20:02:10.000Z' } },
+  backupKey: 'not_open', checkedAt: '2027-01-01T02:14:45.783Z',
+};
+
 export const examples: Record<string, Example> = {
   'GET /status': {
     calls: [
@@ -1163,6 +1170,27 @@ export const examples: Record<string, Example> = {
   },
   'GET /mcp': { calls: [{ status: 405, answer: { jsonrpc: '2.0', error: { code: -32600, message: 'The MCP endpoint takes only POST.' } } }] },
   'DELETE /mcp': { calls: [{ status: 405, answer: { jsonrpc: '2.0', error: { code: -32600, message: 'The MCP endpoint takes only POST.' } } }] },
+  'POST /mcp/check': {
+    calls: [
+      {
+        name: 'Check a wallet', headers: { 'MCP-Protocol-Version': '2025-11-25' },
+        body: { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'check_wallet', arguments: { address: checkedWallet.address } } },
+        status: 200,
+        answer: {
+          jsonrpc: '2.0', id: 1,
+          result: {
+            content: [
+              { type: 'text', text: 'Public key exposed. This address is an Ed25519 public key. A large enough quantum computer could work out its secret key. None is publicly known to exist. Balance: 0.040699364 SOL. Transactions: 1000 or more.' },
+              { type: 'text', text: JSON.stringify(checkedWallet) },
+            ],
+            structuredContent: checkedWallet, isError: false, _meta: { 'com.pq402/server-ms': 302 },
+          },
+        },
+      },
+    ],
+  },
+  'GET /mcp/check': { calls: [{ status: 405, answer: { jsonrpc: '2.0', error: { code: -32600, message: 'The MCP endpoint takes only POST.' } } }] },
+  'DELETE /mcp/check': { calls: [{ status: 405, answer: { jsonrpc: '2.0', error: { code: -32600, message: 'The MCP endpoint takes only POST.' } } }] },
   'POST /check': {
     calls: [
       {

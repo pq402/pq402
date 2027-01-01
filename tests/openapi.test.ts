@@ -658,6 +658,25 @@ describe("answers from the real handlers match the document", () => {
     log.mockRestore();
   });
 
+  it("POST /mcp/check: the free checks and every kind of refusal", async () => {
+    const path = "/mcp/check", version = "2026-07-28";
+    const _meta = { "io.modelcontextprotocol/protocolVersion": version, "io.modelcontextprotocol/clientCapabilities": {} };
+    const send = async (rpc: string, params: Json = {}, headers: Record<string, string> = {}) =>
+      call("POST", path, { body: { jsonrpc: "2.0", id: 1, method: rpc, params: { ...params, _meta } }, headers: { "MCP-Protocol-Version": version, "Mcp-Method": rpc, ...(typeof params.name === "string" && { "Mcp-Name": params.name }), ...headers } });
+    const { tools } = (await send("tools/list")).body.result as { tools: { name: string }[] };
+    expect(tools.map(({ name }) => name)).toEqual(["check_wallet", "check_receipt"]);
+    // Mainnet is down here, so the address alone decides.
+    const checked = (await send("tools/call", { name: "check_wallet", arguments: { address } })).body.result as { isError: boolean; structuredContent: Json };
+    expect(checked.isError).toBe(false);
+    expectValid("/components/schemas/Exposure", checked.structuredContent, "check_wallet");
+    expect((await send("tools/call", { name: "x" })).body.error).toMatchObject({ code: -32602 });
+    expect((await call("POST", path, { body: { jsonrpc: "2.0", method: "notifications/initialized" }, headers: { "MCP-Protocol-Version": "2025-11-25" } })).status).toBe(202);
+    for (const [status, answer] of [
+      [400, await send("tools/list", {}, { "Mcp-Method": "x" })], [200, await send("tools/list", {}, { origin: "https://other.example" })], [404, await send("x")], [406, await send("tools/list", {}, { accept: "text/html" })],
+      [413, await call("POST", path, { body: "x".repeat(66_000) })], [415, await send("tools/list", {}, { "content-type": "text/plain" })], [405, await call("GET", path)], [405, await call("DELETE", path)],
+    ] as const) expect(answer.status).toBe(status);
+  });
+
   it("POST /agent-policy/execute: price, settled, refused and malformed", async () => {
     const path = "/agent-policy/execute", endpoint = "edgenet/epoch";
     const certificate = issueCertificate(wallet(2), { maxPerRequest: 5_000_000, sessionCap: 10_000_000, lifetimeMs: 3_600_000, scope: [endpoint] });
@@ -890,12 +909,12 @@ describe("answers from the real handlers match the document", () => {
       expect(status, `${method} ${path}`).toBe(429);
       const wait = Number(headers.get("Retry-After"));
       // JSON-RPC has a place of its own for details.
-      expect(path === "/mcp" ? (body.error as { data: Json }).data.retryAfterSeconds : body.retryAfterSeconds).toBe(wait);
+      expect(path.startsWith("/mcp") ? (body.error as { data: Json }).data.retryAfterSeconds : body.retryAfterSeconds).toBe(wait);
       // The window started with the first request, a moment ago.
       expect(wait).toBeGreaterThan(limit.windowSeconds - 20);
       expect(wait).toBeLessThanOrEqual(limit.windowSeconds);
     }
-    expect(limited).toHaveLength(45);
+    expect(limited).toHaveLength(46);
 
     // /check also has a limit that all visitors share.
     await load();

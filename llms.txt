@@ -275,6 +275,7 @@ Base URL: `https://pq402.com/api/v1`. No key needed, except the merchant token t
 | `POST /sessions/call` | Pays for a call with a signed, off-chain voucher |
 | `POST /sessions/close` | Settles a session and refunds what is left |
 | `POST /mcp` | The session endpoints as paid MCP tools |
+| `POST /mcp/check` | Free, read-only MCP tools: `check_wallet` and `check_receipt` |
 | `POST /pay/links` | Creates a checkout link |
 | `GET /pay/links/{id}` | Reads a link. `POST` pauses or resumes it, or replaces what it unlocks, with the merchant token |
 | `POST /checkout/sessions` | Creates a checkout for one order |
