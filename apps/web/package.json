@@ -17,8 +17,8 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "1.25.0",
-    "@fontsource/geist": "6.0.1",
-    "@fontsource/geist-mono": "6.0.1",
+    "@fontsource/geist": "6.0.2",
+    "@fontsource/geist-mono": "6.0.2",
     "@noble/curves": "2.5.2",
     "@noble/hashes": "2.5.1",
     "@noble/post-quantum": "0.8.1",
@@ -30,7 +30,7 @@
     "next": "16.5.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "shiki": "4.8.2"
+    "shiki": "4.8.3"
   },
   "devDependencies": {
     "@types/node": "22.20.8",

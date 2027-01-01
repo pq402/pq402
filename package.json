@@ -29,8 +29,8 @@
     "@types/node": "22.20.8",
     "eslint": "10.17.0",
     "eslint-plugin-react-hooks": "7.1.1",
-    "tsx": "4.23.16",
+    "tsx": "4.23.18",
     "typescript": "5.9.3",
-    "typescript-eslint": "8.78.0"
+    "typescript-eslint": "8.79.0"
   }
 }
