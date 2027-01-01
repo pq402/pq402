@@ -17,6 +17,8 @@ export default <>
     'GET /supported': 'Accepted schemes, networks and signers',
     'GET /mcp': 'Refused with 405: there is no stream',
     'DELETE /mcp': 'Refused with 405: there is no MCP session',
+    'GET /mcp/check': 'Refused with 405: there is no stream',
+    'DELETE /mcp/check': 'Refused with 405: there is no MCP session',
     'POST /check': 'Check whether a Mainnet address exposes its key',
   })}
 

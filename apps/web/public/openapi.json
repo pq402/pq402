@@ -4867,6 +4867,267 @@
         "security": []
       }
     },
+    "/api/v1/mcp/check": {
+      "options": {
+        "summary": "CORS preflight",
+        "responses": {
+          "204": {
+            "$ref": "#/components/responses/Preflight"
+          }
+        },
+        "security": []
+      },
+      "get": {
+        "operationId": "openMcpCheckStream",
+        "tags": [
+          "Mainnet reads"
+        ],
+        "summary": "Refused, because there is no stream",
+        "responses": {
+          "405": {
+            "description": "The endpoint takes only POST.",
+            "headers": {
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "const": "POST, OPTIONS"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "delete": {
+        "operationId": "endMcpCheckSession",
+        "tags": [
+          "Mainnet reads"
+        ],
+        "summary": "Refused, because there is no MCP session",
+        "responses": {
+          "405": {
+            "description": "The endpoint takes only POST.",
+            "headers": {
+              "Allow": {
+                "required": true,
+                "schema": {
+                  "const": "POST, OPTIONS"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      },
+      "post": {
+        "operationId": "callMcpCheck",
+        "tags": [
+          "Mainnet reads"
+        ],
+        "summary": "Free, read-only checks as MCP tools",
+        "description": "The same kind of MCP server as `/mcp`, without payments or keys. `check_wallet` does what `/check` does, and shares its\nlimits. `check_receipt` checks the ML-DSA-65 signature of a receipt and who signed it, and stores nothing. Neither needs\nthe test network. It answers every origin.\n",
+        "x-rate-limit": {
+          "requests": 120,
+          "windowSeconds": 60
+        },
+        "parameters": [
+          {
+            "name": "MCP-Protocol-Version",
+            "in": "header",
+            "description": "Needed on every request but `initialize`.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Mcp-Method",
+            "in": "header",
+            "description": "The body's `method`. Needed from revision 2026-07-28.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "Mcp-Name",
+            "in": "header",
+            "description": "The tool's name. Needed for `tools/call` from revision 2026-07-28.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "description": "At most 65,536 bytes.",
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "jsonrpc",
+                  "method"
+                ],
+                "properties": {
+                  "jsonrpc": {
+                    "const": "2.0"
+                  },
+                  "id": {
+                    "type": [
+                      "string",
+                      "integer"
+                    ],
+                    "description": "A notification has none."
+                  },
+                  "method": {
+                    "type": "string",
+                    "examples": [
+                      "tools/list",
+                      "tools/call"
+                    ]
+                  },
+                  "params": {
+                    "type": "object"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The result, or a JSON-RPC error for an unknown tool.",
+            "headers": {
+              "Cache-Control": {
+                "required": true,
+                "schema": {
+                  "const": "no-store"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "type": "object",
+                      "required": [
+                        "jsonrpc",
+                        "id",
+                        "result"
+                      ],
+                      "properties": {
+                        "jsonrpc": {
+                          "const": "2.0"
+                        },
+                        "id": {
+                          "type": [
+                            "string",
+                            "integer"
+                          ]
+                        },
+                        "result": {
+                          "type": "object",
+                          "description": "For `tools/call`: `content`, `structuredContent`, `isError` and `_meta`."
+                        }
+                      }
+                    },
+                    {
+                      "$ref": "#/components/schemas/McpError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "A notification was accepted. The body is empty."
+          },
+          "400": {
+            "description": "The message or its headers are wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such method.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "406": {
+            "description": "Accept leaves out `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "The body is too long.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "Content-Type isn't `application/json`.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests.",
+            "headers": {
+              "Retry-After": {
+                "required": true,
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpError"
+                }
+              }
+            }
+          }
+        },
+        "security": []
+      }
+    },
     "/api/v1/agent-policy/execute": {
       "post": {
         "operationId": "executeWithinAgentPolicy",

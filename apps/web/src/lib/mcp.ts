@@ -2,69 +2,81 @@ import type { PaymentRequired } from '@pq402xyz/sdk';
 import { resolveAllowOrigin, withCors } from './cors';
 import { ERRORS, LEGACY_VERSIONS, MCP_MAX_BYTES, MCP_TOOLS, MCP_VERSION, META, type McpTool } from './mcp-rules';
 import { publicUrl } from './public-origin';
-import { clientIp, sessionCallRateLimiter, sessionOpenRateLimiter, type RateLimitResult } from './rate-limit';
+import { clientIp, sessionCallRateLimiter, sessionOpenRateLimiter, type RateLimitResult, type SlidingWindowRateLimiter } from './rate-limit';
 import { SessionRefusal } from './session';
 import { isObject, readText, sessionCall, type Fields } from './session-http';
 import { depositTerms } from './session-terms';
 
 /*
  * A stateless MCP server over Streamable HTTP: one POST, one JSON answer, nothing kept between requests. It follows revision
- * 2026-07-28, and also answers clients that open with `initialize`. It has no rules about money of its own: a paid call is a
- * session call, with the voucher in `_meta`.
+ * 2026-07-28, and also answers clients that open with `initialize`. Two servers use it: the paid tools below, and the free
+ * checks in `mcp-check.ts`. The paid one has no rules about money of its own: a paid call is a session call, with the voucher
+ * in `_meta`.
  */
 type Id = string | number;
 const SUPPORTED: string[] = [MCP_VERSION, ...LEGACY_VERSIONS];
-const SERVER = { name: 'pq402', title: 'PQ402 paid tools', version: '1' };
-const SERVER_META = { 'io.modelcontextprotocol/serverInfo': SERVER };
 const INSTRUCTIONS = 'Every tool costs Solana Edgenet test SOL. Call one without a payment to get the x402 terms. Then open a session with one deposit, and send a signed voucher with each call. Close the session to get the rest back.';
 /** The list changes only with a deploy. */
 const CACHE = { ttlMs: 300_000, cacheScope: 'public' };
 
+export type McpServer = {
+  info: { name: string; title: string; version: string };
+  instructions: string;
+  tools: readonly { name: string }[];
+  maxBytes: number;
+  limiter: SlidingWindowRateLimiter;
+  /** A free server has nothing that a page on another site could spend, so it answers every origin. */
+  free: boolean;
+  call: (request: Request, message: Message) => Promise<Fields>;
+};
+
 /** The request is refused before any tool runs, so nothing is charged. */
-class RpcProblem extends Error {
+export class RpcProblem extends Error {
   constructor(readonly status: number, readonly code: number, message: string, readonly data?: object, readonly headers: Record<string, string> = {}) { super(message); }
 }
 
-export async function handleMcp(request: Request): Promise<Response> {
+export const handleMcp = (request: Request): Promise<Response> => serveMcp(request, PAID);
+
+export async function serveMcp(request: Request, server: McpServer): Promise<Response> {
   const started = performance.now();
   let id: Id | undefined;
   const reply = (status: number, body: object | null, headers: Record<string, string> = {}) =>
     withCors(new Response(body && JSON.stringify(body), { status, headers: { 'Cache-Control': 'no-store', ...(body && { 'Content-Type': 'application/json' }), ...headers } }), request);
   try {
-    checkCaller(request);
-    allow(sessionCallRateLimiter.check(clientIp(request)));
-    const message = parseMessage(await readText(request, MCP_MAX_BYTES));
+    checkCaller(request, server.free);
+    allow(server.limiter.check(clientIp(request)));
+    const message = parseMessage(await readText(request, server.maxBytes));
     if (message.id === undefined) return reply(202, null);
     id = message.id;
     const modern = checkVersion(request, message);
-    const { _meta, ...result } = await answer(request, message, modern);
+    const { _meta, ...result } = await answer(request, message, modern, server);
     const serverMs = Math.round((performance.now() - started) * 10) / 10;
-    return reply(200, { jsonrpc: '2.0', id, result: { ...(modern && { resultType: 'complete' }), ...result, _meta: { ...(modern && SERVER_META), ...(_meta as object | undefined), [META.serverMs]: serverMs } } });
+    return reply(200, { jsonrpc: '2.0', id, result: { ...(modern && { resultType: 'complete' }), ...result, _meta: { ...(modern && { 'io.modelcontextprotocol/serverInfo': server.info }), ...(_meta as object | undefined), [META.serverMs]: serverMs } } });
   } catch (error) {
     const problem = error instanceof RpcProblem ? error
       : error instanceof SessionRefusal ? new RpcProblem(error.status, ERRORS.invalidRequest, error.message, { error: error.code, charged: error.charged })
       // The cause may name an RPC server, so it isn't shown.
-      : new RpcProblem(503, ERRORS.internal, 'PQ402 could not handle the request. Send the identical request again.', { error: 'service_unavailable', charged: 'unknown' }, { 'Retry-After': '5' });
+      : new RpcProblem(503, ERRORS.internal, 'PQ402 could not handle the request. Send the identical request again.', { error: 'service_unavailable', charged: server.free ? false : 'unknown' }, { 'Retry-After': '5' });
     if (problem.code === ERRORS.internal) console.error('[pq402] An MCP request failed unexpectedly.');
     return reply(problem.status, { jsonrpc: '2.0', ...(id !== undefined && { id }), error: { code: problem.code, message: problem.message, ...(problem.data && { data: problem.data }) } }, problem.headers);
   }
 }
 
 /** A page on another site may not use a visitor's browser to call the tools. Programs send no Origin. */
-function checkCaller(request: Request): void {
+function checkCaller(request: Request, anyOrigin: boolean): void {
   const origin = request.headers.get('origin');
   const preview = [process.env.VERCEL_URL, process.env.VERCEL_BRANCH_URL].some((host) => host && origin === `https://${host}`);
-  if (origin !== null && !preview && resolveAllowOrigin(request) !== origin) throw new RpcProblem(403, ERRORS.invalidRequest, 'This origin may not call the MCP endpoint.');
+  if (!anyOrigin && origin !== null && !preview && resolveAllowOrigin(request) !== origin) throw new RpcProblem(403, ERRORS.invalidRequest, 'This origin may not call the MCP endpoint.');
   if (!/^application\/json\s*(;|$)/i.test(request.headers.get('content-type') ?? '')) throw new RpcProblem(415, ERRORS.invalidRequest, 'Content-Type must be application/json.');
   const accept = request.headers.get('accept');
   if (accept && !/(application\/(json|\*)|\*\/\*)/i.test(accept)) throw new RpcProblem(406, ERRORS.invalidRequest, 'Accept must include application/json.');
 }
 
-function allow({ allowed, retryAfterSeconds }: RateLimitResult): void {
+export function allow({ allowed, retryAfterSeconds }: RateLimitResult): void {
   if (!allowed) throw new RpcProblem(429, ERRORS.rateLimited, `Too many requests. Try again in ${retryAfterSeconds} seconds.`, { error: 'rate_limited', charged: false, retryAfterSeconds }, { 'Retry-After': String(retryAfterSeconds) });
 }
 
-type Message = { id?: Id; method: string; params: Fields };
+export type Message = { id?: Id; method: string; params: Fields };
 function parseMessage(text: string): Message {
   let body: unknown;
   try { body = JSON.parse(text); } catch { throw new RpcProblem(400, ERRORS.parse, 'The body is not JSON.'); }
@@ -99,18 +111,21 @@ function plain(value: string | null): string | null {
   return encoded === undefined ? value : Buffer.from(encoded, 'base64').toString('utf8');
 }
 
-async function answer(request: Request, message: Message, modern: boolean): Promise<Fields> {
+async function answer(request: Request, message: Message, modern: boolean, { info, instructions, tools, call }: McpServer): Promise<Fields> {
   const { method, params } = message;
-  if (method === 'tools/call') return callTool(request, message);
+  if (method === 'tools/call') {
+    if (!tools.some(({ name }) => name === params.name)) throw new RpcProblem(200, ERRORS.invalidParams, 'Unknown tool');
+    return call(request, message);
+  }
   if (method === 'tools/list') {
     if (params.cursor !== undefined) throw new RpcProblem(400, ERRORS.invalidParams, 'There is only one page of tools, so no cursor is valid.');
-    return { tools: MCP_TOOLS, ...(modern && CACHE) };
+    return { tools, ...(modern && CACHE) };
   }
-  if (modern && method === 'server/discover') return { supportedVersions: SUPPORTED, capabilities: { tools: {} }, instructions: INSTRUCTIONS, ...CACHE };
+  if (modern && method === 'server/discover') return { supportedVersions: SUPPORTED, capabilities: { tools: {} }, instructions, ...CACHE };
   if (!modern && method === 'ping') return {};
   if (!modern && method === 'initialize') {
     const asked = LEGACY_VERSIONS.find((version) => version === params.protocolVersion);
-    return { protocolVersion: asked ?? LEGACY_VERSIONS[0], capabilities: { tools: {} }, serverInfo: SERVER, instructions: INSTRUCTIONS };
+    return { protocolVersion: asked ?? LEGACY_VERSIONS[0], capabilities: { tools: {} }, serverInfo: info, instructions };
   }
   throw new RpcProblem(modern ? 404 : 200, ERRORS.noMethod, 'Method not found');
 }
@@ -119,8 +134,7 @@ async function answer(request: Request, message: Message, modern: boolean): Prom
 const content = (value: object, isError: boolean) => ({ content: [{ type: 'text', text: JSON.stringify(value) }], structuredContent: value, isError });
 
 async function callTool(request: Request, message: Message): Promise<Fields> {
-  const tool = MCP_TOOLS.find(({ name }) => name === message.params.name);
-  if (!tool) throw new RpcProblem(200, ERRORS.invalidParams, 'Unknown tool');
+  const tool = MCP_TOOLS.find(({ name }) => name === message.params.name)!;
   const { endpoint } = tool._meta[META.price]!, meta = metaOf(message);
   if (meta[META.voucher] === undefined) {
     // The same terms as `/sessions/open`, so the same limit.
@@ -153,3 +167,5 @@ async function terms(request: Request, tool: McpTool, paidHere: boolean): Promis
     accepts: required.accepts.map((item) => ({ ...item, extra: { ...item.extra, mcp: { endpoint, price: lamports, openUrl, closeUrl, voucher: META.voucher, kemPublicKey: META.kem } } })),
   };
 }
+
+const PAID: McpServer = { info: { name: 'pq402', title: 'PQ402 paid tools', version: '1' }, instructions: INSTRUCTIONS, tools: MCP_TOOLS, maxBytes: MCP_MAX_BYTES, limiter: sessionCallRateLimiter, free: false, call: callTool };

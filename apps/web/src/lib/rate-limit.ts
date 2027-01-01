@@ -119,6 +119,8 @@ export const standardSettleTotalLimiter = new SlidingWindowRateLimiter({ limit: 
 /** A session calls often and cheaply. Opening takes two requests, and both it and closing settle on Edgenet. */
 export const sessionOpenRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
 export const sessionCallRateLimiter = new SlidingWindowRateLimiter({ limit: 300, windowMs: 60_000 });
+/** Messages to the free MCP server. Its wallet checks also count against the limits of `/check`. */
+export const mcpCheckRateLimiter = new SlidingWindowRateLimiter({ limit: 120, windowMs: 60_000 });
 export const sessionCloseRateLimiter = new SlidingWindowRateLimiter({ limit: 20, windowMs: 60_000 });
 
 /** PQ402 Pay. A checkout page polls while it waits for a phone. What is created is also counted in the shared store. */
@@ -148,6 +150,7 @@ export function resetRateLimiters(): void {
   sessionOpenRateLimiter.reset();
   sessionCallRateLimiter.reset();
   sessionCloseRateLimiter.reset();
+  mcpCheckRateLimiter.reset();
   protectedRateLimiter.reset();
   paidRateLimiter.reset();
   agentRateLimiter.reset();

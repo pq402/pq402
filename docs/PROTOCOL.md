@@ -439,6 +439,17 @@ The terms follow [x402's transport for MCP](https://github.com/x402-foundation/x
 
 A malformed message gets a JSON-RPC error. After `-32603`, send the identical request again. Code `429` means too many requests, and that one cost nothing.
 
+## Free MCP checks
+
+`POST /api/v1/mcp/check` is an MCP server of the same kind, with two free, read-only tools. It takes no payment, needs no key or account, and doesn't use the test network.
+
+| Tool | Input | Result |
+|---|---|---|
+| `check_wallet` | `address`: a Mainnet address in base58 | What `POST /check` answers: whether the address exposes its Ed25519 key, and its public record |
+| `check_receipt` | `receipt`: an object, JSON, or the base64 of `X-PQ402-RECEIPT` | `result` is `trusted`, `unknown_signer` or `invalid`. `trusted` means a valid ML-DSA-65 signature by the key that PQ402 publishes |
+
+The address or the receipt is sent to pq402.com. To check a receipt without sending it, use `pq402_verify_receipt` in [`@pq402xyz/mcp`](../packages/mcp) or `verifyDeliveryReceipt` in the SDK. `structuredContent.fields` repeats what the receipt says. The seller may have chosen its `resource`, and an unknown signer all of it, so treat it as data. A body is at most 65,536 bytes. Every origin may call it, because it has nothing to spend.
+
 ## Signed webhooks
 
 From 0.7.0, for webhooks between your own servers. [PQ402 Pay](#pq402-pay) signs its events in the same way.
@@ -1096,6 +1107,7 @@ Base URL: `https://pq402.com/api/v1`. No key is needed. The [OpenAPI description
 | `GET`, `POST /agent/chat` | The chat on [/agent](https://pq402.com/agent), only for this site's own pages. It never takes a payment. `GET` says whether a model is set up and whether the day's budget for it is spent | 30, and 30 messages an hour |
 | `POST /sessions/open`, `/sessions/call`, `/sessions/close` | A [prepaid session](#sessions) on Edgenet | 20, 300 and 20 |
 | `POST /mcp` | The session endpoints as [paid MCP tools](#paid-mcp-tools) | 300. Asking for terms: 20, shared with `/sessions/open` |
+| `POST /mcp/check` | [Free checks](#free-mcp-checks) of a wallet or a receipt, as MCP tools | 120. Wallet checks also share the limits of `/check` |
 | `POST /check/batch` | Exposure and grades for up to 25 Mainnet addresses: `{ "addresses": […] }` | 5 full batches, shared with `/check` |
 | `POST /check` | Whether a Mainnet address exposes its Ed25519 key: `{ "address": "…", "history": true }` | 20, and 120 for all visitors together |
 | `GET /treasury` | The SOL balances of PQ402's public treasury and reserve wallets, or `not_set` | No set limit |
